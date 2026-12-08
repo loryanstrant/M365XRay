@@ -1,0 +1,151 @@
+# Architecture
+
+## Components
+
+```mermaid
+flowchart LR
+  subgraph Container["docker compose / Azure Container Apps"]
+    FE[frontend<br/>React + Vite, served by api]
+    API[api<br/>FastAPI]
+    W[worker<br/>scheduler + collectors + derive]
+    DB[(PostgreSQL 16)]
+  end
+  W -->|app-only| G[Microsoft Graph]
+  W -->|optional| PBI[Power BI / Fabric admin API]
+  W -->|optional| PP[Power Platform API]
+  W --> DB
+  API --> DB
+  FE --> API
+  User((Signed-in user)) -->|Entra sign-in or local admin| FE
+```
+
+| Part | Responsibility |
+|---|---|
+| `api/` | Auth (local + Entra OIDC), role checks, REST routes for every page, Settings, admin actions (`Run now`, demo data) |
+| `worker/` | APScheduler, the collector registry and runner, Graph / Power BI / Power Platform clients, transforms, derive step, retention pruning |
+| `shared/` | Config, DB session, models, crypto (Fernet), version, constants (thresholds) |
+| `alembic/` | Migrations — the only way the schema changes |
+| `frontend/` | Pages, components, charts; suite UI standard |
+| `scripts/` | `seed_demo.py`, `seed_admin.py`, local-account tools, the scale simulator |
+| `infra/`, `install/`, `release/` | Bicep, installers and release packaging (as in the sibling repos) |
+
+## Starting point: the Cowork Insights scaffold
+
+Phase 0 copies the scaffold from `M365Copilot-Cowork-Insights` and strips its domain code (tasks,
+messages, audit enrichment, costs, Azure OpenAI analysis, catalogue, opportunities). Keep: auth
+and OIDC, role groups, app config with Fernet, setup wizard, Settings, Run history (`job_runs`),
+About page, branding, installer, Bicep, release packaging, demo-data plumbing.
+
+Cowork Insights is a *customer edition*. M365 X-Ray is a *community edition*, so restore what the
+customer edition removed:
+
+- `LICENSE` (MIT), `Community project · MIT-licensed` on the login panel, the About footnote
+  `MIT-licensed. Community project — no Microsoft support agreement or SLA.`
+- The About page **suite block**, headed **"Part of a suite of Microsoft 365 reporting tools"**,
+  listing the siblings with M365 X-Ray highlighted, and the **Created by** card for Loryan Strant
+  with the GitHub link.
+- Deploy to Azure button, `.github/workflows/publish-images.yml`, GitHub push mirror.
+- Login: Entra first with the `or admin sign-in` divider.
+
+Names: product **M365 X-Ray** everywhere visible; Python package `m365_xray`; front-end package
+`m365-xray-frontend`; localStorage prefix `mxr_`; images `m365-xray-api`, `m365-xray-worker`.
+
+## Collector framework
+
+A **collector** collects one kind of object (or one relationship) from one source.
+
+```python
+@collector(
+    id="entra.groups",
+    title="Groups",
+    source="graph",                 # graph | powerbi | powerplatform | reference
+    depends_on=["tenant.organisation"],
+    permissions=["Group.Read.All"],
+    default_schedule="weekly",
+    phase=1,
+)
+async def collect_groups(ctx: CollectorContext) -> CollectorResult: ...
+```
+
+- **Registry and DAG.** Collectors declare `depends_on`. A *collection run* topologically sorts
+  the enabled collectors and runs each once its dependencies have succeeded in the same run (or
+  have a recent enough successful result). A failed dependency skips its dependants with a
+  reason.
+- **Fetch → transform → upsert.** Fetching is I/O only (paging, `$batch`, backoff). Transforming is
+  a pure function from API payloads to row dicts (unit-tested against `tests/payloads/`).
+  Upserting writes current-state rows, marks rows not seen in a *complete* run as deleted, and
+  appends change-log rows.
+- **Isolation.** Every collector can be run on its own: `Run` per collector in the UI, and
+  `python -m worker.run <collector-id>` for development. A one-collector run uses existing
+  foundation data rather than re-collecting it.
+- **Telemetry.** Each collector run writes a `collector_runs` row: start, end, status
+  (succeeded / partial / failed / skipped), items read, rows inserted/updated/deleted, API calls,
+  throttling waits, and the error or skip reason. The *Run history* page shows these.
+- **Prerequisite checks.** Before running, a collector checks its source is configured and its
+  permissions are in the token's `roles`. Missing → *skipped* with a plain-language reason and a
+  link to the Setup guide section.
+- **Concurrency.** Bounded per API host (a semaphore per host), adaptive on 429s.
+- **Resumability.** Long collectors (per-group, per-site fan-out) checkpoint their position so a
+  restarted worker continues rather than starts over.
+
+## Scheduling
+
+- Default: one full collection run **weekly** (configurable day and time, tenant time zone).
+- Per-collector override (for example licences daily, Power BI fortnightly, or *off*).
+- `Run now` (all), `Run <collector>` (one) — admin only.
+- One collection run at a time; a second request queues.
+
+## History
+
+The original replaced every table on every run. M365 X-Ray keeps history in two compact forms,
+both pruned by a **retention setting** (default 26 weeks, admin-editable):
+
+1. **Run metrics** — after each run the derive step writes aggregate figures to `run_metrics`
+   (`run_id`, `metric`, `dimension`, `value`): counts by type and state (users, guests by
+   activity, groups by type and activity state, sites by template, storage totals, licence
+   assigned/available per SKU, concerns per check …). Trend charts read these, so they stay cheap
+   at 330,000 users.
+2. **Change log** — the upsert step writes `object_changes` (`run_id`, `object_type`,
+   `object_id`, `change` = added / removed / changed, `field`, `old`, `new`) for a defined set of
+   tracked fields per object type. "What changed since last run" and per-object history read
+   these.
+
+Current-state tables keep `first_seen_run_id`, `last_seen_run_id` and `deleted_at`, so "created
+in the last 30 days" and "removed since last run" need no snapshots. Measure the storage cost in
+phase 2 with the scale simulator before adding anything heavier.
+
+## Derive step
+
+Runs after every collection run (and after a one-collector run) and **rebuilds wholesale**:
+
+- derived columns and states (group activity state, site active/stale, guest activity, device
+  staleness, licence health, service-principal risk flags);
+- `concerns` — one row per failing object per check, with evidence and a suggestion;
+- `run_metrics` for the run.
+
+Deterministic, idempotent, pure functions where possible, each tested. Thresholds come from
+`shared/thresholds.py`, with the editable ones stored in `app_config`.
+
+## Identity resolution
+
+`principals` maps every known identifier to an Entra object ID: user and guest object IDs, UPNs
+(lower-cased), primary SMTP and proxy addresses, OneDrive URLs. Collectors that receive UPNs or
+email addresses (usage reports, search results, Power BI, Bookings) resolve them through it at
+ingest. Unresolved identifiers are kept as text and counted in the run telemetry. Concealed names
+in usage reports (privacy setting on) are detected and reported, not resolved.
+
+## Authentication and authorisation
+
+- App registration (single tenant) with client secret or certificate, created by the PowerShell
+  script in the setup wizard (Microsoft Graph PowerShell module, never `AzureAD`/`MSOnline`).
+- Optional second redirect URI for Entra sign-in to the app itself.
+- Roles in [access-model.md](access-model.md). Enforced in API dependencies; the front end hides
+  what the API refuses.
+
+## Deployment
+
+- **Local:** `docker compose up` (Rancher Desktop or Docker Desktop), `.env` from `.env.example`
+  with a Fernet key, first-run admin bootstrap, setup wizard.
+- **Azure:** Bicep → Container Apps (api, worker) + Azure Database for PostgreSQL Flexible
+  Server + Key Vault for the Fernet key; Deploy to Azure button; GHCR images from the GitHub
+  mirror. Parameters `adminUsername`, `adminPassword`, `postgresAdminPassword` as in the siblings.

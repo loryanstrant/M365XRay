@@ -1,0 +1,53 @@
+# API notes — what changed since the original (checked 8 December 2026)
+
+The original was last run in mid-2024. These notes were checked against Microsoft Learn on
+8 December 2026. Items marked **⚠ verify** were not confirmed on a live documentation page and
+must be checked before the collector is written. Re-check everything anyway: this page records
+the starting position, not a guarantee.
+
+## Summary of changes that affect the design
+
+| Area | Then | Now |
+|---|---|---|
+| SharePoint site list | Read the hidden "All sites" list on the `-admin` site | **`GET /sites/getAllSites` (v1.0, app-only only)** and **`GET /sites/delta`** (v1.0). The hidden list is undocumented — don't use it |
+| Site storage, template, activity | Hidden list columns | **`reports/getSharePointSiteUsageDetail`**, joined on site ID |
+| Hub, sharing capability per site | Hidden list columns | Not in Graph v1.0 — needs SharePoint admin REST/CSOM with certificate auth ⚠ verify; until then, take what the usage report and `site` give |
+| OneNote | `Notes.Read.All` application | **App-only access removed.** The Graph OneNote API no longer supports app-only auth. Group notebooks need another route or are dropped — decide in phase 3 |
+| Group conversations | `Group.Read.All` | **`Group-Conversation.Read.All`** application permission (least privilege). The groups activity report also gives the last mailbox activity |
+| Bookings | Delegated custom connector; alphabet-prefix paging | **Application permissions supported (v1.0).** List returns at most **500 businesses, no paging**, `id` and `displayName` only — use the `query` parameter to split, then GET each business. Appointments: `BookingsAppointment.ReadWrite.All` is the least privileged *application* permission ⚠ verify whether a read-only one exists; use `calendarView` |
+| User sign-in activity | `beta/users` | **v1.0** `signInActivity` incl. `lastSuccessfulSignInDateTime` (data from Dec 2023). Needs **Entra ID P1/P2** + `AuditLog.Read.All`. **Max page size 500** when selecting it |
+| Service principal last sign-in | `beta/auditLogs/signIns` per app (one call per SP!) | **`beta/reports/servicePrincipalSignInActivities`** and **`appCredentialSignInActivities`** — one tenant-wide list each (beta, P1/P2). Preview caveat: may include incomplete sign-ins |
+| Users / groups at scale | Full list every run | **`users/delta`, `groups/delta`** (v1.0) with `$select`; keep the deltaLink, poll incrementally. No `$expand`/`$top` on delta |
+| Usage reports | Mix of v1.0 CSV and beta JSON | Still `Reports.Read.All`; periods D7/D30/D90/D180; `date=` only last 30 days. v1.0 mostly **CSV via 302 redirect**; JSON via `$format` on newer ones (e.g. `getM365AppUserDetail`, page size 200) and on beta ⚠ verify per report |
+| Concealed names | Not handled | **`admin/reportSettings.displayConcealedNames`** (v1.0). Concealed by default. Read permission `ReportSettings.Read.All` ⚠ verify |
+| Viva Engage reports | `getYammer…` | Docs now say "Viva Engage"; function names believed still `getYammer…` ⚠ verify |
+| Teams installed apps / channels | `Group.Read.All` worked | `Group.Read.All` / `Directory.*` kept for **backward compatibility only** — use `TeamsAppInstallation.ReadForTeam.All`, `Channel.ReadBasic.All`, `ChannelMember.Read.All` |
+| Teams app catalogue | `appCatalogs/teamsApps` app-only | Doc says "only supported in the user context and not in the admin view" ⚠ verify app-only behaviour |
+| RSC visibility | Not collected | **`teams/{id}/permissionGrants`** (v1.0) lists apps holding resource-specific consent on a team |
+| Shared channel users | beta `inbound/outboundSharedUserProfiles` | **Still beta**. `findTenantInformationByTenantId` is v1.0 |
+| Search (Loop, Whiteboard, Lists, media) | `beta/search/query` | **v1.0 `search/query`**, application `Files.Read.All`; **`region` is required** for app-only; max size 500 (docs conflict: 1000). `filetype:loop` / `filetype:whiteboard` ⚠ verify. Loop app and Teams chat-note content lives in SharePoint Embedded, not OneDrive |
+| Loop workspaces | — | SharePoint Embedded containers; Graph needs a container-type grant Microsoft owns, so app-only is unlikely. Admin route is `Get-SPOContainer -OwningApplicationId a187e399-0c36-4b98-8f04-1edc167a0996` (phase 7) |
+| Planner | `Tasks.Read.All` | Unchanged (v1.0). **Basic plans only** — premium plans aren't in the Graph API |
+| Power BI inventory | `admin/groups?$expand=…&$top=5000` + per-item calls | **Scanner API** recommended: `admin/workspaces/modified` (30/hour, `modifiedSince` 30 min–30 days), `POST admin/workspaces/getInfo` (≤100 workspaces per call, 500/hour, 16 concurrent) → `scanStatus` → `scanResult`, with `getArtifactUsers`, `datasourceDetails`, `lineage`. Fabric `v1/admin/items` is preview with 200 requests/hour |
+| Power BI service principal | Security group + tenant setting | Same: SP in a security group allowed by **"Service principals can access read-only admin APIs"** (Fabric admin portal → Tenant settings → Admin API settings). The app **must not** have admin-consented Power BI permissions |
+| Power Platform | BAP / Flow admin endpoints via the admin connector | Legacy (no retirement date found). **Power Platform API** (`api.powerplatform.com`): SPs get access through a **Power Platform RBAC role assignment (preview)** — Reader is enough. Apps: `GET /powerapps/environments/{env}/apps`; flows: `GET /powerautomate/environments/{env}/cloudFlows` (api-version 2024-10-01). The newer **inventory API is delegated only** (SP gets 403). Fallback: `pac admin application register` management-app route |
+| Copilot Studio agents | — | No list operation in the Power Platform API; inventory API is delegated only. Practical route: Dataverse `bots` table per environment as an application user ⚠ verify (phase 7) |
+| Secure Score | — | `security/secureScores`, `secureScoreControlProfiles` (v1.0), `SecurityEvents.Read.All`, 90 days of history (phase 7) |
+| Site permissions / sharing | — | No tenant-wide Graph sharing report. SharePoint Advanced Management data access governance reports have no Graph API; per-item `driveItem/permissions` is expensive. Usage report gives sharing-link counts (phase 7 decision) |
+| Licence names | Licensing CSV | Same CSV (Learn page updated 7 Dec 2026); Graph still has no friendly SKU name |
+| Setup scripts | `AzureAD` module | `AzureAD` deprecated; **MSOnline retired 30 May 2025**. Use Microsoft Graph PowerShell (`New-MgApplication`, `New-MgServicePrincipal`, `Add-MgApplicationPassword`, `New-MgServicePrincipalAppRoleAssignment`) |
+| Exchange | Graph only | EWS blocked from 1 Oct 2026, gone 1 Apr 2027 — never use it. Azure AD Graph retired 31 Aug 2025 |
+| Sensitivity labels on groups | — | `assignedLabels` needs P1 and `$select`; now covers cloud security groups too |
+| Guest sponsors | — | `users/{id}/sponsors` v1.0, `User.Read.All` |
+
+## Licence-dependent data
+
+Some data needs Entra ID P1/P2 (sign-in activity, service-principal sign-in reports, group
+labels). Collectors must detect the "licence required" error, record it as a skip reason, and the
+UI must show the affected columns as "not available in this tenant" rather than empty.
+
+## Throttling
+
+Not re-read on 8 Dec 2026: https://learn.microsoft.com/en-us/graph/throttling-limits. Read it in
+phase 0 and set per-host concurrency from it. `$batch` holds at most 20 requests and each counts
+separately for throttling.
