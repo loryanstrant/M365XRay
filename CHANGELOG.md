@@ -11,6 +11,41 @@
   operating system, version, join type, MDM, managed and compliant, last sign-in bands (Active,
   Stale, Dormant, Never signed in), the people with the most devices, and a filterable, server-paged
   device list whose owners link to `/users/:id`. Demo data adds 191 fictional devices.
+- Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
+  (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
+  licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).
+  The first run is a full delta round, checkpointed every five pages; later runs are incremental
+  from the stored deltaLink, and removed users are soft-deleted. Without `AuditLog.Read.All` or
+  Entra ID P1/P2 only the sign-in columns are skipped, with the reason in the run detail. New
+  tables `users` and `user_licences` (migration 0010); `principals` gets each user's object ID,
+  UPN, mail and SMTP proxy addresses; the change log tracks account enabled, department, job
+  title, manager and licences. New API: `GET /inventory/users` (filters, sort, paging) and
+  `GET /inventory/users/facets` for the adoption role; `GET /inventory/users/{id}`, `/manager`, `/direct-reports`
+  and `/changes` for the person, their reporting line and adoption. Demo data adds 120 members
+  and 9 guests with licences and sign-in dates. The manager role now works, because
+  `users.manager_id` exists.
+
+- Add the `bookings.businesses` collector and the Bookings page (#20). The collector lists every
+  Bookings calendar (splitting the 500-calendar list with `query=` when it comes back full),
+  reads each calendar's details and staff through `$batch`, and counts appointments over the
+  last 365 and next 90 days through `calendarView`, keeping the last and next appointment but
+  not the appointments themselves. New tables `bookings_businesses` and `bookings_staff`
+  (migration 0013), with demo data. The Bookings page shows calendars, staff and roles,
+  appointment counts, days since the last appointment as Active / Quiet / Dormant, and a naming
+  check: a calendar whose name contains the organisation name or an acronym set in the new
+  Settings card "Bookings naming check" is marked as named after the organisation.
+  `Bookings.Read.All` was already in the permission list and setup script.
+
+- Add the `entra.groups` collector (#17) and the Groups and Group pages (#18). The collector
+  reads every group through `groups/delta` (full first round, then incremental) with type
+  (Microsoft 365 / security / distribution / mail-enabled security), dynamic rule, visibility,
+  Team and Viva Engage flags, sensitivity labels (Entra ID P1) and expiry, then owners and
+  owner / member / guest counts through `$batch`, checkpointed every 100 groups. New tables
+  `groups` and `group_owners` (migration 0011). **Groups** lists them with server-side filters
+  (type, Team, Viva Engage, dynamic, visibility, no owners, has guests), sorting and paging;
+  **Group** is a first-cut 360 with properties, counts and owners linked to their user pages.
+  Distribution and mail-enabled security groups show that Graph has no owners for them. Demo
+  data includes fictional groups. Read API at `/inventory/groups`.
 - Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
   7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
   1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports

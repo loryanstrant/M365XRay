@@ -59,17 +59,17 @@ keep customer branding, shown beside the M365 X-Ray marks.
 |---|---|
 | `organisation` | `id` = tenant ID (text), display name, tenant type, country letter code / country, city, state, preferred language, default usage location, created, directory sync enabled / last sync, Multi-Geo, partner tenant type, default domain, initial domain, verified domain count |
 | `verified_domains` | `name` (lower-cased, key), `tenant_id` → organisation, is default, is initial, type (Managed / Federated), capabilities (jsonb list) |
-| `users` | `id`, UPN, mail, display name, user type (Member/Guest), account enabled, job title, department, company, office, country, usage location, created, `manager_id` → users, last sign-in / last successful sign-in / last non-interactive, external user state (guests), creation type, has photo |
+| `users` | `id` (lower-case GUID text), UPN, mail, display / given name, surname, user type (Member/Guest), account enabled, job title, department, company, office, city, country, usage location, employee type, created, on-prem sync, external user state + change date (guests), creation type, `manager_id` (object ID, not an FK), `assigned_sku_ids` (sorted, tracked), last sign-in / last non-interactive / last successful sign-in, `sign_in_collected_at`. Tracked: account enabled, department, job title, manager, licences (migration 0010) |
 | `user_sponsors` | guest `user_id` → sponsor `user_id` (or group) |
-| `user_licences` | `user_id`, `sku_id`, assigned via group (`group_id` nullable), disabled plans |
+| `user_licences` | (`user_id` → users, `sku_id`) key, disabled plans, assigned directly, assigned by groups (list of group IDs), assignment state, assignment error (migration 0010) |
 | `licence_skus` | `sku_id`, part number, friendly name, capability status, enabled / suspended / warning / locked out, consumed, service plans |
 | `devices` | `id`, device ID, display name, OS, OS version, trust type, managed, compliant, MDM app ID, last sign-in, registered |
 | `device_owners` | `device_id`, `user_id` (registered owners and users) |
 | `groups` | `id`, display name, description, mail, mail-enabled, security-enabled, unified (M365), dynamic + rule, visibility, created, expiry, team-enabled, Viva Engage, sensitivity label, hidden from GAL / Outlook, allow external senders, owner / member / guest counts |
 | `group_owners` | `group_id`, `principal_id`, principal type |
 | `group_members` | Optional, phase 3+ only if needed (counts on `groups` first; full membership at 330k users is expensive) |
-| `bookings_businesses` | ID, display name, email, created, is published, appointment count, last appointment, creator `user_id` |
-| `bookings_staff` | business ID, `user_id` / email, role, availability |
+| `bookings_businesses` | ID (the calendar's SMTP address), display name, email, mailbox `user_id`, type, created, is published, public URL, staff and administrator counts, appointments in the last 30 / 90 / 365 days and next 90 days, last and next appointment (no appointment rows: they hold customer contact details). Naming check computed on read from `app_config.bookings_name_acronyms` |
+| `bookings_staff` | business ID + staff ID, `user_id` / email, display name, role, membership status, availability settings |
 | `role_definitions` | ID, display name, built-in, privileged |
 | `role_assignments` | role ID, principal ID + type (user / group / service principal), kind (active / eligible), scope, start, end, member type (direct / group) |
 | `applications` | object ID, app ID, display name, created, sign-in audience, publisher domain, notes |

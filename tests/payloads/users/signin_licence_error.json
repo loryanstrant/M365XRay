@@ -1,0 +1,10 @@
+{
+  "error": {
+    "code": "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+    "message": "Neither tenant is B2C or tenant doesn't have premium license",
+    "innerError": {
+      "date": "2026-12-08T00:00:00",
+      "request-id": "00000000-0000-0000-0000-000000000000"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#solutions/bookingBusinesses",
+  "value": [
+    {"id": "ContosoITDesk@contoso.com", "displayName": "Contoso IT desk"},
+    {"id": "FinanceClinic@contoso.com", "displayName": "Finance clinic"},
+    {"id": "LabTours@contoso.com", "displayName": "Lab tours"}
+  ]
+}

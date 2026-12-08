@@ -6,6 +6,9 @@ import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import DevicesPage from "./pages/DevicesPage";
+import GroupPage from "./pages/GroupPage";
+import GroupsPage from "./pages/GroupsPage";
+import BookingsPage from "./pages/BookingsPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
@@ -54,6 +57,10 @@ export default function App() {
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
         <Route path="/devices" element={admin(<DevicesPage />)} />
+        {/* Groups inventory (issues #17 / #18). */}
+        <Route path="/groups" element={adoption(<GroupsPage />)} />
+        <Route path="/groups/:id" element={adoption(<GroupPage />)} />
+        <Route path="/bookings" element={adoption(<BookingsPage />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>

@@ -36,6 +36,150 @@ path; test it.*
 
 **Intune is named by its first-party app ID** (`0000000a-0000-0000-c000-000000000000`). The device
 resource page doesn't document `mdmAppId` values. Any other ID is shown as it is. To check live.
+## 2026-12-08 — Users collector (issue #14)
+
+Checked against Microsoft Learn on 8 December 2026:
+[user: delta](https://learn.microsoft.com/en-us/graph/api/user-delta?view=graph-rest-1.0),
+[List users](https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0),
+[signInActivity](https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0),
+[Delta query overview](https://learn.microsoft.com/en-us/graph/delta-query-overview),
+[user resource](https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0).
+The plan held: `users/delta` (v1.0, `User.Read.All` least privileged) with `$select`, and
+`signInActivity` from `GET /inventory/users?$select=id,signInActivity` with a maximum page size of 500
+(Learn: "When signInActivity is selected or filtered on, the maximum page size is 500").
+
+**Manager comes from delta, not a per-user call.** Learn says `$select` on `users/delta` supports
+the `manager` navigation property, which tracks manager changes; it comes back as a
+`manager@delta` annotation. So a 330,000-user tenant needs no `users/{id}/manager` fan-out. The
+shape of a *removed* manager is not documented; an entry carrying `@removed`, or an empty list,
+is read as "no manager". *Lesson: check whether delta can carry a relationship before planning a
+`$batch` fan-out for it.*
+
+**Incremental rows are partial.** In an incremental round Graph sends an updated user with at
+least the properties that changed, so the transform writes only the columns present and the
+upsert groups rows by column set. `raw_json` is refreshed on full rounds only. *Lesson: never
+write NULL for a property a delta item simply did not carry.*
+
+**Licence assignment paths are best effort.** `assignedLicenses` changes are tracked by delta;
+`licenseAssignmentStates` changes are not (Learn). The collector selects both, keeps
+`user_licences` in step with `assignedLicenses`, and refreshes the direct / inherited-from-group
+columns on full rounds and whenever the user changes for another reason. Learn doesn't say
+whether delta accepts `licenseAssignmentStates` in `$select`, so a 400 on the first request
+retries without it and the run says so (`detail.delta.licence_assignment_states = false`).
+
+**Sign-in activity is optional inside the collector.** The collector declares only
+`User.Read.All` (so `Directory.Read.All` stands in for it). Without `AuditLog.Read.All`, or with a
+licence-required error (no Entra ID P1/P2), the users still succeed and the run records
+`detail.sign_in_activity = {collected: false, reason}` plus `sign_in_skip_reason`; the sign-in
+columns are left as they were. The pass reads every user each run (660 pages at 330,000 users),
+because sign-in activity is not in delta. *Lesson: a licence gap on one column set should not
+fail the rows that don't need it.*
+
+**Licence changes are one tracked column.** The change log tracks `account_enabled`,
+`department`, `job_title`, `manager_id` and `assigned_sku_ids` (sorted SKU IDs), so a licence
+change is one `changed` entry with the old and new sets. `user_licences` has no tracked fields.
+
+**IDs are text.** `users.id` and `user_licences.user_id` are lower-case GUID text, like
+`organisation.id`, so the demo marker (a prefix `LIKE`) works on Postgres and SQLite and
+`api.scope` compares strings. `manager_id` is not a foreign key: a manager can be an org contact
+or arrive later in the same round.
+
+**Checkpoint every five pages.** The full round saves its `nextLink` every five pages, so a crash
+in a 330,000-user first sync resumes rather than starting again; an expired link (or delta
+token, seven days for directory objects) restarts a full round.
+
+**API.** `GET /inventory/users` and `/inventory/users/facets` are adoption (organisation-wide); `GET /inventory/users/{id}`,
+`/manager`, `/direct-reports` and `/changes` are open to the person, their reporting line and
+adoption, and 404 for anyone else.
+## 2026-12-08 — Bookings collector and page (#20)
+
+Checked against Microsoft Learn on 8 Dec 2026 (List bookingBusinesses, updated 19 Jun 2026; Get
+bookingBusiness; List staffMembers; List calendarView; bookingBusiness, bookingStaffMember and
+bookingAppointment resources). Differences from the plan:
+
+- **`Bookings.Read.All` covers get and staff too, but Learn lists it as "higher privileged"
+  there.** Get bookingBusiness and List staffMembers name `BookingsAppointment.ReadWrite.All` as
+  the least privileged application permission and `Bookings.Read.All` as a higher one. Either
+  is accepted, so the app keeps the read-only permission rather than the "least privileged"
+  write one. *Lesson: "least privileged" in a Learn table can be a write permission; prefer the
+  read-only one that is also listed.*
+- **Staff roles need a `Prefer` header.** `scheduler` and `teamMember` are evolvable enum
+  members, returned only with `Prefer: include-unknown-enum-members`; without it they come
+  back as `unknownFutureValue`. The staff request sends it.
+- **Splitting the 500-calendar list.** The list returns at most 500, unpaged; `query` "limits
+  the results to businesses that match the specified string" without saying which fields. A
+  full list is re-run as `query=a`…`z`, `0`…`9`, and any of those that is still full one level
+  deeper (at most 1 + 36 + 1,296 calls), de-duplicated by ID. If a query at the deepest level
+  is still full the run is *partial* and nothing is swept. If `query` matches the email domain
+  as well as the name, every one-letter query would come back full; that can only be seen on a
+  tenant with over 500 calendars, so the run detail records `list_queries` and `list_complete`.
+  *Lesson: when an API caps a list without paging, make "might be incomplete" a first-class
+  run outcome, not a silent truncation.*
+- **Appointments are counted, not stored.** They carry customer names, emails and phone
+  numbers; the reports need only counts and dates. One `calendarView` call per calendar covers
+  the last 365 and next 90 days (four concurrent requests, Microsoft's Bookings limit), giving
+  30/90/365-day counts, the upcoming count and the last and next appointment. A calendar
+  idle for more than a year shows "None in 365 days" rather than an exact age.
+- **Creator dropped; created date from the API.** The original took the created date and
+  creator from the business mailbox's user object. `bookingBusiness.createdDateTime` is in v1.0
+  now; no API gives the creator. The mailbox is resolved to a `user_id` through `principals`.
+- **No `depends_on` yet.** `entra.users` (#14) is being built in parallel and isn't registered
+  on this branch, so declaring the dependency would fail registry validation. Without it a full
+  run may resolve fewer staff emails on the first run. Add `depends_on=["entra.users"]` when #14
+  merges.
+- **Naming check is computed on read.** The plan's concern is "named
+  after the organisation: name contains the organisation name or a configured acronym". The
+  organisation name is matched without legal suffixes and bracketed text ("Contoso Pty Ltd" →
+  "contoso"); acronyms match whole words only ("IT" must not match "Fitness"). It is a pure
+  function (`shared/bookings_naming.py`) applied by the API on every read, so a change to the
+  acronyms in Settings shows at once; the phase 2 Concerns engine will reuse it. Acronyms live
+  in `app_config.bookings_name_acronyms`, behind their own admin-only endpoint, so the card can't
+  overwrite the connection settings. *Lesson: a check that depends on a setting is cheaper to
+  compute on read than to keep in sync with the setting.*
+## 2026-12-08 — Collector `entra.groups` and the Groups pages (issues #17, #18)
+
+Checked on Microsoft Learn on 8 Dec 2026 (group-delta, group-list-owners, group-list-members,
+resources/group, resources/groups-overview, json-batching, aad-advanced-queries).
+
+- **Endpoints as planned, with three differences.** (1) Counts use `members?$count=true&$top=1`
+  and read `@odata.count`, not the `/$count` segment: the segment answers `text/plain`, and
+  json-batching doesn't say how a non-JSON body comes back inside `$batch`. (2) Owners are asked
+  for only for Microsoft 365 and cloud security groups: Learn says owners "are currently not
+  available in Microsoft Graph for groups that were created in Exchange, distribution groups, or
+  groups that are synchronized from an on-premises environment", so those calls would be wasted.
+  The group row carries `owners_supported` and the UI says why there are none. (3) Owners are
+  requested with `id,displayName,userPrincipalName` and stored by object ID with a name snapshot,
+  so the page reads well before `entra.users` exists. *Lesson: when an endpoint has a JSON and a
+  plain-text form, pick the JSON one for `$batch`.*
+- **Permissions.** Learn's least-privileged application permissions differ per endpoint
+  (`Group-NestingSupport.ReadWrite.All` is listed as least for groups/delta,
+  `GroupMember.Read.All` for owners, `GroupMember.ReadBasic.All` for members), but
+  `Group.Read.All` is listed as accepted for all three, so it stays the one permission the
+  setup script grants. No setup change.
+- **No dependency.** The plan had `entra.groups` depend on `entra.users`. The runner skips a
+  collector until its dependencies have succeeded, and groups reads no other collector's table
+  (owners are object IDs; links to `/users/:id` resolve when that page exists), so it has none
+  and can run first. *Lesson: declare a dependency only for data you read, not for data you
+  link to.*
+- **Delta plus a full detail pass.** Properties come from `groups/delta` (full first round,
+  incremental after). Membership changes don't show in a property-only delta, and selecting
+  `members` would pull every membership link on the first round (millions at 330,000 users), so
+  owners and counts are refreshed for every current group each run via `$batch`, 100 groups
+  (≤300 items) per page with a checkpoint after each page. A resumed run skips the delta round.
+  Only a full round sweeps groups; owners are replaced per group as they are read (an owner no
+  longer listed is soft-deleted), and owners of swept or `@removed` groups are soft-deleted
+  with them. Detail errors make the run *partial*, which keeps the old delta link.
+- **Sensitivity labels need Entra ID P1.** A licence error on the first delta page retries the
+  round without `assignedLabels`; the run detail says labels aren't available.
+- **Viva Engage is best effort.** v1.0 has no `creationOptions`; `resourceBehaviorOptions` only
+  marks groups created through Viva Engage before April 2019 (Microsoft Q&A, not Learn). The
+  collector also asks beta for `creationOptions/any(c:c eq 'YammerProvisioning')` IDs; if beta
+  refuses the filter it falls back to v1.0 and says so in the run detail. Needs a live check.
+- **API under `/inventory/groups`.** FastAPI routes win over the SPA fallback, so an API at
+  `/groups` would turn a refresh of the Groups page into a 401 JSON body. Read APIs for
+  inventory pages go under `/inventory/…`, and the Vite proxy forwards `/inventory/`. The list
+  is filtered, sorted and paged on the server. *Lesson: never give an API router the same
+  prefix as a client-side route.*
 
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
@@ -65,7 +209,7 @@ the fix survives a lockfile regeneration.*
   Permissions tables): users and users/delta, groups and groups/delta, group owners and members,
   devices, organization, subscribedSkus and servicePrincipals all list it as higher-privileged.
   It is not accepted for sign-in activity (`AuditLog.Read.All`, plus Entra ID P1/P2) or Bookings,
-  and `/users/{id}/manager` accepts no application permission at all, which the phase 1
+  and `/inventory/users/{id}/manager` accepts no application permission at all, which the phase 1
   users collector must allow for. The setup script keeps granting the narrow permissions.
   *Lesson: a broader permission is a valid substitute, not a recommendation; accept it, but keep
   asking for least privilege.*
