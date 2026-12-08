@@ -2,6 +2,51 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — CI and test harness (issue #9)
+
+**Gitea runs `.gitea/workflows/ci.yml`; the GitHub mirror keeps `.github/workflows/tests.yml`
+with the same jobs.** Gitea's default `[actions] WORKFLOW_DIRS` is `.gitea/workflows`, then
+`.github/workflows`, and the first directory that exists wins, so once `.gitea/workflows` exists
+Gitea ignores `.github/workflows` and nothing runs twice. GitHub reads only `.github/workflows`,
+where image publishing (#2) also lives. *Lesson: on a Gitea-plus-GitHub-mirror repo, the
+`.gitea` directory decides what Gitea runs, so keep a twin of the checks for the mirror.*
+
+**Gitea Actions differences that shaped the workflow** (docs.gitea.com: comparison, runner
+labels; Gitea `modules/setting/actions.go`): `runs-on: ubuntu-latest` maps, on a default
+act_runner, to the container image `docker.gitea.com/runner-images:ubuntu-latest`, so every job
+runs in a container; `uses: actions/…` is fetched from github.com unless `DEFAULT_ACTIONS_URL`
+is `self`, so the same commit-SHA pins work on both; service containers join a per-job network
+with the job container, so Postgres is reached as `postgres:5432` on Gitea but `localhost:5432`
+(published port) on GitHub, which runs jobs on the host. That host name is the only difference
+between the two files. Not every runner waits on a service health check, so the migration job
+polls Postgres itself. *Lesson: a workflow that talks to a service needs the host name that
+matches how the runner runs jobs, container or host.*
+
+**No `docker compose build` smoke job.** The compose file needs a `.env` with
+`POSTGRES_PASSWORD`, and a Gitea job container has no Docker socket by default; image builds are
+exercised by the publish workflow (#2). *Lesson: don't add a CI job that needs runner
+configuration nobody has done yet.*
+
+**The migration test runs Alembic in a subprocess**, marked `postgres` and skipped unless
+`MXR_TEST_DATABASE_URL` is set. `alembic/env.py` takes its URL from `shared.config.settings`,
+which in the test process is pinned to SQLite; a subprocess with `DATABASE_URL` set exercises
+`env.py` exactly as the API's startup migration does. `alembic check` catches models that have
+drifted from the migrations. *Lesson: test migrations through the same entry point production
+uses.*
+
+**`.env` cannot leak into tests.** `tests/conftest.py` pins the settings that matter
+(`APP_ENV=development`, `TRUSTED_PROXY_HOPS=1`, a fake `SECRET_KEY`, a generated `FERNET_KEY`,
+SQLite `DATABASE_URL`, empty `ADMIN_*`) as real environment variables, which beat `.env` in
+pydantic-settings, then sets `Settings.model_config["env_file"] = None` and resets the singleton
+in place, so settings added later are covered too. `APP_ENV` moved from `test` to `development`
+(the only value the code distinguishes is production). *Lesson: a settings class that reads a
+dotenv file needs the test harness to switch the file off, not just override known keys.*
+
+**The fake Graph routes on method, host and path, not the query string**, and serves queued
+responses in order. A collection's first request and its `nextLink` follow-ups then take
+successive pages without the test repeating Graph's opaque skip tokens, and an unscripted
+request fails loudly. *Lesson: match fakes on what the code controls, not on tokens the server
+invents.*
 ## 2026-12-08 — Collector framework and Graph client (issue #5)
 
 **Graph behaviour checked on Microsoft Learn (8 December 2026).** Pages read:

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add CI and the test harness (#9): a Gitea Actions workflow (`.gitea/workflows/ci.yml`) runs
+  pytest, a migration test against `postgres:16-alpine` (upgrade → downgrade → upgrade, then
+  `alembic check` for drift) and the front-end type-check and build on every pull request; the
+  GitHub mirror's `tests.yml` runs the same jobs. Add synthetic Graph payload builders and a fake
+  Graph (`tests/payloads/graph.py`, `fake_graph` and `graph_client` fixtures) for paged, empty,
+  throttled, unavailable, partial `$batch` and delta responses. A local `.env` no longer changes
+  test results.
 - Add the collector framework (#5): the `@collector(...)` registry with dependency validation,
   a DAG runner (`worker.collectors.runner.run_collection`) that skips dependants of a failed
   collector and reuses existing data for one-collector runs, prerequisite checks that skip with a
