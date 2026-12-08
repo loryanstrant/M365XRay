@@ -40,7 +40,8 @@ the starting position, not a guarantee.
 | Exchange | Graph only | EWS blocked from 1 Oct 2026, gone 1 Apr 2027 — never use it. Azure AD Graph retired 31 Aug 2025 |
 | Sensitivity labels on groups | — | `assignedLabels` needs P1 and `$select`; now covers cloud security groups too |
 | Group types and Viva Engage | `creationOptions` (beta) | Learn "Overview of groups" table: M365 = `groupTypes` has `Unified`; security = not mail-enabled, security-enabled; mail-enabled security = both; distribution = mail-enabled only. Dynamic distribution groups aren't in Graph. Viva Engage: v1.0 has only `resourceBehaviorOptions` (`YammerProvisioning`, groups before April 2019); newer ones carry it in beta `creationOptions` — Learn doesn't document either as the Engage marker (community answers only) ⚠ verify live. Checked 8 Dec 2026 |
-| Guest sponsors | — | `users/{id}/sponsors` v1.0, `User.Read.All` |
+| Guest sponsors | — | `users/{id}/sponsors` v1.0, `User.Read.All` (least privileged); returns `user` and `group` objects; `$select` and `$expand` supported. Not in `users/delta`, so re-read every run through `$batch`. Checked 9 Dec 2026 |
+| Last successful sign-in | — | `signInActivity.lastSuccessfulSignInDateTime` exists only from 1 Dec 2023 (not backfilled); `lastSignInDateTime` includes failed attempts. Guest activity uses the successful date, falling back to an attempt only when that is older than Dec 2023. Checked 9 Dec 2026 |
 | Search region | — | `region` is required for app-only search. Valid values are the Multi-Geo geography codes (APC, ARE, AUS, AUT, BRA, CAN, CHE, CHL, DEU, DNK, ESP, EUR, FRA, GBR, IDN, IND, ISR, ITA, JPN, KOR, MEX, MYS, NAM, NOR, NZL, POL, QAT, SWE, TWN, ZAF — checked 8 Dec 2026); the tenant's own is `siteCollection.dataLocationCode` |
 
 ## Licence-dependent data

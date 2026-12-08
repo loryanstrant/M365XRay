@@ -599,9 +599,13 @@ export default function GuestsPage() {
               </div>
             )}
             <p className="px-5 pt-4 text-xs text-slate-400 dark:text-slate-500">
-              Guests as of {fmtDateTime(fresh.users_last_success_at)} · sponsors as of{" "}
-              {fmtDateTime(fresh.last_success_at)}
-              {anyDemo ? " · ◐ Demo data" : ""}
+              {[
+                fresh.users_last_success_at && `Guests as of ${fmtDateTime(fresh.users_last_success_at)}`,
+                fresh.last_success_at && `sponsors as of ${fmtDateTime(fresh.last_success_at)}`,
+                anyDemo && "◐ Demo data",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
               {lastRun ? ` · ${lastRun.mark} Last Guests run ${lastRun.word.toLowerCase()} ${fmtDateTime(fresh.last_run_at)}` : ""}
             </p>
           </ChartCard>

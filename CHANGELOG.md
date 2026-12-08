@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Add the `entra.guests` collector and the Guests page (#16). The collector reads each guest's
+  sponsors (users and groups) with `GET /v1.0/users/{id}/sponsors` through `$batch`, 100 guests
+  per checkpointed page, from the guests `entra.users` already collected (`User.Read.All`, weekly,
+  depends on Users). Each guest gets a home domain and a derived activity state — ◇ Never signed
+  in, ● Active (< 90 days), ◐ Inactive (< 365), ○ Stale (≥ 365), or ? Not available without
+  sign-in data — rebuilt for every guest by a new `guests.activity` derive step after every run,
+  with `guests.*` run metrics. New tables `guests` and `user_sponsors` (migration 0014). New API
+  for adoption: `GET /inventory/guests` (filters, sort, paging) and `/inventory/guests/summary`;
+  person-scoped `GET /inventory/guests/sponsored-by/{user_id}`. The Guests page shows KPIs,
+  activity, a guests-by-domain chart and the list (domain, sponsor, invited date, last successful
+  sign-in, activity), with guests and sponsors linking to `/users/:id` and group sponsors to
+  `/groups/:id`. Demo data now has 42 guests over seven `.example` domains, with sponsors.
+
 - Add the Licences page and its two collectors (#12, #13). **Licence product names**
   (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
   last good copy when a download fails or isn't the CSV; if the CSV's link moves it follows the

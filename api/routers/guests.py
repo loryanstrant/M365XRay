@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, case, func, literal, or_, select
+from sqlalchemy import Select, case, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import (
@@ -259,9 +259,11 @@ async def guest_summary(session: AsyncSession = Depends(get_session)) -> dict[st
         "sponsors_not_read": await session.scalar(
             count.where(or_(Guest.id.is_(None), Guest.sponsor_count.is_(None)))) or 0,
     }
+    # Inlined literal: a bound parameter in both SELECT and GROUP BY is two
+    # parameters to Postgres, which then refuses the grouping.
+    state = func.coalesce(Guest.activity_state, literal_column("'unknown'"))
     states = dict((await session.execute(
-        _base(select(func.coalesce(Guest.activity_state, literal("unknown")), func.count()))
-        .group_by(func.coalesce(Guest.activity_state, literal("unknown")))
+        _base(select(state, func.count())).group_by(state)
     )).all())
     activity = [{"state": s, "count": int(states.get(s, 0))} for s in ACTIVITY_STATES]
     domains = (await session.execute(
