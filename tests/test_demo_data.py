@@ -25,7 +25,7 @@ from scripts.demo import (
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator, unregister
 from shared.crypto import encrypt
 from shared.db import SessionLocal
-from shared.models import AppConfig, AppUser, CollectionRun
+from shared.models import AppConfig, AppUser, CollectionRun, CollectorRun
 from shared.security import hash_password
 
 NOW = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
@@ -119,9 +119,16 @@ def test_registry_orders_new_generators_and_refuses_protected_tables() -> None:
 def test_generator_output_is_deterministic_for_a_seed() -> None:
     def run(seed: int) -> dict:
         ctx = DemoContext(tenant=build_tenant(seed), now=NOW, seed=seed)
-        return {
-            g.table: g.generate(random.Random(f"{seed}:{g.table}"), ctx) for g in all_generators()
-        }
+        out = {}
+        for g in all_generators():
+            out[g.table] = g.generate(random.Random(f"{seed}:{g.table}"), ctx)
+            # Stand in for the insert, so later generators can reference these rows.
+            ctx.inserted[g.table] = [
+                g.model(**row, **({"id": i} if "id" not in row and hasattr(g.model, "id") else {}))
+                for i, row in enumerate(out[g.table], start=1)
+            ]
+        assert out["collector_runs"]
+        return out
 
     assert run(8) == run(8)
     assert run(8) != run(9)
@@ -175,6 +182,112 @@ async def test_clear_leaves_real_runs_and_seed_refuses_to_mix(session) -> None:
         await seed_demo(session, now=NOW)
     await clear_demo(session)
     assert await _count(session, CollectionRun) == 1
+
+
+# --------------------------------------------------------------------------- #
+# Collector rows (collector_runs)
+
+
+async def _demo_collector_rows(session) -> list[tuple[CollectionRun, CollectorRun]]:
+    rows = (
+        await session.execute(
+            select(CollectionRun, CollectorRun)
+            .join(CollectorRun, CollectorRun.collection_run_id == CollectionRun.id)
+            .order_by(CollectionRun.started_at)
+        )
+    ).all()
+    return [(r, c) for r, c in rows]
+
+
+def test_collector_runs_seed_after_and_clear_before_collection_runs() -> None:
+    tables = [g.table for g in all_generators()]
+    assert tables.index("collector_runs") > tables.index("collection_runs")
+
+
+@pytest.mark.asyncio
+async def test_one_organisation_collector_row_per_demo_run(session) -> None:
+    from api.runs import JOB_STATUS_STATE
+
+    result = await seed_demo(session, now=NOW)
+    pairs = await _demo_collector_rows(session)
+    runs = (await session.execute(select(CollectionRun))).scalars().all()
+    assert result.counts["collector_runs"] == len(runs) == len(pairs)
+    assert sorted(c.collection_run_id for _, c in pairs) == sorted(r.id for r in runs)
+    assert {c.collector_id for _, c in pairs} == {"tenant.organisation"}
+
+    for run, c in pairs:
+        # The collector's outcome is the run's, in the runner's vocabulary.
+        assert c.status == run.status
+        assert run.status in JOB_STATUS_STATE
+        assert run.stats["collectors"] == 1 and run.stats[c.status] == 1
+        # Timed inside its run.
+        assert run.started_at <= c.started_at < c.finished_at <= run.finished_at
+        assert c.detail["complete"] is (c.status == "succeeded")
+
+    statuses = [c.status for _, c in pairs]
+    assert statuses.count("failed") == 1 and statuses.count("skipped") == 1
+    assert statuses.count("succeeded") == len(statuses) - 2
+    assert statuses[-1] == "succeeded"  # the latest run is never the skipped or failed one
+
+    ok = [c for _, c in pairs if c.status == "succeeded"]
+    assert all(c.items_read == 5 and c.api_calls == 1 and not c.error for c in ok)
+    assert ok[0].rows_inserted == 5 and sum(c.rows_inserted for c in ok[1:]) == 0
+    assert all(c.detail["verified_domains"] == 4 for c in ok)
+    assert all(c.detail["tenant_id"] == DEMO_TENANT_ID for c in ok)
+
+
+@pytest.mark.asyncio
+async def test_skipped_row_carries_the_permission_reason_and_setup_link(session) -> None:
+    from worker.collectors.prereq import ANCHOR_PERMISSIONS, setup_link
+
+    await seed_demo(session, now=NOW)
+    pairs = await _demo_collector_rows(session)
+    (run, c), = [(r, c) for r, c in pairs if c.status == "skipped"]
+    assert run.status == "skipped" and "error" not in run.stats
+    assert "Organization.Read.All" in c.skip_reason and "admin consent" in c.skip_reason
+    assert c.detail["setup_anchor"] == ANCHOR_PERMISSIONS
+    assert c.detail["setup_link"] == setup_link(ANCHOR_PERMISSIONS) == "/setup-guide#permissions"
+    assert c.error is None and c.items_read == 0 and c.api_calls == 0
+
+    (frun, f), = [(r, c) for r, c in pairs if c.status == "failed"]
+    assert frun.status == "failed" and frun.stats["error"]
+    assert f.error and f.skip_reason is None and f.items_read == 0
+    assert frun.id != run.id
+
+
+@pytest.mark.asyncio
+async def test_run_history_lists_the_demo_collector_rows(session) -> None:
+    from api.runs import run_history
+
+    await seed_demo(session, now=NOW)
+    history = await run_history(session)
+    assert history and all(len(h["collectors"]) == 1 for h in history)
+    assert history[0]["state"] == "succeeded"
+    skipped = [h["collectors"][0] for h in history if h["state"] == "skipped"]
+    assert len(skipped) == 1 and skipped[0]["setup_link"] == "/setup-guide#permissions"
+    failed = [h["collectors"][0] for h in history if h["state"] == "failed"]
+    assert len(failed) == 1 and failed[0]["error"]
+
+
+@pytest.mark.asyncio
+async def test_clear_removes_demo_collector_rows_and_spares_real_ones(session) -> None:
+    await seed_demo(session, now=NOW)
+    removed = await clear_demo(session)
+    assert removed["collector_runs"] == removed["collection_runs"] > 0
+    assert await _count(session, CollectorRun) == 0
+
+    # A real run's collector row is never demo, and blocks seeding.
+    run = CollectionRun(job_name="scheduled", status="succeeded", started_at=NOW)
+    session.add(run)
+    await session.flush()
+    session.add(CollectorRun(collection_run_id=run.id, collector_id="tenant.organisation",
+                             status="succeeded", started_at=NOW))
+    await session.commit()
+    with pytest.raises(RealDataPresent) as exc:
+        await seed_demo(session, now=NOW)
+    assert {"collection_runs", "collector_runs"} <= set(exc.value.tables)
+    assert await clear_demo(session) == {}
+    assert await _count(session, CollectorRun) == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -248,9 +361,15 @@ async def test_admin_load_and_clear_round_trip(client) -> None:
 
     history = (await client.get("/admin/run-history", headers=admin)).json()
     assert history and {h["kind"] for h in history} == {"Demo data (fictional)"}
+    # Every demo run's detail card lists its collector, not "No collectors ran".
+    assert all(len(h["collectors"]) == 1 for h in history)
+    skipped = [h for h in history if h["state"] == "skipped"]
+    assert len(skipped) == 1
+    assert skipped[0]["collectors"][0]["setup_link"] == "/setup-guide#permissions"
 
     r = await client.post("/admin/clear-demo", headers=admin)
     assert r.status_code == 200 and r.json()["removed"]["collection_runs"] > 0
+    assert r.json()["removed"]["collector_runs"] == r.json()["removed"]["collection_runs"]
     assert (await client.get("/metrics/demo-status", headers=viewer)).json()["demo_data"] is False
 
 
