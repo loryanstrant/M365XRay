@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add the `bookings.businesses` collector and the Bookings page (#20). The collector lists every
+  Bookings calendar (splitting the 500-calendar list with `query=` when it comes back full),
+  reads each calendar's details and staff through `$batch`, and counts appointments over the
+  last 365 and next 90 days through `calendarView`, keeping the last and next appointment but
+  not the appointments themselves. New tables `bookings_businesses` and `bookings_staff`
+  (migration 0013), with demo data. The Bookings page shows calendars, staff and roles,
+  appointment counts, days since the last appointment as Active / Quiet / Dormant, and a naming
+  check: a calendar whose name contains the organisation name or an acronym set in the new
+  Settings card "Bookings naming check" is marked as named after the organisation.
+  `Bookings.Read.All` was already in the permission list and setup script.
+
 - Add the `entra.groups` collector (#17) and the Groups and Group pages (#18). The collector
   reads every group through `groups/delta` (full first round, then incremental) with type
   (Microsoft 365 / security / distribution / mail-enabled security), dynamic rule, visibility,

@@ -145,6 +145,9 @@ def _register_routers() -> None:
     app.include_router(audience.adoption_router)
     app.include_router(tenant.router)
     app.include_router(groups.router)  # issue #18
+    from api.routers import bookings  # issue #20
+
+    app.include_router(bookings.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

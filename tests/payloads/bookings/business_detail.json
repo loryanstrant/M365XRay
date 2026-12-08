@@ -1,0 +1,18 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#solutions/bookingBusinesses/$entity",
+  "id": "ContosoITDesk@contoso.com",
+  "displayName": "Contoso IT desk",
+  "businessType": "Information technology",
+  "phone": "+61 2 5550 0101",
+  "email": "ContosoITDesk@contoso.com",
+  "webSiteUrl": "https://www.contoso.com/it",
+  "defaultCurrencyIso": "AUD",
+  "isPublished": true,
+  "publicUrl": "https://outlook.office365.com/owa/calendar/ContosoITDesk@contoso.com/bookings/",
+  "languageTag": "en-AU",
+  "createdDateTime": "2024-03-01T01:02:03.1234567Z",
+  "lastUpdatedDateTime": "2026-11-20T05:06:07Z",
+  "address": {"street": "1 Example Street", "city": "Sydney", "state": "NSW", "countryOrRegion": "AU", "postalCode": "2000"},
+  "businessHours": [],
+  "schedulingPolicy": {"timeSlotInterval": "PT30M", "allowStaffSelection": true}
+}

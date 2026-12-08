@@ -26,6 +26,7 @@ from worker.collectors.registry import (
 COLLECTOR_MODULES: list[str] = [
     "worker.collectors.tenant_organisation",
     "worker.collectors.entra_groups",  # issue #17
+    "worker.collectors.bookings_businesses",
 ]
 
 
