@@ -1,0 +1,116 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users(...)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/users/delta?$skiptoken=page2token",
+  "value": [
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "userPrincipalName": "adele@contoso.com",
+      "mail": "adele@contoso.com",
+      "displayName": "Adele Vance",
+      "givenName": "Adele",
+      "surname": "Vance",
+      "userType": "Member",
+      "accountEnabled": true,
+      "jobTitle": "Chief Executive Officer",
+      "department": "Executive",
+      "companyName": "Contoso",
+      "officeLocation": "Sydney",
+      "city": "Sydney",
+      "country": "Australia",
+      "usageLocation": "AU",
+      "employeeType": "Employee",
+      "createdDateTime": "2024-02-01T03:04:05Z",
+      "onPremisesSyncEnabled": null,
+      "externalUserState": null,
+      "externalUserStateChangeDateTime": null,
+      "creationType": null,
+      "assignedLicenses": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "disabledPlans": []
+        }
+      ],
+      "proxyAddresses": [
+        "SMTP:adele@contoso.com",
+        "smtp:adele@contoso.onmicrosoft.com",
+        "SIP:adele@contoso.com"
+      ],
+      "licenseAssignmentStates": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "assignedByGroup": null,
+          "state": "Active",
+          "error": "None",
+          "disabledPlans": []
+        }
+      ]
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "userPrincipalName": "ben@contoso.com",
+      "mail": "ben@contoso.com",
+      "displayName": "Ben Walters",
+      "givenName": "Ben",
+      "surname": "Walters",
+      "userType": "Member",
+      "accountEnabled": true,
+      "jobTitle": "Sales Manager",
+      "department": "Sales",
+      "companyName": "Contoso",
+      "officeLocation": "Sydney",
+      "city": "Sydney",
+      "country": "Australia",
+      "usageLocation": "AU",
+      "employeeType": "Employee",
+      "createdDateTime": "2024-02-01T03:04:05Z",
+      "onPremisesSyncEnabled": null,
+      "externalUserState": null,
+      "externalUserStateChangeDateTime": null,
+      "creationType": null,
+      "assignedLicenses": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "disabledPlans": []
+        },
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000f3",
+          "disabledPlans": []
+        }
+      ],
+      "proxyAddresses": [
+        "SMTP:ben@contoso.com",
+        "smtp:ben@contoso.onmicrosoft.com",
+        "SIP:ben@contoso.com"
+      ],
+      "licenseAssignmentStates": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "assignedByGroup": null,
+          "state": "Active",
+          "error": "None",
+          "disabledPlans": []
+        },
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "assignedByGroup": "bbbbbbbb-0000-4000-8000-000000000001",
+          "state": "Active",
+          "error": "None",
+          "disabledPlans": []
+        },
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000f3",
+          "assignedByGroup": "bbbbbbbb-0000-4000-8000-000000000001",
+          "state": "ActiveWithError",
+          "error": "CountViolation",
+          "disabledPlans": []
+        }
+      ],
+      "manager@delta": [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "aaaaaaaa-0000-4000-8000-000000000001"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "value": [
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000003",
+      "signInActivity": null
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+      "signInActivity": {
+        "lastSignInDateTime": "2025-07-01T00:00:00Z"
+      }
+    }
+  ]
+}

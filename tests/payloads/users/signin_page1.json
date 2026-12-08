@@ -1,0 +1,22 @@
+{
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/users?$select=id,signInActivity&$top=500&$skiptoken=s2",
+  "value": [
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "signInActivity": {
+        "lastSignInDateTime": "2026-12-01T09:00:00Z",
+        "lastNonInteractiveSignInDateTime": "2026-12-07T10:00:00Z",
+        "lastSuccessfulSignInDateTime": "2026-12-07T10:00:00Z",
+        "lastSignInRequestId": "r1"
+      }
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "signInActivity": {
+        "lastSignInDateTime": "2026-01-01T09:00:00Z",
+        "lastNonInteractiveSignInDateTime": null,
+        "lastSuccessfulSignInDateTime": "2026-01-01T09:00:00Z"
+      }
+    }
+  ]
+}

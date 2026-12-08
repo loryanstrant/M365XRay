@@ -59,9 +59,9 @@ keep customer branding, shown beside the M365 X-Ray marks.
 |---|---|
 | `organisation` | `id` = tenant ID (text), display name, tenant type, country letter code / country, city, state, preferred language, default usage location, created, directory sync enabled / last sync, Multi-Geo, partner tenant type, default domain, initial domain, verified domain count |
 | `verified_domains` | `name` (lower-cased, key), `tenant_id` → organisation, is default, is initial, type (Managed / Federated), capabilities (jsonb list) |
-| `users` | `id`, UPN, mail, display name, user type (Member/Guest), account enabled, job title, department, company, office, country, usage location, created, `manager_id` → users, last sign-in / last successful sign-in / last non-interactive, external user state (guests), creation type, has photo |
+| `users` | `id` (lower-case GUID text), UPN, mail, display / given name, surname, user type (Member/Guest), account enabled, job title, department, company, office, city, country, usage location, employee type, created, on-prem sync, external user state + change date (guests), creation type, `manager_id` (object ID, not an FK), `assigned_sku_ids` (sorted, tracked), last sign-in / last non-interactive / last successful sign-in, `sign_in_collected_at`. Tracked: account enabled, department, job title, manager, licences (migration 0010) |
 | `user_sponsors` | guest `user_id` → sponsor `user_id` (or group) |
-| `user_licences` | `user_id`, `sku_id`, assigned via group (`group_id` nullable), disabled plans |
+| `user_licences` | (`user_id` → users, `sku_id`) key, disabled plans, assigned directly, assigned by groups (list of group IDs), assignment state, assignment error (migration 0010) |
 | `licence_skus` | `sku_id`, part number, friendly name, capability status, enabled / suspended / warning / locked out, consumed, service plans |
 | `devices` | `id`, device ID, display name, OS, OS version, trust type, managed, compliant, MDM app ID, last sign-in, registered |
 | `device_owners` | `device_id`, `user_id` (registered owners and users) |

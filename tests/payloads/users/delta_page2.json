@@ -1,0 +1,84 @@
+{
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/users/delta?$deltatoken=token-1",
+  "value": [
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000003",
+      "userPrincipalName": "chloe@contoso.com",
+      "mail": "chloe@contoso.com",
+      "displayName": "Chloe Smith",
+      "givenName": "Chloe",
+      "surname": "Smith",
+      "userType": "Member",
+      "accountEnabled": true,
+      "jobTitle": "Account Executive",
+      "department": "Sales",
+      "companyName": "Contoso",
+      "officeLocation": "Sydney",
+      "city": "Sydney",
+      "country": "Australia",
+      "usageLocation": "AU",
+      "employeeType": "Employee",
+      "createdDateTime": "2024-02-01T03:04:05Z",
+      "onPremisesSyncEnabled": null,
+      "externalUserState": null,
+      "externalUserStateChangeDateTime": null,
+      "creationType": null,
+      "assignedLicenses": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000f3",
+          "disabledPlans": [
+            "C0FFEE00-0000-4000-8000-000000000001"
+          ]
+        }
+      ],
+      "proxyAddresses": [
+        "SMTP:chloe@contoso.com",
+        "smtp:chloe@contoso.onmicrosoft.com",
+        "SIP:chloe@contoso.com"
+      ],
+      "licenseAssignmentStates": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000f3",
+          "assignedByGroup": null,
+          "state": "Active",
+          "error": "None",
+          "disabledPlans": []
+        }
+      ],
+      "manager@delta": [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "aaaaaaaa-0000-4000-8000-000000000002"
+        }
+      ]
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+      "userPrincipalName": "guest_fabrikam.com#EXT#@contoso.onmicrosoft.com",
+      "mail": "gary@fabrikam.com",
+      "displayName": "Gary Guest",
+      "givenName": "Gary",
+      "surname": "Guest",
+      "userType": "Guest",
+      "accountEnabled": true,
+      "jobTitle": null,
+      "department": null,
+      "companyName": null,
+      "officeLocation": "Sydney",
+      "city": "Sydney",
+      "country": "Australia",
+      "usageLocation": "AU",
+      "employeeType": null,
+      "createdDateTime": "2024-02-01T03:04:05Z",
+      "onPremisesSyncEnabled": null,
+      "externalUserState": "Accepted",
+      "externalUserStateChangeDateTime": "2025-06-01T00:00:00.1234567Z",
+      "creationType": "Invitation",
+      "assignedLicenses": [],
+      "proxyAddresses": [
+        "SMTP:gary@fabrikam.com"
+      ],
+      "licenseAssignmentStates": []
+    }
+  ]
+}
