@@ -34,18 +34,30 @@ export interface AppConfig {
   adoption_group_id: string | null;
   admin_group_id: string | null;
   time_zone: string;
+  /** Microsoft Search region code (e.g. "AUS"), needed for app-only search. */
+  search_region: string | null;
   configured: boolean;
   updated_at: string | null;
   updated_by: string | null;
 }
 
+/** One collector's Graph permissions checked against the token. */
+export interface CollectorReadiness {
+  collector_id: string;
+  title: string;
+  phase: number;
+  permissions: { name: string; present: boolean }[];
+  ready: boolean;
+}
+
 /** POST /admin/test-connection. `roles` are the application permissions found
- *  in the token. */
+ *  in the token; `collectors` checks them per collector (empty without a token). */
 export interface TestConnectionResult {
   ok: boolean;
   token_acquired: boolean;
   roles: string[];
   detail: string | null;
+  collectors: CollectorReadiness[];
 }
 
 export interface JobRun {

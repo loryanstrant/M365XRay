@@ -2,6 +2,49 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Setup wizard and permissions (issue #3)
+
+**The setup script is served by the API, built from `shared/permissions.py`.** `GET
+/admin/setup-script?phase=n` returns the text; the wizard and the Setup guide fetch it, as they do
+the catalogue (`GET /admin/permissions`). There is no TypeScript copy to keep in step, so no
+generated constant and no drift test. *Lesson: when two surfaces must show the same thing, give
+them one URL, not two copies and a check.*
+
+**Phase 0–1 permissions (checked on Microsoft Learn 8 Dec 2026):** `Organization.Read.All`,
+`User.Read.All`, `AuditLog.Read.All`, `Group.Read.All`, `Device.Read.All`, `Bookings.Read.All`.
+Differences from the plan: `subscribedSkus` names `LicenseAssignment.Read.All` as least
+privileged but accepts `Organization.Read.All`, which is already needed, so nothing is added;
+`GroupMember.Read.All` is dropped because `Group.Read.All` (needed for the full group property
+set and for phase 3) already covers delta, owners and member counts; Bookings `calendarView`,
+`staffMembers` and business GET all accept `Bookings.Read.All` for application access, so the
+ReadWrite appointment permission isn't needed. The Learn tables for group list/delta oddly list
+`Group-NestingSupport.ReadWrite.All` as "least privileged"; it is a write permission and is
+ignored. *Lesson: least privilege is about the whole set the app holds, not each call on its own.*
+
+**Test connection judges only Graph app roles.** The per-collector report covers `graph` and
+`reference` collectors; Power BI and Power Platform (own setup), derived collectors, and
+collectors with no app-only route (OneNote, Loop) are left out rather than shown as ready.
+SharePoint `Sites.FullControl.All` is catalogued with `resource="sharepoint"` and never in the
+Graph script or report, because it can't appear in a Graph token. *Lesson: a readiness check
+must only claim what the token can actually show.*
+
+**The script is re-runnable and console-pasteable.** No `param()` block (it is pasted, not saved):
+`$DisplayName` and `$RedirectUri` sit at the top, the redirect URI pre-filled with this
+deployment's Entra callback. An app registration with the same display name is reused; Graph
+permissions and consent are merged, never replaced, so other resources and delegated scopes
+survive; each run adds a new 12-month secret. *Lesson: setup scripts get run twice — make the
+second run harmless.*
+
+**Microsoft Search region is validated against the Multi-Geo geography codes** (Learn,
+"Microsoft 365 Multi-Geo availability"), stored upper-case, optional until the phase 4 search
+collectors. *Lesson: validate a code where it is entered, not where it first fails.*
+
+**First-run intercept lives in `SetupGate`.** Admins on an unconfigured deployment are held on
+Settings, the Setup guide or About; non-admins see an empty state. Non-admins can't call
+`/admin/status`, so the gate reads `/auth/config`'s `entra_enabled`, which is the same
+credentials-present test. `/setup-guide` is an alias of `/help` for collector skip-reason links
+(`#connection`, `#permissions`, `#licences`, `#power-bi`, `#power-platform`). *Lesson: reuse a
+public signal rather than widening an admin endpoint.*
 ## 2026-12-08 — Demo-data framework (issue #8)
 
 **Whether demo data is loaded is derived from the rows, not stored.** Each generator declares a

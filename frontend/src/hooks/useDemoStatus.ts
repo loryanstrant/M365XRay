@@ -19,9 +19,10 @@ export function useDemoStatus(): { demoLoaded: boolean | null; refresh: () => vo
   const refresh = useCallback(() => {
     api<DemoStatus>("/metrics/demo-status")
       .then((s) => setDemoLoaded(Boolean(s?.demo_data)))
-      .catch(() => {
-        /* keep the last known state: a transient error must not hide the banner */
-      });
+      // Keep the last known state: a transient error must not hide the banner.
+      // With no answer yet, settle on "not loaded" so callers waiting on it
+      // (the setup gate) never hang.
+      .catch(() => setDemoLoaded((prev) => prev ?? false));
   }, []);
 
   useEffect(() => {

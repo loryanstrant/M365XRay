@@ -63,6 +63,8 @@ class AppConfigIn(BaseModel):
     adoption_group_id: str | None = None
     admin_group_id: str | None = None
     time_zone: str | None = None
+    # Validated against shared.permissions.SEARCH_REGIONS; blank clears it.
+    search_region: str | None = None
 
 
 class AppConfigOut(BaseModel):
@@ -73,9 +75,25 @@ class AppConfigOut(BaseModel):
     adoption_group_id: str | None = None
     admin_group_id: str | None = None
     time_zone: str = "UTC"
+    search_region: str | None = None
     configured: bool = False
     updated_at: datetime | None = None
     updated_by: str | None = None
+
+
+class PermissionPresenceOut(BaseModel):
+    name: str
+    present: bool
+
+
+class CollectorReadinessOut(BaseModel):
+    """One collector's Graph permissions, checked against the token's roles."""
+
+    collector_id: str
+    title: str
+    phase: int
+    permissions: list[PermissionPresenceOut] = []
+    ready: bool
 
 
 class TestConnectionOut(BaseModel):
@@ -84,6 +102,8 @@ class TestConnectionOut(BaseModel):
     # Application permissions the token actually carries, sorted.
     roles: list[str] = []
     detail: str | None = None
+    # Per collector, from shared.permissions. Empty when no token was acquired.
+    collectors: list[CollectorReadinessOut] = []
 
 
 # --- status -------------------------------------------------------------

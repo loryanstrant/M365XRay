@@ -53,6 +53,10 @@ class AppConfig(Base):
     admin_group_id: Mapped[str | None] = mapped_column(Text)
     # IANA zone used to show and schedule local times. One tenant-wide zone.
     time_zone: Mapped[str] = mapped_column(Text, default="UTC", server_default="UTC")
+    # Microsoft Search geography code (shared.permissions.SEARCH_REGIONS), e.g.
+    # "AUS". The Search API requires one when called with application
+    # permissions; only the phase 4 search collectors use it.
+    search_region: Mapped[str | None] = mapped_column(Text)
     # --- customer branding ---
     # Shown beside the product's own marks, never instead of them.
     org_display_name: Mapped[str | None] = mapped_column(Text)

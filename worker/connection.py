@@ -1,9 +1,9 @@
 """Building a Graph client from the stored settings, and testing it.
 
 The credentials live in ``app_config`` (client secret Fernet-encrypted) and are
-entered in Settings, never in the environment. Issue #3 extends the test into a
-per-collector permission report; for now it acquires a token and lists the
-application permissions (``roles``) the token actually carries.
+entered in Settings, never in the environment. The test acquires a token, lists
+the application permissions (``roles``) it actually carries, and checks them
+per collector against the catalogue in ``shared.permissions``.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import jwt
 from shared.config import settings
 from shared.crypto import decrypt
 from shared.models import AppConfig
+from shared.permissions import collector_report
 from worker.graph import GraphAuth, GraphClient
 
 
@@ -46,7 +47,13 @@ async def check_graph_connection(config: AppConfig) -> dict[str, Any]:
 
     Never raises: failures are reported in the result.
     """
-    result: dict[str, Any] = {"ok": False, "token_acquired": False, "roles": [], "detail": None}
+    result: dict[str, Any] = {
+        "ok": False,
+        "token_acquired": False,
+        "roles": [],
+        "detail": None,
+        "collectors": [],
+    }
     try:
         graph = build_graph_client(config)
     except NotConfiguredError as exc:
@@ -56,6 +63,7 @@ async def check_graph_connection(config: AppConfig) -> dict[str, Any]:
         token = await graph.acquire_token()
         result["token_acquired"] = True
         result["roles"] = token_roles(token)
+        result["collectors"] = collector_report(result["roles"])
         result["ok"] = True
         if not result["roles"]:
             result["detail"] = (

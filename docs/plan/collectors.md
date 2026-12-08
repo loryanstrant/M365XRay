@@ -4,6 +4,9 @@ Every collector, in build order. Endpoints and permissions are the **starting po
 original solution and [api-notes.md](api-notes.md); verify each against current Microsoft docs
 before building it, and update this page in the same PR when anything differs.
 
+The permission catalogue in code is `shared/permissions.py`; it feeds the setup script, the
+Setup guide and Test connection. Change it in the same PR as this page.
+
 Columns: **Depends on** = collectors whose current-state data this one reads.
 **Perms** = Microsoft Graph application permissions unless stated.
 
@@ -18,12 +21,12 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 | ID | Source / endpoint | Perms | Depends on | Notes |
 |---|---|---|---|---|
 | `reference.products` | Licensing CSV (`download.microsoft.com/…/Product names and service plan identifiers for licensing.csv`) | none | — | Monthly. Keep the last good copy if the download fails |
-| `licences.skus` | `GET /v1.0/subscribedSkus` | `Organization.Read.All` (⚠ verify least) | `reference.products` | Enabled / suspended / warning / locked out / consumed, service plans; friendly name from the CSV |
+| `licences.skus` | `GET /v1.0/subscribedSkus` | `Organization.Read.All` (accepted; least is `LicenseAssignment.Read.All`, not asked for because `Organization.Read.All` is already granted — checked 8 Dec 2026) | `reference.products` | Enabled / suspended / warning / locked out / consumed, service plans; friendly name from the CSV |
 | `entra.users` | `GET /v1.0/users/delta` with `$select` (id, UPN, mail, displayName, userType, accountEnabled, jobTitle, department, companyName, officeLocation, country, usageLocation, createdDateTime, assignedLicenses, proxyAddresses, manager); `signInActivity` via `GET /v1.0/users?$select=id,signInActivity` (page 500) | `User.Read.All`, `AuditLog.Read.All` | `tenant.organisation` | Members **and** guests in one table. Licence-required error → skip sign-in fields with a reason. Writes `user_licences`, `principals`, `manager_id`. 330k users: full delta once, then incremental |
 | `entra.guests` | `GET /v1.0/users/{id}/sponsors` (`$batch`) for guests; `externalUserState`, `creationType` | `User.Read.All` | `entra.users` | Sponsors only for guests; guest-specific derived state |
-| `entra.groups` | `GET /v1.0/groups/delta` with `$select` (incl. groupTypes, membershipRule, resourceProvisioningOptions, visibility, mailEnabled, securityEnabled, createdDateTime, expirationDateTime, assignedLabels); owners via `$batch` `groups/{id}/owners?$select=id`; counts via `groups/{id}/members/$count` and `…/members/microsoft.graph.user/$count?$filter=userType eq 'Guest'` (`ConsistencyLevel: eventual`) | `Group.Read.All`, `GroupMember.Read.All` | `entra.users` | Distribution / mail-enabled security groups have no owners in Graph (note in UI). `hideFromAddressLists` etc. need a per-group GET — phase 3 |
-| `entra.devices` | `GET /v1.0/devices?$select=id,deviceId,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,mdmAppId,approximateLastSignInDateTime,registrationDateTime` + `registeredOwners` / `registeredUsers` via `$batch` or `$expand` | `Device.Read.All` | `entra.users` | ⚠ verify `$expand=registeredOwners` limits at scale; devices/delta exists |
-| `bookings.businesses` | `GET /v1.0/solutions/bookingBusinesses` (≤500, use `query=` to split), `GET …/{id}`, `…/{id}/staffMembers`, `…/{id}/calendarView?start=&end=` for counts and last appointment | `Bookings.Read.All`; appointments ⚠ verify least privileged | `entra.users` | Created date and creator came from the business mailbox user object in the original |
+| `entra.groups` | `GET /v1.0/groups/delta` with `$select` (incl. groupTypes, membershipRule, resourceProvisioningOptions, visibility, mailEnabled, securityEnabled, createdDateTime, expirationDateTime, assignedLabels); owners via `$batch` `groups/{id}/owners?$select=id`; counts via `groups/{id}/members/$count` and `…/members/microsoft.graph.user/$count?$filter=userType eq 'Guest'` (`ConsistencyLevel: eventual`) | `Group.Read.All` (covers delta, owners and member counts; `GroupMember.Read.All` is redundant beside it — checked 8 Dec 2026) | `entra.users` | Distribution / mail-enabled security groups have no owners in Graph (note in UI). `hideFromAddressLists` etc. need a per-group GET — phase 3 |
+| `entra.devices` | `GET /v1.0/devices?$select=id,deviceId,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,mdmAppId,approximateLastSignInDateTime,registrationDateTime` + `registeredOwners` / `registeredUsers` via `$batch` or `$expand` | `Device.Read.All` (+ `User.Read.All` for owner details) | `entra.users` | ⚠ verify `$expand=registeredOwners` limits at scale; devices/delta exists |
+| `bookings.businesses` | `GET /v1.0/solutions/bookingBusinesses` (≤500, use `query=` to split), `GET …/{id}`, `…/{id}/staffMembers`, `…/{id}/calendarView?start=&end=` for counts and last appointment | `Bookings.Read.All` (accepted for application access on list, get, `staffMembers` and `calendarView` — checked 8 Dec 2026; no ReadWrite permission needed) | `entra.users` | Created date and creator came from the business mailbox user object in the original |
 
 ## Phase 2 — security
 

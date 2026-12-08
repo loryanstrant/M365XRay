@@ -1,90 +1,174 @@
-import { useState } from "react";
-import { APP_DISPLAY_NAME, REQUIRED_PERMISSIONS, SETUP_SCRIPT } from "../lib/setup";
+import { useEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
+import CopyButton from "../components/CopyButton";
+import { APP_DISPLAY_NAME, useSetupContent } from "../lib/setup";
 
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+const SCRIPT_PHASES = [0, 1, 2, 3, 4, 6, 7];
+
+function Card({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        } catch {
-          /* clipboard blocked — user can select manually */
-        }
-      }}
-      className="shrink-0 rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
-    >
-      {copied ? "Copied ✓" : label}
-    </button>
+    <div id={id} className="card scroll-mt-6 p-6">
+      <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">{title}</h3>
+      {children}
+    </div>
   );
 }
 
 export default function SetupGuidePage() {
+  const [phase, setPhase] = useState(1);
+  const { catalogue, script, error } = useSetupContent(phase);
+  const { hash } = useLocation();
+
+  // Collector skip reasons link to anchors here (#permissions, #licences …).
+  // The sections render once the catalogue has loaded, so scroll after that.
+  useEffect(() => {
+    if (!hash || !catalogue) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" });
+  }, [hash, catalogue]);
+
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="max-w-5xl space-y-8">
       <div>
         <h1 className="text-2xl font-bold">Setup guide</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          How to create the app registration M365 X-Ray uses to read your tenant, and what to
-          check when the connection test fails.
+          How to create the app registration {APP_DISPLAY_NAME} uses to read your tenant, which
+          permissions each phase needs, and what to check when the connection test fails.
         </p>
       </div>
 
-      <div className="card p-6">
-        <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Before you start
-        </h3>
+      {error && (
+        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-400">
+          ○ {error}
+        </div>
+      )}
+
+      <Card title="Before you start">
         <ul className="list-inside list-disc space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
           <li>
-            A <span className="font-medium">Global Administrator</span> (or Privileged Role
-            Administrator plus Application Administrator) to create the app registration and
-            grant admin consent.
+            A <span className="font-medium">Global Administrator</span> or{" "}
+            <span className="font-medium">Privileged Role Administrator</span> to grant admin
+            consent for application permissions. An Application Administrator can create the
+            registration but can&rsquo;t consent to Microsoft Graph application permissions.
           </li>
-          <li>PowerShell 7 with the Microsoft Graph SDK, if you want to script it.</li>
+          <li>
+            PowerShell 7 with the Microsoft Graph PowerShell SDK, if you use the script. The
+            older AzureAD and MSOnline modules aren&rsquo;t used: one is deprecated, the other
+            retired.
+          </li>
         </ul>
-      </div>
+      </Card>
 
-      <div className="card p-6">
-        <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Required Graph permissions
-        </h3>
+      <Card id="permissions" title="Application permissions by phase">
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-          These are <span className="font-medium">application</span> permissions, not
-          delegated. Each needs admin consent before the first run will return data.
+          These are Microsoft Graph <span className="font-medium">application</span> permissions,
+          not delegated ones, and each needs admin consent. {APP_DISPLAY_NAME} is built in
+          phases; grant a phase&rsquo;s permissions when you are ready to run its collectors.
+          Phases 0 and 1 are what can be run today; later phases are planned and may change as
+          each collector is checked against Microsoft&rsquo;s documentation.
         </p>
-        {/* TODO(issue #3): the phase 0–1 permission list goes in lib/setup.ts. */}
-        {REQUIRED_PERMISSIONS.length > 0 ? (
-          <div className="space-y-3">
-            {REQUIRED_PERMISSIONS.map((p) => (
-              <div
-                key={p.value}
-                className="rounded-md bg-slate-50 px-3 py-2.5 dark:bg-slate-900"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <code className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                    {p.value}
-                  </code>
-                  <CopyButton text={p.value} />
-                </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{p.why}</p>
+        {catalogue && (
+          <div className="space-y-6">
+            {catalogue.phases.map((ph) => (
+              <div key={ph.phase}>
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Phase {ph.phase} · {ph.title}
+                  {ph.phase > 1 && <span className="ml-1 font-normal normal-case">(planned)</span>}
+                </h4>
+                {ph.permissions.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                          <th className="py-2 pr-4 font-medium">Permission</th>
+                          <th className="py-2 pr-4 font-medium">Why</th>
+                          <th className="py-2 font-medium">Used by</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {ph.permissions.map((p) => (
+                          <tr key={p.name} className="border-b border-slate-100 align-top dark:border-slate-800">
+                            <td className="py-2 pr-4">
+                              <div className="flex items-center gap-2">
+                                <code className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                                  {p.name}
+                                </code>
+                                <CopyButton text={p.name} />
+                              </div>
+                              {p.resource !== "graph" && (
+                                <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                  ◐ {p.resource === "sharepoint" ? "SharePoint" : p.resource} permission
+                                  {p.optional ? ", optional" : ""}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
+                              {p.reason}
+                              {p.notes && (
+                                <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{p.notes}</div>
+                              )}
+                            </td>
+                            <td className="py-2">
+                              <div className="flex flex-wrap gap-1">
+                                {p.collectors.map((c) => (
+                                  <code
+                                    key={c}
+                                    className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                                  >
+                                    {c}
+                                  </code>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : ph.phase === 5 ? (
+                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                    No Graph permissions. Power BI and Power Platform are optional sources with
+                    their own setup — see{" "}
+                    <a href="#power-bi" className="underline">Power BI</a> and{" "}
+                    <a href="#power-platform" className="underline">Power Platform</a> below.
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    No new permissions — this phase reuses earlier ones.
+                  </p>
+                )}
               </div>
             ))}
           </div>
-        ) : (
-          <p className="rounded-md bg-slate-50 px-3 py-2.5 text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-            None yet. The permission list arrives with the first collectors; until then the
-            connection test only needs to acquire a token.
-          </p>
         )}
-      </div>
+      </Card>
 
-      <div className="card p-6">
-        <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Create the app registration manually
-        </h3>
+      <Card id="connection" title="Create the app registration with the script">
+        <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+          Creates {APP_DISPLAY_NAME} (or reuses an app registration with that name), adds the
+          permissions up to the phase you choose, grants admin consent, adds this
+          deployment&rsquo;s sign-in redirect URI, creates a client secret, and prints the
+          tenant ID, client ID and secret to paste into Settings. Re-run it with a later phase
+          to add that phase&rsquo;s permissions; each run creates a new secret.
+        </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            Permissions up to
+            <select value={phase} onChange={(e) => setPhase(Number(e.target.value))} className="input w-auto py-1">
+              {SCRIPT_PHASES.map((n) => (
+                <option key={n} value={n}>
+                  Phase {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          {script && <CopyButton text={script} label="Copy script" />}
+        </div>
+        <pre className="max-h-96 overflow-auto rounded-md bg-slate-900 p-3 text-xs leading-relaxed text-slate-100 dark:bg-slate-950 dark:text-slate-100">
+          <code>{script ?? "Loading…"}</code>
+        </pre>
+      </Card>
+
+      <Card title="Or create it in the Entra admin centre">
         <ol className="list-inside list-decimal space-y-2 text-sm text-slate-600 dark:text-slate-300">
           <li>
             Open{" "}
@@ -92,65 +176,125 @@ export default function SetupGuidePage() {
               href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false"
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-brand-600 underline dark:text-brand-500"
+              className="font-medium text-brand-600 underline dark:text-brand-400"
             >
               Entra → App registrations → New registration
             </a>
-            , name it <span className="font-medium">{APP_DISPLAY_NAME}</span>, keep the
-            defaults and select <span className="font-medium">Register</span>.
+            , name it <span className="font-medium">{APP_DISPLAY_NAME}</span>, choose{" "}
+            <span className="font-medium">single tenant</span> and select{" "}
+            <span className="font-medium">Register</span>.
           </li>
           <li>
-            Under <span className="font-medium">API permissions</span>, add the Graph
-            application permissions above, then choose{" "}
-            <span className="font-medium">Grant admin consent</span>.
+            Under <span className="font-medium">API permissions → Add a permission → Microsoft
+            Graph → Application permissions</span>, add the permissions for the phases you want.
           </li>
           <li>
-            Under <span className="font-medium">Certificates &amp; secrets</span>, create a
-            client secret and copy its <span className="font-medium">Value</span> straight
-            away — it is shown only once.
+            Select <span className="font-medium">Grant admin consent for your organisation</span>.
+            Every row should then show a green tick and &ldquo;Granted&rdquo; under Status.
+          </li>
+          <li>
+            Under <span className="font-medium">Certificates &amp; secrets</span>, create a client
+            secret and copy its <span className="font-medium">Value</span> straight away — it is
+            shown only once. Note its expiry date.
+          </li>
+          <li>
+            For Entra sign-in to {APP_DISPLAY_NAME}, under{" "}
+            <span className="font-medium">Authentication → Web</span>, add the redirect URI shown
+            in Settings.
           </li>
           <li>
             From <span className="font-medium">Overview</span>, copy the{" "}
             <span className="font-medium">Directory (tenant) ID</span> and{" "}
-            <span className="font-medium">Application (client) ID</span>.
-          </li>
-          <li>
-            Paste all three into <span className="font-medium">Settings</span>, then{" "}
-            <span className="font-medium">Save</span> and{" "}
+            <span className="font-medium">Application (client) ID</span>, paste them and the
+            secret into Settings, then <span className="font-medium">Save</span> and{" "}
             <span className="font-medium">Test connection</span>.
           </li>
         </ol>
-      </div>
+      </Card>
 
-      <div className="card p-6">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            Or script it
-          </h3>
-          <CopyButton text={SETUP_SCRIPT} label="Copy script" />
-        </div>
-        <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
-          This does the whole registration in one pass — resolves the permission IDs by
-          name, creates the app, grants consent, and prints the three values you need.
+      <Card id="licences" title="Licences some data needs">
+        <ul className="list-inside list-disc space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <li>
+            <span className="font-medium">Entra ID P1 or P2</span> for users&rsquo; last sign-in
+            dates, service principal sign-in activity and sensitivity labels on groups. Without
+            it those collectors still run, and the affected columns show as not available in
+            this tenant rather than empty.
+          </li>
+          <li>
+            Entra ID P2 for eligible (PIM) admin role assignments. Without it, active
+            assignments are still collected.
+          </li>
+        </ul>
+      </Card>
+
+      <Card id="power-bi" title="Power BI (optional)">
+        <ol className="list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <li>Create an Entra ID security group and add the {APP_DISPLAY_NAME} service principal to it.</li>
+          <li>
+            In the Fabric admin portal → Tenant settings → Admin API settings, turn on{" "}
+            <span className="font-medium">Service principals can access read-only admin APIs</span>{" "}
+            for that group.
+          </li>
+          <li>
+            Don&rsquo;t add Power BI permissions to the app registration: an app with
+            admin-consented Power BI permissions is refused by the admin APIs.
+          </li>
+        </ol>
+      </Card>
+
+      <Card id="power-platform" title="Power Platform (optional)">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Give the {APP_DISPLAY_NAME} service principal the <span className="font-medium">Reader</span>{" "}
+          role through a Power Platform role assignment (in preview at the time of writing). No
+          Graph permission is involved. The exact steps are confirmed when the phase 5
+          collectors are built.
         </p>
-        <pre className="max-h-96 overflow-auto rounded-md bg-slate-900 p-3 text-xs leading-relaxed text-slate-100">
-          <code>{SETUP_SCRIPT}</code>
-        </pre>
-      </div>
+      </Card>
 
-      <div className="card p-6">
-        <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Troubleshooting
-        </h3>
+      <Card title="About admin consent">
+        <ul className="list-inside list-disc space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <li>
+            Application permissions apply to the whole tenant, with no signed-in user, so they
+            always need admin consent. {APP_DISPLAY_NAME} only ever asks for read permissions.
+          </li>
+          <li>
+            Adding a permission is not enough on its own: until consent is granted it isn&rsquo;t
+            in the token, and Test connection shows it as ○ missing.
+          </li>
+          <li>
+            A new permission can take a few minutes to appear in tokens. If Test connection still
+            shows it missing straight after consent, wait and test again.
+          </li>
+        </ul>
+      </Card>
+
+      <Card title="Troubleshooting">
         <dl className="space-y-3 text-sm">
           <div>
             <dt className="font-medium text-slate-800 dark:text-slate-100">
-              403 or &quot;Insufficient privileges&quot;
+              Test connection says a permission is missing
             </dt>
             <dd className="text-slate-600 dark:text-slate-300">
-              Admin consent was not granted, or it was granted for delegated rather than
-              application permissions. Re-check the API permissions blade — every entry
-              should show a green tick under Status.
+              Consent wasn&rsquo;t granted, or the permission was added as delegated rather than
+              application. Re-run the script, or check the API permissions blade: the type must
+              say Application and the status Granted.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium text-slate-800 dark:text-slate-100">
+              AADSTS7000215: invalid client secret
+            </dt>
+            <dd className="text-slate-600 dark:text-slate-300">
+              The secret was mistyped, or the secret ID was pasted instead of its value. Create a
+              new secret and save it in Settings.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium text-slate-800 dark:text-slate-100">
+              Microsoft couldn&rsquo;t find that tenant
+            </dt>
+            <dd className="text-slate-600 dark:text-slate-300">
+              The tenant ID must be the directory GUID or yourtenant.onmicrosoft.com.
             </dd>
           </div>
           <div>
@@ -158,7 +302,19 @@ export default function SetupGuidePage() {
               Authentication fails after a while
             </dt>
             <dd className="text-slate-600 dark:text-slate-300">
-              Client secrets expire. Create a new one and update it in Settings.
+              Client secrets expire (the script makes them last 12 months). Create a new one and
+              update it in Settings.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium text-slate-800 dark:text-slate-100">
+              Which Microsoft Search region do I choose?
+            </dt>
+            <dd className="text-slate-600 dark:text-slate-300">
+              Your tenant&rsquo;s SharePoint data location, for example AUS, EUR, GBR or NAM.
+              Searching with application permissions needs it. It&rsquo;s the{" "}
+              <code className="text-xs">dataLocationCode</code> of your root site&rsquo;s site
+              collection in Microsoft Graph.
             </dd>
           </div>
           <div>
@@ -166,12 +322,12 @@ export default function SetupGuidePage() {
               Where do I see what happened on the last run?
             </dt>
             <dd className="text-slate-600 dark:text-slate-300">
-              <span className="font-medium">Run history</span> lists every collection with
-              its status and any error detail, and the About page shows data freshness.
+              <span className="font-medium">Run history</span> lists every collection with its
+              status and any error or skip reason.
             </dd>
           </div>
         </dl>
-      </div>
+      </Card>
     </div>
   );
 }

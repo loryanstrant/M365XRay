@@ -1,0 +1,428 @@
+"""The application permissions M365 X-Ray needs, by phase and collector.
+
+One static catalogue drives the setup script (``shared.setup_script``), the
+Setup guide's permission table, and the per-collector report from *Test
+connection*. Edit it here and every one of those follows.
+
+Phase 0–1 entries were checked against the Microsoft Learn permission tables of
+the endpoints each collector calls on 8 December 2026 (see ``DECISIONS.md``).
+Later phases are the plan from ``docs/plan/collectors.md``; each collector's
+issue re-checks its own entries before it is built.
+
+A permission's ``phase`` is the phase that first needs it, so an admin can grant
+incrementally: phase *n* needs :func:`required_up_to` ``(n)``. ``collectors``
+lists every planned collector that uses it, in any phase.
+
+The collector framework declares ``permissions=[...]`` per collector on its own;
+a test cross-checks the two once collectors exist.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+#: Microsoft Graph's well-known application ID (the resource for every
+#: ``resource="graph"`` permission below).
+GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
+
+#: Highest phase in the plan.
+MAX_PHASE = 7
+
+PHASE_TITLES: dict[int, str] = {
+    0: "Scaffold",
+    1: "Foundations",
+    2: "Security",
+    3: "Groups and Teams",
+    4: "SharePoint and OneDrive",
+    5: "Power Platform and Power BI",
+    6: "Usage reports",
+    7: "Later",
+}
+
+# Microsoft Graph permission values: dotted words, optionally hyphenated
+# (``Group-Conversation.Read.All``). Nothing else is a valid app role value.
+PERMISSION_NAME_RE = re.compile(r"^[A-Z][A-Za-z]*(-[A-Z][A-Za-z]*)?(\.[A-Z][A-Za-z]*)+$")
+
+
+@dataclass(frozen=True)
+class PlannedCollector:
+    """A collector from ``docs/plan/collectors.md``.
+
+    ``source`` decides how readiness is judged: ``graph`` collectors need the
+    Graph app roles listed against them; ``reference`` and ``derived`` need none;
+    ``powerbi`` and ``powerplatform`` have their own setup (not Graph app roles);
+    ``unavailable`` has no app-only route today.
+    """
+
+    id: str
+    title: str
+    phase: int
+    source: str = "graph"
+
+
+@dataclass(frozen=True)
+class Permission:
+    """One application permission and why M365 X-Ray asks for it."""
+
+    name: str
+    phase: int
+    collectors: list[str]
+    reason: str
+    #: ``graph`` for Microsoft Graph app roles. Anything else (``sharepoint``)
+    #: is granted on another resource, so it never appears in a Graph token and
+    #: the setup script leaves it out.
+    resource: str = "graph"
+    #: Optional permissions are listed for completeness but don't block a
+    #: collector's readiness (it degrades instead).
+    optional: bool = False
+    notes: str = field(default="")
+
+
+COLLECTORS: list[PlannedCollector] = [
+    # Phase 0
+    PlannedCollector("tenant.organisation", "Organisation", 0),
+    # Phase 1 — foundations
+    PlannedCollector("reference.products", "Licence product names", 1, "reference"),
+    PlannedCollector("licences.skus", "Licences", 1),
+    PlannedCollector("entra.users", "Users", 1),
+    PlannedCollector("entra.guests", "Guests", 1),
+    PlannedCollector("entra.groups", "Groups", 1),
+    PlannedCollector("entra.devices", "Devices", 1),
+    PlannedCollector("bookings.businesses", "Bookings", 1),
+    # Phase 2 — security
+    PlannedCollector("reference.permissions", "Permission names", 2),
+    PlannedCollector("entra.role_assignments", "Admin roles", 2),
+    PlannedCollector("entra.applications", "App registrations", 2),
+    PlannedCollector("entra.service_principals", "Service principals", 2),
+    PlannedCollector("entra.cross_tenant", "Cross-tenant access", 2),
+    # Phase 3 — groups and Teams
+    PlannedCollector("groups.details", "Group details", 3),
+    PlannedCollector("teams.teams", "Teams", 3),
+    PlannedCollector("teams.channels", "Channels", 3),
+    PlannedCollector("teams.shared_channels", "Shared channels", 3),
+    PlannedCollector("teams.external_tenants", "External tenants", 3),
+    PlannedCollector("teams.apps_catalogue", "Teams app catalogue", 3),
+    PlannedCollector("teams.installed_apps", "Teams installed apps", 3),
+    PlannedCollector("groups.planner", "Planner", 3),
+    PlannedCollector("groups.onenote", "OneNote", 3, "unavailable"),
+    PlannedCollector("groups.mailbox_activity", "Group mailbox activity", 3),
+    PlannedCollector("groups.activity", "Group activity", 3, "derived"),
+    # Phase 4 — SharePoint and OneDrive
+    PlannedCollector("sharepoint.sites", "SharePoint sites", 4),
+    PlannedCollector("sharepoint.lists", "SharePoint lists", 4),
+    PlannedCollector("sharepoint.media_files", "Media files", 4),
+    PlannedCollector("onedrive.accounts", "OneDrive accounts", 4),
+    PlannedCollector("onedrive.files", "Loop, Whiteboard and Lists files", 4),
+    PlannedCollector("exchange.calendar_permissions", "Calendar sharing", 4),
+    # Phase 5 — optional sources with their own setup
+    PlannedCollector("powerplatform.environments", "Power Platform environments", 5, "powerplatform"),
+    PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
+    PlannedCollector("powerplatform.flows", "Power Automate flows", 5, "powerplatform"),
+    PlannedCollector("powerbi.inventory", "Power BI inventory", 5, "powerbi"),
+    PlannedCollector("powerbi.widely_shared", "Power BI widely shared", 5, "powerbi"),
+    PlannedCollector("powerbi.item_access", "Power BI item access", 5, "powerbi"),
+    # Phase 6 — usage reports
+    PlannedCollector("usage.teams_user", "Teams user activity", 6),
+    PlannedCollector("usage.teams_team", "Teams team activity", 6),
+    PlannedCollector("usage.teams_device", "Teams device usage", 6),
+    PlannedCollector("usage.mailbox", "Mailbox usage", 6),
+    PlannedCollector("usage.onedrive_activity", "OneDrive activity", 6),
+    PlannedCollector("usage.sharepoint_activity", "SharePoint activity", 6),
+    PlannedCollector("usage.sharepoint_site", "SharePoint site usage", 6),
+    PlannedCollector("usage.forms", "Forms activity", 6),
+    PlannedCollector("usage.engage_user", "Viva Engage user activity", 6),
+    PlannedCollector("usage.engage_community", "Viva Engage community activity", 6),
+    PlannedCollector("usage.m365_apps", "Microsoft 365 apps usage", 6),
+    PlannedCollector("usage.m365_groups", "Microsoft 365 groups activity", 6),
+    PlannedCollector("users.profile_extras", "Profile photo and To Do", 6),
+    # Phase 7 — later
+    PlannedCollector("security.secure_score", "Secure Score", 7),
+    PlannedCollector("sharepoint.sharing", "Sharing and permissions", 7),
+    PlannedCollector("powerplatform.agents", "Copilot Studio agents", 7, "powerplatform"),
+    PlannedCollector("loop.workspaces", "Loop workspaces", 7, "unavailable"),
+    PlannedCollector("powerplatform.dlp", "Power Platform DLP policies", 7, "powerplatform"),
+]
+
+_USAGE = [c.id for c in COLLECTORS if c.id.startswith("usage.")]
+
+PERMISSIONS: list[Permission] = [
+    # --- Phase 0 ------------------------------------------------------------
+    Permission(
+        "Organization.Read.All", 0, ["tenant.organisation", "licences.skus"],
+        "Reads your organisation's name, verified domains and country, and the "
+        "licence subscriptions you have bought.",
+        notes="Least privileged for GET /organization. GET /subscribedSkus lists "
+        "LicenseAssignment.Read.All as least privileged but accepts this one, which "
+        "is already granted, so no extra permission is asked for.",
+    ),
+    # --- Phase 1 ------------------------------------------------------------
+    Permission(
+        "User.Read.All", 1,
+        ["entra.users", "entra.guests", "entra.groups", "entra.devices", "users.profile_extras"],
+        "Reads every user and guest: profile, licences, manager and guest sponsors, "
+        "and the people who own groups and devices.",
+        notes="Least privileged for users/delta, users/{id}/sponsors and the "
+        "user cast in group member counts.",
+    ),
+    Permission(
+        "AuditLog.Read.All", 1, ["entra.users", "entra.service_principals"],
+        "Reads last sign-in dates, so inactive accounts can be found.",
+        notes="Needed with User.Read.All for signInActivity, which also needs "
+        "Entra ID P1 or P2. Without the licence the sign-in columns are skipped.",
+    ),
+    Permission(
+        "Group.Read.All", 1, ["entra.groups", "groups.details"],
+        "Reads every group, its settings, owners and member counts.",
+        notes="Covers groups/delta, owners and members/$count. GroupMember.Read.All "
+        "is not asked for as well: Group.Read.All already includes it.",
+    ),
+    Permission(
+        "Device.Read.All", 1, ["entra.devices"],
+        "Reads Entra ID devices and their registered owners and users.",
+    ),
+    Permission(
+        "Bookings.Read.All", 1, ["bookings.businesses"],
+        "Reads Bookings calendars, their staff and appointment counts.",
+        notes="Accepted for application access on bookingBusinesses list and get, "
+        "staffMembers and calendarView, so the ReadWrite appointment permission "
+        "isn't needed.",
+    ),
+    # --- Phase 2 ------------------------------------------------------------
+    Permission(
+        "Application.Read.All", 2,
+        ["reference.permissions", "entra.applications", "entra.service_principals"],
+        "Reads app registrations, service principals, their credentials and the "
+        "permissions granted to them.",
+    ),
+    Permission(
+        "RoleManagement.Read.Directory", 2, ["entra.role_assignments"],
+        "Reads who holds Entra ID admin roles, active and eligible.",
+    ),
+    Permission(
+        "Policy.Read.All", 2, ["entra.cross_tenant"],
+        "Reads cross-tenant access settings for partner organisations.",
+    ),
+    Permission(
+        "CrossTenantInformation.ReadBasic.All", 2, ["entra.cross_tenant"],
+        "Looks up the names of partner tenants.",
+    ),
+    # --- Phase 3 ------------------------------------------------------------
+    Permission(
+        "Sites.Read.All", 3,
+        ["groups.details", "sharepoint.sites", "sharepoint.lists", "sharepoint.sharing"],
+        "Reads SharePoint sites and lists, and links groups to their sites.",
+    ),
+    Permission(
+        "Team.ReadBasic.All", 3, ["teams.teams"],
+        "Lists Teams and their basic properties.",
+    ),
+    Permission(
+        "TeamSettings.Read.All", 3, ["teams.teams"],
+        "Reads Teams settings such as archived state.",
+    ),
+    Permission(
+        "Channel.ReadBasic.All", 3, ["teams.channels"],
+        "Lists every channel in every team.",
+    ),
+    Permission(
+        "Files.Read.All", 3,
+        ["teams.channels", "sharepoint.media_files", "onedrive.files", "sharepoint.sharing"],
+        "Finds channel file folders and searches for Loop, Whiteboard and media files.",
+        notes="Search with application permissions needs the Microsoft Search region.",
+    ),
+    Permission(
+        "ChannelMember.Read.All", 3, ["teams.shared_channels"],
+        "Reads members of shared channels, including people from other organisations.",
+    ),
+    Permission(
+        "CrossTenantUserProfileSharing.Read.All", 3, ["teams.external_tenants"],
+        "Reads which external tenants users share channel profiles with.",
+    ),
+    Permission(
+        "AppCatalog.Read.All", 3, ["teams.apps_catalogue"],
+        "Reads the Teams app catalogue.",
+    ),
+    Permission(
+        "TeamsAppInstallation.ReadForTeam.All", 3, ["teams.installed_apps"],
+        "Reads the apps installed in each team.",
+    ),
+    Permission(
+        "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
+        "Reads Planner plans, buckets and task counts.",
+    ),
+    Permission(
+        "Group-Conversation.Read.All", 3, ["groups.mailbox_activity"],
+        "Reads when each group mailbox last received mail.",
+    ),
+    # --- Phase 4 ------------------------------------------------------------
+    Permission(
+        "Reports.Read.All", 4,
+        ["sharepoint.sites", "onedrive.accounts", "sharepoint.sharing", *_USAGE],
+        "Reads Microsoft 365 usage reports: storage, activity and file counts.",
+    ),
+    Permission(
+        "Calendars.Read", 4, ["exchange.calendar_permissions"],
+        "Reads who each mailbox calendar is shared with.",
+        notes="Broad: it can read every calendar's events. Consider an Exchange "
+        "application access policy to limit it.",
+    ),
+    Permission(
+        "Sites.FullControl.All", 4, ["sharepoint.sites"],
+        "SharePoint admin API, only if hub and sharing settings per site are needed.",
+        resource="sharepoint", optional=True,
+        notes="A SharePoint (not Graph) permission that needs certificate sign-in. "
+        "Not added by the setup script.",
+    ),
+    # --- Phase 6 ------------------------------------------------------------
+    Permission(
+        "ReportSettings.Read.All", 6, _USAGE,
+        "Checks whether usage reports conceal names, so joins can be explained.",
+    ),
+    # --- Phase 7 ------------------------------------------------------------
+    Permission(
+        "SecurityEvents.Read.All", 7, ["security.secure_score"],
+        "Reads Secure Score and its control profiles.",
+    ),
+]
+
+#: Microsoft 365 Multi-Geo geography codes (Microsoft Learn, "Microsoft 365
+#: Multi-Geo availability", checked 8 December 2026). The Microsoft Search API
+#: requires one of these as ``region`` when it is called with application
+#: permissions; a tenant's own value is ``siteCollection.dataLocationCode``.
+SEARCH_REGIONS: dict[str, str] = {
+    "APC": "Asia-Pacific",
+    "ARE": "United Arab Emirates",
+    "AUS": "Australia",
+    "AUT": "Austria",
+    "BRA": "Brazil",
+    "CAN": "Canada",
+    "CHE": "Switzerland",
+    "CHL": "Chile",
+    "DEU": "Germany",
+    "DNK": "Denmark",
+    "ESP": "Spain",
+    "EUR": "Europe",
+    "FRA": "France",
+    "GBR": "United Kingdom",
+    "IDN": "Indonesia",
+    "IND": "India",
+    "ISR": "Israel",
+    "ITA": "Italy",
+    "JPN": "Japan",
+    "KOR": "Korea",
+    "MEX": "Mexico",
+    "MYS": "Malaysia",
+    "NAM": "North America",
+    "NOR": "Norway",
+    "NZL": "New Zealand",
+    "POL": "Poland",
+    "QAT": "Qatar",
+    "SWE": "Sweden",
+    "TWN": "Taiwan",
+    "ZAF": "South Africa",
+}
+
+
+def normalise_search_region(value: str | None) -> str | None:
+    """Upper-case and validate a search region. Blank means "not set".
+
+    Raises ``ValueError`` with a sentence for the admin when it isn't a code.
+    """
+    code = (value or "").strip().upper()
+    if not code:
+        return None
+    if code not in SEARCH_REGIONS:
+        raise ValueError(
+            f"“{value.strip()}” isn't a Microsoft Search region. Use a code such as "
+            "AUS, EUR, GBR or NAM."
+        )
+    return code
+
+
+# --- lookups ------------------------------------------------------------------
+_COLLECTORS_BY_ID = {c.id: c for c in COLLECTORS}
+
+
+def for_phase(phase: int) -> list[Permission]:
+    """Permissions first needed in ``phase``."""
+    return [p for p in PERMISSIONS if p.phase == phase]
+
+
+def required_up_to(phase: int, *, resource: str | None = None) -> list[Permission]:
+    """Everything needed to run every collector up to and including ``phase``."""
+    return [
+        p for p in PERMISSIONS
+        if p.phase <= phase and (resource is None or p.resource == resource)
+    ]
+
+
+def permissions_for(collector_id: str, *, include_optional: bool = False) -> list[Permission]:
+    """The Graph permissions one collector needs, in catalogue order."""
+    return [
+        p for p in PERMISSIONS
+        if collector_id in p.collectors
+        and p.resource == "graph"
+        and (include_optional or not p.optional)
+    ]
+
+
+def collector(collector_id: str) -> PlannedCollector | None:
+    return _COLLECTORS_BY_ID.get(collector_id)
+
+
+def collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE) -> list[dict[str, Any]]:
+    """Per-collector readiness for the roles a token carries.
+
+    Only collectors judged by Graph app roles (``graph`` and ``reference``
+    sources) are listed; the optional sources have their own setup.
+    """
+    held = set(roles)
+    out: list[dict[str, Any]] = []
+    for c in COLLECTORS:
+        if c.phase > max_phase or c.source not in ("graph", "reference"):
+            continue
+        perms = [{"name": p.name, "present": p.name in held} for p in permissions_for(c.id)]
+        out.append(
+            {
+                "collector_id": c.id,
+                "title": c.title,
+                "phase": c.phase,
+                "permissions": perms,
+                "ready": all(p["present"] for p in perms),
+            }
+        )
+    return out
+
+
+def catalogue() -> dict[str, Any]:
+    """The whole catalogue as JSON for the Setup guide and the wizard."""
+    phases = []
+    for n in range(MAX_PHASE + 1):
+        phases.append(
+            {
+                "phase": n,
+                "title": PHASE_TITLES[n],
+                "permissions": [
+                    {
+                        "name": p.name,
+                        "reason": p.reason,
+                        "collectors": p.collectors,
+                        "resource": p.resource,
+                        "optional": p.optional,
+                        "notes": p.notes or None,
+                    }
+                    for p in for_phase(n)
+                ],
+                "collectors": [
+                    {"id": c.id, "title": c.title, "source": c.source}
+                    for c in COLLECTORS
+                    if c.phase == n
+                ],
+            }
+        )
+    return {
+        "graph_app_id": GRAPH_APP_ID,
+        "phases": phases,
+        "search_regions": [{"code": k, "label": v} for k, v in sorted(SEARCH_REGIONS.items())],
+    }
