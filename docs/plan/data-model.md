@@ -1,0 +1,101 @@
+# Data model
+
+This is the target shape, not a frozen schema. Columns are indicative; Claude Code designs the
+exact columns per collector, keeps them in Alembic migrations, and updates this page when it
+does. All object tables carry `raw_json jsonb` (the trimmed source payload, for fields not yet
+modelled), `first_seen_run_id`, `last_seen_run_id`, `deleted_at`, and `updated_at`.
+
+**Keys.** Entra object IDs (`uuid`) for directory objects; Graph IDs for everything else
+(`text`). Every reference to a person is a `user_id` foreign key to `users.id` (which also holds
+guests). Many-to-many relationships are link tables — never delimited strings.
+
+## Platform
+
+| Table | Purpose |
+|---|---|
+| `app_config` | Tenant ID, client ID, encrypted secret, role group IDs, schedule, retention, thresholds, optional-source settings |
+| `app_users` | Local accounts (break-glass admin) |
+| `collection_runs` | One row per run: trigger (schedule / manual / single collector), start, end, status |
+| `collector_runs` | One row per collector per run: status, counts, API calls, throttling waits, error or skip reason |
+| `collector_state` | Per collector: enabled, schedule override, checkpoint, delta link, last success |
+| `run_metrics` | `(run_id, metric, dimension, value)` aggregates for trends |
+| `object_changes` | `(run_id, object_type, object_id, change, field, old, new)` change log |
+| `principals` | Identifier → object ID resolution (UPN, SMTP, proxy addresses, OneDrive URL) |
+| `concerns` | `(check_id, object_type, object_id, severity, evidence jsonb, run_id)` — rebuilt by derive |
+| `reference_products` | Microsoft licensing CSV: SKU ID / string ID → product and service plan friendly names |
+| `reference_permissions` | Graph (and other first-party API) permission catalogue: resource app, ID, value, type, description |
+
+## Directory (phases 1–2)
+
+| Table | Key columns |
+|---|---|
+| `organisation` | tenant ID, display name, verified domains, default domain, country, created |
+| `users` | `id`, UPN, mail, display name, user type (Member/Guest), account enabled, job title, department, company, office, country, usage location, created, `manager_id` → users, last sign-in / last successful sign-in / last non-interactive, external user state (guests), creation type, has photo |
+| `user_sponsors` | guest `user_id` → sponsor `user_id` (or group) |
+| `user_licences` | `user_id`, `sku_id`, assigned via group (`group_id` nullable), disabled plans |
+| `licence_skus` | `sku_id`, part number, friendly name, capability status, enabled / suspended / warning / locked out, consumed, service plans |
+| `devices` | `id`, device ID, display name, OS, OS version, trust type, managed, compliant, MDM app ID, last sign-in, registered |
+| `device_owners` | `device_id`, `user_id` (registered owners and users) |
+| `groups` | `id`, display name, description, mail, mail-enabled, security-enabled, unified (M365), dynamic + rule, visibility, created, expiry, team-enabled, Viva Engage, sensitivity label, hidden from GAL / Outlook, allow external senders, owner / member / guest counts |
+| `group_owners` | `group_id`, `principal_id`, principal type |
+| `group_members` | Optional, phase 3+ only if needed (counts on `groups` first; full membership at 330k users is expensive) |
+| `bookings_businesses` | ID, display name, email, created, is published, appointment count, last appointment, creator `user_id` |
+| `bookings_staff` | business ID, `user_id` / email, role, availability |
+| `role_definitions` | ID, display name, built-in, privileged |
+| `role_assignments` | role ID, principal ID + type (user / group / service principal), kind (active / eligible), scope, start, end, member type (direct / group) |
+| `applications` | object ID, app ID, display name, created, sign-in audience, publisher domain, notes |
+| `application_credentials` | app object ID, key ID, type (secret / certificate), display name, start, end |
+| `application_owners` | app object ID, principal ID + type |
+| `application_required_permissions` | app object ID, resource app ID, permission ID, type (Role / Scope) |
+| `service_principals` | object ID, app ID, display name, type, publisher, verified publisher, owner tenant, enabled, created, tags, last sign-in (by kind) |
+| `service_principal_owners` | SP ID, principal ID + type |
+| `oauth2_grants` | client SP ID, resource SP ID, consent type (AllPrincipals / Principal), `user_id`, scopes |
+| `app_role_assignments` | SP ID (principal), resource SP ID, app role ID — application permissions actually granted |
+| `cross_tenant_partners` | tenant ID, name, default domain, B2B direct connect / collaboration settings |
+
+## Collaboration (phase 3)
+
+| Table | Key columns |
+|---|---|
+| `teams` | `group_id`, archived, member settings, guest settings, fun settings, web URL |
+| `channels` | ID, `team_id`, display name, membership type (standard / private / shared), created, files folder URL, `site_id` |
+| `channel_shared_with` | channel ID, host team ID, shared-with team ID / tenant ID |
+| `channel_external_members` | channel ID, external user ID, tenant ID, display name |
+| `user_external_tenants` | `user_id`, external tenant ID (shared channels our users belong to) |
+| `teams_apps` | catalogue app ID, external ID, display name, distribution method, publisher, Entra app ID, permissions (RSC) |
+| `team_installed_apps` | `team_id`, app ID, version |
+| `planner_plans` | ID, `group_id`, title, created, bucket count, task count, open task count, last task created |
+| `onenote_notebooks` | ID, owner (group / user), display name, created, last modified, section count, page count |
+| `group_activity` | `group_id`, last activity per workload (mail, Teams, site, files, Planner, OneNote, Engage), derived state |
+
+## Content (phase 4)
+
+| Table | Key columns |
+|---|---|
+| `sites` | ID, URL, title, template, created, `group_id`, hub site ID, is hub, sharing capability, sensitivity label, storage used / quota, file count, page views, last activity, archive status, locked state |
+| `lists` | ID, `site_id`, title, template, item count, last item modified, hidden |
+| `onedrive_accounts` | `user_id`, site URL, storage used / allocated, file count, active file count, last activity |
+| `drive_files` | ID, drive / site ID, name, kind (loop / whiteboard / list / video …), size, created by `user_id`, created, modified — only the kinds the plan collects |
+| `calendar_permissions` | `user_id`, shared with (email, `user_id` if internal, domain), role |
+
+## Power Platform and Power BI (phase 5)
+
+| Table | Key columns |
+|---|---|
+| `pp_environments` | ID, display name, type, region, default, created, created by, Dataverse URL, security group, managed |
+| `pp_apps` | ID, environment ID, display name, type (canvas / model-driven), owner `user_id`, created, modified, shared with count |
+| `pp_flows` | ID, environment ID, display name, state, trigger type, owner `user_id`, created, modified |
+| `pbi_workspaces` | ID, name, type, state, capacity, on dedicated capacity |
+| `pbi_workspace_access` | workspace ID, principal, type, access right |
+| `pbi_items` | ID, workspace ID, kind (report / semantic model / dashboard / dataflow / app / Fabric item), name, created by `user_id`, modified, endorsement, sensitivity label |
+| `pbi_item_access` | item ID, principal, type, access right |
+| `pbi_datasources` | semantic model ID, type, server, database, path, gateway ID |
+| `pbi_widely_shared` | item ID, share type (published to web / whole organisation), shared by `user_id` |
+
+## Usage (phase 6)
+
+One table per Graph usage report, keyed on the object (`user_id`, `group_id`, `site_id`) and
+`report_refresh_date`, appended per run and pruned by retention: `usage_teams_user`,
+`usage_teams_team`, `usage_teams_device`, `usage_mailbox`, `usage_onedrive_activity`,
+`usage_onedrive_storage`, `usage_sharepoint_activity`, `usage_sharepoint_site`, `usage_forms`,
+`usage_engage_user`, `usage_engage_community`, `usage_m365_apps`, `usage_m365_groups`.

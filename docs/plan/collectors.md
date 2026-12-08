@@ -1,0 +1,105 @@
+# Collector catalogue
+
+Every collector, in build order. Endpoints and permissions are the **starting position** from the
+original solution and [api-notes.md](api-notes.md); verify each against current Microsoft docs
+before building it, and update this page in the same PR when anything differs.
+
+Columns: **Depends on** = collectors whose current-state data this one reads.
+**Perms** = Microsoft Graph application permissions unless stated.
+
+## Phase 0
+
+| ID | Source / endpoint | Perms | Depends on | Notes |
+|---|---|---|---|---|
+| `tenant.organisation` | `GET /v1.0/organization` | `Organization.Read.All` | — | Display name, verified domains (incl. initial `onmicrosoft.com`, used to derive the SharePoint host), country, created. Proves the pipeline end to end |
+
+## Phase 1 — foundations
+
+| ID | Source / endpoint | Perms | Depends on | Notes |
+|---|---|---|---|---|
+| `reference.products` | Licensing CSV (`download.microsoft.com/…/Product names and service plan identifiers for licensing.csv`) | none | — | Monthly. Keep the last good copy if the download fails |
+| `licences.skus` | `GET /v1.0/subscribedSkus` | `Organization.Read.All` (⚠ verify least) | `reference.products` | Enabled / suspended / warning / locked out / consumed, service plans; friendly name from the CSV |
+| `entra.users` | `GET /v1.0/users/delta` with `$select` (id, UPN, mail, displayName, userType, accountEnabled, jobTitle, department, companyName, officeLocation, country, usageLocation, createdDateTime, assignedLicenses, proxyAddresses, manager); `signInActivity` via `GET /v1.0/users?$select=id,signInActivity` (page 500) | `User.Read.All`, `AuditLog.Read.All` | `tenant.organisation` | Members **and** guests in one table. Licence-required error → skip sign-in fields with a reason. Writes `user_licences`, `principals`, `manager_id`. 330k users: full delta once, then incremental |
+| `entra.guests` | `GET /v1.0/users/{id}/sponsors` (`$batch`) for guests; `externalUserState`, `creationType` | `User.Read.All` | `entra.users` | Sponsors only for guests; guest-specific derived state |
+| `entra.groups` | `GET /v1.0/groups/delta` with `$select` (incl. groupTypes, membershipRule, resourceProvisioningOptions, visibility, mailEnabled, securityEnabled, createdDateTime, expirationDateTime, assignedLabels); owners via `$batch` `groups/{id}/owners?$select=id`; counts via `groups/{id}/members/$count` and `…/members/microsoft.graph.user/$count?$filter=userType eq 'Guest'` (`ConsistencyLevel: eventual`) | `Group.Read.All`, `GroupMember.Read.All` | `entra.users` | Distribution / mail-enabled security groups have no owners in Graph (note in UI). `hideFromAddressLists` etc. need a per-group GET — phase 3 |
+| `entra.devices` | `GET /v1.0/devices?$select=id,deviceId,displayName,operatingSystem,operatingSystemVersion,trustType,isManaged,isCompliant,mdmAppId,approximateLastSignInDateTime,registrationDateTime` + `registeredOwners` / `registeredUsers` via `$batch` or `$expand` | `Device.Read.All` | `entra.users` | ⚠ verify `$expand=registeredOwners` limits at scale; devices/delta exists |
+| `bookings.businesses` | `GET /v1.0/solutions/bookingBusinesses` (≤500, use `query=` to split), `GET …/{id}`, `…/{id}/staffMembers`, `…/{id}/calendarView?start=&end=` for counts and last appointment | `Bookings.Read.All`; appointments ⚠ verify least privileged | `entra.users` | Created date and creator came from the business mailbox user object in the original |
+
+## Phase 2 — security
+
+| ID | Source / endpoint | Perms | Depends on | Notes |
+|---|---|---|---|---|
+| `reference.permissions` | `GET /v1.0/servicePrincipals?$filter=appId eq '{resource}'&$select=appId,appRoles,oauth2PermissionScopes` for Graph and other first-party resources seen in grants | `Application.Read.All` | — | Monthly. Names every permission ID |
+| `entra.role_assignments` | `GET /v1.0/roleManagement/directory/roleDefinitions`, `…/roleAssignmentSchedules`, `…/roleEligibilitySchedules` (or `roleAssignments` without PIM) | `RoleManagement.Read.Directory` | `entra.users`, `entra.groups` | Active vs eligible; principals may be users, groups or service principals; PIM needs P2 — fall back to `roleAssignments` |
+| `entra.applications` | `GET /v1.0/applications?$select=id,appId,displayName,createdDateTime,signInAudience,passwordCredentials,keyCredentials,requiredResourceAccess,api,publisherDomain` + owners | `Application.Read.All` | `entra.users`, `reference.permissions` | Writes credentials, owners, required permissions |
+| `entra.service_principals` | `GET /v1.0/servicePrincipals?$select=…` + owners, `…/{id}/oauth2PermissionGrants` (or tenant-wide `GET /v1.0/oauth2PermissionGrants`), `…/{id}/appRoleAssignments`; `beta/reports/servicePrincipalSignInActivities`, `beta/reports/appCredentialSignInActivities` | `Application.Read.All`, `AuditLog.Read.All` | `entra.applications`, `reference.permissions` | Use the tenant-wide grant list rather than per-SP calls. Mark Microsoft first-party apps |
+| `entra.cross_tenant` | `GET /v1.0/policies/crossTenantAccessPolicy/partners`, `GET /v1.0/tenantRelationships/findTenantInformationByTenantId(tenantId='…')` | `Policy.Read.All`, `CrossTenantInformation.ReadBasic.All` | — | Names partner tenants |
+
+## Phase 3 — groups and Teams
+
+| ID | Source / endpoint | Perms | Depends on | Notes |
+|---|---|---|---|---|
+| `groups.details` | `GET /v1.0/groups/{id}?$select=hideFromAddressLists,hideFromOutlookClients,allowExternalSenders` (`$batch`), `GET /v1.0/groups/{id}/sites/root` | `Group.Read.All`, `Sites.Read.All` | `entra.groups` | M365 groups only. Links group → site |
+| `teams.teams` | `GET /v1.0/teams/{id}` for team-enabled groups (`$batch`) | `Team.ReadBasic.All` / `TeamSettings.Read.All` ⚠ verify | `entra.groups` | Archived state, settings |
+| `teams.channels` | `GET /v1.0/teams/{id}/allChannels?$select=id,displayName,membershipType,createdDateTime`; `…/channels/{id}/filesFolder` for non-standard channels | `Channel.ReadBasic.All`, `Files.Read.All` ⚠ verify | `teams.teams` | Private and shared channel sites → storage in phase 4 |
+| `teams.shared_channels` | `…/channels/{id}/sharedWithTeams`, `…/sharedWithTeams/{id}/allowedMembers`, `…/channels/{id}/members` | `ChannelMember.Read.All` | `teams.channels` | External members and host / shared-with tenants |
+| `teams.external_tenants` | `beta/directory/inboundSharedUserProfiles`, `beta/directory/outboundSharedUserProfiles` (+ `/{userId}/tenants`) | `CrossTenantUserProfileSharing.Read.All` | `entra.users`, `entra.cross_tenant` | Beta only |
+| `teams.apps_catalogue` | `GET /v1.0/appCatalogs/teamsApps?$expand=appDefinitions` | `AppCatalog.Read.All` | `entra.service_principals` | ⚠ verify app-only coverage; links Teams app → Entra app → SP permissions |
+| `teams.installed_apps` | `GET /v1.0/teams/{id}/installedApps?$expand=teamsAppDefinition`, `GET /v1.0/teams/{id}/permissionGrants` | `TeamsAppInstallation.ReadForTeam.All` | `teams.teams`, `teams.apps_catalogue` | Per-user installed apps (`users/{id}/teamwork/installedApps`) is per-user and expensive — decide whether to keep |
+| `groups.planner` | `GET /v1.0/groups/{id}/planner/plans`, `…/planner/plans/{id}/buckets`, `…/tasks?$select=createdDateTime,percentComplete` | `Tasks.Read.All` | `entra.groups` | Basic plans only |
+| `groups.onenote` | — | — | — | **App-only no longer supported.** Decide in phase 3: drop, or use the groups activity report's OneNote signal only |
+| `groups.mailbox_activity` | `GET /v1.0/groups/{id}/conversations?$select=id,lastDeliveredDateTime&$top=1` or the groups activity report | `Group-Conversation.Read.All` | `entra.groups` | Prefer the report if it gives last mail activity per group |
+| `groups.activity` | derived | — | all of the above, `usage.m365_groups` | Composite last activity and state |
+
+## Phase 4 — SharePoint and OneDrive
+
+| ID | Source / endpoint | Perms | Depends on | Notes |
+|---|---|---|---|---|
+| `sharepoint.sites` | `GET /v1.0/sites/getAllSites` (then `sites/delta`), `GET /v1.0/reports/getSharePointSiteUsageDetail(period='D30')` joined on site ID; SharePoint admin REST for hub and sharing capability ⚠ verify | `Sites.Read.All`, `Reports.Read.All` (+ SharePoint `Sites.FullControl.All` certificate auth if admin REST is needed) | `tenant.organisation`, `entra.groups` | Archive status from `siteCollection.archivalDetails` |
+| `sharepoint.lists` | `GET /v1.0/sites/{id}/lists?$select=id,displayName,list,lastModifiedDateTime` + item counts | `Sites.Read.All` | `sharepoint.sites` | Expensive fan-out: checkpoint and resume; only non-hidden lists |
+| `sharepoint.media_files` | `POST /v1.0/search/query` (driveItem, `filetype:mp4 OR avi OR mkv OR mov`, region) | `Files.Read.All` | `sharepoint.sites`, `entra.users` | Region from `app_config` |
+| `onedrive.accounts` | `GET /v1.0/reports/getOneDriveUsageAccountDetail(period='D30')` | `Reports.Read.All` | `entra.users` | Storage, files, active files |
+| `onedrive.files` | `POST /v1.0/search/query` for `.loop`, `.whiteboard`, OneDrive Lists | `Files.Read.All` | `entra.users` | Counts per user; ⚠ verify KQL |
+| `exchange.calendar_permissions` | `GET /v1.0/users/{id}/calendar/calendarPermissions` (`$batch`) | `Calendars.Read` (⚠ heavy; consider limiting to licensed mailboxes) | `entra.users` | External domains derived |
+
+## Phase 5 — Power Platform and Power BI (optional sources)
+
+| ID | Source / endpoint | Access | Depends on | Notes |
+|---|---|---|---|---|
+| `powerplatform.environments` | Power Platform API environments ⚠ verify endpoint; fallback BAP `providers/Microsoft.BusinessAppPlatform/scopes/admin/environments` | Power Platform RBAC role (Reader) for the SP, or management-app registration | — | Region, type, default, created by, Dataverse URL, security group, managed |
+| `powerplatform.apps` | `GET https://api.powerplatform.com/powerapps/environments/{env}/apps?api-version=2024-10-01` | as above | `powerplatform.environments`, `entra.users` | |
+| `powerplatform.flows` | `GET https://api.powerplatform.com/powerautomate/environments/{env}/cloudFlows?api-version=2024-10-01` | as above | `powerplatform.environments`, `entra.users` | |
+| `powerbi.inventory` | Scanner API: `admin/workspaces/modified` → `POST admin/workspaces/getInfo?getArtifactUsers=true&datasourceDetails=true&lineage=true` → `scanStatus` → `scanResult` | SP in the read-only admin API security group | `entra.users` | Incremental via `modifiedSince`; respect 500/hour, 16 concurrent |
+| `powerbi.widely_shared` | `admin/widelySharedArtifacts/publishedToWeb`, `…/linksSharedToWholeOrganization` | as above | `powerbi.inventory` | |
+| `powerbi.item_access` | From `scanResult` (`getArtifactUsers`); fallback `admin/reports/{id}/users`, `admin/datasets/{id}/users` | as above | `powerbi.inventory` | |
+
+## Phase 6 — usage reports (no Copilot)
+
+All `Reports.Read.All`, period D7 (or D30 where the original used it), appended per report date.
+Check `admin/reportSettings` first and record whether names are concealed.
+
+| ID | Report |
+|---|---|
+| `usage.teams_user` | `getTeamsUserActivityUserDetail` |
+| `usage.teams_team` | `getTeamsTeamActivityDetail` |
+| `usage.teams_device` | `getTeamsDeviceUsageUserDetail` |
+| `usage.mailbox` | `getMailboxUsageDetail` |
+| `usage.onedrive_activity` | `getOneDriveActivityUserDetail` |
+| `usage.sharepoint_activity` | `getSharePointActivityUserDetail` |
+| `usage.sharepoint_site` | `getSharePointSiteUsageDetail` (shared with `sharepoint.sites`) |
+| `usage.forms` | `getFormsUserActivityUserDetail` (⚠ verify v1.0 availability) |
+| `usage.engage_user` | `getYammerActivityUserDetail` (⚠ verify name) |
+| `usage.engage_community` | `getYammerGroupsActivityDetail` (⚠ verify name) |
+| `usage.m365_apps` | `getM365AppUserDetail` |
+| `usage.m365_groups` | `getOffice365GroupsActivityDetail` |
+| `users.profile_extras` | `users/{id}/photo/$value` presence and `users/{id}/todo/lists` counts — per-user and expensive at 330k; decide in phase 6 |
+
+## Phase 7 — later
+
+| ID | Source |
+|---|---|
+| `security.secure_score` | `security/secureScores`, `secureScoreControlProfiles` (`SecurityEvents.Read.All`) |
+| `sharepoint.sharing` | Usage-report link counts first; per-item `driveItem/permissions` with delta only if needed |
+| `powerplatform.agents` | Dataverse `bots` table per environment as an application user ⚠ verify |
+| `loop.workspaces` | SharePoint Embedded containers — likely admin PowerShell only |
+| `powerplatform.dlp` | DLP policies via Power Platform API / `pac admin dlp-policy list` |
