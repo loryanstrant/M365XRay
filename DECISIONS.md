@@ -2,6 +2,28 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Demo-data framework (issue #8)
+
+**Whether demo data is loaded is derived from the rows, not stored.** Each generator declares a
+marker (`demo_rows()`, e.g. `collection_runs.job_name = 'demo'`, or an all-zero GUID prefix), and
+"loaded" means any marked row exists. No `app_config.demo_loaded_at` column, so no migration 0005
+and nothing that can disagree with the tables. *Lesson: a flag that mirrors data drifts; ask the
+data.*
+
+**Loading refuses when real collected rows exist** (409 from the API, exit 1 from the CLI).
+Mixing fictional and tenant rows would make every number untrustworthy and the banner wrong.
+Clearing removes marked rows only, so it is always safe. *Lesson: make the unsafe combination
+impossible rather than warned about.*
+
+**Generators register per table and are discovered by module scan** (`scripts/demo/generators/`),
+each with its own RNG seeded from the table name. Collectors built in parallel add a file without
+touching a shared list, and a new generator never changes what existing ones produce. *Lesson:
+per-component seeds keep deterministic fixtures stable as they grow.*
+
+**Demo IDs are recognisable on sight**: text IDs start `demo-`, GUIDs start
+`00000000-0000-0000-` (still valid for UUID columns), people are "Demo User 001" on the reserved
+`contoso-demo.example` domain. *Lesson: demo data should be obvious in a screenshot, a log and a
+SQL query alike.*
 ## 2026-12-08 — CI and test harness (issue #9)
 
 **Gitea runs `.gitea/workflows/ci.yml`; the GitHub mirror keeps `.github/workflows/tests.yml`

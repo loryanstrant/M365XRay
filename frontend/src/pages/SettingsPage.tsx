@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
 import BrandingCard from "../components/BrandingCard";
+import DemoDataCard from "../components/DemoDataCard";
 import SetupWizard from "../components/SetupWizard";
 
 interface Banner {
@@ -384,6 +385,7 @@ export default function SettingsPage() {
       {/* Branding last: the connection settings are what an admin must do,
           this is what they want to do. */}
       <BrandingCard />
+      <DemoDataCard />
     </div>
   );
 }

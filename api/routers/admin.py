@@ -210,3 +210,32 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
         ],
         "failures_last_7_days": failures_7d,
     }
+
+
+# --- Demo data (issue #8) ---------------------------------------------------
+# Explicit admin actions only. Nothing calls these on start-up or on saving
+# settings; switching to real data is a deliberate Clear demo data, then a Run.
+
+
+@router.post("/seed-demo")
+async def seed_demo_data(
+    reset: bool = False,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Load the fictional demo tenant. ``reset=true`` reloads it if already loaded."""
+    from scripts.demo import RealDataPresent, seed_demo
+
+    try:
+        result = await seed_demo(session, reset=reset)
+    except RealDataPresent as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return result.as_dict()
+
+
+@router.post("/clear-demo")
+async def clear_demo_data(session: AsyncSession = Depends(get_session)) -> dict:
+    """Remove every demo-marked row. Real data, settings and accounts are untouched."""
+    from scripts.demo import clear_demo
+
+    removed = await clear_demo(session)
+    return {"removed": removed, "demo_data": False}

@@ -29,3 +29,11 @@ async def get_about() -> dict:
     from shared.version import APP_VERSION, BUILD_DATE, BUILD_TIME
 
     return {"version": APP_VERSION, "build_date": BUILD_DATE, "build_time": BUILD_TIME}
+
+
+@common_router.get("/demo-status")
+async def get_demo_status(session: AsyncSession = Depends(get_session)) -> dict:
+    """Whether fictional demo data is loaded, so every page can say so."""
+    from scripts.demo import demo_status
+
+    return await demo_status(session)

@@ -13,7 +13,7 @@ Notes for contributors. To run M365 X-Ray locally, start with the quick start in
 | `shared/` | Code both use: settings, database models and session, encryption, security, migration runner |
 | `alembic/` | Database migrations (`alembic/versions/`) |
 | `frontend/` | React 18 + Vite + TypeScript + Tailwind SPA |
-| `scripts/` | Command-line helpers (for example `seed_admin.py`) |
+| `scripts/` | Command-line helpers (`seed_admin.py`, `seed_demo.py`) and the demo-data generators (`scripts/demo/`) |
 | `infra/` | Bicep for Azure Container Apps and Azure Database for PostgreSQL, plus the Deploy to Azure template |
 | `install/` | Installer scripts and the compose file used by the release package |
 | `release/` | Builds the release package |
@@ -63,6 +63,63 @@ alembic upgrade head
 ```
 
 Stop the container afterwards with `docker stop mxr-migtest` (it removes itself).
+
+## Demo data
+
+Demo data is a fictional "Contoso (demo)" tenant for trying the app and taking screenshots. It is
+opt-in and explicit: an administrator loads or clears it in Settings (**Load demo data** /
+**Clear demo data**), through `POST /admin/seed-demo[?reset=true]` and `POST /admin/clear-demo`,
+or from the command line:
+
+```
+python -m scripts.seed_demo            # load (does nothing if already loaded)
+python -m scripts.seed_demo --reset    # clear the demo rows and load them again
+python -m scripts.seed_demo --clear    # remove the demo rows
+```
+
+Nothing seeds or clears it on start-up or on saving settings. Loading refuses when real collected
+rows exist, so demo and tenant data never mix. While demo rows exist, every page shows a banner
+(`GET /metrics/demo-status`).
+
+### Adding a generator for a new collector
+
+Every collector that adds a table also adds one file to `scripts/demo/generators/` (modules there
+are imported automatically):
+
+```python
+from scripts.demo.registry import DemoGenerator, demo_generator
+from scripts.demo.tenant import DEMO_GUID_PREFIX
+from shared.models import User
+
+
+@demo_generator("users", order=20)
+class UsersDemo(DemoGenerator):
+    model = User
+
+    def generate(self, rng, ctx):
+        return [
+            {"id": p.object_id, "display_name": p.display_name, "upn": p.upn,
+             "department": p.department}
+            for p in ctx.tenant.people
+        ]
+
+    def demo_rows(self):
+        return User.id.startswith(DEMO_GUID_PREFIX)
+```
+
+- **Draw on the shared tenant** (`ctx.tenant`, from `scripts/demo/tenant.py`): people
+  `user-001` … ("Demo User 001", `user-001@contoso-demo.example`), departments, and a manager
+  tree. Use `demo_guid(kind, n)` for GUID columns (`00000000-0000-0000-…`) and `demo_id(kind, n)`
+  for text IDs (`demo-group-007`). Add a kind to `_GUID_KINDS` if yours is new. Never use real
+  names, domains or IDs.
+- **`demo_rows()` is the marker**: a SQL condition matching your demo rows and nothing else.
+  Clearing, the banner and the "real data present" check are built on it.
+- **`order`** sets insert order: give a table a higher number than the tables it references
+  (`collection_runs` is 10). Clearing runs in reverse.
+- **Deterministic**: use only the `rng` you are given (it is seeded per table) and `ctx.now`
+  for dates. To reference rows from an earlier generator, read `ctx.inserted["<table>"]`.
+- Never generate rows for `app_config`, `app_users` or `branding_asset`; the registry refuses.
+- Extend `tests/test_demo_data.py` if your table needs more than the shared seed/clear tests.
 
 ## Pinned dependencies
 
