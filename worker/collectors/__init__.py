@@ -7,7 +7,7 @@
 
 Real collectors live in modules listed in :data:`COLLECTOR_MODULES`, one per
 domain (``worker/collectors/tenant.py`` …), imported by :func:`load_collectors`.
-None are registered yet: the first, ``tenant.organisation``, is issue #10.
+
 """
 from __future__ import annotations
 
@@ -23,7 +23,9 @@ from worker.collectors.registry import (
 )
 
 #: Modules that register collectors with ``@collector``. Add yours here.
-COLLECTOR_MODULES: list[str] = []
+COLLECTOR_MODULES: list[str] = [
+    "worker.collectors.tenant_organisation",
+]
 
 
 def load_collectors() -> Registry:

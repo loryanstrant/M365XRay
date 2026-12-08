@@ -1,0 +1,5 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#organization",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/organization?$select=id,displayName,verifiedDomains&$skiptoken=X2NvbnRvc28",
+  "value": []
+}

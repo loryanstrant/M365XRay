@@ -35,7 +35,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 
 | Table | Key columns |
 |---|---|
-| `organisation` | tenant ID, display name, verified domains, default domain, country, created |
+| `organisation` | `id` = tenant ID (text), display name, tenant type, country letter code / country, city, state, preferred language, default usage location, created, directory sync enabled / last sync, Multi-Geo, partner tenant type, default domain, initial domain, verified domain count |
+| `verified_domains` | `name` (lower-cased, key), `tenant_id` → organisation, is default, is initial, type (Managed / Federated), capabilities (jsonb list) |
 | `users` | `id`, UPN, mail, display name, user type (Member/Guest), account enabled, job title, department, company, office, country, usage location, created, `manager_id` → users, last sign-in / last successful sign-in / last non-interactive, external user state (guests), creation type, has photo |
 | `user_sponsors` | guest `user_id` → sponsor `user_id` (or group) |
 | `user_licences` | `user_id`, `sku_id`, assigned via group (`group_id` nullable), disabled plans |

@@ -30,6 +30,7 @@ export default defineConfig({
       // Trailing slash: the API's admin routes, not SPA pages such as /admin-overview.
       "/admin/": target,
       "/metrics": target,
+      "/tenant/": target,
       "/health": target,
     },
   },

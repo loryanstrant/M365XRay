@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#organization",
+  "value": [
+    {"id": "11111111-2222-3333-4444-555555555555", "displayName": "Contoso",
+     "verifiedDomains": [{"capabilities": "Email", "isDefault": true, "isInitial": true, "name": "contoso.onmicrosoft.com", "type": "Managed"}]}
+  ]
+}

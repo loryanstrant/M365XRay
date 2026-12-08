@@ -143,6 +143,18 @@ export interface DemoSeedResult {
   demo_data: boolean;
 }
 
+/** GET /metrics/demo-status. True when fictional demo rows are loaded. */
+export interface DemoStatus {
+  demo_data: boolean;
+}
+
+/** POST /admin/seed-demo. */
+export interface DemoSeedResult {
+  status: "seeded" | "already_loaded";
+  counts: Record<string, number>;
+  demo_data: boolean;
+}
+
 /** Customer branding (docs/specs/customer-branding.md).
  *
  *  Ramps are keyed by stop number AS A STRING. JSON object keys are strings;
@@ -179,4 +191,46 @@ export interface RampPreview {
   dark_accent_contrast: number;
   dark_accent_lifted: boolean;
   gradient_needs_deepening: boolean;
+}
+
+/** GET /tenant/organisation (collector tenant.organisation, issue #10). */
+export interface TenantOrganisation {
+  tenant_id: string;
+  display_name: string | null;
+  tenant_type: string | null;
+  country_letter_code: string | null;
+  country: string | null;
+  city: string | null;
+  state: string | null;
+  preferred_language: string | null;
+  default_usage_location: string | null;
+  created_date_time: string | null;
+  on_premises_sync_enabled: boolean | null;
+  on_premises_last_sync_date_time: string | null;
+  multi_geo_enabled: boolean | null;
+  default_domain: string | null;
+  initial_domain: string | null;
+  demo: boolean;
+}
+
+export interface TenantDomain {
+  name: string;
+  is_default: boolean;
+  is_initial: boolean;
+  type: string | null;
+  capabilities: string[];
+  first_seen_run_id: number | null;
+}
+
+export interface TenantOrganisationView {
+  organisation: TenantOrganisation | null;
+  domains: TenantDomain[];
+  freshness: {
+    collected_at: string | null;
+    last_success_at: string | null;
+    last_run_at: string | null;
+    last_run_status: "succeeded" | "partial" | "failed" | "skipped" | "running" | null;
+    last_run_reason: string | null;
+    setup_link: string | null;
+  };
 }

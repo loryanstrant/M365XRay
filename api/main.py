@@ -132,7 +132,7 @@ async def health() -> JSONResponse:
 
 def _register_routers() -> None:
     """Mount feature routers (kept in a function so imports stay lazy-free)."""
-    from api.routers import admin, audience, auth, branding, metrics
+    from api.routers import admin, audience, auth, branding, metrics, tenant
 
     app.include_router(auth.router)
     app.include_router(admin.router)
@@ -141,6 +141,7 @@ def _register_routers() -> None:
     app.include_router(audience.person_router)
     app.include_router(audience.manager_router)
     app.include_router(audience.adoption_router)
+    app.include_router(tenant.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except
