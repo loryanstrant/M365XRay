@@ -1,0 +1,4 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#subscribedSkus(id,skuId,skuPartNumber,accountId,accountName,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,servicePlans,subscriptionIds)",
+  "value": []
+}
