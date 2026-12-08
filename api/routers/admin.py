@@ -12,12 +12,14 @@ import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api import runs
 from api.auth import CurrentUser, require_admin
+from api.oidc import redirect_uri as entra_redirect_uri
 from api.oidc import reset_app_cache, reset_group_cache
 from api.schemas import (
     AppConfigIn,
@@ -29,6 +31,8 @@ from api.schemas import (
 from shared.crypto import encrypt
 from shared.db import get_session
 from shared.models import AppConfig, CollectionRun
+from shared.permissions import MAX_PHASE, catalogue, normalise_search_region
+from shared.setup_script import build_setup_script
 from worker.connection import check_graph_connection
 
 logger = logging.getLogger("api.admin")
@@ -51,6 +55,7 @@ def _to_out(cfg: AppConfig | None) -> AppConfigOut:
         adoption_group_id=cfg.adoption_group_id,
         admin_group_id=cfg.admin_group_id,
         time_zone=cfg.time_zone or "UTC",
+        search_region=cfg.search_region,
         configured=_configured(cfg),
         updated_at=cfg.updated_at,
         updated_by=cfg.updated_by,
@@ -99,6 +104,11 @@ async def put_config(
                 status_code=422, detail=f"“{tz}” isn't a time zone name like Australia/Sydney."
             ) from exc
         cfg.time_zone = tz
+    if body.search_region is not None:
+        try:
+            cfg.search_region = normalise_search_region(body.search_region)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     cfg.updated_by = user.username
 
     await session.commit()
@@ -130,6 +140,28 @@ async def test_connection(
             ),
         )
     return TestConnectionOut(**result)
+
+
+@router.get("/permissions")
+async def permissions_catalogue() -> dict:
+    """Every application permission by phase, with the collectors that use it."""
+    return catalogue()
+
+
+@router.get("/setup-script", response_class=PlainTextResponse)
+async def setup_script(
+    request: Request,
+    phase: int = Query(default=1, ge=0, le=MAX_PHASE),
+    include_redirect: bool = Query(default=True),
+) -> PlainTextResponse:
+    """The Graph PowerShell setup script granting every permission up to ``phase``.
+
+    Built from ``shared.permissions`` so the wizard and the Setup guide show the
+    same script. The Entra sign-in redirect URI of this deployment is filled in
+    unless ``include_redirect=false``.
+    """
+    uri = entra_redirect_uri(request) if include_redirect else None
+    return PlainTextResponse(build_setup_script(phase, uri))
 
 
 @router.get("/run-history")

@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import DemoBanner from "./components/DemoBanner";
 import Layout from "./components/Layout";
 import { useAuth } from "./auth/AuthContext";
-import { useSetupStatus } from "./hooks/useSetupStatus";
+import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import LoginPage from "./pages/LoginPage";
@@ -14,8 +14,6 @@ import WelcomePage from "./pages/WelcomePage";
 
 export default function App() {
   const { user, loading } = useAuth();
-  // Gate the fetch as well as the route: only admins may read /admin/status.
-  const { configured, checked } = useSetupStatus(Boolean(user?.is_admin));
 
   if (loading) {
     return (
@@ -29,10 +27,8 @@ export default function App() {
     return <LoginPage />;
   }
 
-  // First run: send admins straight to Settings (where the wizard opens itself)
-  // until a connection is configured. Everyone else carries on as usual.
-  const needsSetup = checked && !configured && user.is_admin;
-
+  // SetupGate (issue #3) handles first run: admins go to the setup wizard,
+  // everyone else sees that setup is pending.
   // Route guards mirror the server's role checks (docs/plan/access-model.md).
   // They only hide what the API already refuses; pages behind them fetch
   // nothing until they render, so a guarded page never fetches either.
@@ -42,27 +38,23 @@ export default function App() {
   // Admin implies adoption on the server; the flag already says so.
   const adoption = (element: JSX.Element) => only(user.is_adoption, element);
 
-  const landing = needsSetup ? (
-    <Navigate to="/settings" replace />
-  ) : user.is_adoption ? (
-    <OverviewPage />
-  ) : (
-    <WelcomePage />
-  );
-
   return (
     <Layout>
       <DemoBanner />
+      <SetupGate>
       <Routes>
-        <Route path="/" element={landing} />
+        <Route path="/" element={user.is_adoption ? <OverviewPage /> : <WelcomePage />} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />
         <Route path="/help" element={admin(<SetupGuidePage />)} />
+        {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
+        <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </SetupGate>
     </Layout>
   );
 }

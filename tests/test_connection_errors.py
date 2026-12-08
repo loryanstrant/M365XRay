@@ -69,7 +69,14 @@ async def test_a_token_with_roles_is_reported_ok(monkeypatch):
     fake = _FakeGraph(token=_unsigned_token({"roles": ["User.Read.All"]}))
     monkeypatch.setattr(connection, "build_graph_client", lambda cfg: fake)
     result = await connection.check_graph_connection(_configured())
-    assert result == {"ok": True, "token_acquired": True, "roles": ["User.Read.All"], "detail": None}
+    assert {k: result[k] for k in ("ok", "token_acquired", "roles", "detail")} == {
+        "ok": True,
+        "token_acquired": True,
+        "roles": ["User.Read.All"],
+        "detail": None,
+    }
+    guests = next(c for c in result["collectors"] if c["collector_id"] == "entra.guests")
+    assert guests["ready"] is True
     assert fake.closed
 
 

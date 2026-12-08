@@ -4,6 +4,8 @@ import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
+import ConnectionReport from "../components/ConnectionReport";
+import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import SetupWizard from "../components/SetupWizard";
 
 interface Banner {
@@ -36,6 +38,7 @@ export default function SettingsPage() {
   const [clientSecret, setClientSecret] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
   const [redirectUri, setRedirectUri] = useState("");
+  const [searchRegion, setSearchRegion] = useState("");
 
   // Access groups
   const [groupId, setGroupId] = useState("");
@@ -49,6 +52,7 @@ export default function SettingsPage() {
     setTenantId(cfg.tenant_id ?? "");
     setClientId(cfg.client_id ?? "");
     setHasSecret(cfg.has_client_secret);
+    setSearchRegion(cfg.search_region ?? "");
     setGroupId(cfg.report_access_group_id ?? "");
     setAdoptionGroupId(cfg.adoption_group_id ?? "");
     setAdminGroupId(cfg.admin_group_id ?? "");
@@ -94,6 +98,7 @@ export default function SettingsPage() {
       const payload: Record<string, unknown> = {
         tenant_id: tenantId,
         client_id: clientId,
+        search_region: searchRegion,
         report_access_group_id: groupId,
         adoption_group_id: adoptionGroupId,
         admin_group_id: adminGroupId,
@@ -177,7 +182,13 @@ export default function SettingsPage() {
         </Link>
       </div>
 
-      <SetupWizard defaultOpen={!status?.configured} />
+      <SetupWizard
+        defaultOpen={!status?.configured}
+        onSaved={(cfg) => {
+          applyConfig(cfg);
+          void refreshStatus();
+        }}
+      />
 
       <form onSubmit={onSave} className="space-y-8">
         <div className="grid gap-8 lg:grid-cols-3">
@@ -218,6 +229,10 @@ export default function SettingsPage() {
                 autoComplete="new-password"
                 className="input"
               />
+            </Field>
+
+            <Field label="Microsoft Search region" hint={SEARCH_REGION_HINT}>
+              <SearchRegionSelect value={searchRegion} onChange={setSearchRegion} />
             </Field>
 
             <div className="flex flex-wrap gap-3 pt-2">
@@ -314,6 +329,12 @@ export default function SettingsPage() {
                       admin consent.
                     </p>
                   )}
+                </div>
+                <div className="mt-4">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    Permissions by collector
+                  </h4>
+                  <ConnectionReport result={test} />
                 </div>
                 {test.detail && (
                   <div className="mt-3 rounded bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">

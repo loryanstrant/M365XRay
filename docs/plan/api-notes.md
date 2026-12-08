@@ -14,7 +14,7 @@ the starting position, not a guarantee.
 | Hub, sharing capability per site | Hidden list columns | Not in Graph v1.0 — needs SharePoint admin REST/CSOM with certificate auth ⚠ verify; until then, take what the usage report and `site` give |
 | OneNote | `Notes.Read.All` application | **App-only access removed.** The Graph OneNote API no longer supports app-only auth. Group notebooks need another route or are dropped — decide in phase 3 |
 | Group conversations | `Group.Read.All` | **`Group-Conversation.Read.All`** application permission (least privilege). The groups activity report also gives the last mailbox activity |
-| Bookings | Delegated custom connector; alphabet-prefix paging | **Application permissions supported (v1.0).** List returns at most **500 businesses, no paging**, `id` and `displayName` only — use the `query` parameter to split, then GET each business. Appointments: `BookingsAppointment.ReadWrite.All` is the least privileged *application* permission ⚠ verify whether a read-only one exists; use `calendarView` |
+| Bookings | Delegated custom connector; alphabet-prefix paging | **Application permissions supported (v1.0).** List returns at most **500 businesses, no paging**, `id` and `displayName` only — use the `query` parameter to split, then GET each business. Appointments: `calendarView` accepts `Bookings.Read.All` for application access (checked 8 Dec 2026), so no ReadWrite permission is needed |
 | User sign-in activity | `beta/users` | **v1.0** `signInActivity` incl. `lastSuccessfulSignInDateTime` (data from Dec 2023). Needs **Entra ID P1/P2** + `AuditLog.Read.All`. **Max page size 500** when selecting it |
 | Service principal last sign-in | `beta/auditLogs/signIns` per app (one call per SP!) | **`beta/reports/servicePrincipalSignInActivities`** and **`appCredentialSignInActivities`** — one tenant-wide list each (beta, P1/P2). Preview caveat: may include incomplete sign-ins |
 | Users / groups at scale | Full list every run | **`users/delta`, `groups/delta`** (v1.0) with `$select`; keep the deltaLink, poll incrementally. No `$expand`/`$top` on delta |
@@ -39,6 +39,7 @@ the starting position, not a guarantee.
 | Exchange | Graph only | EWS blocked from 1 Oct 2026, gone 1 Apr 2027 — never use it. Azure AD Graph retired 31 Aug 2025 |
 | Sensitivity labels on groups | — | `assignedLabels` needs P1 and `$select`; now covers cloud security groups too |
 | Guest sponsors | — | `users/{id}/sponsors` v1.0, `User.Read.All` |
+| Search region | — | `region` is required for app-only search. Valid values are the Multi-Geo geography codes (APC, ARE, AUS, AUT, BRA, CAN, CHE, CHL, DEU, DNK, ESP, EUR, FRA, GBR, IDN, IND, ISR, ITA, JPN, KOR, MEX, MYS, NAM, NOR, NZL, POL, QAT, SWE, TWN, ZAF — checked 8 Dec 2026); the tenant's own is `siteCollection.dataLocationCode` |
 
 ## Licence-dependent data
 
