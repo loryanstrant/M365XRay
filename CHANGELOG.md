@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
+  (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
+  licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).
+  The first run is a full delta round, checkpointed every five pages; later runs are incremental
+  from the stored deltaLink, and removed users are soft-deleted. Without `AuditLog.Read.All` or
+  Entra ID P1/P2 only the sign-in columns are skipped, with the reason in the run detail. New
+  tables `users` and `user_licences` (migration 0010); `principals` gets each user's object ID,
+  UPN, mail and SMTP proxy addresses; the change log tracks account enabled, department, job
+  title, manager and licences. New API: `GET /inventory/users` (filters, sort, paging) and
+  `GET /inventory/users/facets` for the adoption role; `GET /inventory/users/{id}`, `/manager`, `/direct-reports`
+  and `/changes` for the person, their reporting line and adoption. Demo data adds 120 members
+  and 9 guests with licences and sign-in dates. The manager role now works, because
+  `users.manager_id` exists.
+
 - Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
   7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
   1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports

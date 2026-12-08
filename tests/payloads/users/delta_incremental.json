@@ -1,0 +1,32 @@
+{
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/users/delta?$deltatoken=token-2",
+  "value": [
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000003",
+      "department": "Marketing",
+      "jobTitle": "Marketing Lead",
+      "manager@delta": [
+        {
+          "@odata.type": "#microsoft.graph.user",
+          "id": "aaaaaaaa-0000-4000-8000-000000000001"
+        }
+      ],
+      "assignedLicenses": [
+        {
+          "skuId": "c0ffee00-0000-4000-8000-0000000000e5",
+          "disabledPlans": []
+        }
+      ]
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-000000000002",
+      "accountEnabled": false
+    },
+    {
+      "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+      "@removed": {
+        "reason": "changed"
+      }
+    }
+  ]
+}

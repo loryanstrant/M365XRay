@@ -2,6 +2,62 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Users collector (issue #14)
+
+Checked against Microsoft Learn on 8 December 2026:
+[user: delta](https://learn.microsoft.com/en-us/graph/api/user-delta?view=graph-rest-1.0),
+[List users](https://learn.microsoft.com/en-us/graph/api/user-list?view=graph-rest-1.0),
+[signInActivity](https://learn.microsoft.com/en-us/graph/api/resources/signinactivity?view=graph-rest-1.0),
+[Delta query overview](https://learn.microsoft.com/en-us/graph/delta-query-overview),
+[user resource](https://learn.microsoft.com/en-us/graph/api/resources/user?view=graph-rest-1.0).
+The plan held: `users/delta` (v1.0, `User.Read.All` least privileged) with `$select`, and
+`signInActivity` from `GET /inventory/users?$select=id,signInActivity` with a maximum page size of 500
+(Learn: "When signInActivity is selected or filtered on, the maximum page size is 500").
+
+**Manager comes from delta, not a per-user call.** Learn says `$select` on `users/delta` supports
+the `manager` navigation property, which tracks manager changes; it comes back as a
+`manager@delta` annotation. So a 330,000-user tenant needs no `users/{id}/manager` fan-out. The
+shape of a *removed* manager is not documented; an entry carrying `@removed`, or an empty list,
+is read as "no manager". *Lesson: check whether delta can carry a relationship before planning a
+`$batch` fan-out for it.*
+
+**Incremental rows are partial.** In an incremental round Graph sends an updated user with at
+least the properties that changed, so the transform writes only the columns present and the
+upsert groups rows by column set. `raw_json` is refreshed on full rounds only. *Lesson: never
+write NULL for a property a delta item simply did not carry.*
+
+**Licence assignment paths are best effort.** `assignedLicenses` changes are tracked by delta;
+`licenseAssignmentStates` changes are not (Learn). The collector selects both, keeps
+`user_licences` in step with `assignedLicenses`, and refreshes the direct / inherited-from-group
+columns on full rounds and whenever the user changes for another reason. Learn doesn't say
+whether delta accepts `licenseAssignmentStates` in `$select`, so a 400 on the first request
+retries without it and the run says so (`detail.delta.licence_assignment_states = false`).
+
+**Sign-in activity is optional inside the collector.** The collector declares only
+`User.Read.All` (so `Directory.Read.All` stands in for it). Without `AuditLog.Read.All`, or with a
+licence-required error (no Entra ID P1/P2), the users still succeed and the run records
+`detail.sign_in_activity = {collected: false, reason}` plus `sign_in_skip_reason`; the sign-in
+columns are left as they were. The pass reads every user each run (660 pages at 330,000 users),
+because sign-in activity is not in delta. *Lesson: a licence gap on one column set should not
+fail the rows that don't need it.*
+
+**Licence changes are one tracked column.** The change log tracks `account_enabled`,
+`department`, `job_title`, `manager_id` and `assigned_sku_ids` (sorted SKU IDs), so a licence
+change is one `changed` entry with the old and new sets. `user_licences` has no tracked fields.
+
+**IDs are text.** `users.id` and `user_licences.user_id` are lower-case GUID text, like
+`organisation.id`, so the demo marker (a prefix `LIKE`) works on Postgres and SQLite and
+`api.scope` compares strings. `manager_id` is not a foreign key: a manager can be an org contact
+or arrive later in the same round.
+
+**Checkpoint every five pages.** The full round saves its `nextLink` every five pages, so a crash
+in a 330,000-user first sync resumes rather than starting again; an expired link (or delta
+token, seven days for directory objects) restarts a full round.
+
+**API.** `GET /inventory/users` and `/inventory/users/facets` are adoption (organisation-wide); `GET /inventory/users/{id}`,
+`/manager`, `/direct-reports` and `/changes` are open to the person, their reporting line and
+adoption, and 404 for anyone else.
+
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
 **Raise the flagged front-end packages within their current majors.** `npm audit` flagged five
@@ -30,7 +86,7 @@ the fix survives a lockfile regeneration.*
   Permissions tables): users and users/delta, groups and groups/delta, group owners and members,
   devices, organization, subscribedSkus and servicePrincipals all list it as higher-privileged.
   It is not accepted for sign-in activity (`AuditLog.Read.All`, plus Entra ID P1/P2) or Bookings,
-  and `/users/{id}/manager` accepts no application permission at all, which the phase 1
+  and `/inventory/users/{id}/manager` accepts no application permission at all, which the phase 1
   users collector must allow for. The setup script keeps granting the narrow permissions.
   *Lesson: a broader permission is a valid substitute, not a recommendation; accept it, but keep
   asking for least privilege.*
