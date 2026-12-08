@@ -79,18 +79,18 @@ async def _world(*, skus: bool = True) -> None:
 
 async def test_requires_sign_in(client):
     await _world()
-    assert (await client.get("/licence-skus")).status_code == 401
+    assert (await client.get("/inventory/licences")).status_code == 401
 
 
 async def test_person_is_refused(client):
     await _world()
-    assert (await client.get("/licence-skus", headers=PERSON)).status_code == 403
-    assert (await client.get(f"/licence-skus/{SKU_A}/trend", headers=PERSON)).status_code == 403
+    assert (await client.get("/inventory/licences", headers=PERSON)).status_code == 403
+    assert (await client.get(f"/inventory/licences/{SKU_A}/trend", headers=PERSON)).status_code == 403
 
 
 async def test_adoption_sees_skus_health_and_totals(client):
     await _world()
-    r = await client.get("/licence-skus", headers=ADOPTION)
+    r = await client.get("/inventory/licences", headers=ADOPTION)
     assert r.status_code == 200, r.text
     data = r.json()
     skus = {s["sku_id"]: s for s in data["skus"]}
@@ -111,7 +111,7 @@ async def test_adoption_sees_skus_health_and_totals(client):
 
 async def test_empty(client):
     await _world(skus=False)
-    data = (await client.get("/licence-skus", headers=ADOPTION)).json()
+    data = (await client.get("/inventory/licences", headers=ADOPTION)).json()
     assert data["skus"] == []
     assert data["totals"]["utilisation"] is None
     assert data["freshness"]["last_run_status"] is None
@@ -135,7 +135,7 @@ async def test_admin_ignores_a_sku_and_totals_leave_it_out(client):
     assert r.json()["created_by"] == "admin-oid@contoso.com"
     assert r.json()["display_name"] == "CONTOSO_FREE"
 
-    data = (await client.get("/licence-skus", headers=ADMIN)).json()
+    data = (await client.get("/inventory/licences", headers=ADMIN)).json()
     skus = {s["sku_id"]: s for s in data["skus"]}
     assert skus[SKU_B]["ignored"] is True
     assert data["skus"][-1]["sku_id"] == SKU_B  # ignored last
@@ -191,27 +191,27 @@ async def test_trend_from_run_metrics(client):
                 RunMetric(run_id=run.id, metric="licences.assigned", dimension=SKU_B, value=1),
             ])
         await s.commit()
-    r = await client.get(f"/licence-skus/{SKU_A}/trend", headers=ADOPTION)
+    r = await client.get(f"/inventory/licences/{SKU_A}/trend", headers=ADOPTION)
     assert r.status_code == 200
     points = r.json()["points"]
     assert [p["assigned"] for p in points] == [90, 91, 92]  # oldest first
     assert all(p["enabled"] == 100 for p in points)
-    last_two = (await client.get(f"/licence-skus/{SKU_A}/trend?limit=2", headers=ADOPTION)).json()
+    last_two = (await client.get(f"/inventory/licences/{SKU_A}/trend?limit=2", headers=ADOPTION)).json()
     assert [p["assigned"] for p in last_two["points"]] == [91, 92]
-    assert (await client.get("/licence-skus/nope/trend", headers=ADOPTION)).status_code == 404
+    assert (await client.get("/inventory/licences/nope/trend", headers=ADOPTION)).status_code == 404
 
 
 async def test_demo_data_fills_the_page(client):
     await _world(skus=False)
     async with SessionLocal() as s:
         await seed_demo(s, now=NOW)
-    data = (await client.get("/licence-skus", headers=ADOPTION)).json()
+    data = (await client.get("/inventory/licences", headers=ADOPTION)).json()
     states = {s["health"] for s in data["skus"]}
     assert states == {"healthy", "nearly_exhausted", "at_risk", "inactive"}
     assert any(s["ignored"] for s in data["skus"])
     assert any(s["name_source"] == "part_number" for s in data["skus"])
     assert all(s["demo"] for s in data["skus"])
-    trend = (await client.get(f"/licence-skus/{sku_guid(1)}/trend", headers=ADOPTION)).json()
+    trend = (await client.get(f"/inventory/licences/{sku_guid(1)}/trend", headers=ADOPTION)).json()
     assert len(trend["points"]) >= 4
     assert trend["points"][-1]["assigned"] == 112
 
@@ -221,5 +221,5 @@ async def test_the_page_path_is_not_an_api_route(client):
     from api.main import app
 
     api_paths = set(app.openapi()["paths"])
-    assert "/licence-skus" in api_paths
+    assert "/inventory/licences" in api_paths
     assert not any(p == "/licences" or p.startswith("/licences/") for p in api_paths)

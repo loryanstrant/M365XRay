@@ -53,12 +53,12 @@ enabled / suspended / warning / locked-out units, not assigned units, which move
 keeps the name it had, survives the SKU leaving the tenant, and is never swept. Only admins change
 it (`/admin/licences/ignores`); adoption can read the page.
 
-**API paths must not equal page paths.** The read API is `/licence-skus`, not `/licences`: the SPA
-fallback is registered after the API routers, so an API route at a page's path answers a refresh
-or deep link with JSON (found by loading `/licences` in the browser). A test asserts `/licences`
-is not an API route. `/me` (person router) already clashes with the planned My footprint page.
-*Lesson: give the API and the SPA separate namespaces, or test every page path against the
-router table.*
+**API paths must not equal page paths.** The read API is `/inventory/licences` (the phase 1 rule:
+every read API under `/inventory/<thing>`, with `/inventory/` in the vite dev proxy), not
+`/licences`: the SPA fallback is registered after the API routers, so an API route at a page's path
+answers a refresh or deep link with JSON (found by loading `/licences` in the browser). A test
+asserts no API route sits at `/licences`. *Lesson: give the API and the SPA separate namespaces,
+or test every page path against the router table.*
 
 **One demo generator owns `run_metrics`.** The demo registry allows one generator per table, and
 several collectors want trend rows, so `scripts/demo/generators/run_metrics.py` owns the table and

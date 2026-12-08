@@ -31,6 +31,7 @@ export default defineConfig({
       "/admin/": target,
       "/metrics": target,
       "/tenant/": target,
+      "/inventory/": target,
       "/health": target,
     },
   },

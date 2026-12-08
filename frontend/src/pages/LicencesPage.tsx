@@ -130,7 +130,7 @@ function SkuTrend({ skuId }: { skuId: string }) {
 
   useEffect(() => {
     let live = true;
-    api<LicenceTrend>(`/licence-skus/${encodeURIComponent(skuId)}/trend`)
+    api<LicenceTrend>(`/inventory/licences/${encodeURIComponent(skuId)}/trend`)
       .then((t) => live && setTrend(t))
       .catch((e) => live && setError(e instanceof Error ? e.message : "Couldn't load the trend"));
     return () => {
@@ -257,7 +257,7 @@ export default function LicencesPage() {
 
   useEffect(() => {
     let live = true;
-    api<LicencesView>("/licence-skus")
+    api<LicencesView>("/inventory/licences")
       .then((d) => live && setData(d))
       .catch((e) => {
         if (!live) return;

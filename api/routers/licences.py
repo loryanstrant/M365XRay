@@ -1,6 +1,7 @@
 """Licences routes (issue #13): SKUs, utilisation, health, trend and the ignore list.
 
-The read routes are under ``/licence-skus``, not ``/licences``: the SPA page is
+The read routes are under ``/inventory/licences`` (the phase 1 rule for every read
+API), not ``/licences``: the SPA page is
 ``/licences``, and an API route on the same path wins over the SPA fallback, so a
 refresh or deep link to the page would return JSON.
 
@@ -39,7 +40,7 @@ CATALOGUE_COLLECTOR_ID = "reference.products"
 _DEMO_GUID_PREFIX = "00000000-0000-0000-"
 
 router = APIRouter(
-    prefix="/licence-skus", tags=["adoption"], dependencies=[Depends(require_adoption)]
+    prefix="/inventory/licences", tags=["adoption"], dependencies=[Depends(require_adoption)]
 )
 admin_router = APIRouter(
     prefix="/admin/licences", tags=["admin"], dependencies=[Depends(require_admin)]
