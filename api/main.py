@@ -144,6 +144,9 @@ def _register_routers() -> None:
     app.include_router(audience.manager_router)
     app.include_router(audience.adoption_router)
     app.include_router(tenant.router)
+    from api.routers import devices  # issue #19
+
+    app.include_router(devices.router)
     # Users (issue #14): the adoption list routes first, so /inventory/users/facets is
     # not taken for a user ID by the person-scoped /inventory/users/{user_id}.
     from api.routers import users
