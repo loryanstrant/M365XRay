@@ -6,10 +6,16 @@ OneNote, Power Platform and Power BI. It shows who owns what, how active it is, 
 how it is changing and what needs attention — beyond what the admin centres show. It replaces the
 Power Platform and Power BI solution *M365 Insights* and runs anywhere Docker runs, or in Azure.
 
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Floryanstrant%2FM365XRay%2Fmain%2Finfra%2Fazuredeploy.json)
+
 > Community project, MIT-licensed. Not covered by a Microsoft support agreement.
 
 **Status:** in development. Nothing is ready to deploy yet. The build plan is in
 [docs/plan/](docs/plan/README.md).
+
+> **The Azure deployment has not been tested yet.** The Deploy to Azure button is wired up, but
+> it is tested and documented at the end of the build, once the collectors and pages exist and
+> images have been published. Use the local quick start below for now.
 
 ## Quick start (local)
 

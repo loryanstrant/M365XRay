@@ -204,7 +204,7 @@ export default function DataTable<Row>({
     >
       <table className="w-full text-sm">
         <thead className={maxBodyHeight ? "sticky top-0 z-10" : undefined}>
-          <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800">
+          <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
             {columns.map((col) => {
               const canSort = col.sortable !== false && !!col.accessor;
               const active = sort?.key === col.key;
@@ -280,7 +280,7 @@ export default function DataTable<Row>({
             <tr>
               <td
                 colSpan={columns.length}
-                className="px-5 py-6 text-center text-slate-400"
+                className="px-5 py-6 text-center text-slate-400 dark:text-slate-500"
               >
                 {emptyMessage}
               </td>

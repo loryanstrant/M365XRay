@@ -125,6 +125,10 @@ export interface AboutMeta {
 export interface Freshness {
   last_run_at: string | null;
   last_run_status: string | null;
+  /** Oldest and newest collected record. Optional until the collectors that
+   *  hold records exist; the About page shows "—" while they are absent. */
+  earliest_record_at?: string | null;
+  latest_record_at?: string | null;
 }
 
 /** GET /metrics/demo-status. True when fictional demo rows are loaded. */

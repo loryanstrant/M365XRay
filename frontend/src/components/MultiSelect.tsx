@@ -72,8 +72,8 @@ export default function MultiSelect({
         onClick={() => setOpen((o) => !o)}
         className="input flex h-[38px] w-44 items-center justify-between text-left"
       >
-        <span className={`truncate ${isAll ? "text-slate-400" : ""}`}>{summary}</span>
-        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" className="ml-1 shrink-0 text-slate-400">
+        <span className={`truncate ${isAll ? "text-slate-400 dark:text-slate-500" : ""}`}>{summary}</span>
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" className="ml-1 shrink-0 text-slate-400 dark:text-slate-500">
           <path d="M6 8l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
@@ -87,7 +87,7 @@ export default function MultiSelect({
             Select all
           </button>
           {options.length === 0 && (
-            <div className="px-2 py-1.5 text-xs text-slate-400">No options</div>
+            <div className="px-2 py-1.5 text-xs text-slate-400 dark:text-slate-500">No options</div>
           )}
           {options.map((o) => (
             <label
@@ -98,7 +98,7 @@ export default function MultiSelect({
                 type="checkbox"
                 checked={isChecked(o.value)}
                 onChange={() => toggle(o.value)}
-                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600"
               />
               <span className="truncate">{o.label}</span>
             </label>

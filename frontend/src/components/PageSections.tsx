@@ -45,7 +45,7 @@ export default function PageSections({ sections, children }: { sections: PageSec
       aria-label="On this page"
       className="sticky top-0 z-20 -mx-2 flex flex-wrap items-center gap-x-1 gap-y-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-800/95"
     >
-      <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">On this page</span>
+      <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">On this page</span>
       {sections.map((s) => (
         <a
           key={s.id}

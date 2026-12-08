@@ -51,8 +51,8 @@ param fernetKey string = '${newGuid()}${newGuid()}'
 @description('Key that signs sign-in sessions. Generated if not supplied.')
 param secretKey string = '${newGuid()}${newGuid()}'
 
-@description('Registry (and optional namespace) the m365-xray-api and m365-xray-worker images come from, for example ghcr.io/contoso. Empty means the private registry created here.')
-param imageRegistry string = ''
+@description('Registry (and optional namespace) the m365-xray-api and m365-xray-worker images come from. Defaults to the public GHCR images, for the Deploy to Azure button. Empty means the private registry created here (the installer and azd pass it empty).')
+param imageRegistry string = 'ghcr.io/loryanstrant'
 
 @description('Image tag to deploy.')
 param imageTag string = 'latest'

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.48.1.52935",
-      "templateHash": "16409297882076002688"
+      "templateHash": "7158130434487498566"
     }
   },
   "parameters": {
@@ -76,9 +76,9 @@
     },
     "imageRegistry": {
       "type": "string",
-      "defaultValue": "",
+      "defaultValue": "ghcr.io/loryanstrant",
       "metadata": {
-        "description": "Registry (and optional namespace) the m365-xray-api and m365-xray-worker images come from, for example ghcr.io/contoso. Empty means the private registry created here."
+        "description": "Registry (and optional namespace) the m365-xray-api and m365-xray-worker images come from. Defaults to the public GHCR images, for the Deploy to Azure button. Empty means the private registry created here (the installer and azd pass it empty)."
       }
     },
     "imageTag": {

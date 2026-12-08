@@ -62,7 +62,7 @@ export function Donut({
         {centre && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <div className="text-xl font-bold tabular-nums text-slate-800 dark:text-slate-100">{centre}</div>
-            {centreLabel && <div className="text-[11px] text-slate-400">{centreLabel}</div>}
+            {centreLabel && <div className="text-[11px] text-slate-400 dark:text-slate-500">{centreLabel}</div>}
           </div>
         )}
       </div>
@@ -166,7 +166,7 @@ export function Gauge({
           {value == null ? "—" : `${Math.round(value)}%`}
         </div>
         <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
-        {detail && <div className="mt-0.5 text-[11px] text-slate-400">{detail}</div>}
+        {detail && <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{detail}</div>}
       </div>
     </div>
   );
