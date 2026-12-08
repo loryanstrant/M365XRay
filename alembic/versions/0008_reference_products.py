@@ -5,7 +5,7 @@ Microsoft's licensing CSV, one row per product (SKU) and one per service plan,
 with the object-table columns from ``docs/plan/data-model.md``.
 
 Revision ID: 0008
-Revises: 0007
+Revises: 0011
 Create Date: 2026-12-08
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0008"
-down_revision: str | None = "0007"
+down_revision: str | None = "0011"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -134,6 +134,7 @@ def _register_routers() -> None:
     """Mount feature routers (kept in a function so imports stay lazy-free)."""
     from api.routers import admin, audience, auth, branding, metrics, runs, tenant
     from api.routers import licences  # issue #13
+    from api.routers import groups  # issue #18
 
     app.include_router(auth.router)
     app.include_router(admin.router)
@@ -146,6 +147,7 @@ def _register_routers() -> None:
     app.include_router(tenant.router)
     app.include_router(licences.router)  # issue #13
     app.include_router(licences.admin_router)  # issue #13
+    app.include_router(groups.router)  # issue #18
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

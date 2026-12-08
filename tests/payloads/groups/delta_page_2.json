@@ -1,0 +1,32 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#groups(id,displayName)",
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=round1",
+  "value": [
+    {
+      "id": "11111111-0000-0000-0000-000000000003",
+      "displayName": "Sydney office",
+      "mail": "sydney@contoso.com",
+      "mailEnabled": true,
+      "securityEnabled": false,
+      "groupTypes": []
+    },
+    {
+      "id": "11111111-0000-0000-0000-000000000004",
+      "displayName": "Finance approvers",
+      "mail": "finapprovers@contoso.com",
+      "mailEnabled": true,
+      "securityEnabled": true,
+      "groupTypes": []
+    },
+    {
+      "id": "11111111-0000-0000-0000-000000000005",
+      "displayName": "Photography community",
+      "mail": "photography@contoso.com",
+      "mailEnabled": true,
+      "securityEnabled": false,
+      "groupTypes": ["Unified"],
+      "visibility": "Public",
+      "resourceBehaviorOptions": ["YammerProvisioning"]
+    }
+  ]
+}

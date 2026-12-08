@@ -16,6 +16,16 @@
   The Setup guide says the server needs outbound HTTPS to `download.microsoft.com` and
   `learn.microsoft.com`.
 
+- Add the `entra.groups` collector (#17) and the Groups and Group pages (#18). The collector
+  reads every group through `groups/delta` (full first round, then incremental) with type
+  (Microsoft 365 / security / distribution / mail-enabled security), dynamic rule, visibility,
+  Team and Viva Engage flags, sensitivity labels (Entra ID P1) and expiry, then owners and
+  owner / member / guest counts through `$batch`, checkpointed every 100 groups. New tables
+  `groups` and `group_owners` (migration 0011). **Groups** lists them with server-side filters
+  (type, Team, Viva Engage, dynamic, visibility, no owners, has guests), sorting and paging;
+  **Group** is a first-cut 360 with properties, counts and owners linked to their user pages.
+  Distribution and mail-enabled security groups show that Graph has no owners for them. Demo
+  data includes fictional groups. Read API at `/inventory/groups`.
 - Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
   7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
   1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports

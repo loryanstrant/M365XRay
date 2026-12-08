@@ -27,6 +27,7 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.tenant_organisation",
     "worker.collectors.reference_products",  # issue #12
     "worker.collectors.licences_skus",  # issue #13
+    "worker.collectors.entra_groups",  # issue #17
 ]
 
 
