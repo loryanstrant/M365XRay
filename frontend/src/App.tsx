@@ -11,6 +11,7 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import GuestsPage from "./pages/GuestsPage";
 import BookingsPage from "./pages/BookingsPage";
+import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
@@ -66,6 +67,11 @@ export default function App() {
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
+        {/* Users by manager (issue #21): managers see their own line, adoption any. */}
+        <Route
+          path="/managers"
+          element={only(user.is_manager || user.is_adoption, <UsersByManagerPage />)}
+        />
         {/* Guests (issue #16); its API is /inventory/guests. */}
         <Route path="/guests" element={adoption(<GuestsPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}

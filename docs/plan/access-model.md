@@ -36,6 +36,9 @@ denies.
   exists (phase 1), so nobody is a manager yet.
 - `api/routers/audience.py`: `person_router` (`/me/...`), `manager_router` (`/team/...`) and
   `adoption_router`, each gated at the router. Admin pages stay on `api/routers/admin.py`.
+- `api/routers/managers.py` (issue #21): `GET /inventory/managers` lists managers (adoption);
+  `GET /inventory/managers/{id|me}/team` is a reporting line for `require_manager` callers, own
+  line and lines below it for managers, any line for adoption, 404 otherwise.
 - `GET /auth/me` returns `is_admin`, `is_adoption`, `is_manager`, `has_person_view`; the front
   end gates nav, routes and fetches on them.
 

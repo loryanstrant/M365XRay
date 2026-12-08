@@ -32,6 +32,12 @@ Tenant inventory KPIs with trend sparklines from `run_metrics`: users, guests, g
 Teams, sites, storage, devices, licences assigned / available, apps, Power Platform items, Power BI
 items, Bookings calendars. "Changed since last run" summary from `object_changes`. Data freshness.
 
+Phase 1 cut (issue #21): users, guests (from `users.user_type`), groups with Teams and a by-type
+split, devices (count only), licences assigned / available and Bookings calendars, each with a
+sparkline from the `overview.*` run metrics (derive step `metrics.overview`); changes per object
+type from that type's latest change-recording run; freshness per collector. API:
+`GET /metrics/overview` (adoption).
+
 ## Concerns (2, grows each phase)
 
 One check = one function over current-state tables returning failing objects, a severity and the
@@ -106,5 +112,6 @@ All thresholds live in `shared/thresholds.py`; the ones marked editable are expo
 |---|---|---|---|---|
 | My footprint | ● | ● | ● | ● |
 | My team | — | ● | ● (any manager) | ● |
+| Users by manager (`/managers`) | — | ● (own line and lines below) | ● (any manager) | ● |
 | Overview, Activity, People, Groups & Teams, SharePoint & OneDrive, Licences, Bookings, Power Platform, Power BI inventories | — | — | ● | ● |
 | Concerns, Apps & access, Devices, sharing exposure, Settings, Run history | — | — | — | ● |

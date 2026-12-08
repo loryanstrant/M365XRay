@@ -160,6 +160,12 @@ def _register_routers() -> None:
     from api.routers import bookings  # issue #20
 
     app.include_router(bookings.router)
+    # Overview and Users by manager (issue #21).
+    from api.routers import managers, overview
+
+    app.include_router(overview.router)
+    app.include_router(managers.router)
+    app.include_router(managers.team_router)
     from api.routers import guests  # issue #16: /inventory/guests (never /guests, a SPA route)
 
     # The adoption list routes first, so /summary is never read as a path parameter.

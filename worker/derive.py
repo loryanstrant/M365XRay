@@ -115,6 +115,14 @@ async def _principal_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
         ctx.add_metric("principals.objects", n, ptype)
 
 
+@derive_step("metrics.overview", order=930)
+async def _overview_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
+    """The Overview KPIs (issue #21), so each has a trend sparkline."""
+    from shared.overview import overview_counts
+
+    ctx.add_metrics(await overview_counts(session))
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
