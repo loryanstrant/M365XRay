@@ -16,8 +16,7 @@ async def test_app_config_defaults(session):
     assert cfg.tenant_id is None and cfg.client_secret_encrypted is None
     for group in (
         cfg.report_access_group_id,
-        cfg.org_view_group_id,
-        cfg.exec_view_group_id,
+        cfg.adoption_group_id,
         cfg.admin_group_id,
     ):
         assert group is None

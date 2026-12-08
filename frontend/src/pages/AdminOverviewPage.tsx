@@ -143,17 +143,11 @@ export default function AdminOverviewPage() {
               <ul className="mt-2">
                 <Check ok={s.microsoft_365} label="Microsoft 365 connected" detail="App registration saved in Settings" />
                 <Check
-                  ok={s.org_view_group}
-                  label="Organisation-view group"
-                  detail="Who sees organisation-wide reporting. Not set means nobody does"
+                  ok={s.adoption_group}
+                  label="Adoption group"
+                  detail="Who sees organisation-wide views. Not set means only admins do"
                 />
-                <Check
-                  ok={s.exec_view_group}
-                  optional
-                  label="Executive-view group"
-                  detail="Optional: senior leaders see totals and trends with nobody named"
-                />
-                <Check ok={s.admin_group} label="Administrators group" detail="Use dedicated admin accounts, not everyday ones" />
+                <Check ok={s.admin_group} label="Admin group" detail="Who sees everything. Use dedicated admin accounts, not everyday ones" />
                 <Check
                   ok={s.report_access_group}
                   optional

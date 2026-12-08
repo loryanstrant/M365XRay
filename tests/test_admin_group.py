@@ -81,7 +81,7 @@ def _member_of(*group_ids: str):
 # --------------------------------------------------------------------------- #
 @pytest.mark.asyncio
 async def test_unset_admin_group_grants_admin_to_nobody(client):
-    """Fails closed — the opposite of the organisation-view group."""
+    """Fails closed: a blank group admits nobody."""
     await _set_admin_group(None)
     r = await client.get("/admin/config", headers=_sso_headers())
     assert r.status_code == 403

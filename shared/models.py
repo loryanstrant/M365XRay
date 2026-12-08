@@ -29,16 +29,15 @@ class AppConfig(Base):
     tenant_id: Mapped[str | None] = mapped_column(Text)
     client_id: Mapped[str | None] = mapped_column(Text)
     client_secret_encrypted: Mapped[str | None] = mapped_column(Text)
+    # Optional front door: when set, only its members may sign in with Entra.
+    # Blank lets any signed-in user in the tenant in (as a person).
     report_access_group_id: Mapped[str | None] = mapped_column(Text)
-    # Membership of this group unlocks the organisation-wide view. Blank admits
-    # nobody. Kept separate from report_access_group_id, which decides who may
-    # sign in at all. (Issue #4 replaces these with the four-role model.)
-    org_view_group_id: Mapped[str | None] = mapped_column(Text)
-    # Totals-only pages. Blank admits nobody beyond the organisation-view group.
-    exec_view_group_id: Mapped[str | None] = mapped_column(Text)
-    # Membership of this group grants administrator rights, so admin does not
-    # have to be a shared username and password. Blank grants admin to nobody:
-    # unlike the org view, administration fails closed.
+    # Members get the organisation-wide adoption and inventory views. Blank
+    # admits nobody (docs/plan/access-model.md).
+    adoption_group_id: Mapped[str | None] = mapped_column(Text)
+    # Membership of this group grants administrator rights (everything), so
+    # admin does not have to be a shared username and password. Blank grants
+    # admin to nobody; the local admin account remains the break-glass path.
     admin_group_id: Mapped[str | None] = mapped_column(Text)
     # IANA zone used to show and schedule local times. One tenant-wide zone.
     time_zone: Mapped[str] = mapped_column(Text, default="UTC", server_default="UTC")

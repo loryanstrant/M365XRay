@@ -9,10 +9,12 @@ import OverviewPage from "./pages/OverviewPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import SetupGuidePage from "./pages/SetupGuidePage";
+import WelcomePage from "./pages/WelcomePage";
 
 export default function App() {
   const { user, loading } = useAuth();
-  const { configured, checked } = useSetupStatus(user?.role === "admin");
+  // Gate the fetch as well as the route: only admins may read /admin/status.
+  const { configured, checked } = useSetupStatus(Boolean(user?.is_admin));
 
   if (loading) {
     return (
@@ -27,19 +29,31 @@ export default function App() {
   }
 
   // First run: send admins straight to Settings (where the wizard opens itself)
-  // until a connection is configured. Non-admins carry on to the overview.
-  const needsSetup = checked && !configured && user.role === "admin";
+  // until a connection is configured. Everyone else carries on as usual.
+  const needsSetup = checked && !configured && user.is_admin;
 
-  const admin = (element: JSX.Element) =>
-    user.role === "admin" ? element : <Navigate to="/" replace />;
+  // Route guards mirror the server's role checks (docs/plan/access-model.md).
+  // They only hide what the API already refuses; pages behind them fetch
+  // nothing until they render, so a guarded page never fetches either.
+  const only = (allowed: boolean, element: JSX.Element) =>
+    allowed ? element : <Navigate to="/" replace />;
+  const admin = (element: JSX.Element) => only(user.is_admin, element);
+  // Admin implies adoption on the server; the flag already says so.
+  const adoption = (element: JSX.Element) => only(user.is_adoption, element);
 
-  const landing = needsSetup ? <Navigate to="/settings" replace /> : <OverviewPage />;
+  const landing = needsSetup ? (
+    <Navigate to="/settings" replace />
+  ) : user.is_adoption ? (
+    <OverviewPage />
+  ) : (
+    <WelcomePage />
+  );
 
   return (
     <Layout>
       <Routes>
         <Route path="/" element={landing} />
-        <Route path="/overview" element={<OverviewPage />} />
+        <Route path="/overview" element={adoption(<OverviewPage />)} />
         <Route path="/help" element={admin(<SetupGuidePage />)} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />

@@ -2,6 +2,34 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Four-role access model (issue #4)
+
+**The organisation-view group becomes the adoption group; the executive-view group goes.**
+Migration 0002 renames `org_view_group_id` to `adoption_group_id` (both grant organisation views
+with people named, so a configured value keeps its meaning) and drops `exec_view_group_id`
+(totals-only has no M365 X-Ray role). *Lesson: rename a column when its meaning carries over,
+drop it when it doesn't.*
+
+**Admins see everything, reporting data included** — the reverse of Cowork Insights, where
+administering granted no reporting data. Admin implies adoption, so one flag gates organisation
+views. *Lesson: say which way a sibling's rule is flipped, or the copied code flips it back.*
+
+**Manager routes admit managers, adoption and admin; another manager's line is adoption and
+admin only.** That follows the page-access table in `insights.md` ("My team: adoption — any
+manager"). A manager asking for a line outside their own gets 404. *Lesson: scope by object, not
+only by route.*
+
+**The manager chain is walked level by level with a visited set.** One query per level of the
+reporting line, so a 330,000-user tenant costs a handful of queries, and a cycle in directory
+data ends the walk. The default provider reads `users` from model metadata and returns nothing
+until phase 1 defines it, so the dependency is wired before the data exists. *Lesson: wire the
+dependency against an interface that fails closed while its data is missing.*
+
+**Local accounts are never person or manager, and an Entra token's role claim is ignored.** Only
+the Entra object ID counts as a directory identity; an Entra sign-in is always treated as a
+viewer and everything above that comes from groups per request. *Lesson: the token says who you
+are, never what you may see.*
+
 ## 2026-12-08 — Phase 0 scaffold (issue #1)
 
 **`job_runs` is carried over as `collection_runs`.** The scaffold's run table takes the planned
