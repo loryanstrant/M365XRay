@@ -1,0 +1,188 @@
+{
+ "value": [
+  {
+   "id": "dddddddd-0000-4000-8000-000000000004",
+   "deviceId": "eeeeeeee-0000-4000-8000-000000000004",
+   "displayName": "CONTOSO-004",
+   "operatingSystem": "Android",
+   "operatingSystemVersion": "15",
+   "trustType": "Workplace",
+   "isManaged": true,
+   "isCompliant": true,
+   "mdmAppId": "0000000a-0000-0000-c000-000000000000",
+   "accountEnabled": true,
+   "approximateLastSignInDateTime": "2026-12-01T08:15:30.1234567Z",
+   "registrationDateTime": "2024-03-01T00:00:00Z",
+   "manufacturer": "Contoso",
+   "model": "Model 1",
+   "profileType": "RegisteredDevice",
+   "deviceOwnership": "company",
+   "enrollmentType": null,
+   "managementType": "mdm",
+   "registeredOwners": [
+    {
+     "@odata.type": "#microsoft.graph.servicePrincipal",
+     "id": "bbbbbbbb-0000-4000-8000-000000000001"
+    }
+   ],
+   "registeredUsers": [
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000003",
+     "displayName": null,
+     "userPrincipalName": null
+    }
+   ]
+  },
+  {
+   "id": "dddddddd-0000-4000-8000-000000000005",
+   "deviceId": "eeeeeeee-0000-4000-8000-000000000005",
+   "displayName": "CONTOSO-005",
+   "operatingSystem": "MacMDM",
+   "operatingSystemVersion": "15.6",
+   "trustType": "Workplace",
+   "isManaged": true,
+   "isCompliant": true,
+   "mdmAppId": "0000000a-0000-0000-c000-000000000000",
+   "accountEnabled": true,
+   "approximateLastSignInDateTime": "2026-12-01T08:15:30.1234567Z",
+   "registrationDateTime": "2024-03-01T00:00:00Z",
+   "manufacturer": "Contoso",
+   "model": "Model 1",
+   "profileType": "RegisteredDevice",
+   "deviceOwnership": "company",
+   "enrollmentType": null,
+   "managementType": "mdm",
+   "registeredOwners": [
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "displayName": "Contoso Person 1",
+     "userPrincipalName": "person1@contoso.com"
+    }
+   ],
+   "registeredUsers": [
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "displayName": "Contoso Person 1",
+     "userPrincipalName": "person1@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000002",
+     "displayName": "Contoso Person 2",
+     "userPrincipalName": "person2@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000003",
+     "displayName": "Contoso Person 3",
+     "userPrincipalName": "person3@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000004",
+     "displayName": "Contoso Person 4",
+     "userPrincipalName": "person4@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000005",
+     "displayName": "Contoso Person 5",
+     "userPrincipalName": "person5@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000006",
+     "displayName": "Contoso Person 6",
+     "userPrincipalName": "person6@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000007",
+     "displayName": "Contoso Person 7",
+     "userPrincipalName": "person7@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000008",
+     "displayName": "Contoso Person 8",
+     "userPrincipalName": "person8@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000009",
+     "displayName": "Contoso Person 9",
+     "userPrincipalName": "person9@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000010",
+     "displayName": "Contoso Person 10",
+     "userPrincipalName": "person10@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000011",
+     "displayName": "Contoso Person 11",
+     "userPrincipalName": "person11@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000012",
+     "displayName": "Contoso Person 12",
+     "userPrincipalName": "person12@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000013",
+     "displayName": "Contoso Person 13",
+     "userPrincipalName": "person13@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000014",
+     "displayName": "Contoso Person 14",
+     "userPrincipalName": "person14@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000015",
+     "displayName": "Contoso Person 15",
+     "userPrincipalName": "person15@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000016",
+     "displayName": "Contoso Person 16",
+     "userPrincipalName": "person16@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000017",
+     "displayName": "Contoso Person 17",
+     "userPrincipalName": "person17@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000018",
+     "displayName": "Contoso Person 18",
+     "userPrincipalName": "person18@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000019",
+     "displayName": "Contoso Person 19",
+     "userPrincipalName": "person19@contoso.com"
+    },
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000020",
+     "displayName": "Contoso Person 20",
+     "userPrincipalName": "person20@contoso.com"
+    }
+   ]
+  }
+ ]
+}

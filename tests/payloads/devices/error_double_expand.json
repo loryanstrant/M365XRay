@@ -1,0 +1,9 @@
+{
+ "error": {
+  "code": "Request_UnsupportedQuery",
+  "message": "Only one expand is supported.",
+  "innerError": {
+   "request-id": "00000000-0000-0000-0000-00000000c0de"
+  }
+ }
+}

@@ -2,6 +2,41 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Devices collector and page (issue #19)
+
+**Read owners and users with `$expand` on the device list, not per device.** `GET /devices` with
+`$expand=registeredOwners($select=…),registeredUsers($select=…)` gets everything in one paged
+enumeration. Learn says `$expand` on directory objects returns at most 20 related objects with no
+next link, so devices at that cap are re-read through `$batch`. Learn also says some APIs allow
+only one expanded relationship per request and doesn't say which, so a 400 on the first page
+falls back to one enumeration per relationship. *Lesson: when the docs leave a limit open, build
+the cheap path and an automatic fallback, and record which one ran.*
+
+**No delta for devices.** `devices/delta` supports `$select` but not `$expand`, so a delta round
+would need a per-device owner read for every changed device. A full enumeration every day is
+cheaper and keeps the soft-delete sweep simple. Revisit if a live tenant shows the full read is
+slow.
+
+**`Device.Read.All` only; names are optional.** With only `Device.Read.All`, Graph returns owners
+as `id` plus `@odata.type` ("limited information returned for inaccessible member objects"). The
+collector doesn't require `User.Read.All`. It stores owners by object ID, the page joins them to
+`users` (from `entra.users`), and the page says so when Graph sent no names. No new permission, so
+the setup script and Setup guide are unchanged (both already list `Device.Read.All`). The plan
+listed `entra.users` as a dependency, but nothing reads `users` at collection time, so none is
+declared.
+
+**`device_owners.user_id`, one row per relationship.** Registered owner and registered user are
+different facts (an owner is usually also a user), so the key is (device, user, relationship).
+Rows for service principals keep `principal_type` and aren't linked to a User page.
+
+**Read routes live under `/inventory/devices`.** A `GET /devices` API route matched before the
+SPA fallback, so a browser load of the `/devices` page got JSON `Not authenticated`. The other
+phase 1 branches already use `/inventory/<thing>`. *Lesson: an API prefix must never equal a page
+path; test it.*
+
+**Intune is named by its first-party app ID** (`0000000a-0000-0000-c000-000000000000`). The device
+resource page doesn't document `mdmAppId` values. Any other ID is shown as it is. To check live.
+
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
 **Raise the flagged front-end packages within their current majors.** `npm audit` flagged five
