@@ -10,6 +10,8 @@ import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import BookingsPage from "./pages/BookingsPage";
+import UserPage from "./pages/UserPage";
+import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
@@ -63,6 +65,9 @@ export default function App() {
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
+        {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
+        <Route path="/users" element={adoption(<UsersPage />)} />
+        <Route path="/users/:id" element={adoption(<UserPage />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>

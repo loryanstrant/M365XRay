@@ -2,6 +2,26 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Users and User pages (issue #15)
+
+**CSV export is server-side and streamed.** `GET /inventory/users/export.csv` takes the list's
+own filters and streams rows in chunks of 2,000 from a session it opens itself (FastAPI closes
+the request's session before a streamed body runs). Building the file in the browser from paged
+JSON would mean hundreds of requests at 330,000 users. The page fetches it with the bearer token
+and saves the blob, because a plain link can't send the header. Cells starting with `= + - @`,
+tab or carriage return get a leading apostrophe (CSV formula injection). *Lesson: an export at
+tenant scale belongs on the server, and a streamed body can't borrow the request's session.*
+
+**Last sign-in bands, not a free number of days.** The filter offers 0–30, 31–90, 91–180,
+181–365, more than a year and never; users whose sign-in activity wasn't collected are in no
+band, so a missing licence or permission never makes everyone look inactive. *Lesson: an
+"unknown" must not be filed under "never".*
+
+**Later User page sections render only when their data exists.** Groups owned (from
+`group_owners`, #17) and recent changes appear only when non-empty; devices, sites and apps
+follow as their collectors land. The route is adoption-only in the front end, as `insights.md`
+says; the API stays person-scoped (404 out of scope) for the later My footprint page.
+
 ## 2026-12-08 — Licences: reference.products and licences.skus (issues #12, #13)
 
 **Checked on Microsoft Learn 8 Dec 2026.** `GET /v1.0/subscribedSkus` supports only `$select` (no

@@ -61,7 +61,9 @@ Run it on its own: `python -m worker.run entra.users`, or **Run** beside Users i
 
 `GET /inventory/users` — query parameters: `q` (display name, UPN, mail), `user_type` (`member` /
 `guest`), `account_enabled`, `department` (empty string = none), `company_name`, `country`,
-`usage_location`, `licensed`, `sku_id`, `manager_id`, `has_manager`, `inactive_days` (no sign-in
+`usage_location`, `office_location`, `licensed`, `sku_id`, `manager_id`, `has_manager`,
+`sign_in_band` (`0-30`, `31-90`, `91-180`, `181-365`, `365+` days since the latest sign-in of any
+kind, or `never`; only users whose sign-in was collected), `inactive_days` (no sign-in
 of any kind for N days, never-signed-in included; only users whose sign-in was collected), `never_signed_in`,
 `external_user_state`, `include_deleted`, `sort` (`display_name`, `user_principal_name`,
 `department`, `job_title`, `company_name`, `country`, `created_date_time`, `last_sign_in`,
@@ -69,12 +71,19 @@ of any kind for N days, never-signed-in included; only users whose sign-in was c
 `page`, `page_size`, `sign_in_activity` (`available`, `reason`) and `freshness`.
 
 `GET /inventory/users/facets` — `totals` (users, members, guests, enabled, disabled, licensed, deleted),
-value counts for departments, companies, countries, usage locations and user types, SKU counts
+value counts for departments, companies, countries, usage locations, offices and user types, SKU counts
 (with names once `licence_skus` exists), `sign_in_activity`, `freshness`.
 
 `GET /inventory/users/{id}` — `user` (every column), `licences`, `manager` (summary or `null`),
-`direct_report_count`, `changes` (latest 50), `sign_in_activity`, `freshness`.
+`direct_report_count`, `owned_groups` (current groups the user owns, from `group_owners`, up to
+500), `changes` (latest 50), `sign_in_activity`, `freshness`.
 `GET /inventory/users/{id}/manager`, `/direct-reports`, `/changes?limit=` — as named.
+
+`GET /inventory/users/export.csv` (adoption) — every user matching the same filters and sort as
+the list, as UTF-8 CSV with a BOM (so Excel reads it): profile columns, last sign-in, manager and
+object ID, and licences (friendly names once `licence_skus` exists, else SKU IDs). Streamed in
+chunks of 2,000 from its own database session. Values a spreadsheet would run as a formula get a
+leading apostrophe.
 
 Access: lists and facets need the adoption role (admin implies it). One user's routes are open
 to that person, anyone whose reporting line includes them, and adoption; anyone else gets 404.
