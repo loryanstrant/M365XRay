@@ -11,6 +11,19 @@
   `sign_in_band` filters, `offices` in the facets, `owned_groups` on one user, and
   `GET /inventory/users/export.csv`.
 
+- Add the Licences page and its two collectors (#12, #13). **Licence product names**
+  (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
+  last good copy when a download fails or isn't the CSV; if the CSV's link moves it follows the
+  current link on the Learn page. **Licences** (`licences.skus`, weekly, `Organization.Read.All`,
+  already granted) reads `GET /v1.0/subscribedSkus` and names each SKU from the CSV, falling back
+  to the part number. The **Licences** page shows every SKU with assigned, enabled and available
+  units, utilisation and health (● Healthy, ▲ At risk, ◆ Nearly exhausted above 90 %, ○ Inactive),
+  service plans and an assigned-against-enabled trend from new per-SKU run metrics. Settings has
+  a **Licences — ignore list**: ignored SKUs stay listed but are left out of totals and health.
+  New tables `reference_products`, `reference_service_plans` (migration 0008), `licence_skus` and
+  `licence_sku_ignores` (0009); demo data for all of them, including eight weeks of SKU trends.
+  The Setup guide says the server needs outbound HTTPS to `download.microsoft.com` and
+  `learn.microsoft.com`.
 - Add the `entra.devices` collector and the Devices page (#19). The collector reads every Entra
   ID device (operating system and version, join type, managed, compliant, MDM, approximate last
   sign-in, registration) with its registered owners and users, in one paged `$expand`
