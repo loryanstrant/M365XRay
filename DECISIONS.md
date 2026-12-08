@@ -2,6 +2,52 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — History, retention and identity resolution (issue #7)
+
+**`ObjectMixin` holds the tracking columns and the tracked-field declaration.** Every object
+table inherits `raw_json`, `first_seen_run_id`, `last_seen_run_id`, `deleted_at` and `updated_at`
+under exactly the names `shared.upsert` addresses, and declares `__object_type__` and
+`__tracked_fields__` on the model itself, so there is no second registry to keep in step. A
+declared field that is not a column raises. *Lesson: put the declaration next to the columns it
+names, and fail loudly on a typo.*
+
+**First and last seen run IDs are plain integers, not foreign keys.** Retention may one day prune
+run rows; an object's first sighting must survive that. *Lesson: don't foreign-key long-lived
+facts to short-lived rows.*
+
+**The change log uses the upsert's own verdict.** `upsert_with_history` snapshots only the
+tracked fields of the incoming keys, calls `upsert_objects`, logs `added` for keys that did not
+exist and diffs only `changed_keys`. A soft-deleted object that reappears is logged as `added`.
+A tracked field the collector did not supply this run is not a change. *Lesson: reuse the
+component that already knows what changed rather than re-deriving it.*
+
+**Removals are logged by the derive step, not the sweep.** `soft_delete_missing` (issue #5)
+returns a count, not the rows, so the first derive step logs `removed` for objects with
+`deleted_at` at or after the run's start. It is idempotent. *Lesson: when a step can't report
+what it did, reconstruct it from durable state, idempotently.*
+
+**Retention prunes on each table's own `recorded_at`, in batches, at the end of every derive.**
+No join to `collection_runs`; 20,000 rows per committed batch so a first prune of a large log
+doesn't hold one long lock. Current-state rows and Run history are not pruned. Bounds 4–260
+weeks. No separate schedule is needed; the scheduler may also call `prune(SessionLocal, None)`.
+*Lesson: prune on a column of the table itself and in bounded batches.*
+
+**Derive steps run one transaction each and never fail the run.** A failing step is recorded in
+`collection_runs.stats["derive"]` (merged into the runner's stats, not replacing them) and the
+others still run; the run's metrics are then replaced wholesale. *Lesson: one broken derived view
+shouldn't stop the others from rebuilding.*
+
+**`principals` is keyed on `(identifier, kind)`.** A UPN is often also the primary SMTP
+address, so one identifier can have several kinds. Conflicts resolve by kind priority (object ID
+> UPN > SMTP > proxy > OneDrive URL). An object ID resolves only if `principals` knows it.
+Concealed usage-report names (32-digit hex hashes) are counted, not resolved. Only `smtp:`
+proxy addresses are kept (X500, SIP and SPO are ignored). *Lesson: normalise once, at the
+boundary, and count what you couldn't match.*
+
+**The retention card saves only `retention_weeks`.** It is its own component with its own Save,
+so it can't overwrite the connection form, and the main form's save leaves retention alone.
+*Lesson: a partial PUT whose omitted fields mean "unchanged" lets cards on a shared page save on
+their own.*
 ## 2026-12-08 — Collector `tenant.organisation` (issue #10)
 
 **The plan's endpoint and permission are confirmed.** Microsoft Learn (List organizations, page

@@ -58,6 +58,8 @@ class AppConfig(Base):
     # "AUS". The Search API requires one when called with application
     # permissions; only the phase 4 search collectors use it.
     search_region: Mapped[str | None] = mapped_column(Text)
+    # Weeks of run metrics and change log to keep (issue #7, worker.retention).
+    retention_weeks: Mapped[int] = mapped_column(Integer, default=26, server_default="26")
     # --- customer branding ---
     # Shown beside the product's own marks, never instead of them.
     org_display_name: Mapped[str | None] = mapped_column(Text)
@@ -260,3 +262,6 @@ class VerifiedDomain(Base):
     last_seen_run_id: Mapped[int | None] = mapped_column(Integer)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+from shared.history_models import ObjectChange, ObjectMixin, Principal, RunMetric  # noqa: E402,F401  (issue #7)

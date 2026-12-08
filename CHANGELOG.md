@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add history, retention and identity resolution (#7): `run_metrics`, `object_changes` and
+  `principals` tables (migration 0006), the `ObjectMixin` base for object tables with a
+  tracked-field declaration per type, change-log helpers built on the collector upsert, a
+  principals resolver (UPNs, SMTP and proxy addresses, OneDrive URLs → Entra object ID, with
+  unresolved and concealed counts for run telemetry), the derive step skeleton
+  (`worker.derive.run_derive`) and retention pruning (`worker.retention.prune`), and a History
+  retention card in Settings (default 26 weeks).
 - Add the first collector, `tenant.organisation` (#10): the organisation and its verified domains
   from `GET /v1.0/organization` with `$select` (`Organization.Read.All`), into the new
   `organisation` and `verified_domains` tables (migration 0005), with demo data, and a first

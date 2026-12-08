@@ -1,0 +1,40 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users(id,userPrincipalName,mail,proxyAddresses,userType,mySite)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/users?$skiptoken=demo-page-2",
+  "value": [
+    {
+      "id": "11111111-aaaa-4aaa-8aaa-000000000001",
+      "userPrincipalName": "Adele.Vance@Contoso.onmicrosoft.com",
+      "mail": "Adele.Vance@contoso.com",
+      "proxyAddresses": [
+        "SMTP:Adele.Vance@contoso.com",
+        "smtp:adele@contoso.onmicrosoft.com",
+        "smtp:ADELE.VANCE@contoso.com",
+        "X500:/o=ExchangeLabs/ou=Exchange Administrative Group/cn=Recipients/cn=demo-adele",
+        "SIP:adele.vance@contoso.com",
+        "SPO:SPO_demo-adele@SPO_demo-tenant"
+      ],
+      "userType": "Member",
+      "mySite": "https://contoso-my.sharepoint.com/personal/adele_vance_contoso_onmicrosoft_com/"
+    },
+    {
+      "id": "11111111-AAAA-4AAA-8AAA-000000000002",
+      "userPrincipalName": "alex.wilber_fabrikam.com#EXT#@contoso.onmicrosoft.com",
+      "mail": "Alex.Wilber@fabrikam.com",
+      "proxyAddresses": ["SMTP:alex.wilber@fabrikam.com"],
+      "userType": "Guest"
+    },
+    {
+      "id": "11111111-aaaa-4aaa-8aaa-000000000003",
+      "userPrincipalName": "megan.bowen@contoso.com",
+      "mail": null,
+      "proxyAddresses": [],
+      "userType": "Member",
+      "mySite": null
+    },
+    {
+      "id": "not-a-guid",
+      "userPrincipalName": "broken.row@contoso.com"
+    }
+  ]
+}
