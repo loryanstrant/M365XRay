@@ -348,7 +348,7 @@ export default function BrandingCard() {
                     type="checkbox"
                     checked={plate}
                     onChange={(e) => void onTogglePlate(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600"
                   />
                   <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
                     Show my logo on a white panel in dark mode
@@ -397,7 +397,7 @@ export default function BrandingCard() {
 
           {/* ---- preview + actions ---- */}
           <div>
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
               Preview
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -432,7 +432,7 @@ export default function BrandingCard() {
 
             <div className="mt-4 flex flex-wrap gap-3">
               <button className="btn-primary" onClick={() => void onSave()} disabled={saving}>
-                {saving ? "Saving…" : "Save branding"}
+                {saving ? "Saving…" : "Save"}
               </button>
               {confirmReset ? (
                 <>

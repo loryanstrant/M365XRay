@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Apply the community-edition branding and the suite UI standard (#2): sign-in is Microsoft
+  first, then an `or admin sign-in` divider and the visible admin form, with
+  `Community project · MIT-licensed` beside the build stamp; the About page has all seven blocks,
+  including the "Part of a suite of Microsoft 365 reporting tools" block (`lib/suite.ts`,
+  `public/suite/*.png`) and the Created by card with the GitHub link, and the MIT footnote; the
+  sidebar is the full planned navigation with each section hidden until its pages exist;
+  `publish-images.yml` pushes `m365-xray-api` and `m365-xray-worker` to GHCR on version tags; the
+  README has the Deploy to Azure button (not yet tested) and the template defaults to the GHCR
+  images. Customer branding (organisation logo and accent colour) is kept.
 - Add the setup wizard, permission catalogue and per-collector Test connection (#3). `shared/permissions.py`
   lists every application permission by phase with the collectors that use it (phase 0–1 checked
   against Microsoft Learn: `Organization.Read.All`, `User.Read.All`, `AuditLog.Read.All`,

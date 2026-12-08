@@ -2,6 +2,43 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Community-edition branding (issue #2)
+
+**Customer branding stays.** The maintainer decided that an organisation can still upload its
+own logo and set an accent colour, shown *beside* the M365 X-Ray marks (sidebar strip, login
+panel), never instead of them. With no branding set, the product renders in the suite's blue
+`brand` ramp exactly as the standard specifies; the ramp is still resolved through CSS variables
+so an accent can override it. `branding_asset` therefore stays in the schema. *Lesson: a
+"single palette" standard is about the default look; an opt-in override that leaves the default
+untouched doesn't break it.*
+
+**Login is Entra first, then an `or admin sign-in` divider and the visible form** (UI standard
+§5), replacing the customer edition's folded "Use the admin account" link. The form waits only
+until `/auth/config` answers so the page doesn't reshuffle. A sign-in error still shows the API's
+own message (for example the lock-out notice); "Sign in failed" is the fallback. *Lesson: a
+break-glass path that is hidden is a break-glass path nobody finds under pressure.*
+
+**The sidebar is a declared skeleton, not a list of links.** Every planned section from
+`docs/plan/insights.md` is in `Layout.tsx` with an `audience` and `ready: false`; an issue that
+builds a page flips its flag and adds the route. Audiences follow the page-access table
+(Overview and inventories → adoption; Concerns, Devices, Apps & access → admin; My footprint →
+person; My team → manager or adoption). Admins do **not** bypass the person and manager checks:
+a local admin has no directory identity and the API refuses `/me/*` and `/team/*`, so a link
+there would only lead to a 403. *Lesson: put the whole target nav in one place on day one so
+every later page has an obvious slot.*
+
+**The suite list is taken verbatim from the siblings' `suite.ts`** with M365 X-Ray appended
+(thumbnail `public/suite/m365-xray.png`, a 400 px render of the sign-in page). Cowork Insights is
+not listed: it is a customer edition. Agent Quality Reporter's repo is
+`loryanstrant/AgentQualityReporter`, as in the siblings. *Lesson: copy the shared constant, don't
+retype it — the sibling repos are the source of truth for each other's names and URLs.*
+
+**Images publish to GHCR on version tags only**, from the GitHub mirror, as
+`m365-xray-api` / `m365-xray-worker` (the names the Bicep already uses). `imageRegistry` now
+defaults to `ghcr.io/loryanstrant` so the Deploy to Azure button pulls public images; the
+installer and azd pass it empty explicitly, so they are unaffected. The button is wired but
+untested until the end of the build. *Lesson: give the one-click path the defaults, and make the
+scripted paths say what they want.*
 ## 2026-12-08 — Setup wizard and permissions (issue #3)
 
 **The setup script is served by the API, built from `shared/permissions.py`.** `GET
@@ -241,9 +278,9 @@ executive-view and admin groups stay for now; the demo-persona and local evaluat
 removed. *Lesson: strip what is unsafe now, replace what works later in its own change.*
 
 **Customer branding is kept as scaffold for now.** The organisation logo and accent colour
-feature still works; whether a community edition keeps it, given the suite standard's single blue
-palette, is an open question for issue #2. *Lesson: removing a working feature is cheap later;
-re-adding it is not.*
+feature still works. Whether a community edition keeps it, given the suite standard's single blue
+palette, was left open for issue #2 — **decided 2026-12-08: it stays** (see the issue #2 entry
+above). *Lesson: removing a working feature is cheap later; re-adding it is not.*
 
 **Host ports 8005 / 5437 / 5178** continue the suite's per-solution blocks so the tools run side
 by side. Checked clear of Windows reserved port ranges on the maintainer's laptop. *Lesson: check

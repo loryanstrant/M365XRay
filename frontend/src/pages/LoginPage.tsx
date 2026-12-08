@@ -13,7 +13,6 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   // null until /auth/config answers, so neither sign-in option flashes up first.
   const [entraEnabled, setEntraEnabled] = useState<boolean | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
   const [build, setBuild] = useState("");
   const { branding } = useBranding();
   const hasCustomerBranding = useHasCustomerBranding();
@@ -38,10 +37,11 @@ export default function LoginPage() {
     })();
   }, []);
 
-  // Once Entra sign-in is set up, everyone should use it, so the password form
-  // (the break-glass admin account) is folded away behind a link rather than
-  // removed: it is the way back in if Entra sign-in stops working.
-  const passwordVisible = entraEnabled === false || showPassword;
+  // Community-edition layout (UI standard §5): Microsoft sign-in first when it
+  // is configured, then an "or admin sign-in" divider and the labelled password
+  // form, always visible. The form waits only until /auth/config answers, so
+  // the page does not reshuffle under the cursor.
+  const passwordVisible = entraEnabled !== null;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -103,7 +103,8 @@ export default function LoginPage() {
           </p>
         </div>
         <div className="relative text-sm text-brand-100/80">
-          {build && build.charAt(0).toUpperCase() + build.slice(1)}
+          Community project · MIT-licensed
+          {build && <> · {build.charAt(0).toUpperCase() + build.slice(1)}</>}
         </div>
       </div>
 
@@ -155,20 +156,7 @@ export default function LoginPage() {
             </a>
           )}
 
-          {entraEnabled && !showPassword && (
-            <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
-              Microsoft sign-in not working?{" "}
-              <button
-                type="button"
-                onClick={() => setShowPassword(true)}
-                className="font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
-              >
-                Use the admin account
-              </button>
-            </p>
-          )}
-
-          {entraEnabled && showPassword && (
+          {entraEnabled && (
             <div className="my-5 flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500">
               <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
               or admin sign-in
@@ -188,7 +176,7 @@ export default function LoginPage() {
                 id="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                autoFocus
+                autoFocus={entraEnabled === false}
                 autoComplete="username"
                 className="input mb-4"
               />
