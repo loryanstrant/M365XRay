@@ -133,6 +133,7 @@ async def health() -> JSONResponse:
 def _register_routers() -> None:
     """Mount feature routers (kept in a function so imports stay lazy-free)."""
     from api.routers import admin, audience, auth, branding, metrics, runs, tenant
+    from api.routers import licences  # issue #13
     from api.routers import groups  # issue #18
 
     app.include_router(auth.router)
@@ -144,6 +145,11 @@ def _register_routers() -> None:
     app.include_router(audience.manager_router)
     app.include_router(audience.adoption_router)
     app.include_router(tenant.router)
+    app.include_router(licences.router)  # issue #13
+    app.include_router(licences.admin_router)  # issue #13
+    from api.routers import devices  # issue #19
+
+    app.include_router(devices.router)
     # Users (issue #14): the adoption list routes first, so /inventory/users/facets is
     # not taken for a user ID by the person-scoped /inventory/users/{user_id}.
     from api.routers import users

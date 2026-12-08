@@ -5,6 +5,8 @@ import { useAuth } from "./auth/AuthContext";
 import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
+import LicencesPage from "./pages/LicencesPage";
+import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import BookingsPage from "./pages/BookingsPage";
@@ -48,6 +50,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={user.is_adoption ? <OverviewPage /> : <WelcomePage />} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />
+        <Route path="/licences" element={adoption(<LicencesPage />)} />
         <Route path="/help" element={admin(<SetupGuidePage />)} />
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
         <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
@@ -55,6 +58,7 @@ export default function App() {
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
+        <Route path="/devices" element={admin(<DevicesPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />

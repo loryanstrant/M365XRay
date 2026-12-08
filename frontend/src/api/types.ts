@@ -312,3 +312,160 @@ export interface TenantOrganisationView {
     setup_link: string | null;
   };
 }
+
+// --- Licences (issues #12, #13; api/routers/licences.py) -------------------
+export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "inactive";
+export type RunStatus = "succeeded" | "partial" | "failed" | "skipped" | "running";
+
+export interface LicenceServicePlan {
+  service_plan_id: string;
+  service_plan_name: string | null;
+  friendly_name: string | null;
+  provisioning_status: string | null;
+  applies_to: string | null;
+}
+
+export interface LicenceSku {
+  sku_id: string;
+  sku_part_number: string | null;
+  display_name: string | null;
+  name_source: "catalogue" | "part_number" | null;
+  applies_to: string | null;
+  capability_status: string | null;
+  assigned: number;
+  enabled: number;
+  available: number;
+  suspended: number;
+  warning: number;
+  locked_out: number;
+  utilisation: number | null;
+  health: LicenceHealth;
+  health_reasons: string[];
+  subscription_count: number;
+  service_plans: LicenceServicePlan[];
+  first_seen_run_id: number | null;
+  ignored: boolean;
+  ignore_reason: string | null;
+  demo: boolean;
+}
+
+export interface LicenceFreshness {
+  last_success_at: string | null;
+  last_run_at: string | null;
+  last_run_status: RunStatus | null;
+  last_run_reason: string | null;
+  setup_link: string | null;
+}
+
+export interface LicencesView {
+  skus: LicenceSku[];
+  totals: {
+    skus: number;
+    ignored: number;
+    enabled: number;
+    assigned: number;
+    available: number;
+    utilisation: number | null;
+    health: Record<LicenceHealth, number>;
+  };
+  nearly_exhausted_percent: number;
+  catalogue: LicenceFreshness & { products: number; updated_at: string | null };
+  freshness: LicenceFreshness & { collected_at: string | null };
+}
+
+export interface LicenceTrendPoint {
+  run_id: number;
+  at: string | null;
+  assigned?: number;
+  enabled?: number;
+}
+
+export interface LicenceTrend {
+  sku_id: string;
+  display_name: string | null;
+  points: LicenceTrendPoint[];
+}
+
+export interface LicenceIgnore {
+  sku_id: string;
+  display_name: string | null;
+  reason: string | null;
+  created_by: string | null;
+  created_at: string | null;
+}
+
+// --- Devices (entra.devices, issue #19) ------------------------------------
+export type DeviceState = "active" | "stale" | "dormant" | "never";
+
+export interface NamedCount {
+  name: string;
+  value: number;
+}
+
+export interface DeviceSummary {
+  total: number;
+  managed: number;
+  compliant: number;
+  non_compliant: number;
+  disabled: number;
+  in_mdm: number;
+  without_owner: number;
+  demo: boolean;
+  thresholds: { active_days: number; stale_days: number };
+  by_state: { name: DeviceState; value: number }[];
+  by_os: NamedCount[];
+  by_os_version: { os: string; version: string; value: number }[];
+  by_mdm: NamedCount[];
+  by_trust_type: NamedCount[];
+  by_managed: NamedCount[];
+  by_compliant: NamedCount[];
+  top_users: {
+    id: string;
+    display_name: string | null;
+    user_principal_name: string | null;
+    devices: number;
+  }[];
+  freshness: {
+    collected_at: string | null;
+    last_success_at: string | null;
+    last_run_at: string | null;
+    last_run_status: "succeeded" | "partial" | "failed" | "skipped" | "running" | null;
+    last_run_reason: string | null;
+    setup_link: string | null;
+    names_returned: boolean | null;
+  };
+}
+
+export interface DevicePerson {
+  id: string;
+  type: string;
+  display_name: string | null;
+  user_principal_name: string | null;
+}
+
+export interface DeviceRow {
+  id: string;
+  device_id: string | null;
+  display_name: string | null;
+  operating_system: string | null;
+  operating_system_version: string | null;
+  trust_type: string | null;
+  is_managed: boolean | null;
+  is_compliant: boolean | null;
+  account_enabled: boolean | null;
+  mdm: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  approximate_last_sign_in_date_time: string | null;
+  registration_date_time: string | null;
+  state: DeviceState;
+  owners: DevicePerson[];
+  users: DevicePerson[];
+}
+
+export interface DevicePage {
+  total: number;
+  page: number;
+  page_size: number;
+  items: DeviceRow[];
+}

@@ -7,7 +7,7 @@ object ID, and each guest's sponsors. Both carry the object-table columns
 re-chain it.
 
 Revision ID: 0014
-Revises: 0010
+Revises: 0009
 Create Date: 2026-12-09
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0014"
-down_revision: str | None = "0010"
+down_revision: str | None = "0009"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

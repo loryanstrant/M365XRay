@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Add the Licences page and its two collectors (#12, #13). **Licence product names**
+  (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
+  last good copy when a download fails or isn't the CSV; if the CSV's link moves it follows the
+  current link on the Learn page. **Licences** (`licences.skus`, weekly, `Organization.Read.All`,
+  already granted) reads `GET /v1.0/subscribedSkus` and names each SKU from the CSV, falling back
+  to the part number. The **Licences** page shows every SKU with assigned, enabled and available
+  units, utilisation and health (● Healthy, ▲ At risk, ◆ Nearly exhausted above 90 %, ○ Inactive),
+  service plans and an assigned-against-enabled trend from new per-SKU run metrics. Settings has
+  a **Licences — ignore list**: ignored SKUs stay listed but are left out of totals and health.
+  New tables `reference_products`, `reference_service_plans` (migration 0008), `licence_skus` and
+  `licence_sku_ignores` (0009); demo data for all of them, including eight weeks of SKU trends.
+  The Setup guide says the server needs outbound HTTPS to `download.microsoft.com` and
+  `learn.microsoft.com`.
+- Add the `entra.devices` collector and the Devices page (#19). The collector reads every Entra
+  ID device (operating system and version, join type, managed, compliant, MDM, approximate last
+  sign-in, registration) with its registered owners and users, in one paged `$expand`
+  enumeration. Lists capped at 20 by `$expand` are re-read through `$batch`, with a fallback when
+  Graph refuses two expansions in one request. Tables `devices` and `device_owners` (migration
+  0012), daily by default, `Device.Read.All` only. The Devices page (admin) shows the inventory by
+  operating system, version, join type, MDM, managed and compliant, last sign-in bands (Active,
+  Stale, Dormant, Never signed in), the people with the most devices, and a filterable, server-paged
+  device list whose owners link to `/users/:id`. Demo data adds 191 fictional devices.
 - Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
   (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
   licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).

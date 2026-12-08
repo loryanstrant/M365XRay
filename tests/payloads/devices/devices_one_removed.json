@@ -1,0 +1,40 @@
+{
+ "value": [
+  {
+   "id": "dddddddd-0000-4000-8000-000000000001",
+   "deviceId": "eeeeeeee-0000-4000-8000-000000000001",
+   "displayName": "CONTOSO-001",
+   "operatingSystem": "Windows",
+   "operatingSystemVersion": "10.0.26100.4652",
+   "trustType": "AzureAd",
+   "isManaged": true,
+   "isCompliant": true,
+   "mdmAppId": "0000000a-0000-0000-c000-000000000000",
+   "accountEnabled": true,
+   "approximateLastSignInDateTime": "2026-12-01T08:15:30.1234567Z",
+   "registrationDateTime": "2024-03-01T00:00:00Z",
+   "manufacturer": "Contoso",
+   "model": "Model 1",
+   "profileType": "RegisteredDevice",
+   "deviceOwnership": "company",
+   "enrollmentType": null,
+   "managementType": "mdm",
+   "registeredOwners": [
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "displayName": "Contoso Person 1",
+     "userPrincipalName": "person1@contoso.com"
+    }
+   ],
+   "registeredUsers": [
+    {
+     "@odata.type": "#microsoft.graph.user",
+     "id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "displayName": "Contoso Person 1",
+     "userPrincipalName": "person1@contoso.com"
+    }
+   ]
+  }
+ ]
+}
