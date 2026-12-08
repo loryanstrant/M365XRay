@@ -45,7 +45,11 @@ npm run build
 ## Migrations
 
 Every schema change is an Alembic migration in `alembic/versions/`. The API applies pending
-migrations when it starts (`shared/migrate.py`).
+migrations when it starts (`shared/migrate.py`). The worker does not migrate: it waits until
+`alembic_version` reaches the head revision it ships with (`wait_for_schema`), logging
+"Waiting for the database schema to reach …" every 30 seconds at most, and only then starts its
+run queue and scheduler. Nothing relies on start order, because Azure Container Apps has no
+`depends_on`.
 
 Before you open a pull request with a migration, test upgrade → downgrade → upgrade against a
 throwaway Postgres 16 container, so you know the downgrade works too:
