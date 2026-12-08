@@ -68,8 +68,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `groups` | `id`, display name, description, mail, mail-enabled, security-enabled, unified (M365), dynamic + rule, visibility, created, expiry, team-enabled, Viva Engage, sensitivity label, hidden from GAL / Outlook, allow external senders, owner / member / guest counts |
 | `group_owners` | `group_id`, `principal_id`, principal type |
 | `group_members` | Optional, phase 3+ only if needed (counts on `groups` first; full membership at 330k users is expensive) |
-| `bookings_businesses` | ID, display name, email, created, is published, appointment count, last appointment, creator `user_id` |
-| `bookings_staff` | business ID, `user_id` / email, role, availability |
+| `bookings_businesses` | ID (the calendar's SMTP address), display name, email, mailbox `user_id`, type, created, is published, public URL, staff and administrator counts, appointments in the last 30 / 90 / 365 days and next 90 days, last and next appointment (no appointment rows: they hold customer contact details). Naming check computed on read from `app_config.bookings_name_acronyms` |
+| `bookings_staff` | business ID + staff ID, `user_id` / email, display name, role, membership status, availability settings |
 | `role_definitions` | ID, display name, built-in, privileged |
 | `role_assignments` | role ID, principal ID + type (user / group / service principal), kind (active / eligible), scope, start, end, member type (direct / group) |
 | `applications` | object ID, app ID, display name, created, sign-in audience, publisher domain, notes |

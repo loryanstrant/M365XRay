@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
+import BookingsNamingCard from "../components/BookingsNamingCard";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
 import ConnectionReport from "../components/ConnectionReport";
@@ -411,6 +412,7 @@ export default function SettingsPage() {
 
       <RetentionCard />
       <ScheduleSettings />
+      <BookingsNamingCard />
 
       {/* Branding last: the connection settings are what an admin must do,
           this is what they want to do. */}

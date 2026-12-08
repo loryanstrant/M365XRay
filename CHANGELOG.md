@@ -16,6 +16,27 @@
   and 9 guests with licences and sign-in dates. The manager role now works, because
   `users.manager_id` exists.
 
+- Add the `bookings.businesses` collector and the Bookings page (#20). The collector lists every
+  Bookings calendar (splitting the 500-calendar list with `query=` when it comes back full),
+  reads each calendar's details and staff through `$batch`, and counts appointments over the
+  last 365 and next 90 days through `calendarView`, keeping the last and next appointment but
+  not the appointments themselves. New tables `bookings_businesses` and `bookings_staff`
+  (migration 0013), with demo data. The Bookings page shows calendars, staff and roles,
+  appointment counts, days since the last appointment as Active / Quiet / Dormant, and a naming
+  check: a calendar whose name contains the organisation name or an acronym set in the new
+  Settings card "Bookings naming check" is marked as named after the organisation.
+  `Bookings.Read.All` was already in the permission list and setup script.
+
+- Add the `entra.groups` collector (#17) and the Groups and Group pages (#18). The collector
+  reads every group through `groups/delta` (full first round, then incremental) with type
+  (Microsoft 365 / security / distribution / mail-enabled security), dynamic rule, visibility,
+  Team and Viva Engage flags, sensitivity labels (Entra ID P1) and expiry, then owners and
+  owner / member / guest counts through `$batch`, checkpointed every 100 groups. New tables
+  `groups` and `group_owners` (migration 0011). **Groups** lists them with server-side filters
+  (type, Team, Viva Engage, dynamic, visibility, no owners, has guests), sorting and paging;
+  **Group** is a first-cut 360 with properties, counts and owners linked to their user pages.
+  Distribution and mail-enabled security groups show that Graph has no owners for them. Demo
+  data includes fictional groups. Read API at `/inventory/groups`.
 - Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
   7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
   1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports
