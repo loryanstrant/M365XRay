@@ -201,3 +201,28 @@ async def test_demo_users_seed_and_list(client):
     r = await client.get("/inventory/users/facets", headers=ADOPTION)
     assert r.json()["totals"]["members"] == 120
     assert r.json()["sign_in_activity"]["available"] is True
+
+
+async def test_local_admin_opens_any_user_and_local_viewer_sees_nobody(client):
+    """The break-glass admin has no directory identity but is admin; a local
+    viewer has neither, so every user is out of scope (404)."""
+    from shared.models import AppUser
+    from shared.security import hash_password
+
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(AppUser(username="admin", password_hash=hash_password("pw"), role="admin"))
+        s.add(AppUser(username="viewer", password_hash=hash_password("pw"), role="viewer"))
+        await s.commit()
+
+    async def local(name: str) -> dict[str, str]:
+        r = await client.post("/auth/login", json={"username": name, "password": "pw"})
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    admin, viewer = await local("admin"), await local("viewer")
+    assert (await client.get(f"/inventory/users/{MGR}", headers=admin)).status_code == 200
+    r = await client.get(f"/inventory/users/{CEO}/direct-reports", headers=admin)
+    assert r.json()["total"] == 2
+    assert (await client.get("/inventory/users", headers=admin)).status_code == 200
+    assert (await client.get(f"/inventory/users/{MGR}", headers=viewer)).status_code == 404
+    assert (await client.get("/inventory/users", headers=viewer)).status_code == 403

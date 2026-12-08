@@ -26,7 +26,7 @@ from api.auth import (
     Roles,
     get_roles,
     require_adoption,
-    require_person,
+    get_current_user,
     require_person_in_scope,
 )
 from shared.db import Base, get_session
@@ -39,9 +39,15 @@ _DEMO_GUID_PREFIX = "00000000-0000-0000-"
 MAX_PAGE_SIZE = 500
 
 #: Adoption: organisation-wide lists.
-router = APIRouter(prefix="/inventory/users", tags=["adoption"], dependencies=[Depends(require_adoption)])
-#: Person-scoped: one user and their relationships.
-person_router = APIRouter(prefix="/inventory/users", tags=["person"], dependencies=[Depends(require_person)])
+router = APIRouter(
+    prefix="/inventory/users", tags=["adoption"], dependencies=[Depends(require_adoption)]
+)
+#: Person-scoped: one user and their relationships. Gated on sign-in here and on
+#: scope per route, so the local admin (no directory identity, but admin) can
+#: open any user, and a local account without adoption sees nobody.
+person_router = APIRouter(
+    prefix="/inventory/users", tags=["person"], dependencies=[Depends(get_current_user)]
+)
 
 SortKey = Literal[
     "display_name", "user_principal_name", "department", "job_title", "company_name",
@@ -249,7 +255,7 @@ async def list_users(
     manager_id: str | None = None,
     has_manager: bool | None = None,
     inactive_days: int | None = Query(None, ge=1, le=3650,
-                                      description="No sign-in of any kind for this many days"),
+                                      description="No sign-in of any kind for this many days (never signed in counts)"),
     never_signed_in: bool | None = None,
     external_user_state: str | None = None,
     include_deleted: bool = False,
@@ -396,7 +402,7 @@ async def licences_for(session: AsyncSession, user_id: str) -> list[dict[str, An
 @person_router.get("/{user_id}")
 async def get_user(
     user_id: str,
-    user: CurrentUser = Depends(require_person),
+    user: CurrentUser = Depends(get_current_user),
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
@@ -426,7 +432,7 @@ def _change(c) -> dict[str, Any]:
 @person_router.get("/{user_id}/manager")
 async def get_manager(
     user_id: str,
-    user: CurrentUser = Depends(require_person),
+    user: CurrentUser = Depends(get_current_user),
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
@@ -440,7 +446,7 @@ async def get_manager(
 @person_router.get("/{user_id}/direct-reports")
 async def get_direct_reports(
     user_id: str,
-    user: CurrentUser = Depends(require_person),
+    user: CurrentUser = Depends(get_current_user),
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
@@ -457,7 +463,7 @@ async def get_direct_reports(
 async def get_user_changes(
     user_id: str,
     limit: int = Query(200, ge=1, le=1000),
-    user: CurrentUser = Depends(require_person),
+    user: CurrentUser = Depends(get_current_user),
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:

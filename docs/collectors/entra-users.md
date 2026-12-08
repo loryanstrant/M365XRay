@@ -62,7 +62,7 @@ Run it on its own: `python -m worker.run entra.users`, or **Run** beside Users i
 `GET /inventory/users` — query parameters: `q` (display name, UPN, mail), `user_type` (`member` /
 `guest`), `account_enabled`, `department` (empty string = none), `company_name`, `country`,
 `usage_location`, `licensed`, `sku_id`, `manager_id`, `has_manager`, `inactive_days` (no sign-in
-of any kind for N days; only users whose sign-in was collected), `never_signed_in`,
+of any kind for N days, never-signed-in included; only users whose sign-in was collected), `never_signed_in`,
 `external_user_state`, `include_deleted`, `sort` (`display_name`, `user_principal_name`,
 `department`, `job_title`, `company_name`, `country`, `created_date_time`, `last_sign_in`,
 `user_type`), `order`, `page`, `page_size` (≤ 500). Returns `items` (user summaries), `total`,
