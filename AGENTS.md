@@ -1,5 +1,19 @@
 # AGENTS.md — M365 X-Ray
 
+<!-- navgen:start-here:begin -->
+## Start here (generated)
+
+1. Read [NAVIGATION.md](NAVIGATION.md) - the repository map: docs, headings,
+   entry points, public symbols, operations.
+2. Use [`.agent/navigation.json`](.agent/navigation.json) when structured paths
+   are easier to consume than prose.
+3. Use the Gitea MCP server for live state: issues, pull requests, CI results.
+
+Do not hand-edit `NAVIGATION.md` or `.agent/navigation.json`; they are generated
+by navgen (`tools/navgen/navgen repo` in dev-standards) and refreshed nightly.
+<!-- navgen:start-here:end -->
+
+
 Standing rules for any coding agent (Claude Code, GitHub Copilot, others) working in this
 repository. `CLAUDE.md` and `.github/copilot-instructions.md` both defer to this file.
 
