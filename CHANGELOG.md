@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add the collector framework (#5): the `@collector(...)` registry with dependency validation,
+  a DAG runner (`worker.collectors.runner.run_collection`) that skips dependants of a failed
+  collector and reuses existing data for one-collector runs, prerequisite checks that skip with a
+  plain reason and a Setup guide link (connection, permissions, licences, optional sources), soft
+  delete only after a complete run, checkpoints for resumable fan-out, and
+  `python -m worker.run <collector-id>`. The Graph client gains per-host concurrency,
+  `Retry-After` and backoff for 429/503/504 with a shared pause per host, `$batch` (≤20, throttled
+  items retried), delta queries with resync, and permission and licence detection. Migration 0003
+  adds `collector_runs`, `collector_state` and `collection_runs.trigger` / `collector_id`; Run
+  history nests each run's collector rows. No real collectors are registered yet.
 - Add the four-role access model (#4): person, manager, adoption and admin, re-checked on every
   request. One adoption group replaces the organisation-view and executive-view groups
   (migration 0002); admins now see everything; managers are derived from the collected manager

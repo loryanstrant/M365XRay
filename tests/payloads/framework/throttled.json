@@ -1,0 +1,13 @@
+{
+  "error": {
+    "code": "TooManyRequests",
+    "innerError": {
+      "code": "429",
+      "date": "2026-12-08T09:00:00",
+      "message": "Please retry after",
+      "request-id": "11111111-1111-4111-8111-111111111111",
+      "status": "429"
+    },
+    "message": "Please retry again later."
+  }
+}

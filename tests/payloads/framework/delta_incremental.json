@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#groups(id,displayName)",
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/groups/delta?$deltatoken=next-round-token",
+  "value": [
+    {"id": "10000000-0000-4000-8000-000000000002", "displayName": "Contoso Sales and Service"},
+    {"id": "10000000-0000-4000-8000-000000000001", "@removed": {"reason": "changed"}}
+  ]
+}

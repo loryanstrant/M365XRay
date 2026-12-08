@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "Authorization_RequestDenied",
+    "message": "Insufficient privileges to complete the operation.",
+    "innerError": {
+      "date": "2026-12-08T09:00:00",
+      "request-id": "22222222-2222-4222-8222-222222222222",
+      "client-request-id": "22222222-2222-4222-8222-222222222223"
+    }
+  }
+}
