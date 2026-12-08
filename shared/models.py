@@ -58,6 +58,10 @@ class AppConfig(Base):
     # "AUS". The Search API requires one when called with application
     # permissions; only the phase 4 search collectors use it.
     search_region: Mapped[str | None] = mapped_column(Text)
+    # Comma-separated acronyms for the Bookings naming check (issue #20): a
+    # calendar whose name contains one of them, or the organisation name, is
+    # flagged as named after the organisation.
+    bookings_name_acronyms: Mapped[str | None] = mapped_column(Text)
     # Weeks of run metrics and change log to keep (issue #7, worker.retention).
     retention_weeks: Mapped[int] = mapped_column(Integer, default=26, server_default="26")
     # --- customer branding ---
@@ -266,3 +270,4 @@ class VerifiedDomain(Base):
 
 from shared.history_models import ObjectChange, ObjectMixin, Principal, RunMetric  # noqa: E402,F401  (issue #7)
 from shared.schedule_models import RunRequest, RunSchedule  # noqa: E402,F401  (issue #6)
+from shared.bookings_models import BookingBusiness, BookingStaffMember  # noqa: E402,F401  (issue #20)

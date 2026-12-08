@@ -65,7 +65,7 @@ const PRIMARY_NAV: NavEntry[] = [
       { label: "Cross-tenant", to: "/cross-tenant", audience: "admin", ready: false },
     ],
   },
-  { label: "Bookings", to: "/bookings", audience: "adoption", ready: false },
+  { label: "Bookings", to: "/bookings", audience: "adoption" },
   { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
   { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
   { label: "Activity", to: "/activity", audience: "adoption", ready: false },

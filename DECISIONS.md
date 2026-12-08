@@ -2,6 +2,52 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Bookings collector and page (#20)
+
+Checked against Microsoft Learn on 8 Dec 2026 (List bookingBusinesses, updated 19 Jun 2026; Get
+bookingBusiness; List staffMembers; List calendarView; bookingBusiness, bookingStaffMember and
+bookingAppointment resources). Differences from the plan:
+
+- **`Bookings.Read.All` covers get and staff too, but Learn lists it as "higher privileged"
+  there.** Get bookingBusiness and List staffMembers name `BookingsAppointment.ReadWrite.All` as
+  the least privileged application permission and `Bookings.Read.All` as a higher one. Either
+  is accepted, so the app keeps the read-only permission rather than the "least privileged"
+  write one. *Lesson: "least privileged" in a Learn table can be a write permission; prefer the
+  read-only one that is also listed.*
+- **Staff roles need a `Prefer` header.** `scheduler` and `teamMember` are evolvable enum
+  members, returned only with `Prefer: include-unknown-enum-members`; without it they come
+  back as `unknownFutureValue`. The staff request sends it.
+- **Splitting the 500-calendar list.** The list returns at most 500, unpaged; `query` "limits
+  the results to businesses that match the specified string" without saying which fields. A
+  full list is re-run as `query=a`…`z`, `0`…`9`, and any of those that is still full one level
+  deeper (at most 1 + 36 + 1,296 calls), de-duplicated by ID. If a query at the deepest level
+  is still full the run is *partial* and nothing is swept. If `query` matches the email domain
+  as well as the name, every one-letter query would come back full; that can only be seen on a
+  tenant with over 500 calendars, so the run detail records `list_queries` and `list_complete`.
+  *Lesson: when an API caps a list without paging, make "might be incomplete" a first-class
+  run outcome, not a silent truncation.*
+- **Appointments are counted, not stored.** They carry customer names, emails and phone
+  numbers; the reports need only counts and dates. One `calendarView` call per calendar covers
+  the last 365 and next 90 days (four concurrent requests, Microsoft's Bookings limit), giving
+  30/90/365-day counts, the upcoming count and the last and next appointment. A calendar
+  idle for more than a year shows "None in 365 days" rather than an exact age.
+- **Creator dropped; created date from the API.** The original took the created date and
+  creator from the business mailbox's user object. `bookingBusiness.createdDateTime` is in v1.0
+  now; no API gives the creator. The mailbox is resolved to a `user_id` through `principals`.
+- **No `depends_on` yet.** `entra.users` (#14) is being built in parallel and isn't registered
+  on this branch, so declaring the dependency would fail registry validation. Without it a full
+  run may resolve fewer staff emails on the first run. Add `depends_on=["entra.users"]` when #14
+  merges.
+- **Naming check is computed on read.** The plan's concern is "named
+  after the organisation: name contains the organisation name or a configured acronym". The
+  organisation name is matched without legal suffixes and bracketed text ("Contoso Pty Ltd" →
+  "contoso"); acronyms match whole words only ("IT" must not match "Fitness"). It is a pure
+  function (`shared/bookings_naming.py`) applied by the API on every read, so a change to the
+  acronyms in Settings shows at once; the phase 2 Concerns engine will reuse it. Acronyms live
+  in `app_config.bookings_name_acronyms`, behind their own admin-only endpoint, so the card can't
+  overwrite the connection settings. *Lesson: a check that depends on a setting is cheaper to
+  compute on read than to keep in sync with the setting.*
+
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
 **Raise the flagged front-end packages within their current majors.** `npm audit` flagged five

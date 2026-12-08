@@ -5,6 +5,7 @@ import { useAuth } from "./auth/AuthContext";
 import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
+import BookingsPage from "./pages/BookingsPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
+        <Route path="/bookings" element={adoption(<BookingsPage />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>
