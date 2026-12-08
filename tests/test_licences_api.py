@@ -220,6 +220,6 @@ async def test_the_page_path_is_not_an_api_route(client):
     """``/licences`` is the SPA page; an API route there would answer a refresh with JSON."""
     from api.main import app
 
-    api_paths = {getattr(r, "path", "") for r in app.routes}
-    assert "/licences" not in api_paths
+    api_paths = set(app.openapi()["paths"])
     assert "/licence-skus" in api_paths
+    assert not any(p == "/licences" or p.startswith("/licences/") for p in api_paths)
