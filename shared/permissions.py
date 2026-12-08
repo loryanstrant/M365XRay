@@ -371,6 +371,52 @@ def collector(collector_id: str) -> PlannedCollector | None:
     return _COLLECTORS_BY_ID.get(collector_id)
 
 
+#: Narrower application permissions that ``Directory.Read.All`` (or
+#: ``Directory.ReadWrite.All``) also grants: each is listed as a higher-privileged
+#: application permission on the endpoints that use it (Microsoft Learn, checked
+#: 2026-12-08: users, users/delta, groups, groups/delta, owners, members, devices,
+#: organization, subscribedSkus, servicePrincipals). It does NOT cover
+#: ``AuditLog.Read.All`` (sign-in activity) or ``Bookings.Read.All``.
+DIRECTORY_READ_COVERS = frozenset(
+    {
+        "User.Read.All",
+        "Group.Read.All",
+        "GroupMember.Read.All",
+        "Device.Read.All",
+        "Organization.Read.All",
+        "Application.Read.All",
+        "LicenseAssignment.Read.All",
+    }
+)
+
+_DIRECTORY_ROLES = ("Directory.Read.All", "Directory.ReadWrite.All")
+
+
+def granted_by(required: str, roles: list[str] | set[str]) -> str | None:
+    """The permission in ``roles`` that grants ``required``, or None.
+
+    Exact match first, then ``X.ReadWrite.All`` for ``X.Read.All``, then
+    ``Directory.Read.All`` / ``Directory.ReadWrite.All`` for the permissions
+    Microsoft documents it as covering (:data:`DIRECTORY_READ_COVERS`).
+    """
+    held = set(roles)
+    if required in held:
+        return required
+    if ".Read." in required:
+        broader = required.replace(".Read.", ".ReadWrite.", 1)
+        if broader in held:
+            return broader
+    if required in DIRECTORY_READ_COVERS:
+        for role in _DIRECTORY_ROLES:
+            if role in held:
+                return role
+    return None
+
+
+def is_granted(required: str, roles: list[str] | set[str]) -> bool:
+    return granted_by(required, roles) is not None
+
+
 def collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE) -> list[dict[str, Any]]:
     """Per-collector readiness for the roles a token carries.
 
@@ -382,7 +428,10 @@ def collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE)
     for c in COLLECTORS:
         if c.phase > max_phase or c.source not in ("graph", "reference"):
             continue
-        perms = [{"name": p.name, "present": p.name in held} for p in permissions_for(c.id)]
+        perms = []
+        for p in permissions_for(c.id):
+            via = granted_by(p.name, held)
+            perms.append({"name": p.name, "present": via is not None, "granted_by": via})
         out.append(
             {
                 "collector_id": c.id,

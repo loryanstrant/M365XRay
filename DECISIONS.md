@@ -17,6 +17,55 @@ without a major bump: `react-router-dom` / `react-router` 7.18.7, `vite` 8.4.2, 
 the advisories hit SSR or the dev server, which a built SPA does not run, but the dev server is
 what every contributor runs. *Lesson: raise the floor in `package.json`, not just the lockfile, so
 the fix survives a lockfile regeneration.*
+## 2026-12-08 — Directory.Read.All coverage and the time zone picker
+
+- **One permission rule.** `shared.permissions.granted_by` is the only place that decides whether
+  a token's roles grant a permission: exact, then `X.ReadWrite.All` for `X.Read.All`, then
+  `Directory.Read.All` / `Directory.ReadWrite.All` for `DIRECTORY_READ_COVERS`. The runner's
+  prerequisite check and Test connection both call it; before, the runner accepted
+  `Directory.Read.All` and Test connection didn't, so a working setup looked broken.
+  *Lesson: when two screens judge the same thing, make them call one function and test that they
+  agree.*
+- **What `Directory.Read.All` covers** (checked on Microsoft Learn, application rows of the
+  Permissions tables): users and users/delta, groups and groups/delta, group owners and members,
+  devices, organization, subscribedSkus and servicePrincipals all list it as higher-privileged.
+  It is not accepted for sign-in activity (`AuditLog.Read.All`, plus Entra ID P1/P2) or Bookings,
+  and `/users/{id}/manager` accepts no application permission at all, which the phase 1
+  users collector must allow for. The setup script keeps granting the narrow permissions.
+  *Lesson: a broader permission is a valid substitute, not a recommendation; accept it, but keep
+  asking for least privilege.*
+- **Time zone is a select, not free text with a datalist.** A datalist only suggests options
+  that match the current value, so with "UTC" already in the field it offered nothing else. The
+  select lists `Intl.supportedValuesOf("timeZone")` (UTC first, the saved value always kept) and
+  the API still validates with `zoneinfo`. *Lesson: a datalist is a type-ahead, not a picker.*
+## 2026-12-08 — Phase 0 follow-ups: advisory lock, worker start-up, demo collector rows
+
+**The runner's advisory lock lives on one dedicated connection.** `pg_advisory_lock` is
+session-level: it belongs to the server connection that took it. The runner took it through an
+ORM session and committed, which hands the connection back to the pool, so the unlock could run
+on a different connection — where it unlocks nothing — and the lock stayed held until the first
+connection was closed, blocking the next run from the other container. `_collection_lock` now
+holds one `engine.connect()` connection from lock to unlock, and invalidates it (closing it on
+the server, which releases the lock) if the unlock itself fails. *Lesson: a session-level
+Postgres lock needs a connection you own, never one a pool can lend to someone else.*
+
+**The worker waits for the schema in code, not through `depends_on`.** The API applies
+migrations at start; on a fresh install the worker polled `run_requests` before they had run.
+A compose `depends_on: api (healthy)` would fix compose only — Azure Container Apps has no
+start-order control — so the worker polls `alembic_version` until it holds the head revision of
+the migrations it ships with (`shared.migrate.wait_for_schema`). A missing table or an
+unreachable database counts as "not yet"; it logs at most every 30 seconds and stops on
+SIGTERM. A revision it doesn't know means a newer API has already migrated past it
+(mid-upgrade), so it carries on with a warning rather than waiting for ever. *Lesson: when one
+container owns migrations, every other container checks the schema version itself instead of
+relying on start order.*
+
+**Demo collector rows come from the runner's own wording.** The demo `collector_runs` generator
+takes the skip reason and Setup guide link from `prereq.permission_skip` and the registered
+`tenant.organisation` spec rather than copying the text, and each demo collector row copies its
+parent run's status, so a run and its collector can't disagree. Demo `collection_runs` moved
+from "success" to the runner's "succeeded". *Lesson: generate demo data through the same code
+paths the real run uses, or its wording drifts from what people will see.*
 
 ## 2026-12-08 — Scheduler, Run now and Run history (issue #6)
 

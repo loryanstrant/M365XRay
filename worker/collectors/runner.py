@@ -21,7 +21,8 @@ Rules (``docs/plan/architecture.md`` → Collector framework):
   *complete* enumeration. Checkpoints are cleared on success and kept on
   failure; a delta link is stored only on success.
 * One collection at a time: an in-process lock plus, on Postgres, a session
-  advisory lock, so the API and the worker can't overlap. A second request
+  advisory lock taken and released on one dedicated connection held for the
+  whole run, so the API and the worker can't overlap. A second request
   waits its turn (``wait=False`` raises :class:`CollectionBusyError` instead).
 """
 from __future__ import annotations
@@ -94,26 +95,37 @@ async def _collection_lock(
     if not wait and _lock.locked():
         raise CollectionBusyError("A collection run is already in progress.")
     async with _lock:
-        async with session_factory() as session:
-            is_pg = session.bind.dialect.name == "postgresql"
-            if is_pg:
-                if wait:
-                    await session.execute(select(func.pg_advisory_lock(ADVISORY_LOCK_KEY)))
-                else:
-                    got = await session.scalar(
-                        select(func.pg_try_advisory_lock(ADVISORY_LOCK_KEY))
-                    )
-                    if not got:
-                        raise CollectionBusyError("A collection run is already in progress.")
-                await session.commit()  # keep the connection's lock, end the txn
+        engine = session_factory.kw.get("bind")
+        if engine is None or engine.dialect.name != "postgresql":
+            yield
+            return
+        # A session-level advisory lock belongs to one server connection, so
+        # take it and release it on the *same* dedicated connection, held for
+        # the whole run. (Through a session, the connection goes back to the
+        # pool at commit and the unlock can land on another one, leaving the
+        # lock held until that pooled connection is closed.)
+        async with engine.connect() as conn:
+            if wait:
+                await conn.execute(select(func.pg_advisory_lock(ADVISORY_LOCK_KEY)))
+            else:
+                got = await conn.scalar(select(func.pg_try_advisory_lock(ADVISORY_LOCK_KEY)))
+                if not got:
+                    await conn.rollback()
+                    raise CollectionBusyError("A collection run is already in progress.")
+            await conn.commit()  # end the transaction; the lock stays with the connection
             try:
                 yield
             finally:
-                if is_pg:
-                    await session.execute(
+                try:
+                    await conn.execute(
                         text("SELECT pg_advisory_unlock(:k)"), {"k": ADVISORY_LOCK_KEY}
                     )
-                    await session.commit()
+                    await conn.commit()
+                except BaseException:
+                    # Couldn't unlock: drop the connection rather than pool it,
+                    # so closing it on the server releases the lock.
+                    await conn.invalidate()
+                    raise
 
 
 async def run_collection(
