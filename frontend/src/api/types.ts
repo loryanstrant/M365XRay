@@ -75,19 +75,96 @@ export interface StatusResult {
   last_run: JobRun | null;
 }
 
-/** One run of a collection job (GET /admin/run-history). */
+/** One collector's outcome within a collection run (collector_runs). */
+export interface CollectorRunRecord {
+  id: number;
+  collector_id: string;
+  state: "succeeded" | "partial" | "failed" | "skipped" | "running" | string;
+  raw_status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_seconds: number | null;
+  items_read: number;
+  rows_inserted: number;
+  rows_updated: number;
+  rows_deleted: number;
+  api_calls: number;
+  throttle_waits: number;
+  throttle_seconds: number;
+  error: string | null;
+  skip_reason: string | null;
+  /** Setup guide link for a skip, e.g. "/setup-guide#permissions". Used as given. */
+  setup_link: string | null;
+  detail: { setup_anchor?: string; [key: string]: unknown };
+}
+
+/** One collection run (GET /admin/run-history). */
 export interface RunRecord {
   id: number;
   /** Readable label, or the raw job_name when the kind is unrecognised. */
   kind: string;
   raw_kind: string;
-  state: "succeeded" | "running" | "failed" | "cancelled" | string;
+  trigger?: "schedule" | "manual" | "single" | string;
+  /** Set for a one-collector run. */
+  collector_id?: string | null;
+  state: "succeeded" | "partial" | "failed" | "skipped" | "running" | "cancelled" | string;
   raw_status: string;
   started_at: string | null;
   finished_at: string | null;
   duration_seconds: number | null;
   error: string | null;
   stats: Record<string, unknown>;
+  collectors?: CollectorRunRecord[];
+}
+
+/** A queued or running request (GET /admin/run-queue). */
+export interface RunRequest {
+  id: number;
+  trigger: "manual" | "single" | "schedule" | string;
+  collector_id: string | null;
+  collector_ids: string[] | null;
+  /** Ready to show, e.g. "Run now (all collectors)". */
+  label: string;
+  status: "queued" | "running" | string;
+  requested_by: string | null;
+  requested_at: string | null;
+  started_at: string | null;
+  collection_run_id: number | null;
+}
+
+/** POST /admin/runs. */
+export interface RunRequestResult {
+  request: RunRequest;
+  /** An identical request was already queued, so no new one was added. */
+  deduplicated: boolean;
+  /** Requests ahead of this one (queued or running). */
+  ahead: number;
+}
+
+export interface CollectorSchedule {
+  id: string;
+  title: string;
+  source: string;
+  phase: number;
+  default_schedule: string;
+  /** null: use the collector's default. */
+  override: string | null;
+  effective: string;
+  enabled: boolean;
+  last_status: string | null;
+  last_run_at: string | null;
+  last_success_at: string | null;
+}
+
+/** GET /admin/schedule. day_of_week: 0 = Monday. */
+export interface ScheduleConfig {
+  enabled: boolean;
+  day_of_week: number;
+  time: string;
+  time_zone: string;
+  next_run_at: string | null;
+  choices: string[];
+  collectors: CollectorSchedule[];
 }
 
 export interface JobStatus {

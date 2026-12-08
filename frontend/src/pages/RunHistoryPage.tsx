@@ -1,89 +1,156 @@
-import { useEffect, useMemo, useState } from "react";
-import { api } from "../api/client";
-import type { RunRecord } from "../api/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, ApiError } from "../api/client";
+import type {
+  CollectorRunRecord,
+  RunRecord,
+  RunRequest,
+  RunRequestResult,
+  ScheduleConfig,
+} from "../api/types";
 import ChartCard from "../components/ChartCard";
 import DataTable, { type Column } from "../components/DataTable";
+import EmptyState from "../components/EmptyState";
+import {
+  fmtDuration,
+  fmtWhen,
+  queuedMessage,
+  setupGuideHref,
+  stateLook,
+} from "../lib/runStatus";
 
-/** Shape plus word, never colour alone. */
-const STATE: Record<string, { mark: string; word: string }> = {
-  succeeded: { mark: "●", word: "Succeeded" },
-  running: { mark: "◐", word: "In progress" },
-  failed: { mark: "○", word: "Failed" },
-  cancelled: { mark: "○", word: "Cancelled" },
-};
+// Poll briskly while something is queued or running, so a run's progress shows
+// without a reload; otherwise just often enough to notice a scheduled run.
+const BUSY_POLL_MS = 5_000;
+const IDLE_POLL_MS = 30_000;
 
-function fmtWhen(iso: string | null): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function State({ state }: { state: string | null | undefined }) {
+  const s = stateLook(state);
+  return (
+    <span className={`whitespace-nowrap ${s.tone}`}>
+      <span aria-hidden>{s.mark ? `${s.mark} ` : ""}</span>
+      {s.word}
+    </span>
+  );
 }
 
-function fmtDuration(seconds: number | null): string {
-  if (seconds == null) return "—";
-  if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m < 60
-    ? `${m}m ${String(s).padStart(2, "0")}s`
-    : `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
-// The stats blob is keyed by internal names. Left raw it reads as the schema
-// talking rather than the product, so known keys get words. Each collector
-// adds its own entries as it lands.
-const STAT_LABEL: Record<string, [string, string]> = {
-  errors: ["error", "errors"],
-  skipped: ["item skipped", "items skipped"],
-};
-
-/** The interesting numbers a run wrote, as a short phrase. Nested objects
- *  (one per collector) are flattened so the row reads "12 users · 3 groups". */
-function fmtStats(raw: Record<string, unknown> | null): string {
-  const stats: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw ?? {})) {
-    if (v && typeof v === "object" && !Array.isArray(v)) Object.assign(stats, v);
-    else stats[k] = v;
+/** "3 succeeded · 1 skipped" from the run's per-collector rows (or its stats). */
+function collectorSummary(run: RunRecord): string {
+  const counts: Record<string, number> = {};
+  if (run.collectors && run.collectors.length) {
+    for (const c of run.collectors) counts[c.state] = (counts[c.state] ?? 0) + 1;
+  } else {
+    for (const k of ["succeeded", "partial", "failed", "skipped"]) {
+      const v = run.stats?.[k];
+      if (typeof v === "number" && v > 0) counts[k] = v;
+    }
   }
-  const parts = Object.entries(stats)
-    .filter(([, v]) => typeof v === "number" && v !== 0)
-    .map(([k, v]) => {
-      const n = Number(v);
-      const words = STAT_LABEL[k];
-      const word = words ? (n === 1 ? words[0] : words[1]) : k.replace(/_/g, " ");
-      return `${n.toLocaleString()} ${word}`;
-    });
+  const order = ["succeeded", "partial", "running", "failed", "skipped"];
+  const parts = Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([k, n]) => `${n} ${stateLook(k).word.toLowerCase()}`);
   return parts.length ? parts.join(" · ") : "—";
 }
 
+function fmtChanges(c: CollectorRunRecord): string {
+  if (!c.rows_inserted && !c.rows_updated && !c.rows_deleted) return "—";
+  return `+${c.rows_inserted.toLocaleString()} ~${c.rows_updated.toLocaleString()} −${c.rows_deleted.toLocaleString()}`;
+}
+
 /**
- * Every collection M365 X-Ray has run, so "did last night's run actually
- * work?" has an answer in the UI.
+ * Every collection M365 X-Ray has run, with each collector's outcome, so "did
+ * last night's run actually work, and if not, what do I fix?" has an answer.
  */
 export default function RunHistoryPage() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
+  const [queue, setQueue] = useState<RunRequest[]>([]);
+  const [titles, setTitles] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const active = useRef(true);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const rows = await api<RunRecord[]>("/admin/run-history");
-        if (active) setRuns(rows);
-      } catch {
-        if (active) setError("We couldn't load the run history just now.");
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      const [rows, q] = await Promise.all([
+        api<RunRecord[]>("/admin/run-history"),
+        api<RunRequest[]>("/admin/run-queue").catch(() => [] as RunRequest[]),
+      ]);
+      if (!active.current) return;
+      setRuns(rows);
+      setQueue(q);
+      setError(null);
+    } catch {
+      if (active.current) setError("We couldn't load the run history just now.");
+    } finally {
+      if (active.current) setLoading(false);
+    }
   }, []);
+
+  // Titles are a nicety: without them the page shows collector ids.
+  useEffect(() => {
+    active.current = true;
+    load();
+    api<ScheduleConfig>("/admin/schedule")
+      .then((s) => {
+        if (active.current) setTitles(Object.fromEntries(s.collectors.map((c) => [c.id, c.title])));
+      })
+      .catch(() => {});
+    return () => {
+      active.current = false;
+    };
+  }, [load]);
+
+  const working = queue.length > 0 || runs.some((r) => r.state === "running");
+  useEffect(() => {
+    const t = window.setTimeout(load, working ? BUSY_POLL_MS : IDLE_POLL_MS);
+    return () => window.clearTimeout(t);
+  }, [load, working, runs, queue]);
+
+  const title = useCallback((id: string | null | undefined) => (id ? titles[id] ?? id : ""), [titles]);
+
+  async function requestRun(collectorId: string | null) {
+    const what = collectorId ? `Run ${title(collectorId)}` : "Run now";
+    setBusy(collectorId ?? "*");
+    setNote(null);
+    try {
+      const res = await api<RunRequestResult>("/admin/runs", {
+        method: "POST",
+        body: JSON.stringify({ collector_id: collectorId }),
+      });
+      setNote({ ok: true, text: queuedMessage(res.deduplicated, res.ahead, what) });
+      await load();
+    } catch (err) {
+      setNote({ ok: false, text: `${what} couldn't be queued — ${err instanceof ApiError ? err.message : "try again"}.` });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function cancel(req: RunRequest) {
+    try {
+      await api<void>(`/admin/run-queue/${req.id}`, { method: "DELETE" });
+      setNote({ ok: true, text: `${req.label} cancelled.` });
+    } catch (err) {
+      setNote({
+        ok: false,
+        text: err instanceof ApiError && err.status === 409
+          ? `${req.label} has already started, so it can't be cancelled.`
+          : `Couldn't cancel ${req.label}.`,
+      });
+    }
+    await load();
+  }
+
+  const selected = runs.find((r) => r.id === selectedId) ?? runs[0] ?? null;
+
+  const kindLabel = useCallback(
+    (r: RunRecord) => (r.collector_id ? `${r.kind} · ${title(r.collector_id)}` : r.kind),
+    [title],
+  );
 
   const columns: Column<RunRecord>[] = useMemo(
     () => [
@@ -92,22 +159,25 @@ export default function RunHistoryPage() {
         header: "Started",
         type: "date",
         accessor: (r) => r.started_at,
-        render: (r) => fmtWhen(r.started_at),
+        // A button, so the row can be chosen from the keyboard too.
+        render: (r) => (
+          <button
+            type="button"
+            onClick={() => setSelectedId(r.id)}
+            aria-pressed={selected?.id === r.id}
+            className="whitespace-nowrap text-left font-medium text-brand-700 hover:underline dark:text-brand-400"
+          >
+            {fmtWhen(r.started_at)}
+          </button>
+        ),
       },
-      { key: "kind", header: "Kind", accessor: (r) => r.kind },
+      { key: "kind", header: "Kind", accessor: kindLabel, className: "whitespace-nowrap" },
       {
         key: "state",
         header: "Status",
-        accessor: (r) => STATE[r.state]?.word ?? r.raw_status,
-        render: (r) => {
-          const s = STATE[r.state];
-          return (
-            <span className="whitespace-nowrap">
-              <span aria-hidden>{s ? `${s.mark} ` : ""}</span>
-              {s ? s.word : r.raw_status}
-            </span>
-          );
-        },
+        filter: "select",
+        accessor: (r) => stateLook(r.state).word,
+        render: (r) => <State state={r.state} />,
       },
       {
         key: "duration_seconds",
@@ -119,23 +189,140 @@ export default function RunHistoryPage() {
         filterable: false,
       },
       {
-        key: "stats",
-        header: "Wrote",
-        accessor: (r) => fmtStats(r.stats),
+        key: "collectors",
+        header: "Collectors",
+        accessor: collectorSummary,
+        className: "whitespace-nowrap",
       },
       {
         key: "error",
         header: "Detail",
+        fill: true,
         accessor: (r) => r.error ?? "",
         render: (r) =>
           r.error ? (
-            <span className="text-rose-700 dark:text-rose-400">{r.error}</span>
+            <span className="block truncate text-red-700 dark:text-red-400" title={r.error}>
+              {r.error}
+            </span>
           ) : (
             <span className="text-slate-400 dark:text-slate-500">—</span>
           ),
       },
     ],
-    [],
+    [kindLabel, selected?.id],
+  );
+
+  const collectorColumns: Column<CollectorRunRecord>[] = useMemo(
+    () => [
+      {
+        key: "collector",
+        header: "Collector",
+        accessor: (c) => title(c.collector_id),
+        render: (c) => (
+          <div className="min-w-0">
+            <div className="font-medium text-slate-800 dark:text-slate-100">{title(c.collector_id)}</div>
+            <code className="text-xs text-slate-400 dark:text-slate-500">{c.collector_id}</code>
+          </div>
+        ),
+      },
+      {
+        key: "state",
+        header: "Status",
+        accessor: (c) => stateLook(c.state).word,
+        render: (c) => <State state={c.state} />,
+      },
+      {
+        key: "duration",
+        header: "Duration",
+        type: "number",
+        align: "right",
+        accessor: (c) => c.duration_seconds,
+        render: (c) => fmtDuration(c.duration_seconds),
+      },
+      {
+        key: "items",
+        header: "Items read",
+        type: "number",
+        align: "right",
+        accessor: (c) => c.items_read,
+        render: (c) => c.items_read.toLocaleString(),
+      },
+      {
+        key: "changes",
+        header: "Changes",
+        align: "right",
+        sortable: false,
+        accessor: fmtChanges,
+        render: (c) => (
+          <span
+            className="whitespace-nowrap tabular-nums"
+            title="Rows added · updated · removed"
+          >
+            {fmtChanges(c)}
+          </span>
+        ),
+      },
+      {
+        key: "api_calls",
+        header: "API calls",
+        type: "number",
+        align: "right",
+        accessor: (c) => c.api_calls,
+        // Throttling rides along: it is what explains a slow collector.
+        render: (c) => (
+          <div className="whitespace-nowrap">
+            <div>{c.api_calls.toLocaleString()}</div>
+            {c.throttle_waits > 0 && (
+              <div className="text-xs text-amber-700 dark:text-amber-400">
+                {c.throttle_waits.toLocaleString()} throttled ({c.throttle_seconds.toFixed(0)}s)
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "reason",
+        header: "Reason",
+        // Not a fill column: a skip reason is a sentence to read, so it gets a
+        // readable measure rather than whatever the numbers leave over.
+        className: "w-full min-w-[16rem]",
+        accessor: (c) => c.skip_reason ?? c.error ?? "",
+        render: (c) =>
+          c.skip_reason ? (
+            <span className="block text-slate-600 dark:text-slate-300">
+              {c.skip_reason}{" "}
+              <Link
+                to={setupGuideHref(c.setup_link, c.detail?.setup_anchor)}
+                className="whitespace-nowrap font-medium text-brand-700 hover:underline dark:text-brand-400"
+              >
+                Setup guide →
+              </Link>
+            </span>
+          ) : c.error ? (
+            <span className="block text-red-700 dark:text-red-400">{c.error}</span>
+          ) : (
+            <span className="text-slate-400 dark:text-slate-500">—</span>
+          ),
+      },
+      {
+        key: "run",
+        header: "",
+        align: "right",
+        // Shrink to the button so the reason column gets the spare width.
+        className: "w-px",
+        render: (c) => (
+          <button
+            type="button"
+            onClick={() => requestRun(c.collector_id)}
+            disabled={busy !== null}
+            className="whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            Run {title(c.collector_id)}
+          </button>
+        ),
+      },
+    ],
+    [title, busy],
   );
 
   if (loading) {
@@ -143,35 +330,128 @@ export default function RunHistoryPage() {
   }
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
-        Run history
-      </h1>
-      <p className="mb-5 mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Every collection, newest first.
-      </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Run history</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Every collection, newest first. Choose a run to see how each collector did.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => requestRun(null)}
+          disabled={busy !== null}
+          className="btn-primary"
+        >
+          {busy === "*" ? "Queuing…" : "Run now"}
+        </button>
+      </div>
 
-      {error && (
-        <div className="card mb-5 p-5 text-sm text-amber-700 dark:text-amber-300">
-          {error}
+      {note && (
+        <div
+          role="status"
+          className={`rounded-lg px-4 py-3 text-sm ${
+            note.ok
+              ? "bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400"
+              : "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400"
+          }`}
+        >
+          {note.ok ? "● " : "○ "}
+          {note.text}
         </div>
       )}
 
-      <ChartCard
-        title={`${runs.length.toLocaleString()} ${runs.length === 1 ? "run" : "runs"}`}
-        subtitle="Scheduled and manual collections"
-        flush
-      >
-        <DataTable
-          columns={columns}
-          rows={runs}
-          getRowKey={(r) => r.id}
-          initialSort={{ key: "started_at", dir: "desc" }}
-          filterable
-          maxBodyHeight="max(240px, calc(100vh - 17rem))"
-          emptyMessage="Nothing has run yet. Collectors arrive in phase 1."
-        />
-      </ChartCard>
+      {error && (
+        <div className="card p-5 text-sm text-amber-700 dark:text-amber-300">{error}</div>
+      )}
+
+      {queue.length > 0 && (
+        <ChartCard
+          title="Queue"
+          subtitle="One collection runs at a time; the rest wait their turn, oldest first."
+        >
+          <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+            {queue.map((q) => (
+              <li key={q.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0">
+                <span className="w-28 text-sm">
+                  <State state={q.status} />
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+                  {q.label}
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {q.status === "running" && q.started_at
+                    ? `Started ${fmtWhen(q.started_at)}`
+                    : `Requested ${fmtWhen(q.requested_at)}`}
+                  {q.requested_by ? ` by ${q.requested_by}` : ""}
+                </span>
+                {q.status === "queued" && (
+                  <button
+                    type="button"
+                    onClick={() => cancel(q)}
+                    className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </ChartCard>
+      )}
+
+      {runs.length === 0 ? (
+        <EmptyState title="Nothing has run yet">
+          Collections run on the schedule in Settings, or straight away with{" "}
+          <span className="font-semibold">Run now</span>. Each run appears here with every
+          collector&rsquo;s result.
+        </EmptyState>
+      ) : (
+        <>
+          <ChartCard
+            title={`${runs.length.toLocaleString()} ${runs.length === 1 ? "run" : "runs"}`}
+            subtitle="Scheduled, manual and single-collector runs"
+            flush
+          >
+            <DataTable
+              columns={columns}
+              rows={runs}
+              getRowKey={(r) => r.id}
+              initialSort={{ key: "started_at", dir: "desc" }}
+              onRowClick={(r) => setSelectedId(r.id)}
+              rowClassName={(r) =>
+                `cursor-pointer ${
+                  r.id === selected?.id
+                    ? "bg-brand-50 dark:bg-brand-900/20"
+                    : "hover:bg-slate-50 dark:hover:bg-slate-700/40"
+                }`
+              }
+              filterable
+              maxBodyHeight="max(280px, 45vh)"
+            />
+          </ChartCard>
+
+          {selected && (
+            <ChartCard
+              title={`${kindLabel(selected)} · ${fmtWhen(selected.started_at)}`}
+              subtitle={`${stateLook(selected.state).word} · ${fmtDuration(selected.duration_seconds)} · ${collectorSummary(selected)}`}
+              flush
+            >
+              <DataTable
+                columns={collectorColumns}
+                rows={selected.collectors ?? []}
+                getRowKey={(c) => c.id}
+                emptyMessage={
+                  selected.state === "running"
+                    ? "Starting — collectors appear here as they run."
+                    : "No collectors ran in this run."
+                }
+              />
+            </ChartCard>
+          )}
+        </>
+      )}
     </div>
   );
 }

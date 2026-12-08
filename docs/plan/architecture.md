@@ -103,6 +103,15 @@ Microsoft Learn pages checked are in `DECISIONS.md` (2026-12-08, issue #5).
 - `Run now` (all), `Run <collector>` (one) — admin only.
 - One collection run at a time; a second request queues.
 
+Built in issue #6 (`worker/scheduler.py`, `api/routers/runs.py`): the API queues `Run` requests in
+`run_requests`; the worker claims them one at a time (`FOR UPDATE SKIP LOCKED`) and calls the
+derive step (`worker.derive.run_derive`) after every run when it exists. The worker ticks daily at
+the configured time (default Saturday 01:00, tenant time zone, `run_schedule`); on each tick
+`daily` collectors are due, `weekly` ones on the configured day, `fortnightly` / `monthly` ones on
+that day once 13 / 27 days have passed since their last success. *Off* also disables the
+collector for `Run now`; `Run <collector>` still runs it. A worker restart requeues the request it
+was running. Details in `DECISIONS.md` (2026-12-08, issue #6).
+
 ## History
 
 The original replaced every table on every run. M365 X-Ray keeps history in two compact forms,
