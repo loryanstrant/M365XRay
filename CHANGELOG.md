@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the `entra.devices` collector and the Devices page (#19). The collector reads every Entra
+  ID device (operating system and version, join type, managed, compliant, MDM, approximate last
+  sign-in, registration) with its registered owners and users, in one paged `$expand`
+  enumeration. Lists capped at 20 by `$expand` are re-read through `$batch`, with a fallback when
+  Graph refuses two expansions in one request. Tables `devices` and `device_owners` (migration
+  0012), daily by default, `Device.Read.All` only. The Devices page (admin) shows the inventory by
+  operating system, version, join type, MDM, managed and compliant, last sign-in bands (Active,
+  Stale, Dormant, Never signed in), the people with the most devices, and a filterable, server-paged
+  device list whose owners link to `/users/:id`. Demo data adds 191 fictional devices.
 - Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
   (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
   licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).
