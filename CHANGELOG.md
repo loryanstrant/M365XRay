@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the Users and User pages (#15). Users lists every user and guest with search and filters
+  for type, department, company, country, office, licence, account enabled and last sign-in band
+  (0–30, 31–90, 91–180, 181–365, 365+ days, never), sortable columns, KPIs and Export CSV. The
+  User page shows the identity card, manager and direct reports as links, licences (friendly
+  names once the Licences collector has run), and groups owned and recent changes when there are
+  any. Both are for the adoption and admin roles. API additions: `office_location` and
+  `sign_in_band` filters, `offices` in the facets, `owned_groups` on one user, and
+  `GET /inventory/users/export.csv`.
+
 - Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
   (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
   licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).
