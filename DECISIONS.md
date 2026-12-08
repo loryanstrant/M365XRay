@@ -2,6 +2,37 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Phase 0 scaffold (issue #1)
+
+**`job_runs` is carried over as `collection_runs`.** The scaffold's run table takes the planned
+name but keeps its existing columns; issue #6 reshapes it and adds `collector_runs`. *Lesson:
+rename to the target early so later migrations change shape, not names.*
+
+**The initial migration holds only the tables the scaffold uses:** `app_config`, `app_users`,
+`collection_runs` and `branding_asset`. The other platform tables in `docs/plan/data-model.md`
+arrive with issues #5–#7. *Lesson: create a table in the change that first uses it.*
+
+**The four-role model waits for issue #4.** The scaffold's report-access, organisation-view,
+executive-view and admin groups stay for now; the demo-persona and local evaluation accounts were
+removed. *Lesson: strip what is unsafe now, replace what works later in its own change.*
+
+**Customer branding is kept as scaffold for now.** The organisation logo and accent colour
+feature still works; whether a community edition keeps it, given the suite standard's single blue
+palette, is an open question for issue #2. *Lesson: removing a working feature is cheap later;
+re-adding it is not.*
+
+**Host ports 8005 / 5437 / 5178** continue the suite's per-solution blocks so the tools run side
+by side. Checked clear of Windows reserved port ranges on the maintainer's laptop. *Lesson: check
+`netsh int ipv4 show excludedportrange` before picking a port on Windows.*
+
+**`.env.example` defaults to `APP_ENV=development`** with the suite placeholders
+(`dev-insecure-change-me`, `admin` / `change-me`) so `docker compose up` works first time;
+production refuses them. *Lesson: make the first run easy and the unsafe run impossible.*
+
+**`requirements.lock` was regenerated with the existing pins kept.** Only `openai` and the five
+packages only it needed were dropped. *Lesson: a scaffold copy should change dependencies by
+subtraction, not by upgrade.*
+
 ## 2026-12-08 — Initial plan
 
 **Rebuild on the sibling scaffold, starting from Cowork Insights.** It already has the four-role

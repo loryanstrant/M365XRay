@@ -1,0 +1,216 @@
+"""Admin routes (admin role required).
+
+Configure the Microsoft 365 connection (client secret encrypted, write-only),
+test it, and read run status. All routes here are gated by
+:func:`api.auth.require_admin`. Collection controls (``Run now``, ``Run
+<collector>``) arrive with the collector framework and scheduler (issues #5, #6);
+demo data with issue #8.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api import runs
+from api.auth import CurrentUser, require_admin
+from api.oidc import reset_app_cache, reset_group_cache
+from api.schemas import (
+    AppConfigIn,
+    AppConfigOut,
+    CollectionRunOut,
+    StatusOut,
+    TestConnectionOut,
+)
+from shared.crypto import encrypt
+from shared.db import get_session
+from shared.models import AppConfig, CollectionRun
+from worker.connection import check_graph_connection
+
+logger = logging.getLogger("api.admin")
+
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+
+
+def _configured(cfg: AppConfig | None) -> bool:
+    return bool(cfg and cfg.tenant_id and cfg.client_id and cfg.client_secret_encrypted)
+
+
+def _to_out(cfg: AppConfig | None) -> AppConfigOut:
+    if cfg is None:
+        return AppConfigOut()
+    return AppConfigOut(
+        tenant_id=cfg.tenant_id,
+        client_id=cfg.client_id,
+        has_client_secret=bool(cfg.client_secret_encrypted),
+        report_access_group_id=cfg.report_access_group_id,
+        org_view_group_id=cfg.org_view_group_id,
+        exec_view_group_id=cfg.exec_view_group_id,
+        admin_group_id=cfg.admin_group_id,
+        time_zone=cfg.time_zone or "UTC",
+        configured=_configured(cfg),
+        updated_at=cfg.updated_at,
+        updated_by=cfg.updated_by,
+    )
+
+
+async def _get_config(session: AsyncSession) -> AppConfig | None:
+    return await session.get(AppConfig, 1)
+
+
+@router.get("/config", response_model=AppConfigOut)
+async def get_config(session: AsyncSession = Depends(get_session)) -> AppConfigOut:
+    return _to_out(await _get_config(session))
+
+
+@router.put("/config", response_model=AppConfigOut)
+async def put_config(
+    body: AppConfigIn,
+    user: CurrentUser = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> AppConfigOut:
+    cfg = await _get_config(session)
+    if cfg is None:
+        cfg = AppConfig(id=1)
+        session.add(cfg)
+
+    if body.tenant_id is not None:
+        cfg.tenant_id = body.tenant_id.strip() or None
+    if body.client_id is not None:
+        cfg.client_id = body.client_id.strip() or None
+    # Client secret is write-only: only update when a value is supplied.
+    if body.client_secret:
+        cfg.client_secret_encrypted = encrypt(body.client_secret)
+    if body.report_access_group_id is not None:
+        cfg.report_access_group_id = body.report_access_group_id.strip() or None
+    if body.org_view_group_id is not None:
+        cfg.org_view_group_id = body.org_view_group_id.strip() or None
+    if body.exec_view_group_id is not None:
+        cfg.exec_view_group_id = body.exec_view_group_id.strip() or None
+    if body.admin_group_id is not None:
+        cfg.admin_group_id = body.admin_group_id.strip() or None
+    if body.time_zone is not None:
+        tz = body.time_zone.strip() or "UTC"
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422, detail=f"“{tz}” isn't a time zone name like Australia/Sydney."
+            ) from exc
+        cfg.time_zone = tz
+    cfg.updated_by = user.username
+
+    await session.commit()
+    await session.refresh(cfg)
+    # Credentials or the access groups may have changed, so drop anything cached
+    # against the old values rather than serving stale sign-in decisions.
+    reset_app_cache()
+    reset_group_cache()
+    return _to_out(cfg)
+
+
+@router.post("/test-connection", response_model=TestConnectionOut)
+async def test_connection(
+    session: AsyncSession = Depends(get_session),
+) -> TestConnectionOut:
+    cfg = await _get_config(session)
+    if cfg is None:
+        return TestConnectionOut(ok=False, detail="The Microsoft 365 connection is not set up yet.")
+    try:
+        result = await check_graph_connection(cfg)
+    except ValueError as exc:
+        # MSAL rejects a tenant it can't find before any request is made.
+        logger.warning("Graph connection test failed: %s", exc)
+        return TestConnectionOut(
+            ok=False,
+            detail=(
+                "Microsoft couldn't find that tenant. Check the Tenant ID "
+                "(a GUID, or yourtenant.onmicrosoft.com)."
+            ),
+        )
+    return TestConnectionOut(**result)
+
+
+@router.get("/run-history")
+async def run_history(
+    limit: int = 100,
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """Every collection run, newest first. Admin-only: a failed row carries its error."""
+    return await runs.run_history(session, limit=max(1, min(limit, 500)))
+
+
+@router.get("/status", response_model=StatusOut)
+async def status(session: AsyncSession = Depends(get_session)) -> StatusOut:
+    cfg = await _get_config(session)
+    last = await session.scalar(
+        select(CollectionRun).order_by(CollectionRun.started_at.desc()).limit(1)
+    )
+    last_out = (
+        CollectionRunOut(
+            id=last.id,
+            job_name=last.job_name,
+            status=last.status,
+            started_at=last.started_at,
+            finished_at=last.finished_at,
+            stats=last.stats,
+        )
+        if last is not None
+        else None
+    )
+    return StatusOut(configured=_configured(cfg), last_run=last_out)
+
+
+@router.get("/overview")
+async def overview(session: AsyncSession = Depends(get_session)) -> dict:
+    """What an administrator needs at a glance: is it set up, and is it running."""
+    from shared.version import APP_VERSION, BUILD_DATE, BUILD_TIME
+
+    cfg = await _get_config(session)
+    now = datetime.now(timezone.utc)
+    recent = (
+        await session.scalars(
+            select(CollectionRun)
+            .where(CollectionRun.started_at >= now - timedelta(days=30))
+            .order_by(CollectionRun.started_at.desc())
+        )
+    ).all()
+    latest = recent[0] if recent else None
+    failures_7d = 0
+    for r in recent:
+        started = r.started_at if r.started_at.tzinfo else r.started_at.replace(tzinfo=timezone.utc)
+        if runs.JOB_STATUS_STATE.get(r.status) == "failed" and started >= now - timedelta(days=7):
+            failures_7d += 1
+
+    def _set(value: str | None) -> bool:
+        return bool((value or "").strip())
+
+    def _iso(value: datetime | None) -> str | None:
+        return value.isoformat() if value else None
+
+    return {
+        "version": APP_VERSION,
+        "build_date": BUILD_DATE,
+        "build_time": BUILD_TIME,
+        "setup": {
+            "microsoft_365": _configured(cfg),
+            "admin_group": _set(cfg.admin_group_id if cfg else None),
+            "org_view_group": _set(cfg.org_view_group_id if cfg else None),
+            "exec_view_group": _set(cfg.exec_view_group_id if cfg else None),
+            "report_access_group": _set(cfg.report_access_group_id if cfg else None),
+        },
+        "jobs": [
+            {
+                "key": "collection",
+                "label": "Collection",
+                "status": runs.JOB_STATUS_STATE.get(latest.status, latest.status) if latest else None,
+                "started_at": _iso(latest.started_at) if latest else None,
+                "finished_at": _iso(latest.finished_at) if latest else None,
+            }
+        ],
+        "failures_last_7_days": failures_7d,
+    }

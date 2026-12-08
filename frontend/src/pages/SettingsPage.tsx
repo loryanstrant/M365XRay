@@ -1,0 +1,449 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { api, ApiError } from "../api/client";
+import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
+import BrandingCard from "../components/BrandingCard";
+import SetupWizard from "../components/SetupWizard";
+
+interface Banner {
+  kind: "ok" | "error" | "info";
+  text: string;
+}
+
+function bannerClass(kind: Banner["kind"]): string {
+  return {
+    ok: "bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400",
+    error: "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400",
+    info: "bg-brand-50 text-brand-700 dark:bg-brand-900/20 dark:text-brand-400",
+  }[kind];
+}
+
+export default function SettingsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [banner, setBanner] = useState<Banner | null>(null);
+  // Shown beside the Save button that produced it: the page banner sits at the
+  // top of a long page, so a result posted there can be off-screen.
+  const [saveNote, setSaveNote] = useState<Banner | null>(null);
+  const [test, setTest] = useState<TestConnectionResult | null>(null);
+  const [status, setStatus] = useState<StatusResult | null>(null);
+
+  // Microsoft 365 connection
+  const [tenantId, setTenantId] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [hasSecret, setHasSecret] = useState(false);
+  const [redirectUri, setRedirectUri] = useState("");
+
+  // Access groups
+  const [groupId, setGroupId] = useState("");
+  const [orgViewGroupId, setOrgViewGroupId] = useState("");
+  const [execViewGroupId, setExecViewGroupId] = useState("");
+  const [adminGroupId, setAdminGroupId] = useState("");
+
+  // Your organisation
+  const [timeZone, setTimeZone] = useState("UTC");
+
+  function applyConfig(cfg: AppConfig) {
+    setTenantId(cfg.tenant_id ?? "");
+    setClientId(cfg.client_id ?? "");
+    setHasSecret(cfg.has_client_secret);
+    setGroupId(cfg.report_access_group_id ?? "");
+    setOrgViewGroupId(cfg.org_view_group_id ?? "");
+    setExecViewGroupId(cfg.exec_view_group_id ?? "");
+    setAdminGroupId(cfg.admin_group_id ?? "");
+    setTimeZone(cfg.time_zone ?? "UTC");
+  }
+
+  async function refreshStatus() {
+    try {
+      setStatus(await api<StatusResult>("/admin/status"));
+    } catch {
+      /* ignore transient status errors */
+    }
+  }
+
+  useEffect(() => {
+    (async () => {
+      try {
+        applyConfig(await api<AppConfig>("/admin/config"));
+        await refreshStatus();
+        try {
+          const auth = await api<{ redirect_uri: string }>("/auth/config");
+          setRedirectUri(auth.redirect_uri);
+        } catch {
+          /* non-fatal: the sign-in section just won't show a URI to copy */
+        }
+      } catch (err) {
+        setBanner({
+          kind: "error",
+          text: err instanceof ApiError ? err.message : "Failed to load settings",
+        });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  async function onSave(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setBanner(null);
+    setSaveNote(null);
+    try {
+      const payload: Record<string, unknown> = {
+        tenant_id: tenantId,
+        client_id: clientId,
+        report_access_group_id: groupId,
+        org_view_group_id: orgViewGroupId,
+        exec_view_group_id: execViewGroupId,
+        admin_group_id: adminGroupId,
+        time_zone: timeZone,
+      };
+      // Write-only: sent only when a new value has been typed.
+      if (clientSecret) payload.client_secret = clientSecret;
+      const cfg = await api<AppConfig>("/admin/config", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      });
+      applyConfig(cfg);
+      setClientSecret("");
+      setBanner({ kind: "ok", text: "Settings saved." });
+      setSaveNote({ kind: "ok", text: "● Settings saved." });
+      await refreshStatus();
+    } catch (err) {
+      const text = err instanceof ApiError ? err.message : "Save failed";
+      setBanner({ kind: "error", text });
+      setSaveNote({ kind: "error", text: `○ Not saved — ${text}` });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onTest() {
+    setTesting(true);
+    setTest(null);
+    setBanner(null);
+    try {
+      const result = await api<TestConnectionResult>("/admin/test-connection", {
+        method: "POST",
+      });
+      setTest(result);
+      setBanner(
+        result.ok
+          ? { kind: "ok", text: "Connection successful." }
+          : { kind: "error", text: result.detail ?? "Connection failed." },
+      );
+    } catch (err) {
+      setBanner({
+        kind: "error",
+        text: err instanceof ApiError ? err.message : "Test failed",
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  if (loading) return <div className="text-slate-500 dark:text-slate-400">Loading settings…</div>;
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold">Settings</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Connect Microsoft 365 and choose who can see what. The client secret is stored
+          encrypted and never shown again.
+        </p>
+      </div>
+
+      {banner && (
+        <div className={`rounded-lg px-4 py-3 text-sm ${bannerClass(banner.kind)}`}>
+          {banner.text}
+        </div>
+      )}
+
+      <div className="card p-6">
+        <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">
+          Setup guide
+        </h3>
+        <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">
+          The app registration and its permissions, plus what to check when something looks
+          wrong.
+        </p>
+        <Link
+          to="/help"
+          className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
+        >
+          Open setup guide →
+        </Link>
+      </div>
+
+      <SetupWizard defaultOpen={!status?.configured} />
+
+      <form onSubmit={onSave} className="space-y-8">
+        <div className="grid gap-8 lg:grid-cols-3">
+          <div className="card space-y-5 p-6 lg:col-span-2">
+            <h2 className="text-lg font-semibold">Microsoft 365 connection</h2>
+
+            <Field label="Tenant ID">
+              <input
+                value={tenantId}
+                onChange={(e) => setTenantId(e.target.value)}
+                placeholder="00000000-0000-0000-0000-000000000000"
+                className="input"
+              />
+            </Field>
+
+            <Field label="Client ID (application ID)">
+              <input
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                placeholder="00000000-0000-0000-0000-000000000000"
+                className="input"
+              />
+            </Field>
+
+            <Field
+              label="Client secret"
+              hint={
+                hasSecret
+                  ? "A secret is stored. Leave blank to keep it, or enter a new value to replace."
+                  : "Enter the client secret value from your app registration."
+              }
+            >
+              <input
+                type="password"
+                value={clientSecret}
+                onChange={(e) => setClientSecret(e.target.value)}
+                placeholder={hasSecret ? "•••••••• (unchanged)" : "Enter secret value"}
+                autoComplete="new-password"
+                className="input"
+              />
+            </Field>
+
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button type="submit" disabled={saving} className="btn-primary">
+                {saving ? "Saving…" : "Save"}
+              </button>
+              <button type="button" onClick={onTest} disabled={testing} className="btn-secondary">
+                {testing ? "Testing…" : "Test connection"}
+              </button>
+            </div>
+            <p className="text-xs text-slate-400 dark:text-slate-500">
+              Save first — the test uses the stored settings, not what is typed above.
+            </p>
+
+            <div className="border-t border-slate-200 pt-5 dark:border-slate-700">
+              <h2 className="text-lg font-semibold">Sign-in and access groups</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Lets colleagues sign in with their work account. It reuses the app
+                registration above, so there is nothing extra to create — you only need to
+                register the redirect URI below. The groups decide who may open the report
+                and what they see. Anyone who can manage these groups in Entra ID can add
+                themselves to them. The local admin password keeps working either way, as
+                the break-glass account.
+              </p>
+            </div>
+
+            <Field label="Redirect URI — add this to your app registration under Authentication → Web">
+              <input
+                value={redirectUri}
+                readOnly
+                onFocus={(e) => e.currentTarget.select()}
+                className="input font-mono text-xs"
+              />
+            </Field>
+
+            <Field
+              label="Report access group ID"
+              hint="Optional Entra ID security group whose members may sign in with Microsoft. Leave blank to allow any signed-in user."
+            >
+              <input value={groupId} onChange={(e) => setGroupId(e.target.value)} className="input" />
+            </Field>
+
+            <Field
+              label="Organisation view group ID"
+              hint="Entra ID security group whose members may see organisation-wide reporting, including named people. Leave blank and nobody sees it."
+            >
+              <input
+                value={orgViewGroupId}
+                onChange={(e) => setOrgViewGroupId(e.target.value)}
+                className="input"
+              />
+            </Field>
+
+            <Field
+              label="Executive view group ID"
+              hint="Entra ID security group whose members see totals and trends with nobody named. Leave blank and only the organisation view sees them."
+            >
+              <input
+                value={execViewGroupId}
+                onChange={(e) => setExecViewGroupId(e.target.value)}
+                className="input"
+              />
+            </Field>
+
+            <Field
+              label="Admin group ID"
+              hint="Entra ID security group whose members administer M365 X-Ray: Settings and run history. Put dedicated admin accounts in it, not everyday ones. Leave blank and only the local admin account can administer."
+            >
+              <input
+                value={adminGroupId}
+                onChange={(e) => setAdminGroupId(e.target.value)}
+                className="input"
+              />
+            </Field>
+          </div>
+
+          <div className="space-y-6">
+            {test && (
+              <div className="card p-6">
+                <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Connection test
+                </h3>
+                <ul className="space-y-2 text-sm">
+                  <CheckRow ok={test.token_acquired} label="Token acquired" />
+                </ul>
+                <div className="mt-4">
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    Application permissions in the token
+                  </h4>
+                  {test.roles.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {test.roles.map((role) => (
+                        <li
+                          key={role}
+                          className="rounded-md bg-slate-50 px-3 py-1.5 dark:bg-slate-900"
+                        >
+                          <code className="text-xs text-slate-700 dark:text-slate-200">{role}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      None yet. Add application permissions to the app registration and grant
+                      admin consent.
+                    </p>
+                  )}
+                </div>
+                {test.detail && (
+                  <div className="mt-3 rounded bg-slate-50 p-2 text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                    {test.detail}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="card p-6">
+              <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                Status
+              </h3>
+              <dl className="space-y-2 text-sm">
+                <StatRow label="Configured" value={status?.configured ? "Yes" : "No"} />
+                <StatRow
+                  label="Last run"
+                  value={
+                    status?.last_run
+                      ? `${status.last_run.job_name} — ${status.last_run.status}`
+                      : "None yet"
+                  }
+                />
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <div className="card space-y-5 p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Your organisation</h2>
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              Used to show dates and times in your organisation&rsquo;s local time.
+            </p>
+          </div>
+          <div className="max-w-md">
+            <label htmlFor="tz" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Time zone
+            </label>
+            <input
+              id="tz"
+              list="tz-options"
+              value={timeZone}
+              onChange={(e) => setTimeZone(e.target.value)}
+              className="input"
+            />
+            <datalist id="tz-options">
+              {COMMON_ZONES.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+              One zone for the whole organisation, e.g. Australia/Sydney or Europe/London.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
+          {saveNote && (
+            <div role="status" className={`rounded-lg px-4 py-3 text-sm ${bannerClass(saveNote.kind)}`}>
+              {saveNote.text}
+            </div>
+          )}
+        </div>
+      </form>
+
+      {/* Branding last: the connection settings are what an admin must do,
+          this is what they want to do. */}
+      <BrandingCard />
+    </div>
+  );
+}
+
+const COMMON_ZONES = [
+  "UTC", "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Adelaide",
+  "Australia/Perth", "Pacific/Auckland", "Asia/Singapore", "Asia/Tokyo", "Asia/Kolkata",
+  "Europe/London", "Europe/Dublin", "Europe/Paris", "Europe/Berlin", "America/New_York",
+  "America/Chicago", "America/Denver", "America/Los_Angeles",
+];
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+        {label}
+      </label>
+      {children}
+      {hint && <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</p>}
+    </div>
+  );
+}
+
+function CheckRow({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span className={ok ? "text-green-600 dark:text-green-400" : "text-slate-300 dark:text-slate-600"}>
+        {ok ? "✓" : "○"}
+      </span>
+      <span className="text-slate-600 dark:text-slate-300">{label}</span>
+    </li>
+  );
+}
+
+function StatRow({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className="text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{value}</dd>
+    </div>
+  );
+}
