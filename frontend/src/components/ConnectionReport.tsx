@@ -45,7 +45,11 @@ function CollectorRow({ c }: { c: CollectorReadiness }) {
           {c.permissions.map((p) => (
             <li key={p.name} className="flex items-center justify-between gap-3">
               <code className="text-slate-600 dark:text-slate-300">{p.name}</code>
-              <Mark ok={p.present} yes="Present" no="Missing" />
+              <Mark
+                ok={p.present}
+                yes={p.granted_by && p.granted_by !== p.name ? `Present (via ${p.granted_by})` : "Present"}
+                no="Missing"
+              />
             </li>
           ))}
         </ul>

@@ -2,6 +2,28 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Directory.Read.All coverage and the time zone picker
+
+- **One permission rule.** `shared.permissions.granted_by` is the only place that decides whether
+  a token's roles grant a permission: exact, then `X.ReadWrite.All` for `X.Read.All`, then
+  `Directory.Read.All` / `Directory.ReadWrite.All` for `DIRECTORY_READ_COVERS`. The runner's
+  prerequisite check and Test connection both call it; before, the runner accepted
+  `Directory.Read.All` and Test connection didn't, so a working setup looked broken.
+  *Lesson: when two screens judge the same thing, make them call one function and test that they
+  agree.*
+- **What `Directory.Read.All` covers** (checked on Microsoft Learn, application rows of the
+  Permissions tables): users and users/delta, groups and groups/delta, group owners and members,
+  devices, organization, subscribedSkus and servicePrincipals all list it as higher-privileged.
+  It is not accepted for sign-in activity (`AuditLog.Read.All`, plus Entra ID P1/P2) or Bookings,
+  and `/users/{id}/manager` accepts no application permission at all, which the phase 1
+  users collector must allow for. The setup script keeps granting the narrow permissions.
+  *Lesson: a broader permission is a valid substitute, not a recommendation; accept it, but keep
+  asking for least privilege.*
+- **Time zone is a select, not free text with a datalist.** A datalist only suggests options
+  that match the current value, so with "UTC" already in the field it offered nothing else. The
+  select lists `Intl.supportedValuesOf("timeZone")` (UTC first, the saved value always kept) and
+  the API still validates with `zoneinfo`. *Lesson: a datalist is a type-ahead, not a picker.*
+
 ## 2026-12-08 — Scheduler, Run now and Run history (issue #6)
 
 **The API never runs a collection; it queues one.** `Run now` and `Run <collector>` insert a

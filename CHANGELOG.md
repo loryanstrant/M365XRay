@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fix Test connection and the time zone setting (follow-up to #3). Test connection now uses the
+  runner's permission rule, so an app registration given `Directory.Read.All` in place of
+  `User.Read.All`, `Group.Read.All`, `Device.Read.All` and so on shows those as present ("via
+  Directory.Read.All") rather than missing; the Setup guide says what it does and doesn't cover.
+  The time zone in Settings is now a list of every IANA zone, replacing a text box whose
+  suggestions only matched what was already typed (so it never offered anything but UTC).
 - Add the scheduler, `Run now` and Run history (#6). The worker ticks daily at the configured
   time in the tenant time zone and queues whatever is due: a full run weekly by default
   (Saturday 01:00, editable in Settings → Collection schedule), with per-collector overrides —

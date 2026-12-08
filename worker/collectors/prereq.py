@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from shared.models import AppConfig
+from shared.permissions import is_granted
 from worker.collectors.registry import CollectorSpec
 
 #: Where the Setup guide lives in the app (the page is issue #3's). Anchors below.
@@ -19,20 +20,6 @@ ANCHOR_PERMISSIONS = "permissions"
 ANCHOR_LICENCES = "licences"
 ANCHOR_POWER_BI = "power-bi"
 ANCHOR_POWER_PLATFORM = "power-platform"
-
-#: Broader application permissions that include a narrower one. Only pairs
-#: Microsoft documents; anything else is caught at run time by a 403, which is
-#: also recorded as skipped.
-_DIRECTORY_COVERS = frozenset(
-    {
-        "User.Read.All",
-        "Group.Read.All",
-        "GroupMember.Read.All",
-        "Device.Read.All",
-        "Organization.Read.All",
-        "Application.Read.All",
-    }
-)
 
 
 def setup_link(anchor: str | None) -> str | None:
@@ -91,14 +78,8 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
 
 
 def has_permission(required: str, roles: set[str]) -> bool:
-    if required in roles:
-        return True
-    # X.ReadWrite.All includes X.Read.All.
-    if ".Read." in required and required.replace(".Read.", ".ReadWrite.", 1) in roles:
-        return True
-    if required in _DIRECTORY_COVERS and roles & {"Directory.Read.All", "Directory.ReadWrite.All"}:
-        return True
-    return False
+    """One rule for the runner and Test connection: :func:`shared.permissions.is_granted`."""
+    return is_granted(required, roles)
 
 
 def missing_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> list[str]:
