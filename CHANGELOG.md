@@ -14,6 +14,14 @@
   activity, a guests-by-domain chart and the list (domain, sponsor, invited date, last successful
   sign-in, activity), with guests and sponsors linking to `/users/:id` and group sponsors to
   `/groups/:id`. Demo data now has 42 guests over seven `.example` domains, with sponsors.
+- Add the Users and User pages (#15). Users lists every user and guest with search and filters
+  for type, department, company, country, office, licence, account enabled and last sign-in band
+  (0–30, 31–90, 91–180, 181–365, 365+ days, never), sortable columns, KPIs and Export CSV. The
+  User page shows the identity card, manager and direct reports as links, licences (friendly
+  names once the Licences collector has run), and groups owned and recent changes when there are
+  any. Both are for the adoption and admin roles. API additions: `office_location` and
+  `sign_in_band` filters, `offices` in the facets, `owned_groups` on one user, and
+  `GET /inventory/users/export.csv`.
 
 - Add the Licences page and its two collectors (#12, #13). **Licence product names**
   (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
