@@ -392,6 +392,8 @@ export interface LicenceIgnore {
   reason: string | null;
   created_by: string | null;
   created_at: string | null;
+}
+
 // --- Devices (entra.devices, issue #19) ------------------------------------
 export type DeviceState = "active" | "stale" | "dormant" | "never";
 
