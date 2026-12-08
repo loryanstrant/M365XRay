@@ -2,6 +2,62 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Scheduler, Run now and Run history (issue #6)
+
+**The API never runs a collection; it queues one.** `Run now` and `Run <collector>` insert a
+`run_requests` row and return 202; the worker container claims the oldest queued row
+(`SELECT … FOR UPDATE SKIP LOCKED` plus a conditional `UPDATE … WHERE status = 'queued'`, which
+is also the SQLite fallback) and runs it through `run_collection`. The scheduled tick queues
+through the same table, so there is one path, one order and one place to see what is waiting.
+A request for the same collectors as one still *queued* returns that one (`deduplicated`)
+rather than queuing the same work twice; a request made while that work is *running* does queue,
+because the data may have changed since it started. *Lesson: when two containers share a job,
+make the database the hand-off and keep the work in one of them.*
+
+**One daily tick decides what is due.** The worker ticks daily at the configured time in
+`app_config.time_zone`: `daily` collectors are due on every tick, `weekly` on the configured day,
+`fortnightly` / `monthly` on the configured day once 13 / 27 days (less 12 hours' slack) have
+passed since their last success. If everything a full run would include is due, the tick queues
+a full run; otherwise just the due collectors (their dependencies' existing data is used, as for
+any subset run). Measuring fortnightly and monthly from the last success, rather than from a
+calendar, means a missed or failed run is retried the next week instead of a fortnight later.
+*Lesson: schedule from "when did this last work", not from the calendar, and failures heal
+themselves.*
+
+**Default: Saturday 01:00 tenant time.** Daylight-saving changes in the usual zones fall on
+Sundays, and 01:00 is outside the common 02:00–03:00 gap, so the weekly run is never skipped or
+doubled by a clock change. *Lesson: put weekly jobs on a day clocks don't change.*
+
+**"Off" also clears `collector_state.enabled`.** An admin who turns a collector off (Power BI,
+say) means "don't collect it"; leaving it in `Run now` would surprise them. Setting `enabled`
+makes the runner's own full-run selection agree with the schedule without the scheduler passing
+lists around. `Run <collector>` still runs it, so it can be tested on its own. *Lesson: when two
+flags mean the same thing to a person, set both from one control.*
+
+**A restarted worker requeues what it was running.** At start-up the worker puts requests left
+*running* back in the queue (up to three attempts in all) so a collector with a checkpoint
+resumes, and marks orphaned `collection_runs` / `collector_runs` rows failed with "Interrupted".
+On Postgres it does this only when `pg_try_advisory_xact_lock` on the runner's key succeeds, so a
+second worker can't undo a live run. Finished requests older than 90 days are pruned there too
+(the runs themselves are kept). A weekly tick missed while the worker was down is not caught up;
+the next tick, or `Run now`, covers it. *Lesson: decide what "the worker died mid-job" means on
+day one, or the run log fills with rows stuck at running.*
+
+**Scheduler tables live in `shared/schedule_models.py`.** Issue #5 owned `shared/models.py` while
+this was built in parallel; the tables are separate (`run_requests`, `run_schedule` — a single
+row) and can be folded into `shared/models.py` later. Per-collector overrides use #5's
+`collector_state.schedule_override`. *Lesson: in parallel work, add a module rather than edit a
+file someone else is changing.*
+
+**Run history is master-detail.** The table lists runs; selecting one shows its collector rows
+underneath (title, status, duration, items, +added ~updated −removed, API calls with throttling
+waits, and the skip reason or error with a "Setup guide" link from the framework's `setup_link`,
+plus `Run <collector>`). `DataTable` doesn't expand rows inline, and a separate card keeps the
+per-collector columns readable at 1440 px. The page polls every 5 s while anything is queued or
+running and every 30 s otherwise. One shape-and-word map (`frontend/src/lib/runStatus.ts`) serves
+Run history and the schedule card. *Lesson: a run log is read to answer "what went wrong in that
+one run", so make one run's detail the thing on screen.*
+
 ## 2026-12-08 — History, retention and identity resolution (issue #7)
 
 **`ObjectMixin` holds the tracking columns and the tracked-field declaration.** Every object

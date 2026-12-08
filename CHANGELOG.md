@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add the scheduler, `Run now` and Run history (#6). The worker ticks daily at the configured
+  time in the tenant time zone and queues whatever is due: a full run weekly by default
+  (Saturday 01:00, editable in Settings → Collection schedule), with per-collector overrides —
+  daily, weekly, fortnightly, monthly or off. `Run now` (all) and `Run <collector>` (admin only)
+  queue a request in the new `run_requests` table; the worker claims requests one at a time
+  (`FOR UPDATE SKIP LOCKED` on Postgres), requeues a run interrupted by a restart, and calls the
+  derive step after every run when it is installed. Run history shows the queue (with Cancel),
+  every run, and each run's collectors with durations, counts, API calls, throttling, shape-and-
+  word statuses and skip reasons linking to the Setup guide. Migration 0007 adds `run_requests`
+  and `run_schedule`.
 - Add history, retention and identity resolution (#7): `run_metrics`, `object_changes` and
   `principals` tables (migration 0006), the `ObjectMixin` base for object tables with a
   tracked-field declaration per type, change-log helpers built on the collector upsert, a

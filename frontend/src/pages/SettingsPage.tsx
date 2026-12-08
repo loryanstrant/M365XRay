@@ -7,6 +7,7 @@ import DemoDataCard from "../components/DemoDataCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import RetentionCard from "../components/RetentionCard";
+import ScheduleSettings from "../components/ScheduleSettings";
 import SetupWizard from "../components/SetupWizard";
 
 interface Banner {
@@ -405,6 +406,7 @@ export default function SettingsPage() {
       </form>
 
       <RetentionCard />
+      <ScheduleSettings />
 
       {/* Branding last: the connection settings are what an admin must do,
           this is what they want to do. */}

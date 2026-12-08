@@ -24,6 +24,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `branding_asset` | Uploaded organisation logo for customer branding, shown beside the product marks (kept, issue #2) |
 | `collector_runs` | One row per collector per run: `collection_run_id`, `collector_id`, status (running / succeeded / partial / failed / skipped), start, end, `items_read`, `rows_inserted` / `rows_updated` / `rows_deleted`, `api_calls`, `throttle_waits`, `throttle_seconds`, `error`, `skip_reason`, `detail` (setup-guide link, batch items, retries, complete, resumed) |
 | `collector_state` | Per collector (`collector_id` key): `enabled`, `schedule_override`, `checkpoint` (`{run_id, data}` — the run the enumeration began in and the fan-out position), `delta_link`, `last_success_run_id`, `last_success_at` |
+| `run_requests` | The run queue (issue #6): `trigger` (schedule / manual / single), `collector_ids` (NULL = all enabled), status (queued / running / done / failed / cancelled), `requested_by`, requested / started / finished times, `collection_run_id`, `attempts`, `error` |
+| `run_schedule` | Single row (issue #6): weekly run `enabled`, `day_of_week` (0 = Monday), `time` (`HH:MM`, tenant time zone) |
 | `run_metrics` | `(run_id, metric, dimension, value)` aggregates for trends |
 | `object_changes` | `(run_id, object_type, object_id, change, field, old, new)` change log |
 | `principals` | Identifier → object ID resolution (UPN, SMTP, proxy addresses, OneDrive URL) |
