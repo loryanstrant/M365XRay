@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Fix three phase 0 follow-ups. The runner's Postgres advisory lock is now taken and released
+  on one dedicated connection held for the whole run; before, the unlock could run on a
+  different pooled connection and leave the lock held, so the next run from another process
+  waited for ever (new `postgres`-marked test: two runs in a row leave nothing in `pg_locks`).
+  The worker now waits until `alembic_version` reaches the head revision before it starts its
+  run queue and scheduler, logging that it is waiting, so a first `docker compose up` no longer
+  logs a `ProgrammingError` for `run_requests`; it stops promptly on SIGTERM while waiting and
+  carries on, with a warning, if the database is at a revision newer than it knows. Demo data
+  now includes `collector_runs` rows, so each demo run's detail card in Run history lists the
+  Organisation collector — succeeded on most runs, failed on the failed run, and skipped on one
+  run for a missing permission with a Setup guide link — and demo `collection_runs` use the
+  runner's statuses (`succeeded` / `failed` / `skipped`) and per-outcome counts.
 - Add the scheduler, `Run now` and Run history (#6). The worker ticks daily at the configured
   time in the tenant time zone and queues whatever is due: a full run weekly by default
   (Saturday 01:00, editable in Settings → Collection schedule), with per-collector overrides —
