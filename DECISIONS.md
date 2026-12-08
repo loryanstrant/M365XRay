@@ -2,6 +2,92 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Collector framework and Graph client (issue #5)
+
+**Graph behaviour checked on Microsoft Learn (8 December 2026).** Pages read:
+[Throttling guidance](https://learn.microsoft.com/en-us/graph/throttling) (updated 6 Aug 2025),
+[Service-specific throttling limits](https://learn.microsoft.com/en-us/graph/throttling-limits),
+[JSON batching](https://learn.microsoft.com/en-us/graph/json-batching) (26 Feb 2025),
+[Delta query overview](https://learn.microsoft.com/en-us/graph/delta-query-overview) (14 May 2026)
+and [Paging](https://learn.microsoft.com/en-us/graph/paging) (6 Aug 2025). What the client relies
+on: throttling is `429` with a `Retry-After` in seconds — wait that long, retry, keep using the
+delay while still throttled, and fall back to exponential backoff when no header is sent; requests
+inside a `$batch` are throttled individually — the batch returns `200` with per-item `429`s whose
+`retry-after` is in the item's JSON headers, and Learn suggests retrying the failed items in a new
+batch after the longest value; `$batch` holds at most 20 requests, item `url`s are relative
+(`/users`), responses can arrive in any order (correlate by `id`, which is case-insensitive), and an
+item whose `dependsOn` failed gets `424`; delta pages carry `@odata.nextLink` until a page carries
+`@odata.deltaLink` (never both), state tokens encode the original query so links are reused
+verbatim, `@removed` marks deletions, directory delta tokens last seven days, and `410 Gone` (or a
+`syncStateNotFound`-style error) means start a full sync; next-page links are used whole, custom
+headers such as `ConsistencyLevel` are not carried to the next page, and pages can be empty. Limits
+behind the defaults: 130,000 requests per 10 s per app globally; identity and access 8,000 resource
+units per 10 s per app per tenant over 500 users (3,500 / 5,000 for small / medium), and `$select`
+lowers a request's cost by 1. *Lesson: quote the doc's update date next to the behaviour you rely
+on, so the next re-check knows what to compare.*
+
+**Per-host concurrency is 15 for Graph**, 8 for Power BI / Fabric, 4 for the Power Platform API and
+any other host. At 15 in flight the worker stays well inside the 8,000 RU per 10 s identity budget;
+`Retry-After` handles the rest. A throttled response also pauses *every* request to that host until
+its wait ends (the plan's "adaptive on 429s"), because Graph throttles the app and requests sent
+during the wait still count against it. `INGEST_CONCURRENCY` still sets the Graph figure.
+*Lesson: when the server throttles the caller, back the whole caller off, not one request.*
+
+**Telemetry is per collector through a context variable.** One Graph client serves a whole
+collection; the runner sets `worker.graph.current_stats` for each collector, and every request,
+retry and throttling wait is counted into it (tasks a collector spawns inherit it). `api_calls`
+counts HTTP round trips — a `$batch` is one — and the requests inside batches are recorded as
+`detail.batch_items`. *Lesson: count what you pay for (round trips) and what the server counts
+(batch items) separately.*
+
+**Collectors run one at a time, in dependency order;** parallelism lives inside a collector
+(fan-out under the host semaphore). Failure semantics and telemetry stay simple, and Graph's limits
+are per app, so running two collectors at once buys little. Revisit with the scale simulator in
+phase 2. *Lesson: parallelise where the work is (the fan-out), not where the bookkeeping is.*
+
+**A dependency outside the run is satisfied by any earlier success.** A one-collector or subset run
+never re-collects dependencies; it needs them to have succeeded (or been partial) at least once,
+otherwise it is skipped with "Run X first". A dependency *in* the run that failed or was skipped
+skips its dependants. "Recent enough" is left to the scheduler (#6) if it is ever needed.
+*Lesson: make the isolated run the cheap path, and say exactly what to run when it can't go ahead.*
+
+**Soft delete is enforced by the runner, not by collectors.** `ctx.upsert` records each table it
+writes; after a collector *succeeds* with `complete=True` the runner marks rows not seen as deleted
+(`shared.upsert.soft_delete_missing`). Partial or failed runs, and incremental delta rounds
+(`complete=False`, with removals applied through `ctx.mark_deleted` from `@removed`), never sweep.
+After a fan-out resumes from a checkpoint, the sweep counts from the run the enumeration began in,
+so rows seen before the restart survive. *Lesson: put the destructive step where completeness is
+known, and only there.*
+
+**The object helpers address `first_seen_run_id`, `last_seen_run_id`, `deleted_at` and
+`updated_at` by column name** (`shared.upsert.upsert_objects`); no base mixin is added here, so
+issue #7's object mixin plugs in unchanged. `rows_updated` counts rows whose data actually changed
+(or that were restored), read back per 500-row chunk; `changed_keys` is there for #7's change log.
+*Lesson: share a contract by column names when another change owns the base class.*
+
+**Skips, not failures, for permission and licence problems.** Before a Graph collector runs, its
+declared permissions are checked against the token's `roles` (`X.ReadWrite.All`, and for the
+directory reads it documents `Directory.Read.All`, count as covering the narrower permission). At
+run time a `401`/`403` is a missing permission, and a known licence code
+(`Authentication_RequestFromNonPremiumTenantOrB2CTenant` and similar) or licence wording is a
+missing licence; both end as *skipped* with a plain reason and a Setup guide link
+(`/setup-guide#connection|permissions|licences|power-bi|power-platform` — the page is issue #3's).
+Optional sources are skipped until `app_config` has `powerbi_enabled` / `powerplatform_enabled`
+(read with `getattr`, so phase 5 adds the columns without touching the check). The licence codes
+are a starting list: confirm the exact code against a tenant without P1 in phase 1.
+*Lesson: a check that cannot be sure should still fail safe — here, to a skip with Microsoft's own
+words attached.*
+
+**One collection at a time: an `asyncio.Lock` plus a Postgres session advisory lock** held for the
+run, so the API process and the worker cannot overlap; a second request waits (queues) unless
+`wait=False`, which raises `CollectionBusyError`. *Lesson: an in-process lock is not enough when two
+containers can start work.*
+
+**Run statuses.** `collection_runs.status` is now `running`, `succeeded`, `partial` (some collector
+failed or was partial while others succeeded), `failed` or `skipped` (everything skipped); Run
+history maps them alongside the scaffold's old values. `job_name` stays (`scheduled` / `manual` /
+`single`) and the new `trigger` column says `schedule` / `manual` / `single`.
+*Lesson: add the new vocabulary beside the old one before removing anything.*
 ## 2026-12-08 — Four-role access model (issue #4)
 
 **The organisation-view group becomes the adoption group; the executive-view group goes.**

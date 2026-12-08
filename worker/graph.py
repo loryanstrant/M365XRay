@@ -1,39 +1,147 @@
 """Async Microsoft Graph client (app-only / client credentials).
 
-Handles token acquisition via MSAL, ``@odata.nextLink`` paging, and Graph
-throttling (honours ``429`` / ``Retry-After`` with exponential backoff). All
-Graph field names stay Graph-native here; collectors translate payloads to rows
-with pure transform functions. Issue #5 extends this into the collector
-framework's client ($batch, delta links, per-host concurrency, skip reasons).
+What it does for every collector (checked against Microsoft Learn on
+2026-12-08 — see ``DECISIONS.md``):
+
+* **Tokens** via MSAL client credentials (MSAL caches them between calls).
+* **Paging**: follows ``@odata.nextLink`` verbatim (the link already carries the
+  query string; it is never rebuilt), re-sending custom headers such as
+  ``ConsistencyLevel`` on every page because Graph does not carry them over.
+* **Throttling**: ``429`` and ``503``/``504`` are retried, honouring
+  ``Retry-After`` (seconds or an HTTP date) and falling back to exponential
+  backoff with jitter. A throttled response also pauses every other request to
+  the same host until the wait is over, because Graph throttles the *app*, so
+  firing more requests during the wait only lengthens it.
+* **Per-host concurrency**: one semaphore per API host (``HOST_CONCURRENCY``).
+* **``$batch``**: at most 20 requests per batch; each item is throttled on its
+  own, so throttled items (``429`` inside a ``200`` batch) are retried in a new
+  batch after the longest ``Retry-After``. ``dependsOn`` chains stay together.
+* **Delta**: follows ``nextLink`` until ``deltaLink``; ``410 Gone`` or an expired
+  token (``syncStateNotFound`` …) restarts with a full sync and says so.
+* **Skip detection**: a missing permission or missing licence raises
+  :class:`GraphPermissionError` / :class:`GraphLicenceError`, which the
+  collector runner records as *skipped with a reason*, not *failed*.
+* **Telemetry**: API calls, throttling waits and seconds waited are counted
+  into the :class:`GraphStats` of the collector currently running
+  (:data:`current_stats`, a context variable set by the runner).
 """
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import email.utils
 import logging
 import random
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import msal
 
 logger = logging.getLogger("worker.graph")
 
+GRAPH_HOST = "graph.microsoft.com"
 GRAPH_BASE = "https://graph.microsoft.com/v1.0"
 GRAPH_BETA = "https://graph.microsoft.com/beta"
 _DEFAULT_SCOPE = ["https://graph.microsoft.com/.default"]
 _MAX_RETRIES = 6
 _MAX_BACKOFF_SECONDS = 60.0
+# Never wait longer than this for one Retry-After, whatever the server says.
+_MAX_RETRY_AFTER_SECONDS = 300.0
+#: Graph's documented limit on requests in one JSON batch.
+BATCH_LIMIT = 20
+_RETRY_STATUSES = frozenset({429, 503, 504})
+
+#: Concurrent requests per API host. Graph's identity limits are resource units
+#: per app+tenant per 10 s (8,000 for tenants over 500 users) and a global
+#: 130,000 requests per 10 s per app; 15 in flight stays well inside both while
+#: Retry-After handling absorbs the rest. Power BI's scanner allows 16
+#: concurrent getInfo calls; the Power Platform API publishes no figure, so it
+#: starts low. Hosts not listed get ``_DEFAULT_HOST_CONCURRENCY``.
+HOST_CONCURRENCY: dict[str, int] = {
+    GRAPH_HOST: 15,
+    "api.powerbi.com": 8,
+    "api.fabric.microsoft.com": 8,
+    "api.powerplatform.com": 4,
+}
+_DEFAULT_HOST_CONCURRENCY = 4
+
+#: Graph error codes that mean the tenant lacks a licence (e.g. sign-in
+#: activity without Entra ID P1/P2) rather than the app lacking a permission.
+LICENCE_ERROR_CODES = frozenset(
+    {
+        "Authentication_RequestFromNonPremiumTenantOrB2CTenant",
+        "Authentication_RequestFromUnsupportedUserRole",
+        "Forbidden_LicenseRequired",
+        "LicenseRequired",
+        "TenantNotLicensed",
+    }
+)
+_LICENCE_WORDS = ("premium license", "license is required", "licence", "not licensed",
+                  "requires a license", "p1 or p2", "valid license")
+#: Codes that mean the delta token is no longer usable: start a full sync.
+DELTA_RESYNC_CODES = frozenset(
+    {"syncStateNotFound", "resyncRequired", "SyncStateInvalid", "badRequest_ExpiredSyncState"}
+)
 
 
 class GraphError(RuntimeError):
     """Raised when Graph returns an unrecoverable error."""
+
+    def __init__(self, message: str, *, status: int | None = None, code: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
 
 
 class GraphAuthError(GraphError):
     """Raised when a client-credentials token cannot be acquired."""
 
 
+class GraphPermissionError(GraphError):
+    """The app registration lacks a permission for this call (403/401)."""
+
+
+class GraphLicenceError(GraphError):
+    """The tenant lacks the licence this data needs (e.g. Entra ID P1/P2)."""
+
+
+class GraphThrottledError(GraphError):
+    """Still throttled after every retry."""
+
+
+# ---------------------------------------------------------------------------
+# Telemetry
+# ---------------------------------------------------------------------------
+@dataclass
+class GraphStats:
+    """Counters for one collector run (or one client, when no run is active)."""
+
+    api_calls: int = 0
+    batch_items: int = 0
+    throttle_waits: int = 0
+    throttle_seconds: float = 0.0
+    retries: int = 0
+
+    def add_wait(self, seconds: float) -> None:
+        self.throttle_waits += 1
+        self.throttle_seconds += max(0.0, seconds)
+
+
+#: The stats of the collector currently running. The runner sets it per
+#: collector; tasks a collector spawns inherit it.
+current_stats: contextvars.ContextVar[GraphStats | None] = contextvars.ContextVar(
+    "graph_current_stats", default=None
+)
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
 class GraphAuth:
     """Acquires app-only Graph tokens using MSAL (with MSAL's token cache)."""
 
@@ -59,19 +167,302 @@ class GraphAuth:
         return token
 
 
-class GraphClient:
-    """Thin async wrapper over the Graph endpoints this project needs."""
+# ---------------------------------------------------------------------------
+# Helpers (pure, unit-tested)
+# ---------------------------------------------------------------------------
+def parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None:
+    """Seconds to wait from a ``Retry-After`` value (delta-seconds or HTTP date)."""
+    if value is None:
+        return None
+    value = str(value).strip()
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        seconds = (when - (now or datetime.now(timezone.utc))).total_seconds()
+    return min(max(0.0, seconds), _MAX_RETRY_AFTER_SECONDS)
+
+
+def backoff_delay(attempt: int) -> float:
+    """Exponential backoff with jitter, for responses without ``Retry-After``."""
+    return min(2.0**attempt, _MAX_BACKOFF_SECONDS) + random.random()
+
+
+def _error_parts(body: Any) -> tuple[str | None, str]:
+    """(code, message) from a Graph error body, including the inner error code."""
+    if not isinstance(body, dict):
+        return None, str(body or "")[:500]
+    err = body.get("error")
+    if not isinstance(err, dict):
+        return None, str(body)[:500]
+    code = err.get("code") or None
+    inner = err.get("innerError") or err.get("innererror") or {}
+    inner_code = inner.get("code") if isinstance(inner, dict) else None
+    message = str(err.get("message") or "")
+    # Prefer the more specific inner code when the outer one is generic.
+    if inner_code and (not code or code in {"Forbidden", "BadRequest", "accessDenied"}):
+        if not str(inner_code).isdigit():
+            code = inner_code
+    return code, message
+
+
+def classify_error(status: int, body: Any, *, url: str = "") -> GraphError:
+    """Turn a Graph error response into the right exception type."""
+    code, message = _error_parts(body)
+    text = f"Graph {status}{f' {code}' if code else ''}: {message or 'no detail'}"
+    if url:
+        text += f" ({_short(url)})"
+    lowered = message.lower()
+    if code in LICENCE_ERROR_CODES or (
+        status in (400, 401, 403) and any(w in lowered for w in _LICENCE_WORDS)
+    ):
+        return GraphLicenceError(text, status=status, code=code)
+    if status in (401, 403):
+        return GraphPermissionError(text, status=status, code=code)
+    return GraphError(text, status=status, code=code)
+
+
+def _short(url: str) -> str:
+    parts = urlsplit(url)
+    return parts.path or url
+
+
+def _json_or_text(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except ValueError:
+        return resp.text[:500]
+
+
+def relative_graph_url(url: str) -> str:
+    """The URL a ``$batch`` item needs: relative to the version segment."""
+    for base in (GRAPH_BASE, GRAPH_BETA):
+        if url.startswith(base):
+            url = url[len(base):]
+            break
+    return url if url.startswith("/") else f"/{url}"
+
+
+# ---------------------------------------------------------------------------
+# Batch types
+# ---------------------------------------------------------------------------
+@dataclass
+class BatchRequest:
+    """One request inside a JSON batch. ``url`` may be relative or absolute."""
+
+    id: str
+    url: str
+    method: str = "GET"
+    headers: dict[str, str] | None = None
+    body: Any = None
+    depends_on: list[str] | None = None
+
+    def to_json(self, *, keep_depends_on: set[str] | None = None) -> dict[str, Any]:
+        item: dict[str, Any] = {
+            "id": self.id,
+            "method": self.method,
+            "url": relative_graph_url(self.url),
+        }
+        headers = dict(self.headers or {})
+        if self.body is not None:
+            item["body"] = self.body
+            headers.setdefault("Content-Type", "application/json")
+        if headers:
+            item["headers"] = headers
+        deps = [d for d in (self.depends_on or []) if keep_depends_on is None or d in keep_depends_on]
+        if deps:
+            item["dependsOn"] = deps
+        return item
+
+
+@dataclass
+class BatchResponse:
+    id: str
+    status: int
+    headers: dict[str, str] = field(default_factory=dict)
+    body: Any = None
+
+    @property
+    def ok(self) -> bool:
+        return 200 <= self.status < 300
+
+    def header(self, name: str) -> str | None:
+        lowered = name.lower()
+        for key, value in self.headers.items():
+            if key.lower() == lowered:
+                return value
+        return None
+
+    def error(self) -> GraphError:
+        return classify_error(self.status, self.body)
+
+
+def chunk_batch_requests(
+    requests: Sequence[BatchRequest], limit: int = BATCH_LIMIT
+) -> list[list[BatchRequest]]:
+    """Split requests into batches of at most ``limit``.
+
+    Requests linked by ``dependsOn`` must travel in the same batch, so they are
+    grouped first (connected components); a group larger than ``limit`` is an
+    error. Groups are packed in their original order.
+    """
+    ids = [r.id for r in requests]
+    if len(set(i.lower() for i in ids)) != len(ids):
+        raise ValueError("batch request ids must be unique (case-insensitive)")
+    by_id = {r.id: r for r in requests}
+    parent = {r.id: r.id for r in requests}
+
+    def find(x: str) -> str:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for r in requests:
+        for dep in r.depends_on or []:
+            if dep not in by_id:
+                raise ValueError(f"batch request {r.id!r} depends on unknown id {dep!r}")
+            parent[find(r.id)] = find(dep)
+
+    groups: dict[str, list[BatchRequest]] = {}
+    for r in requests:
+        groups.setdefault(find(r.id), []).append(r)
+
+    batches: list[list[BatchRequest]] = []
+    current: list[BatchRequest] = []
+    for group in groups.values():
+        if len(group) > limit:
+            raise ValueError(f"a dependsOn chain of {len(group)} requests exceeds {limit}")
+        if len(current) + len(group) > limit:
+            batches.append(current)
+            current = []
+        current.extend(group)
+    if current:
+        batches.append(current)
+    return batches
+
+
+# ---------------------------------------------------------------------------
+# Per-host gate: bounded concurrency + shared pause after a throttle
+# ---------------------------------------------------------------------------
+class HostGate:
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.semaphore = asyncio.Semaphore(limit)
+        self.resume_at = 0.0  # time.monotonic() before which nobody sends
+
+    def pause(self, seconds: float) -> None:
+        self.resume_at = max(self.resume_at, time.monotonic() + seconds)
+
+    def remaining(self) -> float:
+        return max(0.0, self.resume_at - time.monotonic())
+
+
+# ---------------------------------------------------------------------------
+# Delta sync
+# ---------------------------------------------------------------------------
+class DeltaSync:
+    """Iterate a delta query: ``async for item in client.delta(...)``.
+
+    After the loop, ``delta_link`` holds the link for the next run and
+    ``full_sync`` says whether this was a full enumeration (first run, no stored
+    link, or the stored link expired) — only then may a collector soft-delete
+    objects it did not see. In an incremental round, removals arrive as items
+    with an ``@removed`` annotation instead (see :func:`is_removed`).
+    """
 
     def __init__(
         self,
-        auth: GraphAuth,
+        client: "GraphClient",
+        url: str,
         *,
-        concurrency: int = 15,
+        params: dict[str, Any] | None,
+        headers: dict[str, str] | None,
+        delta_link: str | None,
+    ) -> None:
+        self._client = client
+        self._url = url
+        self._params = params
+        self._headers = headers
+        self._start_link = delta_link
+        self.delta_link: str | None = None
+        self.full_sync = delta_link is None
+        self.resynced = False
+        self.pages = 0
+
+    def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
+        return self._iterate()
+
+    async def _iterate(self) -> AsyncIterator[dict[str, Any]]:
+        next_url: str | None = self._start_link or self._url
+        next_params = None if self._start_link else self._params
+        while next_url:
+            try:
+                data = await self._client.request(
+                    next_url, params=next_params, headers=self._headers
+                )
+            except GraphError as exc:
+                expired = exc.status == 410 or (exc.code in DELTA_RESYNC_CODES)
+                if expired and not self.resynced and self.pages == 0:
+                    logger.info("Delta token expired (%s); starting a full sync", exc)
+                    self.resynced = True
+                    self.full_sync = True
+                    next_url, next_params = self._url, self._params
+                    continue
+                raise
+            self.pages += 1
+            for item in data.get("value", []):
+                yield item
+            next_url = data.get("@odata.nextLink")
+            next_params = None
+            if not next_url:
+                self.delta_link = data.get("@odata.deltaLink")
+
+
+def is_removed(item: dict[str, Any]) -> bool:
+    """True for a delta item that reports a deletion (``@removed``)."""
+    return "@removed" in item
+
+
+# ---------------------------------------------------------------------------
+# Client
+# ---------------------------------------------------------------------------
+Sleep = Callable[[float], Awaitable[None]]
+
+
+class GraphClient:
+    """Async wrapper over Graph (and, with absolute URLs, other Microsoft APIs)."""
+
+    def __init__(
+        self,
+        auth: Any,
+        *,
+        concurrency: int | None = None,
         timeout: float = 60.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Sleep | None = None,
+        host_concurrency: dict[str, int] | None = None,
+        max_retries: int = _MAX_RETRIES,
     ) -> None:
         self._auth = auth
-        self._client = httpx.AsyncClient(timeout=timeout)
-        self._sem = asyncio.Semaphore(concurrency)
+        self._client = httpx.AsyncClient(timeout=timeout, transport=transport)
+        self._sleep: Sleep = sleep or asyncio.sleep
+        self._limits = dict(HOST_CONCURRENCY)
+        if host_concurrency:
+            self._limits.update(host_concurrency)
+        if concurrency is not None:
+            self._limits[GRAPH_HOST] = max(1, concurrency)
+        self._gates: dict[str, HostGate] = {}
+        self._max_retries = max_retries
+        #: Totals for the life of this client, whatever collector is running.
+        self.totals = GraphStats()
 
     async def __aenter__(self) -> "GraphClient":
         return self
@@ -83,72 +474,239 @@ class GraphClient:
         await self._client.aclose()
 
     async def acquire_token(self) -> str:
-        """Acquire an app-only token (used by connection tests)."""
+        """Acquire an app-only token (used by connection tests and the runner)."""
         return await self._auth.token()
 
+    # -- telemetry -------------------------------------------------------
+    def _stats(self) -> list[GraphStats]:
+        run = current_stats.get()
+        return [self.totals, run] if run is not None else [self.totals]
+
+    def _count_call(self, batch_items: int = 0) -> None:
+        for s in self._stats():
+            s.api_calls += 1
+            s.batch_items += batch_items
+
+    async def _wait(self, seconds: float, *, gate: HostGate | None = None) -> None:
+        for s in self._stats():
+            s.add_wait(seconds)
+        if gate is not None:
+            gate.pause(seconds)
+        await self._sleep(seconds)
+
+    def _gate(self, url: str) -> HostGate:
+        host = (urlsplit(url).hostname or GRAPH_HOST).lower()
+        gate = self._gates.get(host)
+        if gate is None:
+            gate = HostGate(self._limits.get(host, _DEFAULT_HOST_CONCURRENCY))
+            self._gates[host] = gate
+        return gate
+
     # -- low-level -------------------------------------------------------
-    async def _request(
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None,
+        json_body: Any,
+        headers: dict[str, str] | None,
+        honour_pause: bool = True,
+    ) -> httpx.Response:
+        """Send once through the host gate (waiting out any shared pause)."""
+        gate = self._gate(url)
+        pending = gate.remaining() if honour_pause else 0.0
+        if pending > 0:
+            # Another request to this host was throttled; don't add to the pile.
+            for s in self._stats():
+                s.add_wait(pending)
+            await self._sleep(pending)
+        token = await self._auth.token()
+        all_headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+        if headers:
+            all_headers.update(headers)
+        async with gate.semaphore:
+            self._count_call()
+            return await self._client.request(
+                method, url, params=params, json=json_body, headers=all_headers
+            )
+
+    async def request(
         self,
         url: str,
         *,
         params: dict[str, Any] | None = None,
         method: str = "GET",
-        json_body: dict[str, Any] | None = None,
+        json_body: Any = None,
+        headers: dict[str, str] | None = None,
+        _waited: bool = False,
     ) -> dict[str, Any]:
-        """Call ``url`` with retry on 429/5xx, honouring ``Retry-After``."""
-        for attempt in range(_MAX_RETRIES + 1):
-            token = await self._auth.token()
-            headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
-            async with self._sem:
-                resp = await self._client.request(
-                    method, url, params=params, json=json_body, headers=headers
+        """Call ``url`` with retry on 429/503/504, honouring ``Retry-After``."""
+        if not url.startswith("http"):
+            url = f"{GRAPH_BASE}{url if url.startswith('/') else '/' + url}"
+        gate = self._gate(url)
+        # A request that has just waited out its own Retry-After doesn't also
+        # wait for the shared pause it set.
+        waited = _waited
+        for attempt in range(self._max_retries + 1):
+            try:
+                resp = await self._send(
+                    method, url, params=params, json_body=json_body, headers=headers,
+                    honour_pause=not waited,
                 )
+                waited = False
+            except httpx.TransportError as exc:
+                if attempt >= self._max_retries:
+                    raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
+                for s in self._stats():
+                    s.retries += 1
+                await self._sleep(backoff_delay(attempt))
+                continue
 
-            if resp.status_code == 429 or resp.status_code >= 500:
-                if attempt >= _MAX_RETRIES:
-                    resp.raise_for_status()
-                delay = self._retry_delay(resp, attempt)
+            if resp.status_code in _RETRY_STATUSES:
+                if attempt >= self._max_retries:
+                    err = classify_error(resp.status_code, _json_or_text(resp), url=url)
+                    raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
+                delay = parse_retry_after(resp.headers.get("Retry-After"))
+                if delay is None:
+                    delay = backoff_delay(attempt)
                 logger.warning(
-                    "Graph %s throttled/errored (attempt %d); retrying in %.1fs",
-                    resp.status_code,
-                    attempt + 1,
-                    delay,
+                    "Graph %s on %s (attempt %d); waiting %.1fs",
+                    resp.status_code, _short(url), attempt + 1, delay,
                 )
-                await asyncio.sleep(delay)
+                for s in self._stats():
+                    s.retries += 1
+                await self._wait(delay, gate=gate)
+                waited = True
                 continue
 
             if resp.status_code >= 400:
-                raise GraphError(f"Graph {resp.status_code}: {resp.text[:500]}")
+                raise classify_error(resp.status_code, _json_or_text(resp), url=url)
             if resp.status_code == 204 or not resp.content:
                 return {}
             return resp.json()
         raise GraphError("exhausted retries")  # pragma: no cover
 
-    @staticmethod
-    def _retry_delay(resp: httpx.Response, attempt: int) -> float:
-        retry_after = resp.headers.get("Retry-After")
-        if retry_after:
-            try:
-                return float(retry_after)
-            except ValueError:
-                pass
-        return min(2.0**attempt, _MAX_BACKOFF_SECONDS) + random.random()
+    # Back-compat name used by the scaffold.
+    _request = request
 
-    async def _paged(
+    async def paged(
         self,
         url: str,
         *,
         params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Yield items across all pages, following ``@odata.nextLink``."""
+        """Yield items across all pages, following ``@odata.nextLink`` verbatim.
+
+        Custom headers (e.g. ``ConsistencyLevel: eventual``) are re-sent on every
+        page: Graph does not carry them into the next-page request.
+        """
         next_url: str | None = url
         next_params = params
         while next_url:
-            data = await self._request(next_url, params=next_params)
+            data = await self.request(next_url, params=next_params, headers=headers)
             for item in data.get("value", []):
                 yield item
             next_url = data.get("@odata.nextLink")
             next_params = None  # nextLink already carries the query string
+
+    _paged = paged
+
+    def delta(
+        self,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        delta_link: str | None = None,
+    ) -> DeltaSync:
+        """A delta round: full when ``delta_link`` is None, incremental otherwise."""
+        return DeltaSync(self, url, params=params, headers=headers, delta_link=delta_link)
+
+    async def batch(
+        self,
+        requests: Sequence[BatchRequest],
+        *,
+        base: str = GRAPH_BASE,
+    ) -> dict[str, BatchResponse]:
+        """Run requests through ``$batch`` (≤20 per call) and return them by id.
+
+        Items throttled inside a batch (status 429/503/504 within a ``200``
+        batch) are retried in a new batch after the longest ``Retry-After`` among
+        them, up to the client's retry limit; items that failed only because a
+        throttled dependency failed (``424``) are retried with it. Other item
+        errors are returned as they are — the caller decides whether a 403 or
+        404 on one object matters (``BatchResponse.error()`` classifies it).
+        """
+        results: dict[str, BatchResponse] = {}
+        for chunk in chunk_batch_requests(requests):
+            results.update(await self._run_batch_chunk(chunk, base=base))
+        return results
+
+    async def _run_batch_chunk(
+        self, chunk: list[BatchRequest], *, base: str
+    ) -> dict[str, BatchResponse]:
+        url = f"{base}/$batch"
+        gate = self._gate(url)
+        done: dict[str, BatchResponse] = {}
+        pending = list(chunk)
+        waited = False
+        for attempt in range(self._max_retries + 1):
+            ids = {r.id for r in pending}
+            body = {"requests": [r.to_json(keep_depends_on=ids) for r in pending]}
+            data = await self.request(url, method="POST", json_body=body,
+                                      headers={"Content-Type": "application/json"},
+                                      _waited=waited)
+            for s in self._stats():
+                s.batch_items += len(pending)
+            by_id = {r.id.lower(): r.id for r in pending}
+            got: dict[str, BatchResponse] = {}
+            for item in data.get("responses", []):
+                rid = by_id.get(str(item.get("id", "")).lower(), str(item.get("id")))
+                got[rid] = BatchResponse(
+                    id=rid,
+                    status=int(item.get("status", 0)),
+                    headers=dict(item.get("headers") or {}),
+                    body=item.get("body"),
+                )
+            throttled = {rid for rid, r in got.items() if r.status in _RETRY_STATUSES}
+            # A 424 whose dependency is being retried is retried with it.
+            retry_ids = set(throttled)
+            changed = True
+            while changed:
+                changed = False
+                for r in pending:
+                    if r.id in retry_ids or got.get(r.id, BatchResponse(r.id, 0)).status != 424:
+                        continue
+                    if any(d in retry_ids for d in r.depends_on or []):
+                        retry_ids.add(r.id)
+                        changed = True
+            # Anything Graph didn't answer at all is retried too.
+            retry_ids |= {r.id for r in pending if r.id not in got}
+            for rid, resp in got.items():
+                if rid not in retry_ids:
+                    done[rid] = resp
+            if not retry_ids:
+                return done
+            if attempt >= self._max_retries:
+                for rid in retry_ids:
+                    done[rid] = got.get(rid) or BatchResponse(rid, 429, {}, None)
+                return done
+            delays = [parse_retry_after(got[rid].header("Retry-After"))
+                      for rid in throttled if rid in got]
+            known = [d for d in delays if d is not None]
+            delay = max(known) if known else backoff_delay(attempt)
+            logger.warning(
+                "%d of %d batch items throttled (attempt %d); waiting %.1fs",
+                len(retry_ids), len(pending), attempt + 1, delay,
+            )
+            for s in self._stats():
+                s.retries += 1
+            await self._wait(delay, gate=gate)
+            waited = True
+            pending = [r for r in pending if r.id in retry_ids]
+        return done  # pragma: no cover
 
     # -- high-level endpoints -------------------------------------------
     async def check_member_groups(
@@ -161,17 +719,16 @@ class GraphClient:
         """
         if not group_ids:
             return []
+        url = f"{GRAPH_BASE}/users/{user_id}/checkMemberGroups"
         token = await self._auth.token()
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
-        url = f"{GRAPH_BASE}/users/{user_id}/checkMemberGroups"
-        async with self._sem:
-            resp = await self._client.post(
-                url, headers=headers, json={"groupIds": group_ids}
-            )
+        # Sign-in path: a single attempt, no throttling waits (a user is waiting).
+        async with self._gate(url).semaphore:
+            resp = await self._client.post(url, headers=headers, json={"groupIds": group_ids})
         if resp.status_code >= 400:
             raise GraphError(f"checkMemberGroups {resp.status_code}: {resp.text[:300]}")
         return list(resp.json().get("value", []))

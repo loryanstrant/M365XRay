@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users(id,displayName)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/users?$select=id,displayName&$top=2&$skiptoken=RFNwdAIAAQAAACpBZGVsZVZAY29udG9zby5jb20",
+  "value": [
+    {"id": "00000000-0000-4000-8000-000000000001", "displayName": "Adele Vance"},
+    {"id": "00000000-0000-4000-8000-000000000002", "displayName": "Alex Wilber"}
+  ]
+}

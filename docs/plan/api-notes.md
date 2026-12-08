@@ -48,6 +48,13 @@ UI must show the affected columns as "not available in this tenant" rather than 
 
 ## Throttling
 
-Not re-read on 8 Dec 2026: https://learn.microsoft.com/en-us/graph/throttling-limits. Read it in
-phase 0 and set per-host concurrency from it. `$batch` holds at most 20 requests and each counts
-separately for throttling.
+Read on 8 Dec 2026 for issue #5 (details and links in `DECISIONS.md`):
+https://learn.microsoft.com/en-us/graph/throttling-limits and
+https://learn.microsoft.com/en-us/graph/throttling. Global limit 130,000 requests per 10 s per
+app; identity and access 3,500 / 5,000 / 8,000 resource units per 10 s per app per tenant (under
+50 / 50–500 / over 500 users), `$select` lowers the cost of a request by 1, `$expand` raises it by
+1. `$batch` holds at most 20 requests; each counts separately and can be throttled on its own
+inside a `200` batch, so the client retries throttled items in a new batch after the longest
+`Retry-After`. Reports: 14 CSV requests per 10 minutes per app per tenant per report — usage
+collectors (phase 6) must not retry eagerly. Bookings and Insights allow four concurrent requests.
+The worker starts at 15 concurrent requests to Graph (`worker/graph.py` → `HOST_CONCURRENCY`).

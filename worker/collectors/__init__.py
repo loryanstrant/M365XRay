@@ -1,0 +1,47 @@
+"""The collector framework (issue #5).
+
+* :mod:`worker.collectors.registry` — ``@collector(...)`` and the dependency graph.
+* :mod:`worker.collectors.base` — :class:`CollectorContext`, :class:`CollectorResult`.
+* :mod:`worker.collectors.prereq` — source and permission checks (skip reasons).
+* :mod:`worker.collectors.runner` — :func:`run_collection`, the DAG runner.
+
+Real collectors live in modules listed in :data:`COLLECTOR_MODULES`, one per
+domain (``worker/collectors/tenant.py`` …), imported by :func:`load_collectors`.
+None are registered yet: the first, ``tenant.organisation``, is issue #10.
+"""
+from __future__ import annotations
+
+import importlib
+
+from worker.collectors.base import CollectorContext, CollectorResult, CollectorSkip
+from worker.collectors.registry import (
+    REGISTRY,
+    CollectorSpec,
+    Registry,
+    RegistryError,
+    collector,
+)
+
+#: Modules that register collectors with ``@collector``. Add yours here.
+COLLECTOR_MODULES: list[str] = []
+
+
+def load_collectors() -> Registry:
+    """Import every collector module (idempotent) and return the registry."""
+    for name in COLLECTOR_MODULES:
+        importlib.import_module(name)
+    return REGISTRY
+
+
+__all__ = [
+    "COLLECTOR_MODULES",
+    "REGISTRY",
+    "CollectorContext",
+    "CollectorResult",
+    "CollectorSkip",
+    "CollectorSpec",
+    "Registry",
+    "RegistryError",
+    "collector",
+    "load_collectors",
+]

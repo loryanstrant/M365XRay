@@ -1,0 +1,127 @@
+"""Prerequisite checks: is the source set up, and does the token carry the permissions?
+
+A collector that fails a check is *skipped* with a plain-language reason and a
+link to the Setup guide section that fixes it — never *failed*. The same rule
+applies when Graph itself refuses a call for want of a permission or a licence
+(``worker.graph.GraphPermissionError`` / ``GraphLicenceError``).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from shared.models import AppConfig
+from worker.collectors.registry import CollectorSpec
+
+#: Where the Setup guide lives in the app (the page is issue #3's). Anchors below.
+SETUP_GUIDE_PATH = "/setup-guide"
+ANCHOR_CONNECTION = "connection"
+ANCHOR_PERMISSIONS = "permissions"
+ANCHOR_LICENCES = "licences"
+ANCHOR_POWER_BI = "power-bi"
+ANCHOR_POWER_PLATFORM = "power-platform"
+
+#: Broader application permissions that include a narrower one. Only pairs
+#: Microsoft documents; anything else is caught at run time by a 403, which is
+#: also recorded as skipped.
+_DIRECTORY_COVERS = frozenset(
+    {
+        "User.Read.All",
+        "Group.Read.All",
+        "GroupMember.Read.All",
+        "Device.Read.All",
+        "Organization.Read.All",
+        "Application.Read.All",
+    }
+)
+
+
+def setup_link(anchor: str | None) -> str | None:
+    return f"{SETUP_GUIDE_PATH}#{anchor}" if anchor else None
+
+
+@dataclass(frozen=True)
+class Skip:
+    reason: str
+    setup_anchor: str | None = None
+
+
+def _graph_configured(config: AppConfig | None) -> bool:
+    return bool(
+        config
+        and config.tenant_id
+        and config.client_id
+        and config.client_secret_encrypted
+    )
+
+
+def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
+    """Why the collector's source isn't usable, or None when it is."""
+    if spec.source == "reference":
+        return None
+    if spec.source == "graph":
+        if _graph_configured(config):
+            return None
+        return Skip(
+            "The Microsoft 365 connection isn't set up yet. Add the tenant ID, client ID "
+            "and client secret in Settings, then run this again.",
+            ANCHOR_CONNECTION,
+        )
+    # Optional sources. Their settings arrive with their phase (5); until then the
+    # flags don't exist and the collectors are skipped. ``getattr`` lets those
+    # columns plug in without changing this check.
+    if spec.source == "powerbi":
+        if getattr(config, "powerbi_enabled", False):
+            return None
+        return Skip(
+            "Power BI is an optional source and isn't set up. To include it, allow the "
+            "app's service principal to use the read-only admin APIs and turn Power BI on "
+            "in Settings.",
+            ANCHOR_POWER_BI,
+        )
+    if spec.source == "powerplatform":
+        if getattr(config, "powerplatform_enabled", False):
+            return None
+        return Skip(
+            "Power Platform is an optional source and isn't set up. To include it, give "
+            "the app's service principal the Power Platform Reader role and turn Power "
+            "Platform on in Settings.",
+            ANCHOR_POWER_PLATFORM,
+        )
+    return Skip(f"Unknown source {spec.source!r}.")  # pragma: no cover
+
+
+def has_permission(required: str, roles: set[str]) -> bool:
+    if required in roles:
+        return True
+    # X.ReadWrite.All includes X.Read.All.
+    if ".Read." in required and required.replace(".Read.", ".ReadWrite.", 1) in roles:
+        return True
+    if required in _DIRECTORY_COVERS and roles & {"Directory.Read.All", "Directory.ReadWrite.All"}:
+        return True
+    return False
+
+
+def missing_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> list[str]:
+    """Graph application permissions the collector declares and the token lacks.
+
+    Only Graph collectors are checked against the token: Power BI and Power
+    Platform access comes from a security group or an RBAC role, not ``roles``.
+    """
+    if spec.source != "graph":
+        return []
+    have = set(roles)
+    return [p for p in spec.permissions if not has_permission(p, have)]
+
+
+def permission_skip(spec: CollectorSpec, roles: list[str] | set[str]) -> Skip | None:
+    missing = missing_permissions(spec, roles)
+    if not missing:
+        return None
+    names = ", ".join(missing)
+    noun = "permission" if len(missing) == 1 else "permissions"
+    return Skip(
+        f"The app registration doesn't have the {names} application {noun} with admin "
+        f"consent, which {spec.title} needs. Grant {'it' if len(missing) == 1 else 'them'} "
+        f"(the setup script does this), then run {spec.title} again.",
+        ANCHOR_PERMISSIONS,
+    )

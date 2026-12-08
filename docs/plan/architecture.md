@@ -88,6 +88,14 @@ async def collect_groups(ctx: CollectorContext) -> CollectorResult: ...
 - **Resumability.** Long collectors (per-group, per-site fan-out) checkpoint their position so a
   restarted worker continues rather than starts over.
 
+Built in issue #5: `worker/collectors/` (registry, `CollectorContext` / `CollectorResult`,
+prerequisite checks, `run_collection(session_factory, *, trigger, collector_ids=None)`),
+`worker/graph.py` (paging, `$batch`, delta, throttling, per-host concurrency, skip detection) and
+`shared/upsert.py` (`upsert_objects`, `soft_delete_missing`, `mark_deleted`). Collectors run one at
+a time in dependency order; concurrency is inside each collector. Rows not seen are soft-deleted
+by the runner only after a collector succeeded with a complete enumeration. Decisions and the
+Microsoft Learn pages checked are in `DECISIONS.md` (2026-12-08, issue #5).
+
 ## Scheduling
 
 - Default: one full collection run **weekly** (configurable day and time, tenant time zone).

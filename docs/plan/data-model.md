@@ -11,17 +11,18 @@ guests). Many-to-many relationships are link tables — never delimited strings.
 
 ## Platform
 
-In the phase 0 scaffold, `collection_runs` still carries the scaffold's columns until issue #6
-reshapes it, and `branding_asset` (the customer logo) exists pending the issue #2 decision.
+In the phase 0 scaffold, `collection_runs` keeps the scaffold's `job_name` and `stats` columns
+beside the `trigger` and `collector_id` the collector framework (issue #5, migration 0003) added,
+and `branding_asset` (the customer logo) exists pending the issue #2 decision.
 
 | Table | Purpose |
 |---|---|
 | `app_config` | Tenant ID, client ID, encrypted secret, role group IDs, schedule, retention, thresholds, optional-source settings |
 | `app_users` | Local accounts (break-glass admin) |
-| `collection_runs` | One row per run: trigger (schedule / manual / single collector), start, end, status |
+| `collection_runs` | One row per run: `trigger` (schedule / manual / single), `collector_id` (single-collector runs), start, end, status (running / succeeded / partial / failed / skipped), `stats` summary |
 | `branding_asset` | Uploaded organisation logo for customer branding (scaffold; kept or removed in issue #2) |
-| `collector_runs` | One row per collector per run: status, counts, API calls, throttling waits, error or skip reason |
-| `collector_state` | Per collector: enabled, schedule override, checkpoint, delta link, last success |
+| `collector_runs` | One row per collector per run: `collection_run_id`, `collector_id`, status (running / succeeded / partial / failed / skipped), start, end, `items_read`, `rows_inserted` / `rows_updated` / `rows_deleted`, `api_calls`, `throttle_waits`, `throttle_seconds`, `error`, `skip_reason`, `detail` (setup-guide link, batch items, retries, complete, resumed) |
+| `collector_state` | Per collector (`collector_id` key): `enabled`, `schedule_override`, `checkpoint` (`{run_id, data}` — the run the enumeration began in and the fan-out position), `delta_link`, `last_success_run_id`, `last_success_at` |
 | `run_metrics` | `(run_id, metric, dimension, value)` aggregates for trends |
 | `object_changes` | `(run_id, object_type, object_id, change, field, old, new)` change log |
 | `principals` | Identifier → object ID resolution (UPN, SMTP, proxy addresses, OneDrive URL) |

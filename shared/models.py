@@ -10,7 +10,19 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Integer, LargeBinary, Text, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    Text,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -57,20 +69,78 @@ class AppConfig(Base):
 class CollectionRun(Base):
     """One record per collection run, for Run history.
 
-    Issue #6 adds the trigger, per-collector rows (``collector_runs``) and the
-    queue; this is the scaffold's run log carried over under the planned name.
+    The collector framework (issue #5, ``worker.collectors.runner``) writes one
+    row per run with its ``trigger`` and, for a one-collector run, the
+    ``collector_id``; each collector's own outcome is a ``collector_runs`` row.
+    ``job_name`` is the scaffold's run-kind column, kept for Run history.
     """
 
     __tablename__ = "collection_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_name: Mapped[str] = mapped_column(Text, index=True)
+    # schedule | manual | single
+    trigger: Mapped[str] = mapped_column(Text, default="manual", server_default="manual")
+    # Set for a one-collector run (trigger "single"); NULL for a full run.
+    collector_id: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, default="running")
     stats: Mapped[dict | None] = mapped_column(JsonType)
+
+
+class CollectorRun(Base):
+    """One row per collector per collection run: outcome and telemetry."""
+
+    __tablename__ = "collector_runs"
+    __table_args__ = (
+        Index("ix_collector_runs_collector_started", "collector_id", "started_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    collection_run_id: Mapped[int] = mapped_column(
+        ForeignKey("collection_runs.id", ondelete="CASCADE"), index=True
+    )
+    collector_id: Mapped[str] = mapped_column(Text)
+    # running | succeeded | partial | failed | skipped
+    status: Mapped[str] = mapped_column(Text, default="running")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    items_read: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_inserted: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_updated: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    rows_deleted: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    api_calls: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    throttle_waits: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    throttle_seconds: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    skip_reason: Mapped[str | None] = mapped_column(Text)
+    # Free-form extras: setup-guide anchor, batch items, retries, full/incremental …
+    detail: Mapped[dict | None] = mapped_column(JsonType)
+
+
+class CollectorState(Base):
+    """Per-collector settings and resumable state."""
+
+    __tablename__ = "collector_state"
+
+    collector_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # e.g. "daily", "weekly", "off" — read by the scheduler (issue #6).
+    schedule_override: Mapped[str | None] = mapped_column(Text)
+    # Position of a long fan-out, so a restarted worker resumes rather than restarts.
+    checkpoint: Mapped[dict | None] = mapped_column(JsonType)
+    # Graph @odata.deltaLink for the next incremental round.
+    delta_link: Mapped[str | None] = mapped_column(Text)
+    last_success_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("collection_runs.id", ondelete="SET NULL")
+    )
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class AppUser(Base):
