@@ -2,6 +2,21 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Front-end packages flagged by npm audit
+
+**Raise the flagged front-end packages within their current majors.** `npm audit` flagged five
+vulnerable packages (3 high, 2 moderate): `react-router` 6.0.0–7.18.4 (GHSA-2rq8-3rm6-2w8f,
+GHSA-qhgm-jj2j-75wj, GHSA-mjj8-rxh9-q8f5, GHSA-7m2v-44vx-v55w, GHSA-x8j4-g9rr-8j87,
+GHSA-8wpx-2pj4-ggvx), via the direct `react-router-dom` 7.18.2; `vite` 8.2.0–8.2.2 (launch-editor
+GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-587h-7wmj-h5pm; dev server GHSA-9jrq-w75r-8gcw,
+GHSA-rq7h-c2jc-7f22, GHSA-vfpm-58rq-9qcg); `source-map-js` 1.0.0–1.2.1 (GHSA-68fv-2mgg-jv7q); and
+`postcss-selector-parser` < 6.1.5 (GHSA-rj75-hqrm-r3gf). `npm audit fix` resolved all of them
+without a major bump: `react-router-dom` / `react-router` 7.18.7, `vite` 8.4.2, `source-map-js`
+1.3.0, `postcss-selector-parser` 6.1.6. The caret ranges in `package.json` were raised to
+`^7.18.7` and `^8.4.2` so a fresh resolve can never fall back to a vulnerable version. Most of
+the advisories hit SSR or the dev server, which a built SPA does not run, but the dev server is
+what every contributor runs. *Lesson: raise the floor in `package.json`, not just the lockfile, so
+the fix survives a lockfile regeneration.*
 ## 2026-12-08 — Directory.Read.All coverage and the time zone picker
 
 - **One permission rule.** `shared.permissions.granted_by` is the only place that decides whether

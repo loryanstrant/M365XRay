@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
+  7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
+  1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports
+  0 vulnerabilities.
 - Fix Test connection and the time zone setting (follow-up to #3). Test connection now uses the
   runner's permission rule, so an app registration given `Directory.Read.All` in place of
   `User.Read.All`, `Group.Read.All`, `Device.Read.All` and so on shows those as present ("via
