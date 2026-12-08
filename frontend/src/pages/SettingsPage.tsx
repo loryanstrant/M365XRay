@@ -376,20 +376,24 @@ export default function SettingsPage() {
             <label htmlFor="tz" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
               Time zone
             </label>
-            <input
+            {/* A select of every IANA zone the browser knows. The old free-text field
+                with a datalist only ever suggested entries matching what was already
+                typed, so with "UTC" in the box it offered nothing else. */}
+            <select
               id="tz"
-              list="tz-options"
               value={timeZone}
               onChange={(e) => setTimeZone(e.target.value)}
               className="input"
-            />
-            <datalist id="tz-options">
-              {COMMON_ZONES.map((z) => (
-                <option key={z} value={z} />
+            >
+              {zoneOptions(timeZone).map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, " ")}
+                </option>
               ))}
-            </datalist>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              One zone for the whole organisation, e.g. Australia/Sydney or Europe/London.
+            </select>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              One zone for the whole organisation, e.g. Australia/Sydney or Europe/London. Dates,
+              times and the weekly schedule use it.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -414,6 +418,22 @@ export default function SettingsPage() {
       <DemoDataCard />
     </div>
   );
+}
+
+/** Every IANA time zone the browser supports, UTC first; falls back to a short
+ *  list on browsers without `Intl.supportedValuesOf`. The saved value is always
+ *  included, so an unusual zone set elsewhere still shows. */
+function zoneOptions(current: string): string[] {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: "timeZone") => string[] };
+  let zones: string[] = COMMON_ZONES;
+  try {
+    if (intl.supportedValuesOf) zones = intl.supportedValuesOf("timeZone");
+  } catch {
+    /* keep the fallback list */
+  }
+  const all = new Set([...zones, ...(current ? [current] : [])]);
+  all.delete("UTC");
+  return ["UTC", ...[...all].sort()];
 }
 
 const COMMON_ZONES = [

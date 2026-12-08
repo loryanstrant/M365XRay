@@ -66,6 +66,16 @@ export default function SetupGuidePage() {
           Phases 0 and 1 are what can be run today; later phases are planned and may change as
           each collector is checked against Microsoft&rsquo;s documentation.
         </p>
+        <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
+          <code>Directory.Read.All</code> can stand in for <code>User.Read.All</code>,{" "}
+          <code>Group.Read.All</code>, <code>GroupMember.Read.All</code>,{" "}
+          <code>Device.Read.All</code>, <code>Organization.Read.All</code> and{" "}
+          <code>Application.Read.All</code>: Microsoft lists it as a broader permission for those
+          endpoints, and Test connection shows them as present &ldquo;via
+          Directory.Read.All&rdquo;. It is broader than they are, so the script grants the narrow
+          ones. It does not cover <code>AuditLog.Read.All</code> (last sign-in) or{" "}
+          <code>Bookings.Read.All</code>; grant those as well.
+        </p>
         {catalogue && (
           <div className="space-y-6">
             {catalogue.phases.map((ph) => (
