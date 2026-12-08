@@ -1,0 +1,35 @@
+{
+  "_readme": "Optional. Copy this file to M365XRay.settings.json (beside M365XRay.cmd) and change what your organisation needs; delete any line to keep the default. Setup keeps a copy in %LOCALAPPDATA%\\M365XRay, so later packages use the same settings without this file. Names and network ranges apply when M365 X-Ray is first installed in Azure; updates only replace the software.",
+
+  "m365": {
+    "appRegistrationName": "M365 X-Ray",
+    "groups": {
+      "admins": "M365 X-Ray - Administrators"
+    }
+  },
+
+  "azure": {
+    "subscriptionId": "",
+    "region": "australiaeast",
+    "resourceGroup": "rg-m365-xray",
+    "namePrefix": "m365xray",
+    "resourceNames": {
+      "logAnalytics": "",
+      "identity": "",
+      "vnet": "",
+      "postgres": "",
+      "keyVault": "",
+      "registry": "",
+      "environment": "",
+      "api": "",
+      "worker": ""
+    },
+    "allowedIpRanges": [],
+    "network": {
+      "vnet": "10.40.0.0/16",
+      "appsSubnet": "10.40.0.0/23",
+      "databaseSubnet": "10.40.2.0/24"
+    },
+    "tags": {}
+  }
+}

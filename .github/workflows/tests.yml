@@ -1,0 +1,72 @@
+name: Tests
+
+# Runs the checks that would otherwise only ever run on someone's laptop.
+#
+# Deliberately three steps and no linter. A linter gate can follow once the code
+# base has one clean run; a gate that is red on the day it lands is a gate
+# people learn to ignore.
+#
+# The tsc step is the one that earns its place: `npm run build` is only
+# `vite build`, which strips TypeScript types without checking them, so a type
+# error builds perfectly happily and ships.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: pytest
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to a commit, not a tag: a tag can be moved to other code.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Runtime dependencies come from the hash-pinned lock file, exactly as the
+      # images get them. The test-only extras (pyproject [dev]) are not in the
+      # lock, so they are installed separately; pytest's pythonpath setting
+      # makes the project importable without installing it.
+      # No database service needed: tests/conftest.py forces SQLite into a temp
+      # file and disables the startup migration.
+      - name: Install
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install "pytest>=8.2" "pytest-asyncio>=0.23" "aiosqlite>=0.20" "asgi-lifespan>=2.1"
+
+      - name: pytest
+        run: pytest -q
+
+  frontend:
+    name: types and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build

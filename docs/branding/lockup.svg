@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 256" width="960" height="256" role="img" aria-label="M365 X-Ray">
+  <image href="app-logo.svg" x="0" y="0" width="256" height="256"/>
+  <text x="290" y="132" font-family="Segoe UI, system-ui, sans-serif" font-size="88" font-weight="700" fill="#152245">M365 <tspan fill="#3b6ef5">X-Ray</tspan></text>
+  <text x="294" y="180" font-family="Segoe UI, system-ui, sans-serif" font-size="24" fill="#64748b">See everything. Especially what you didn't know.</text>
+</svg>

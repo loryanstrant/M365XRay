@@ -1,0 +1,133 @@
+// Shapes returned by the API. Kept to what the remaining pages use; each
+// collector phase adds its own types here as it lands.
+
+// --- administration -------------------------------------------------------
+/** GET /admin/config. The client secret is write-only and never returned. */
+export interface AppConfig {
+  tenant_id: string | null;
+  client_id: string | null;
+  has_client_secret: boolean;
+  report_access_group_id: string | null;
+  org_view_group_id: string | null;
+  exec_view_group_id: string | null;
+  admin_group_id: string | null;
+  time_zone: string;
+  configured: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+/** POST /admin/test-connection. `roles` are the application permissions found
+ *  in the token. */
+export interface TestConnectionResult {
+  ok: boolean;
+  token_acquired: boolean;
+  roles: string[];
+  detail: string | null;
+}
+
+export interface JobRun {
+  id: number;
+  job_name: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  stats: Record<string, unknown> | null;
+}
+
+/** GET /admin/status. */
+export interface StatusResult {
+  configured: boolean;
+  last_run: JobRun | null;
+}
+
+/** One run of a collection job (GET /admin/run-history). */
+export interface RunRecord {
+  id: number;
+  /** Readable label, or the raw job_name when the kind is unrecognised. */
+  kind: string;
+  raw_kind: string;
+  state: "succeeded" | "running" | "failed" | "cancelled" | string;
+  raw_status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_seconds: number | null;
+  error: string | null;
+  stats: Record<string, unknown>;
+}
+
+export interface JobStatus {
+  key: string;
+  label: string;
+  status: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+/** GET /admin/overview. */
+export interface AdminOverview {
+  version: string;
+  build_date: string | null;
+  build_time: string | null;
+  setup: {
+    microsoft_365: boolean;
+    admin_group: boolean;
+    org_view_group: boolean;
+    exec_view_group: boolean;
+    report_access_group: boolean;
+  };
+  jobs: JobStatus[];
+  failures_last_7_days: number;
+}
+
+// --- metrics ----------------------------------------------------------------
+/** GET /metrics/about. */
+export interface AboutMeta {
+  version: string;
+  build_date: string | null;
+  build_time: string | null;
+}
+
+/** GET /metrics/freshness. */
+export interface Freshness {
+  last_run_at: string | null;
+  last_run_status: string | null;
+}
+
+/** Customer branding (docs/specs/customer-branding.md).
+ *
+ *  Ramps are keyed by stop number AS A STRING. JSON object keys are strings;
+ *  `Record<number, string>` type-checks here and then indexes wrong at runtime. */
+export interface Branding {
+  org_display_name: string | null;
+  brand_primary_hex: string | null;
+  ramp_light: Record<string, string>;
+  ramp_dark: Record<string, string>;
+  /** True when we brightened the dark accent to reach 4.5:1. Told to the admin. */
+  dark_accent_lifted: boolean;
+  dark_accent_contrast: number | null;
+  /** White text on the sign-in gradient would fail AA, so use deeper stops. */
+  gradient_needs_deepening: boolean;
+  has_logo_light: boolean;
+  has_logo_dark: boolean;
+  logo_light_url: string | null;
+  logo_dark_url: string | null;
+  /** Render the light logo on a white panel when it sits on a dark surface. */
+  logo_light_needs_plate: boolean;
+}
+
+export interface BrandingAdmin extends Branding {
+  logo_light_bytes: number | null;
+  logo_dark_bytes: number | null;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface RampPreview {
+  ramp_light: Record<string, string>;
+  ramp_dark: Record<string, string>;
+  light_accent_contrast: number;
+  dark_accent_contrast: number;
+  dark_accent_lifted: boolean;
+  gradient_needs_deepening: boolean;
+}
