@@ -1,0 +1,16 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#organization",
+  "value": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "displayName": "Contoso Pty Ltd",
+      "tenantType": "AAD",
+      "countryLetterCode": "AU",
+      "createdDateTime": "2018-06-01T09:15:27Z",
+      "verifiedDomains": [
+        {"capabilities": "Email, OfficeCommunicationsOnline", "isDefault": false, "isInitial": true, "name": "contoso.onmicrosoft.com", "type": "Managed"},
+        {"capabilities": "Email, OfficeCommunicationsOnline", "isDefault": true, "isInitial": false, "name": "contoso.com", "type": "Managed"}
+      ]
+    }
+  ]
+}

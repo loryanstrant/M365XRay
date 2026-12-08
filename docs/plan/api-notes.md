@@ -34,6 +34,7 @@ the starting position, not a guarantee.
 | Copilot Studio agents | — | No list operation in the Power Platform API; inventory API is delegated only. Practical route: Dataverse `bots` table per environment as an application user ⚠ verify (phase 7) |
 | Secure Score | — | `security/secureScores`, `secureScoreControlProfiles` (v1.0), `SecurityEvents.Read.All`, 90 days of history (phase 7) |
 | Site permissions / sharing | — | No tenant-wide Graph sharing report. SharePoint Advanced Management data access governance reports have no Graph API; per-item `driveItem/permissions` is expensive. Usage report gives sharing-link counts (phase 7 decision) |
+| Organisation and domains | `organization` | Unchanged: **`GET /v1.0/organization`** (one object), `$select` supported, least privileged application permission **`Organization.Read.All`**; verified domains are the `verifiedDomains` property, so `/domains` (`Domain.Read.All`) isn't needed. Checked 8 Dec 2026 |
 | Licence names | Licensing CSV | Same CSV (Learn page updated 7 Dec 2026); Graph still has no friendly SKU name |
 | Setup scripts | `AzureAD` module | `AzureAD` deprecated; **MSOnline retired 30 May 2025**. Use Microsoft Graph PowerShell (`New-MgApplication`, `New-MgServicePrincipal`, `Add-MgApplicationPassword`, `New-MgServicePrincipalAppRoleAssignment`) |
 | Exchange | Graph only | EWS blocked from 1 Oct 2026, gone 1 Apr 2027 — never use it. Azure AD Graph retired 31 Aug 2025 |

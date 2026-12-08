@@ -2,6 +2,57 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Collector `tenant.organisation` (issue #10)
+
+**The plan's endpoint and permission are confirmed.** Microsoft Learn (List organizations, page
+updated May 2026) gives `GET /v1.0/organization`, one object in the collection, `$select`
+supported, application permissions `Organization.Read.All` (least) → `Directory.Read.All` →
+`Organization.ReadWrite.All` → `Directory.ReadWrite.All`; no licence. It matches the catalogue
+entry in `shared/permissions.py` (#3). *Lesson: write down what was checked even when nothing
+changed, so the next person doesn't re-check it blind.*
+
+**Domains come from `verifiedDomains`, not `GET /domains`.** The organisation already carries
+every verified domain with default / initial / type / capabilities, so one call does it and no
+`Domain.Read.All` is asked for. Unverified domains and DNS records are out of scope until a page
+needs them. *Lesson: read the property you already have before adding a call and a permission.*
+
+**Two tables: `organisation` and `verified_domains`.** Domains are their own current-state rows
+(keyed on the lower-cased name) so a removed domain is soft-deleted and later collectors can join
+email and UPN domains to them; `organisation` keeps the default and initial domain denormalised
+for cheap reads. *Lesson: anything that can disappear on its own deserves its own row and its own
+first/last-seen markers.*
+
+**Tenant ID is `text`, not `uuid`.** The demo marker is a prefix match on the all-zero demo GUID,
+which a Postgres `uuid` column can't do with `LIKE`, and SQLite has no native UUID. Every value
+written is a lower-cased GUID string. *Lesson: pick key types the soft markers (demo, tests) can
+also query.*
+
+**`$select` leaves out contact details and licence plans.** Notification mail addresses, phones
+and street address aren't needed and are personal-ish; `assignedPlans` belongs to
+`licences.skus`. `raw_json` holds only the selected scalars. *Lesson: `$select` is a privacy
+control as well as a performance one.*
+
+**No `verifiedDomains` in the response → *partial*, and nothing is swept.** Otherwise a payload
+missing the property would soft-delete every domain. Change counts compare modelled columns only,
+not `raw_json`, so Graph re-casing a domain name doesn't count as a change. *Lesson: only sweep
+what you know you enumerated.*
+
+**The read route is `GET /tenant/organisation` in `api/routers/tenant.py`.** #4's
+`adoption_router` isn't on this branch, so the route is gated with the scaffold's
+organisation-view dependency (aliased `require_audience`) and a TODO to move it onto
+`adoption_router` when stacking. *Lesson: alias a stand-in dependency in one place so swapping
+it is a one-line change.*
+
+**Freshness is when the rows were written (`updated_at`), plus the last run's outcome.** That is
+true for both real runs and the demo seed, and it lets the Overview say "data as of" even when the
+latest run was skipped or failed (shown with its reason). *Lesson: show the age of what's on
+screen, not just the time of the last attempt.*
+
+**The version was already 0.1.0.** The scaffold (#1) set 0.1.0 everywhere, so the "bump" is a
+test that keeps `shared/version.py`, `pyproject.toml`, `package.json`, `package-lock.json` and
+`azure.yaml` in step. Renaming the changelog's *Unreleased* heading to 0.1.0 is left for when
+phase 0 is tagged, after the live check. *Lesson: a version stated in five places needs a test,
+not a checklist.*
 ## 2026-12-08 — Community-edition branding (issue #2)
 
 **Customer branding stays.** The maintainer decided that an organisation can still upload its

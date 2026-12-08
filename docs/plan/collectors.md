@@ -14,7 +14,7 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 
 | ID | Source / endpoint | Perms | Depends on | Notes |
 |---|---|---|---|---|
-| `tenant.organisation` | `GET /v1.0/organization` | `Organization.Read.All` | — | Display name, verified domains (incl. initial `onmicrosoft.com`, used to derive the SharePoint host), country, created. Proves the pipeline end to end |
+| `tenant.organisation` | `GET /v1.0/organization?$select=…` (one call; `$select` supported — checked 8 Dec 2026) | `Organization.Read.All` (least privileged, confirmed 8 Dec 2026) | — | Display name, verified domains from `verifiedDomains` (incl. initial `onmicrosoft.com`, used to derive the SharePoint host; no `/domains` call, so no `Domain.Read.All`), country, created, directory sync. Tables `organisation`, `verified_domains`. Proves the pipeline end to end. See [docs/collectors/tenant-organisation.md](../collectors/tenant-organisation.md) |
 
 ## Phase 1 — foundations
 

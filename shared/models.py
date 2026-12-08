@@ -20,6 +20,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Text,
+    false,
     func,
     true,
 )
@@ -190,3 +191,72 @@ class BrandingAsset(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     updated_by: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------------------
+# Tenant (collector ``tenant.organisation``, issue #10)
+# ---------------------------------------------------------------------------
+class Organisation(Base):
+    """The Microsoft Entra tenant (Graph ``organization``): one row per tenant.
+
+    Normally exactly one current row. If the connection in Settings is pointed
+    at another tenant, the old row is soft-deleted by the next complete run.
+    ``id`` is the tenant ID, kept as text so the demo marker (a ``LIKE`` on the
+    demo GUID prefix) works on both Postgres and SQLite.
+    """
+
+    __tablename__ = "organisation"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    # AAD | AAD B2C | CIAM
+    tenant_type: Mapped[str | None] = mapped_column(Text)
+    # ISO 3166 alpha-2, e.g. "AU"
+    country_letter_code: Mapped[str | None] = mapped_column(Text)
+    country: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str | None] = mapped_column(Text)
+    preferred_language: Mapped[str | None] = mapped_column(Text)
+    default_usage_location: Mapped[str | None] = mapped_column(Text)
+    created_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    on_premises_sync_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    on_premises_last_sync_date_time: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    # isMultipleDataLocationsForServicesEnabled (Multi-Geo)
+    multi_geo_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    partner_tenant_type: Mapped[str | None] = mapped_column(Text)
+    # Denormalised from verified_domains for cheap reads (the SharePoint
+    # collector derives its host from the initial onmicrosoft.com domain).
+    default_domain: Mapped[str | None] = mapped_column(Text)
+    initial_domain: Mapped[str | None] = mapped_column(Text)
+    verified_domain_count: Mapped[int | None] = mapped_column(Integer)
+    raw_json: Mapped[dict | None] = mapped_column(JsonType)
+    first_seen_run_id: Mapped[int | None] = mapped_column(Integer)
+    last_seen_run_id: Mapped[int | None] = mapped_column(Integer)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class VerifiedDomain(Base):
+    """A verified domain of the tenant (Graph ``organization.verifiedDomains``).
+
+    Keyed on the lower-cased domain name: a domain can be verified in only one
+    tenant at a time.
+    """
+
+    __tablename__ = "verified_domains"
+
+    name: Mapped[str] = mapped_column(Text, primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(Text, index=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    is_initial: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Managed | Federated
+    domain_type: Mapped[str | None] = mapped_column(Text)
+    # e.g. ["Email", "OfficeCommunicationsOnline"]
+    capabilities: Mapped[list | None] = mapped_column(JsonType)
+    raw_json: Mapped[dict | None] = mapped_column(JsonType)
+    first_seen_run_id: Mapped[int | None] = mapped_column(Integer)
+    last_seen_run_id: Mapped[int | None] = mapped_column(Integer)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

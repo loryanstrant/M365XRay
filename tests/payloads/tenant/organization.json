@@ -1,0 +1,51 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#organization(id,displayName,tenantType,countryLetterCode,country,city,state,preferredLanguage,defaultUsageLocation,createdDateTime,onPremisesSyncEnabled,onPremisesLastSyncDateTime,isMultipleDataLocationsForServicesEnabled,partnerTenantType,verifiedDomains)",
+  "value": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "displayName": "Contoso",
+      "tenantType": "AAD",
+      "countryLetterCode": "AU",
+      "country": null,
+      "city": "Sydney",
+      "state": "NSW",
+      "preferredLanguage": "en",
+      "defaultUsageLocation": "AU",
+      "createdDateTime": "2018-06-01T09:15:27Z",
+      "onPremisesSyncEnabled": true,
+      "onPremisesLastSyncDateTime": "2026-12-07T23:41:05.1234567Z",
+      "isMultipleDataLocationsForServicesEnabled": null,
+      "partnerTenantType": null,
+      "verifiedDomains": [
+        {
+          "capabilities": "Email, OfficeCommunicationsOnline",
+          "isDefault": false,
+          "isInitial": true,
+          "name": "contoso.onmicrosoft.com",
+          "type": "Managed"
+        },
+        {
+          "capabilities": "Email, OfficeCommunicationsOnline",
+          "isDefault": true,
+          "isInitial": false,
+          "name": "Contoso.com",
+          "type": "Managed"
+        },
+        {
+          "capabilities": "Email",
+          "isDefault": false,
+          "isInitial": false,
+          "name": "fabrikam.contoso.com",
+          "type": "Federated"
+        },
+        {
+          "capabilities": "None",
+          "isDefault": false,
+          "isInitial": false,
+          "name": "contoso.mail.onmicrosoft.com",
+          "type": "Managed"
+        }
+      ]
+    }
+  ]
+}

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add the first collector, `tenant.organisation` (#10): the organisation and its verified domains
+  from `GET /v1.0/organization` with `$select` (`Organization.Read.All`), into the new
+  `organisation` and `verified_domains` tables (migration 0005), with demo data, and a first
+  Overview showing the organisation name, tenant ID, country or region, created date, verified
+  domains (★ Default, ◆ Initial) and how fresh the data is, from `GET /tenant/organisation`
+  (adoption role). Runs on its own with `python -m worker.run tenant.organisation`. Version
+  0.1.0 (phase 0) is confirmed in `shared/version.py`, `pyproject.toml`, `frontend/package.json`,
+  `package-lock.json` and `azure.yaml`, with a test that keeps them in step.
 - Apply the community-edition branding and the suite UI standard (#2): sign-in is Microsoft
   first, then an `or admin sign-in` divider and the visible admin form, with
   `Community project · MIT-licensed` beside the build stamp; the About page has all seven blocks,
