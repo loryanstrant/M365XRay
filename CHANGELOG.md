@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Upgrade the front-end packages flagged by `npm audit`: `react-router-dom` / `react-router`
+  7.18.2 → 7.18.7, `vite` 8.2.1 → 8.4.2 (with `rolldown` 1.2.3 → 1.4.0), `source-map-js` 1.2.1 →
+  1.3.0 and `postcss-selector-parser` 6.1.4 → 6.1.6. Same major versions; `npm audit` now reports
+  0 vulnerabilities.
 - Add the scheduler, `Run now` and Run history (#6). The worker ticks daily at the configured
   time in the tenant time zone and queues whatever is due: a full run weekly by default
   (Saturday 01:00, editable in Settings → Collection schedule), with per-collector overrides —
