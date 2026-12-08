@@ -273,3 +273,4 @@ from shared.schedule_models import RunRequest, RunSchedule  # noqa: E402,F401  (
 from shared.user_models import User, UserLicence  # noqa: E402,F401  (issue #14)
 from shared.group_models import Group, GroupOwner  # noqa: E402,F401  (issue #17)
 from shared.bookings_models import BookingBusiness, BookingStaffMember  # noqa: E402,F401  (issue #20)
+from shared.guest_models import Guest, UserSponsor  # noqa: E402,F401  (issue #16)

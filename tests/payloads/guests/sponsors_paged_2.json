@@ -1,0 +1,7 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#directoryObjects(id,displayName,mail,userPrincipalName)",
+  "value": [
+    {"@odata.type": "#microsoft.graph.user", "id": "aaaaaaaa-0000-4000-8000-000000000003",
+     "displayName": "Chloe Smith", "mail": "chloe@contoso.example", "userPrincipalName": "chloe@contoso.example"}
+  ]
+}
