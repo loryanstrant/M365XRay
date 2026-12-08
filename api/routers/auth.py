@@ -17,13 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import (
     CurrentUser,
+    Roles,
     authenticate_user,
-    can_view_exec,
-    can_view_org,
     create_access_token,
-    effective_role,
     get_current_user,
-    personal_view_user_id,
+    get_roles,
 )
 from api.oidc import (
     STATE_COOKIE,
@@ -239,16 +237,20 @@ async def oidc_callback(
 @router.get("/me", response_model=UserOut)
 async def me(
     user: CurrentUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    roles: Roles = Depends(get_roles),
 ) -> UserOut:
-    me_id = await personal_view_user_id(user, session)
-    display_name, upn = user.display_name, user.upn
+    """Who is signed in and which of the four roles they hold right now.
+
+    The flags are evaluated on this request (group membership, the manager
+    chain), so the UI hides exactly what the server would refuse.
+    """
     return UserOut(
         username=user.username,
-        role=await effective_role(user, session),
-        display_name=display_name,
-        upn=upn,
-        can_view_org=await can_view_org(user, session),
-        can_view_exec=await can_view_exec(user, session),
-        has_personal_view=me_id is not None,
+        role="admin" if roles.is_admin else user.role,
+        display_name=user.display_name,
+        upn=user.upn,
+        is_admin=roles.is_admin,
+        is_adoption=roles.is_adoption,
+        is_manager=roles.is_manager,
+        has_person_view=roles.has_person_view,
     )

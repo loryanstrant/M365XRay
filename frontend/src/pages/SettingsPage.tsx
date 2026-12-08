@@ -38,8 +38,7 @@ export default function SettingsPage() {
 
   // Access groups
   const [groupId, setGroupId] = useState("");
-  const [orgViewGroupId, setOrgViewGroupId] = useState("");
-  const [execViewGroupId, setExecViewGroupId] = useState("");
+  const [adoptionGroupId, setAdoptionGroupId] = useState("");
   const [adminGroupId, setAdminGroupId] = useState("");
 
   // Your organisation
@@ -50,8 +49,7 @@ export default function SettingsPage() {
     setClientId(cfg.client_id ?? "");
     setHasSecret(cfg.has_client_secret);
     setGroupId(cfg.report_access_group_id ?? "");
-    setOrgViewGroupId(cfg.org_view_group_id ?? "");
-    setExecViewGroupId(cfg.exec_view_group_id ?? "");
+    setAdoptionGroupId(cfg.adoption_group_id ?? "");
     setAdminGroupId(cfg.admin_group_id ?? "");
     setTimeZone(cfg.time_zone ?? "UTC");
   }
@@ -96,8 +94,7 @@ export default function SettingsPage() {
         tenant_id: tenantId,
         client_id: clientId,
         report_access_group_id: groupId,
-        org_view_group_id: orgViewGroupId,
-        exec_view_group_id: execViewGroupId,
+        adoption_group_id: adoptionGroupId,
         admin_group_id: adminGroupId,
         time_zone: timeZone,
       };
@@ -239,10 +236,11 @@ export default function SettingsPage() {
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Lets colleagues sign in with their work account. It reuses the app
                 registration above, so there is nothing extra to create — you only need to
-                register the redirect URI below. The groups decide who may open the report
-                and what they see. Anyone who can manage these groups in Entra ID can add
-                themselves to them. The local admin password keeps working either way, as
-                the break-glass account.
+                register the redirect URI below. Everyone who signs in sees their own
+                footprint, and managers see their reporting line from the manager set in
+                Entra ID, with no group needed. The groups below add the wider views. Anyone
+                who can manage these groups in Entra ID can add themselves to them. The local
+                admin password keeps working either way, as the break-glass account.
               </p>
             </div>
 
@@ -256,37 +254,26 @@ export default function SettingsPage() {
             </Field>
 
             <Field
-              label="Report access group ID"
-              hint="Optional Entra ID security group whose members may sign in with Microsoft. Leave blank to allow any signed-in user."
+              label="Report access group ID (optional)"
+              hint="Only members may sign in with Microsoft. Leave blank to let anyone in your tenant sign in and see their own footprint."
             >
               <input value={groupId} onChange={(e) => setGroupId(e.target.value)} className="input" />
             </Field>
 
             <Field
-              label="Organisation view group ID"
-              hint="Entra ID security group whose members may see organisation-wide reporting, including named people. Leave blank and nobody sees it."
+              label="Adoption group ID"
+              hint="Members see organisation-wide adoption and inventory views, with people named where the page is about adoption. Leave blank and only admins see them."
             >
               <input
-                value={orgViewGroupId}
-                onChange={(e) => setOrgViewGroupId(e.target.value)}
-                className="input"
-              />
-            </Field>
-
-            <Field
-              label="Executive view group ID"
-              hint="Entra ID security group whose members see totals and trends with nobody named. Leave blank and only the organisation view sees them."
-            >
-              <input
-                value={execViewGroupId}
-                onChange={(e) => setExecViewGroupId(e.target.value)}
+                value={adoptionGroupId}
+                onChange={(e) => setAdoptionGroupId(e.target.value)}
                 className="input"
               />
             </Field>
 
             <Field
               label="Admin group ID"
-              hint="Entra ID security group whose members administer M365 X-Ray: Settings and run history. Put dedicated admin accounts in it, not everyday ones. Leave blank and only the local admin account can administer."
+              hint="Members see everything, including concerns, security pages, Settings and Run history. Use dedicated admin accounts, not everyday ones. Leave blank and only the local admin account can administer."
             >
               <input
                 value={adminGroupId}

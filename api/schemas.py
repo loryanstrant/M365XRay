@@ -31,15 +31,16 @@ class UserOut(BaseModel):
     # name — showing the account name under the display name says nothing about
     # who is on screen.
     upn: str | None = None
-    # Whether this user may see organisation-wide data. (Issue #4 replaces
-    # these flags with the four-role model.)
-    can_view_org: bool = True
-    # Whether this user may see the executive pages: totals and trends with no
-    # names. True for the organisation view too.
-    can_view_exec: bool = False
-    # Whether there is an Entra identity to filter a personal view down to.
-    # False for the password admin, who therefore lands on the org view.
-    has_personal_view: bool = False
+    # The four roles (docs/plan/access-model.md), evaluated on this request.
+    # Admin sees everything, so it implies adoption.
+    is_admin: bool = False
+    # Organisation-wide adoption and inventory views.
+    is_adoption: bool = False
+    # Has at least one direct report in the collected manager chain.
+    is_manager: bool = False
+    # Has an Entra identity to scope "my footprint" to. Never true for a local
+    # password account.
+    has_person_view: bool = False
 
 
 class AuthConfigOut(BaseModel):
@@ -59,8 +60,7 @@ class AppConfigIn(BaseModel):
     # Write-only: only applied when a non-empty value is supplied.
     client_secret: str | None = None
     report_access_group_id: str | None = None
-    org_view_group_id: str | None = None
-    exec_view_group_id: str | None = None
+    adoption_group_id: str | None = None
     admin_group_id: str | None = None
     time_zone: str | None = None
 
@@ -70,8 +70,7 @@ class AppConfigOut(BaseModel):
     client_id: str | None = None
     has_client_secret: bool = False
     report_access_group_id: str | None = None
-    org_view_group_id: str | None = None
-    exec_view_group_id: str | None = None
+    adoption_group_id: str | None = None
     admin_group_id: str | None = None
     time_zone: str = "UTC"
     configured: bool = False

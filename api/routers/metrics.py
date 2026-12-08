@@ -1,7 +1,8 @@
 """Read-only routes for any signed-in user.
 
 Reporting routes arrive with their collectors, each on the router that matches
-its audience (issue #4 defines the person / manager / adoption / admin routers).
+its audience (``api.routers.audience``: person, manager, adoption; admin in
+``api.routers.admin``).
 """
 from __future__ import annotations
 

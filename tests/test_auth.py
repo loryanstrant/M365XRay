@@ -76,11 +76,12 @@ async def test_admin_config_roundtrip_secret_write_only(session):
             # ...nor a UPN: it signs in with an account name, not a directory
             # identity, so the sidebar shows the account name alone.
             "upn": None,
-            # Administering grants no reporting data: the password admin sees
-            # neither the organisation pages nor a personal view.
-            "can_view_org": False,
-            "can_view_exec": False,
-            "has_personal_view": False,
+            # Admin sees everything, so adoption comes with it. With no
+            # directory identity there is no "me": never a person or manager.
+            "is_admin": True,
+            "is_adoption": True,
+            "is_manager": False,
+            "has_person_view": False,
         }
 
         # Save config including a client secret

@@ -6,11 +6,13 @@ Password gate backed by the ``app_users`` table (bcrypt), plus Entra sign-in
 display name so the personal view can filter to the signed-in person and the
 UI can greet them by name.
 
-Three dependencies gate routes: :func:`get_current_user` (any authenticated
-user), :func:`require_admin` (administrators only) and :func:`require_org_view`
-(may see organisation-wide data). Administering the app grants no reporting
-data: an administrator sees reporting data only when a reporting group also
-includes them. (Issue #4 replaces this with the M365 X-Ray four-role model.)
+Access follows the four-role model in ``docs/plan/access-model.md``: person,
+manager, adoption and admin, each re-checked on every request. Routers gate
+on :func:`require_person`, :func:`require_manager`, :func:`require_adoption`
+and :func:`require_admin`; object-level scope (whose data) is decided by
+:func:`person_in_scope` / :func:`team_members` and the manager chain in
+:mod:`api.scope`. Unlike the Cowork Insights sibling, an administrator sees
+everything, reporting data included.
 """
 from __future__ import annotations
 
@@ -43,9 +45,12 @@ class CurrentUser(BaseModel):
     # tokens issued before display names were carried — callers must cope with
     # None rather than assume it is set.
     display_name: str | None = None
+
     @property
-    def has_personal_view(self) -> bool:
-        return bool(self.oid or self.upn)
+    def has_person_view(self) -> bool:
+        """An Entra object ID to scope "me" to. The object ID is the identity
+        key (a UPN alone is not), and local accounts never have one."""
+        return bool(self.oid)
 
 
 def create_access_token(
@@ -120,6 +125,9 @@ async def get_current_user(
     oid = payload.get("oid")
     role = payload.get("role", "viewer")
     if oid:
+        # Entra sign-ins are always minted as viewers; anything more comes from
+        # the groups, per request. Never trust a role claim beside an oid.
+        role = "viewer"
         cfg = await session.get(AppConfig, 1)
         group_id = (cfg.report_access_group_id if cfg else None) or ""
         if group_id:
@@ -150,29 +158,22 @@ async def get_current_user(
     )
 
 
-async def is_admin(user: CurrentUser, session: AsyncSession) -> bool:
-    """Whether this user administers the app.
-
-    True for the local password account whose ``app_users`` row carries the
-    admin role, and for members of the configured Entra admin group.
-
-    Membership is evaluated per request rather than baked into the token, for
-    the same reason :func:`can_view_org` does it: the group check is already
-    cached for a few minutes, whereas a token lives for hours. Removing
-    someone from the group should bite in minutes, not at next sign-in.
-
-    Note the asymmetry with :func:`can_view_org`: an unset admin group grants
-    admin to *nobody*. Administration has always been an explicit grant, so an
-    empty field must fail closed rather than hand the keys to everyone who can
-    sign in.
-    """
-    if user.role == "admin":
-        return True
-
-    cfg = await session.get(AppConfig, 1)
-    return await _in_group(user, cfg.admin_group_id if cfg else None, session)
 
 
+# --------------------------------------------------------------------------- #
+# The four roles (docs/plan/access-model.md)
+#
+#   person   - any Entra sign-in: their own footprint.
+#   manager  - derived: the signed-in person has direct reports in the
+#              collected manager chain; sees their whole reporting line.
+#   adoption - member of the adoption group: organisation-wide views.
+#   admin    - member of the admin group, or the local admin: everything.
+#
+# Every grant is re-evaluated per request. Group checks are cached for a few
+# minutes in api.oidc, a token lives for hours, so removing someone from a
+# group bites in minutes rather than at their next sign-in. A blank group
+# admits nobody, and a failed membership check denies.
+# --------------------------------------------------------------------------- #
 async def _in_group(user: CurrentUser, group_id: str | None, session: AsyncSession) -> bool:
     """Membership of a configured group. A blank group admits nobody."""
     if not group_id or not user.oid:
@@ -183,38 +184,77 @@ async def _in_group(user: CurrentUser, group_id: str | None, session: AsyncSessi
     return await is_group_member(principal, group_id, session)
 
 
-async def can_view_exec(user: CurrentUser, session: AsyncSession) -> bool:
-    """Whether this user may see the executive pages.
+async def is_admin(user: CurrentUser, session: AsyncSession) -> bool:
+    """Whether this user administers the app.
 
-    Those carry totals and trends only: no names. The
-    executive-view group grants them, and so does the organisation view, which
-    already sees more than they show. A blank executive group admits nobody
-    beyond that.
+    True for a local password account whose ``app_users`` row carries the admin
+    role (the break-glass path, which must not depend on the group it is used to
+    configure), and for members of the configured Entra admin group. An unset
+    admin group grants admin to nobody. :func:`get_current_user` has already
+    replaced a local account's token role with its current database role.
     """
-    if await can_view_org(user, session):
+    if user.role == "admin" and not user.oid:
         return True
     cfg = await session.get(AppConfig, 1)
-    return await _in_group(user, cfg.exec_view_group_id if cfg else None, session)
+    return await _in_group(user, cfg.admin_group_id if cfg else None, session)
 
 
-async def personal_view_user_id(
-    user: CurrentUser, session: AsyncSession
-) -> str | None:
-    """The directory user whose personal view this account may see, if any.
+async def is_adoption(user: CurrentUser, session: AsyncSession) -> bool:
+    """Whether this user sees the organisation-wide views. Admin implies it."""
+    if await is_admin(user, session):
+        return True
+    cfg = await session.get(AppConfig, 1)
+    return await _in_group(user, cfg.adoption_group_id if cfg else None, session)
 
-    The signed-in person themselves, from the token's Entra object ID. A local
-    password account has no directory identity, so it has no personal view.
-    Issue #4 replaces this with the person / manager / adoption / admin model.
+
+async def is_manager(user: CurrentUser, session: AsyncSession) -> bool:
+    """Whether the signed-in person has at least one direct report.
+
+    Local password accounts have no directory identity, so they are never
+    managers. Until the ``users`` table is collected (phase 1) nobody is.
     """
-    if user.oid:
-        if await is_admin(user, session) and not await can_view_exec(user, session):
-            return None
-        return user.oid
-    return None
+    if not user.oid:
+        return False
+    from api import scope
+
+    return await scope.has_direct_reports(session, user.oid)
+
+
+class Roles(BaseModel):
+    """What the signed-in user may see, resolved once per request."""
+
+    is_admin: bool = False
+    is_adoption: bool = False
+    is_manager: bool = False
+    # An Entra identity to scope a personal view to. Never true for a local
+    # password account, which has no "me" in the directory.
+    has_person_view: bool = False
+
+
+async def resolve_roles(user: CurrentUser, session: AsyncSession) -> Roles:
+    admin = await is_admin(user, session)
+    return Roles(
+        is_admin=admin,
+        is_adoption=admin or await is_adoption(user, session),
+        is_manager=await is_manager(user, session),
+        has_person_view=user.has_person_view,
+    )
+
+
+async def get_roles(
+    user: CurrentUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Roles:
+    """Dependency form of :func:`resolve_roles`.
+
+    FastAPI caches a dependency within one request, so a route and its
+    router's guard share one evaluation rather than checking groups twice.
+    """
+    return await resolve_roles(user, session)
 
 
 async def effective_role(user: CurrentUser, session: AsyncSession) -> str:
-    """The role the UI should act on, after the admin group is considered.
+    """The role label the UI shows: ``admin`` when the admin group says so.
 
     The token's own role claim is not enough: an Entra sign-in is always issued
     as a viewer, and admin is decided per request from group membership.
@@ -222,82 +262,134 @@ async def effective_role(user: CurrentUser, session: AsyncSession) -> str:
     return "admin" if await is_admin(user, session) else user.role
 
 
+def _forbidden(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+async def require_person(
+    user: CurrentUser = Depends(get_current_user),
+    roles: Roles = Depends(get_roles),
+) -> CurrentUser:
+    """Routes about "me": they need a directory identity to be about.
+
+    Admins with an Entra identity pass like anyone else; the local admin does
+    not, because there is no directory user behind it.
+    """
+    if not roles.has_person_view:
+        raise _forbidden(
+            "Personal views need a Microsoft sign-in. Local accounts have no directory identity."
+        )
+    return user
+
+
+async def require_manager(
+    user: CurrentUser = Depends(get_current_user),
+    roles: Roles = Depends(get_roles),
+) -> CurrentUser:
+    """Team routes: managers see their own line; adoption and admin see any."""
+    if not (roles.is_manager or roles.is_adoption):
+        raise _forbidden("Team views are for people with direct reports.")
+    return user
+
+
+async def require_adoption(
+    user: CurrentUser = Depends(get_current_user),
+    roles: Roles = Depends(get_roles),
+) -> CurrentUser:
+    """Organisation-wide views. Admin implies adoption."""
+    if not roles.is_adoption:
+        raise _forbidden(
+            "Organisation-wide reporting is limited to an approved group. "
+            "Ask your administrator if you need access."
+        )
+    return user
+
+
 async def require_admin(
     user: CurrentUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
+    roles: Roles = Depends(get_roles),
 ) -> CurrentUser:
-    """Dependency that requires administrator rights."""
-    if not await is_admin(user, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required"
-        )
+    """Administration, security pages, Settings and Run history."""
+    if not roles.is_admin:
+        raise _forbidden("Admin role required")
     return user
 
 
-async def can_view_org(user: CurrentUser, session: AsyncSession) -> bool:
-    """Whether this user may see organisation-wide data.
+# --------------------------------------------------------------------------- #
+# Object scope: whose data this user may see
+# --------------------------------------------------------------------------- #
+async def team_members(
+    user: CurrentUser,
+    roles: Roles,
+    session: AsyncSession,
+    *,
+    manager_id: str | None = None,
+    direct_only: bool = False,
+) -> set[str]:
+    """The reporting line a team view shows.
 
-    Membership of the configured organisation-view group decides it, for
-    administrators too: running the app and reading reporting data are
-    separate permissions. (Whoever controls Entra can still add themselves to
-    the group; the documentation says so.)
-
-    Membership is evaluated per request rather than baked into the token on
-    purpose: the group check is already cached for a few minutes, whereas a
-    token lives for hours. Revoking someone's access should bite in minutes,
-    not at next sign-in.
-
-    A blank group admits nobody. Organisation pages name individuals, so an unset field must fail closed rather than open them to everyone who
-    can sign in.
+    With no ``manager_id`` (or the caller's own), the caller's own line. Another
+    manager's line is open to adoption and admin only; for anyone else it is
+    out of scope and raises 404, as if that manager did not exist.
     """
-    cfg = await session.get(AppConfig, 1)
-    return await _in_group(user, cfg.org_view_group_id if cfg else None, session)
+    from api import scope
+
+    if manager_id is None or manager_id == user.oid:
+        return await scope.reporting_line(session, user.oid, direct_only=direct_only)
+    if not roles.is_adoption:
+        raise scope.not_found()
+    return await scope.reporting_line(session, manager_id, direct_only=direct_only)
 
 
-async def require_exec_view(
-    user: CurrentUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> CurrentUser:
-    """Dependency for the executive pages (totals and trends, no individuals)."""
-    if not await can_view_exec(user, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Executive reporting is limited to an approved group. "
-                "Ask your administrator if you need access."
-            ),
-        )
-    return user
+async def person_in_scope(
+    user: CurrentUser, roles: Roles, session: AsyncSession, person_id: str
+) -> bool:
+    """Whether this user may see one person's footprint.
+
+    Themselves; anyone in their reporting line; anyone at all for adoption and
+    admin (adoption sees any manager's team, admin sees everything).
+    """
+    from api import scope
+
+    if roles.is_adoption:
+        return True
+    if not user.oid:
+        return False
+    if person_id == user.oid:
+        return True
+    return person_id in await scope.reporting_line(session, user.oid)
 
 
-async def require_org_view(
-    user: CurrentUser = Depends(get_current_user),
-    session: AsyncSession = Depends(get_session),
-) -> CurrentUser:
-    """Dependency for organisation-wide endpoints."""
-    if not await can_view_org(user, session):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Organisation-wide reporting is limited to an approved group. "
-                "Ask your administrator if you need access."
-            ),
-        )
-    return user
+async def require_person_in_scope(
+    user: CurrentUser, roles: Roles, session: AsyncSession, person_id: str
+) -> str:
+    """Return ``person_id`` when visible, else raise 404 - never 403, so an
+    object outside your scope is indistinguishable from one that is not there."""
+    from api import scope
+
+    if not await person_in_scope(user, roles, session, person_id):
+        raise scope.not_found()
+    return person_id
 
 
 __all__ = [
     "CurrentUser",
+    "Roles",
     "authenticate_user",
-    "can_view_exec",
-    "can_view_org",
     "create_access_token",
     "effective_role",
     "get_current_user",
+    "get_roles",
     "get_session",
     "is_admin",
-    "personal_view_user_id",
+    "is_adoption",
+    "is_manager",
+    "person_in_scope",
     "require_admin",
-    "require_exec_view",
-    "require_org_view",
+    "require_adoption",
+    "require_manager",
+    "require_person",
+    "require_person_in_scope",
+    "resolve_roles",
+    "team_members",
 ]

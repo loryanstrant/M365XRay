@@ -1,6 +1,29 @@
 // Shapes returned by the API. Kept to what the remaining pages use; each
 // collector phase adds its own types here as it lands.
 
+// --- auth -----------------------------------------------------------------
+/** GET /auth/me. The role flags are evaluated by the API on every request
+ *  (group membership, the manager chain), never baked into the token, so the
+ *  UI hides exactly what the server would refuse (docs/plan/access-model.md). */
+export interface User {
+  username: string;
+  /** "admin" or "viewer": a label only. Gate on the flags below. */
+  role: string;
+  /** Entra display name. Null for local accounts and for tokens issued before
+   *  display names were carried, so always fall back to the username. */
+  display_name: string | null;
+  /** The signed-in person's UPN. Null for local accounts. */
+  upn: string | null;
+  /** Everything, including Settings, Run history and security pages. */
+  is_admin: boolean;
+  /** Organisation-wide adoption and inventory views. True for admins too. */
+  is_adoption: boolean;
+  /** Has at least one direct report in the collected manager chain. */
+  is_manager: boolean;
+  /** Has an Entra identity for "My footprint". Never true for local accounts. */
+  has_person_view: boolean;
+}
+
 // --- administration -------------------------------------------------------
 /** GET /admin/config. The client secret is write-only and never returned. */
 export interface AppConfig {
@@ -8,8 +31,7 @@ export interface AppConfig {
   client_id: string | null;
   has_client_secret: boolean;
   report_access_group_id: string | null;
-  org_view_group_id: string | null;
-  exec_view_group_id: string | null;
+  adoption_group_id: string | null;
   admin_group_id: string | null;
   time_zone: string;
   configured: boolean;
@@ -72,8 +94,7 @@ export interface AdminOverview {
   setup: {
     microsoft_365: boolean;
     admin_group: boolean;
-    org_view_group: boolean;
-    exec_view_group: boolean;
+    adoption_group: boolean;
     report_access_group: boolean;
   };
   jobs: JobStatus[];

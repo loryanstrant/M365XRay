@@ -7,10 +7,37 @@ remains as a break-glass path.
 
 | Role | Granted by | Sees |
 |---|---|---|
-| **Person** | Any signed-in user in the tenant (optionally limited to a report-access group) | **My footprint**: their own groups and Teams owned or joined, sites, devices, licences, Power Platform and Power BI items, Bookings, storage, activity, guests they sponsor, apps they own |
-| **Manager** | Derived: the signed-in user has direct reports in Entra (`manager` attribute) | **My team**: everything in *Person* for every member of their **whole reporting line**, with a "direct reports only" toggle; team totals and comparisons; named individuals |
-| **Adoption** | Member of the *adoption* group | **Organisation views**: adoption and activity across the tenant, inventory overviews, trends, by department / company / country / office; individuals named where the page is about adoption (top creators, inactive users) |
-| **Admin** | Member of the *admin* group, or the local admin | **Everything**, including Concerns, security pages (app credentials, service-principal permissions, admin roles, external sharing), Settings, Run history, `Run now`, demo data |
+| **Person** | Any Entra sign-in in the tenant (optionally limited to the report-access group). Never a local password account, which has no directory identity | **My footprint**: their own groups and Teams owned or joined, sites, devices, licences, Power Platform and Power BI items, Bookings, storage, activity, guests they sponsor, apps they own |
+| **Manager** | Derived: the signed-in user has at least one direct report in the collected manager chain (`users.manager_id`). No group | **My team**: everything in *Person* for every member of their **whole reporting line**, with a "direct reports only" toggle; team totals and comparisons; named individuals |
+| **Adoption** | Member of the *adoption* group (`adoption_group_id`), or an admin | **Organisation views**: adoption and activity across the tenant, inventory overviews, trends, by department / company / country / office; individuals named where the page is about adoption (top creators, inactive users) |
+| **Admin** | Member of the *admin* group (`admin_group_id`), or the local admin | **Everything**, including Concerns, security pages (app credentials, service-principal permissions, admin roles, external sharing), Settings, Run history, `Run now`, demo data |
+
+## Settings
+
+Three group fields in Settings → Sign-in and access groups (`app_config`):
+
+| Field | Effect when blank |
+|---|---|
+| `report_access_group_id` — report access (optional front door) | Anyone in the tenant may sign in with Entra |
+| `adoption_group_id` — adoption | Nobody is adoption (admins still see everything) |
+| `admin_group_id` — admin | Nobody is admin except the local admin account |
+
+Membership is checked through Graph `checkMemberGroups` with a five-minute cache; a failed check
+denies.
+
+## Implementation
+
+- `api/auth.py`: `require_person`, `require_manager` (manager, adoption or admin),
+  `require_adoption` (admin implies), `require_admin`; `get_roles` resolves all four once per
+  request. Object scope: `person_in_scope` / `require_person_in_scope` (404 when out of scope) and
+  `team_members` (own line; another manager's line for adoption and admin only).
+- `api/scope.py`: `reporting_line(session, manager_id, *, direct_only=False)` — a level-by-level,
+  cycle-safe walk of `users.manager_id`, one query per level. Empty until the `users` table
+  exists (phase 1), so nobody is a manager yet.
+- `api/routers/audience.py`: `person_router` (`/me/...`), `manager_router` (`/team/...`) and
+  `adoption_router`, each gated at the router. Admin pages stay on `api/routers/admin.py`.
+- `GET /auth/me` returns `is_admin`, `is_adoption`, `is_manager`, `has_person_view`; the front
+  end gates nav, routes and fetches on them.
 
 ## Rules
 

@@ -6,26 +6,10 @@ import {
   type ReactNode,
 } from "react";
 import { api, getToken, setToken } from "../api/client";
+import type { User } from "../api/types";
 
-export interface User {
-  username: string;
-  role: string;
-  // Entra display name. Null for the password admin, and for tokens issued
-  // before display names were carried, so always fall back to the username.
-  display_name: string | null;
-  // The signed-in person's UPN, which is not always the account name: a
-  // demo-bound local admin signs in as "admin" but is a directory person.
-  upn: string | null;
-  // Whether this person may see organisation-wide data. Evaluated per request
-  // by the API from the configured Entra group, not baked into the token.
-  can_view_org: boolean;
-  // Whether this person may see the executive pages (totals and trends with
-  // nobody named). True for the organisation view too.
-  can_view_exec: boolean;
-  // Whether there is an Entra identity to scope a personal view to. False for
-  // the password admin, who therefore lands on the organisation view.
-  has_personal_view: boolean;
-}
+// The shape lives with the other API types; re-exported for existing imports.
+export type { User } from "../api/types";
 
 interface AuthContextValue {
   user: User | null;
@@ -89,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     setToken(res.access_token);
     // Ask the API who this is rather than synthesising a user from the login
-    // response: capabilities such as org access are decided server-side.
+    // response: the role flags are decided server-side, per request.
     setUser(await api<User>("/auth/me"));
   }
 

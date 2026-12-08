@@ -48,8 +48,7 @@ def _to_out(cfg: AppConfig | None) -> AppConfigOut:
         client_id=cfg.client_id,
         has_client_secret=bool(cfg.client_secret_encrypted),
         report_access_group_id=cfg.report_access_group_id,
-        org_view_group_id=cfg.org_view_group_id,
-        exec_view_group_id=cfg.exec_view_group_id,
+        adoption_group_id=cfg.adoption_group_id,
         admin_group_id=cfg.admin_group_id,
         time_zone=cfg.time_zone or "UTC",
         configured=_configured(cfg),
@@ -87,10 +86,8 @@ async def put_config(
         cfg.client_secret_encrypted = encrypt(body.client_secret)
     if body.report_access_group_id is not None:
         cfg.report_access_group_id = body.report_access_group_id.strip() or None
-    if body.org_view_group_id is not None:
-        cfg.org_view_group_id = body.org_view_group_id.strip() or None
-    if body.exec_view_group_id is not None:
-        cfg.exec_view_group_id = body.exec_view_group_id.strip() or None
+    if body.adoption_group_id is not None:
+        cfg.adoption_group_id = body.adoption_group_id.strip() or None
     if body.admin_group_id is not None:
         cfg.admin_group_id = body.admin_group_id.strip() or None
     if body.time_zone is not None:
@@ -199,8 +196,7 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
         "setup": {
             "microsoft_365": _configured(cfg),
             "admin_group": _set(cfg.admin_group_id if cfg else None),
-            "org_view_group": _set(cfg.org_view_group_id if cfg else None),
-            "exec_view_group": _set(cfg.exec_view_group_id if cfg else None),
+            "adoption_group": _set(cfg.adoption_group_id if cfg else None),
             "report_access_group": _set(cfg.report_access_group_id if cfg else None),
         },
         "jobs": [
