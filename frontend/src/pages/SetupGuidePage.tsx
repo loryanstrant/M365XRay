@@ -237,6 +237,19 @@ export default function SetupGuidePage() {
         </ul>
       </Card>
 
+      {/* Issue #12: reference.products downloads Microsoft's public licensing CSV. */}
+      <Card id="network" title="Internet access the server needs">
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Besides Microsoft Graph and sign-in, the server downloads Microsoft&rsquo;s public
+          list of licence product names once a month (Licence product names,{" "}
+          <code className="font-mono text-xs">reference.products</code>). Allow outbound HTTPS
+          to <code className="font-mono text-xs">download.microsoft.com</code> and{" "}
+          <code className="font-mono text-xs">learn.microsoft.com</code>. It needs no
+          permission. If it can&rsquo;t download, the last copy is kept; with no copy at all,
+          Licences waits until it downloads once.
+        </p>
+      </Card>
+
       <Card id="power-bi" title="Power BI (optional)">
         <ol className="list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
           <li>Create an Entra ID security group and add the {APP_DISPLAY_NAME} service principal to it.</li>

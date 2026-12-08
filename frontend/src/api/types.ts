@@ -312,3 +312,84 @@ export interface TenantOrganisationView {
     setup_link: string | null;
   };
 }
+
+// --- Licences (issues #12, #13; api/routers/licences.py) -------------------
+export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "inactive";
+export type RunStatus = "succeeded" | "partial" | "failed" | "skipped" | "running";
+
+export interface LicenceServicePlan {
+  service_plan_id: string;
+  service_plan_name: string | null;
+  friendly_name: string | null;
+  provisioning_status: string | null;
+  applies_to: string | null;
+}
+
+export interface LicenceSku {
+  sku_id: string;
+  sku_part_number: string | null;
+  display_name: string | null;
+  name_source: "catalogue" | "part_number" | null;
+  applies_to: string | null;
+  capability_status: string | null;
+  assigned: number;
+  enabled: number;
+  available: number;
+  suspended: number;
+  warning: number;
+  locked_out: number;
+  utilisation: number | null;
+  health: LicenceHealth;
+  health_reasons: string[];
+  subscription_count: number;
+  service_plans: LicenceServicePlan[];
+  first_seen_run_id: number | null;
+  ignored: boolean;
+  ignore_reason: string | null;
+  demo: boolean;
+}
+
+export interface LicenceFreshness {
+  last_success_at: string | null;
+  last_run_at: string | null;
+  last_run_status: RunStatus | null;
+  last_run_reason: string | null;
+  setup_link: string | null;
+}
+
+export interface LicencesView {
+  skus: LicenceSku[];
+  totals: {
+    skus: number;
+    ignored: number;
+    enabled: number;
+    assigned: number;
+    available: number;
+    utilisation: number | null;
+    health: Record<LicenceHealth, number>;
+  };
+  nearly_exhausted_percent: number;
+  catalogue: LicenceFreshness & { products: number; updated_at: string | null };
+  freshness: LicenceFreshness & { collected_at: string | null };
+}
+
+export interface LicenceTrendPoint {
+  run_id: number;
+  at: string | null;
+  assigned?: number;
+  enabled?: number;
+}
+
+export interface LicenceTrend {
+  sku_id: string;
+  display_name: string | null;
+  points: LicenceTrendPoint[];
+}
+
+export interface LicenceIgnore {
+  sku_id: string;
+  display_name: string | null;
+  reason: string | null;
+  created_by: string | null;
+  created_at: string | null;
+}

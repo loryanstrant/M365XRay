@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
+import LicenceIgnoreCard from "../components/LicenceIgnoreCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import RetentionCard from "../components/RetentionCard";
@@ -411,6 +412,8 @@ export default function SettingsPage() {
 
       <RetentionCard />
       <ScheduleSettings />
+      {/* Licences ignore list (issue #13). */}
+      <LicenceIgnoreCard />
 
       {/* Branding last: the connection settings are what an admin must do,
           this is what they want to do. */}

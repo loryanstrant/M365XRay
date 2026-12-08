@@ -2,6 +2,69 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-08 — Licences: reference.products and licences.skus (issues #12, #13)
+
+**Checked on Microsoft Learn 8 Dec 2026.** `GET /v1.0/subscribedSkus` supports only `$select` (no
+`$filter`); least privileged application permission `LicenseAssignment.Read.All`, also
+`Organization.Read.All`, `Directory.Read.All` and the ReadWrite forms; no licence requirement.
+The page doesn't mention paging; the client follows `@odata.nextLink` anyway. `capabilityStatus`
+is `Enabled` / `Warning` / `Suspended` / `Deleted` / `LockedOut`. The licensing CSV's columns are
+unchanged (`Product_Display_Name`, `String_Id`, `GUID`, `Service_Plan_Name`, `Service_Plan_Id`,
+`Service_Plans_Included_Friendly_Names`); the Learn page body says "last updated August 19, 2026"
+while its metadata says 7 Dec 2026. A live download on 8 Dec 2026 gave 6,002 rows, 620 products
+and 796 service plans. No difference from the plan, so no permission or setup script change.
+*Lesson: a reference download is still an endpoint — verify its columns like an API's fields.*
+
+**Keep the last good copy by not writing, and say so with *partial*.** A failed download, or a
+file that fails validation (all six columns, at least 50 products, not an HTML page), writes
+nothing. With an earlier copy the run is *partial* — so `licences.skus`, which depends on it,
+still runs on the old names and nothing is swept — and the error names the copy's date. With no
+copy it is *failed*, and `licences.skus` is skipped until one download succeeds (names matter less
+than SKUs, but a page of bare part numbers on first run would hide a network problem). *Lesson:
+"keep the last good copy" is a status decision as much as a storage one; pick the status by what
+dependants should do.*
+
+**Follow the Learn page when the CSV link moves.** The link has a GUID path. On 403 / 404 / 410 or
+an HTML response the collector reads the Learn page and takes its `download.microsoft.com` `.csv`
+link (checked live: it finds the same link today), records `link_from_learn_page` and logs a
+warning to update `CSV_URL`. *Lesson: when a URL is published on a page, the page is the stable
+address.*
+
+**Two reference tables, not one.** `reference_products` (per SKU) and `reference_service_plans`
+(per plan) instead of the single table in the data model, so later collectors (`entra.users`
+disabled plans, phase 6 activity) name a service plan with one key lookup. A plan's friendly name
+is its most common spelling across products. Products dropped from the CSV are soft-deleted but
+still name SKUs. *Lesson: shape reference data for its lookups, not for its source file.*
+
+**Health rule in `shared/licence_health.py`.** At risk (warning / suspended / locked-out units,
+or a `Warning` / `Suspended` / `LockedOut` subscription) wins over nearly exhausted (> 90 %
+assigned, strictly, or assigned with nothing enabled). A fourth state, **Inactive**, covers a
+`Deleted` subscription with no units left, which is neither healthy nor a risk. Totals count only
+user-assignable, non-inactive, non-ignored SKUs. The 90 % threshold is a constant for now; the
+phase 2 threshold settings will make it editable. *Lesson: a state machine needs a home for the
+case the plan didn't name.*
+
+**Run metrics per SKU, change log for units.** The derive step `licences.metrics` writes
+`licences.assigned` / `.enabled` / `.available` (dimension = SKU ID) and `licences.health`
+(dimension = state, ignored SKUs left out) every run. The change log tracks name, status and
+enabled / suspended / warning / locked-out units, not assigned units, which move every run.
+
+**The ignore list is a setting, not collected data.** `licence_sku_ignores` is keyed on SKU ID,
+keeps the name it had, survives the SKU leaving the tenant, and is never swept. Only admins change
+it (`/admin/licences/ignores`); adoption can read the page.
+
+**API paths must not equal page paths.** The read API is `/licence-skus`, not `/licences`: the SPA
+fallback is registered after the API routers, so an API route at a page's path answers a refresh
+or deep link with JSON (found by loading `/licences` in the browser). A test asserts `/licences`
+is not an API route. `/me` (person router) already clashes with the planned My footprint page.
+*Lesson: give the API and the SPA separate namespaces, or test every page path against the
+router table.*
+
+**One demo generator owns `run_metrics`.** The demo registry allows one generator per table, and
+several collectors want trend rows, so `scripts/demo/generators/run_metrics.py` owns the table and
+other modules add rows with `@metric_contributor`. *Lesson: a shared table needs one owner and an
+extension point, not one generator per feature.*
+
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
 **Raise the flagged front-end packages within their current majors.** `npm audit` flagged five

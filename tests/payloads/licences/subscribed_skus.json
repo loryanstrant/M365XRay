@@ -1,0 +1,51 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#subscribedSkus(id,skuId,skuPartNumber,accountId,accountName,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,servicePlans,subscriptionIds)",
+  "value": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555_aaaaaaaa-0000-4000-8000-000000000001",
+      "skuId": "AAAAAAAA-0000-4000-8000-000000000001",
+      "skuPartNumber": "CONTOSO_SUITE_E3",
+      "accountId": "11111111-2222-3333-4444-555555555555",
+      "accountName": "Contoso",
+      "appliesTo": "User",
+      "capabilityStatus": "Enabled",
+      "consumedUnits": 95,
+      "prepaidUnits": {"enabled": 100, "suspended": 0, "warning": 0, "lockedOut": 0},
+      "servicePlans": [
+        {"servicePlanId": "bbbbbbbb-0000-4000-8000-000000000001", "servicePlanName": "CONTOSO_MAIL", "provisioningStatus": "Success", "appliesTo": "User"},
+        {"servicePlanId": "bbbbbbbb-0000-4000-8000-000000000002", "servicePlanName": "CONTOSO_CHAT", "provisioningStatus": "Success", "appliesTo": "User"}
+      ],
+      "subscriptionIds": ["cccccccc-0000-4000-8000-000000000001"]
+    },
+    {
+      "id": "11111111-2222-3333-4444-555555555555_aaaaaaaa-0000-4000-8000-000000000002",
+      "skuId": "aaaaaaaa-0000-4000-8000-000000000002",
+      "skuPartNumber": "CONTOSO_ANALYTICS",
+      "accountId": "11111111-2222-3333-4444-555555555555",
+      "accountName": "Contoso",
+      "appliesTo": "User",
+      "capabilityStatus": "Warning",
+      "consumedUnits": 3,
+      "prepaidUnits": {"enabled": 10, "suspended": 0, "warning": 10, "lockedOut": 0},
+      "servicePlans": [
+        {"servicePlanId": "bbbbbbbb-0000-4000-8000-000000000003", "servicePlanName": "CONTOSO_BI", "provisioningStatus": "Success", "appliesTo": "User"}
+      ],
+      "subscriptionIds": ["cccccccc-0000-4000-8000-000000000002"]
+    },
+    {
+      "id": "11111111-2222-3333-4444-555555555555_dddddddd-0000-4000-8000-000000000009",
+      "skuId": "dddddddd-0000-4000-8000-000000000009",
+      "skuPartNumber": "CONTOSO_UNLISTED",
+      "accountId": "11111111-2222-3333-4444-555555555555",
+      "accountName": "Contoso",
+      "appliesTo": "User",
+      "capabilityStatus": "Enabled",
+      "consumedUnits": 2,
+      "prepaidUnits": {"enabled": 10, "suspended": 0, "warning": 0, "lockedOut": 0},
+      "servicePlans": [
+        {"servicePlanId": "eeeeeeee-0000-4000-8000-000000000001", "servicePlanName": "CONTOSO_UNLISTED_PLAN", "provisioningStatus": "PendingActivation", "appliesTo": "User"}
+      ],
+      "subscriptionIds": []
+    }
+  ]
+}

@@ -50,7 +50,7 @@ const PRIMARY_NAV: NavEntry[] = [
   { label: "Groups & Teams", to: "/groups", audience: "adoption", ready: false },
   { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
   { label: "Devices", to: "/devices", audience: "admin", ready: false },
-  { label: "Licences", to: "/licences", audience: "adoption", ready: false },
+  { label: "Licences", to: "/licences", audience: "adoption" },
   {
     label: "Apps & access",
     items: [

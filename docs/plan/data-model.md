@@ -30,7 +30,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `object_changes` | `(run_id, object_type, object_id, change, field, old, new)` change log |
 | `principals` | Identifier → object ID resolution (UPN, SMTP, proxy addresses, OneDrive URL) |
 | `concerns` | `(check_id, object_type, object_id, severity, evidence jsonb, run_id)` — rebuilt by derive |
-| `reference_products` | Microsoft licensing CSV: SKU ID / string ID → product and service plan friendly names |
+| `reference_products` | Microsoft licensing CSV, one row per product (migration 0008): `sku_id` (lower-case GUID, key), `string_id` (= Graph `skuPartNumber`), display name, `service_plan_ids` (jsonb list). Retired products are soft-deleted but still name SKUs |
+| `reference_service_plans` | Same CSV, one row per service plan (migration 0008): `service_plan_id` (key), `service_plan_name`, friendly name (the most common spelling across products) |
 | `reference_permissions` | Graph (and other first-party API) permission catalogue: resource app, ID, value, type, description |
 
 **History and identity columns (issue #7, migration 0006).**
@@ -62,7 +63,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `users` | `id`, UPN, mail, display name, user type (Member/Guest), account enabled, job title, department, company, office, country, usage location, created, `manager_id` → users, last sign-in / last successful sign-in / last non-interactive, external user state (guests), creation type, has photo |
 | `user_sponsors` | guest `user_id` → sponsor `user_id` (or group) |
 | `user_licences` | `user_id`, `sku_id`, assigned via group (`group_id` nullable), disabled plans |
-| `licence_skus` | `sku_id`, part number, friendly name, capability status, enabled / suspended / warning / locked out, consumed, service plans |
+| `licence_skus` | `sku_id` (key), `graph_id`, part number, display name + `name_source` (catalogue / part_number), account, applies to, capability status, `consumed_units`, `enabled_units` / `suspended_units` / `warning_units` / `locked_out_units`, subscription IDs, service plans (jsonb: id, name, friendly name, provisioning status, applies to). Migration 0009 |
+| `licence_sku_ignores` | `sku_id` (key), display name when ignored, reason, created by / at. A setting, not collected data: never swept (migration 0009) |
 | `devices` | `id`, device ID, display name, OS, OS version, trust type, managed, compliant, MDM app ID, last sign-in, registered |
 | `device_owners` | `device_id`, `user_id` (registered owners and users) |
 | `groups` | `id`, display name, description, mail, mail-enabled, security-enabled, unified (M365), dynamic + rule, visibility, created, expiry, team-enabled, Viva Engage, sensitivity label, hidden from GAL / Outlook, allow external senders, owner / member / guest counts |

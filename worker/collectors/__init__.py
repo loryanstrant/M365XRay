@@ -25,6 +25,8 @@ from worker.collectors.registry import (
 #: Modules that register collectors with ``@collector``. Add yours here.
 COLLECTOR_MODULES: list[str] = [
     "worker.collectors.tenant_organisation",
+    "worker.collectors.reference_products",  # issue #12
+    "worker.collectors.licences_skus",  # issue #13
 ]
 
 
