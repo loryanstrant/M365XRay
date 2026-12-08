@@ -31,6 +31,26 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `reference_products` | Microsoft licensing CSV: SKU ID / string ID → product and service plan friendly names |
 | `reference_permissions` | Graph (and other first-party API) permission catalogue: resource app, ID, value, type, description |
 
+**History and identity columns (issue #7, migration 0006).**
+
+- Object tables inherit `shared.history_models.ObjectMixin`: `raw_json`, `first_seen_run_id`,
+  `last_seen_run_id`, `deleted_at`, `updated_at`. The run columns are plain integers, not foreign
+  keys, so an object's first sighting survives run rows being pruned. Each model declares
+  `__object_type__` (the change-log name, e.g. `group`) and `__tracked_fields__` (the columns
+  whose changes are logged). Counters that move every run are not tracked; they are metrics.
+- `run_metrics`: `id`, `run_id` → `collection_runs` (cascade), `metric`, `dimension` (`""` when
+  none, so `(run_id, metric, dimension)` is unique), `value` (float), `recorded_at`.
+- `object_changes`: `id`, `run_id` → `collection_runs` (cascade), `object_type`, `object_id`
+  (text; `a|b` for a composite key), `change` (added / removed / changed), `field` (NULL for
+  added / removed), `old`, `new` (JSONB, SQL NULL when absent), `recorded_at`. A soft-deleted
+  object that reappears is logged as `added`.
+- `principals`: `(identifier, kind)` key, `object_id`, `principal_type` (user / guest / group /
+  service_principal), `source`, `last_seen_run_id`, `updated_at`. `kind` is object_id / upn /
+  smtp / proxy / onedrive_url; identifiers are normalised (lower-cased; OneDrive URLs reduced to
+  the `/personal/<name>` root).
+- `app_config.retention_weeks` (default 26, 4–260). Retention prunes `run_metrics` and
+  `object_changes` on `recorded_at`; current-state rows and Run history are never pruned.
+
 ## Directory (phases 1–2)
 
 | Table | Key columns |

@@ -1,0 +1,8 @@
+{
+  "description": "Current-state rows for a fictional Contoso tenant, run 1.",
+  "value": [
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000001", "display_name": "Contoso Marketing", "visibility": "Private", "member_count": 12},
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000002", "display_name": "Contoso Sales", "visibility": "Public", "member_count": 40},
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000003", "display_name": "Project Falcon", "visibility": "Private", "member_count": 5}
+  ]
+}

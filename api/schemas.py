@@ -65,6 +65,9 @@ class AppConfigIn(BaseModel):
     time_zone: str | None = None
     # Validated against shared.permissions.SEARCH_REGIONS; blank clears it.
     search_region: str | None = None
+    # Weeks of run metrics and change log to keep (issue #7). Bounds match
+    # shared.history.MIN_RETENTION_WEEKS / MAX_RETENTION_WEEKS.
+    retention_weeks: int | None = Field(default=None, ge=4, le=260)
 
 
 class AppConfigOut(BaseModel):
@@ -76,6 +79,7 @@ class AppConfigOut(BaseModel):
     admin_group_id: str | None = None
     time_zone: str = "UTC"
     search_region: str | None = None
+    retention_weeks: int = 26
     configured: bool = False
     updated_at: datetime | None = None
     updated_by: str | None = None

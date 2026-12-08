@@ -17,7 +17,8 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared.models import AppConfig, CollectorState
-from shared.upsert import UpsertCounts, mark_deleted, upsert_objects
+from shared.history import upsert_with_history
+from shared.upsert import UpsertCounts, mark_deleted
 from worker.collectors.registry import CollectorSpec
 from worker.graph import GraphClient
 
@@ -166,7 +167,9 @@ class CollectorContext:
         if track:
             self.track(model, scope=scope)
         async with self.session_factory() as session:
-            counts = await upsert_objects(
+            # Same as upsert_objects, plus the change log for models that declare
+            # tracked fields (issue #7).
+            counts = await upsert_with_history(
                 session, model, rows, key=key, run_id=self.run_id, compare=compare
             )
             await session.commit()

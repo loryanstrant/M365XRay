@@ -1,0 +1,8 @@
+{
+  "description": "Run 2: Marketing renamed and made public, Sales only gains members (not tracked), Falcon gone, Northwind Partners new.",
+  "value": [
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000001", "display_name": "Contoso Marketing and Events", "visibility": "Public", "member_count": 12},
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000002", "display_name": "Contoso Sales", "visibility": "Public", "member_count": 44},
+    {"id": "22222222-bbbb-4bbb-8bbb-000000000004", "display_name": "Northwind Partners", "visibility": "Private", "member_count": 3}
+  ]
+}

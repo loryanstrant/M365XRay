@@ -56,6 +56,7 @@ def _to_out(cfg: AppConfig | None) -> AppConfigOut:
         admin_group_id=cfg.admin_group_id,
         time_zone=cfg.time_zone or "UTC",
         search_region=cfg.search_region,
+        retention_weeks=cfg.retention_weeks or 26,
         configured=_configured(cfg),
         updated_at=cfg.updated_at,
         updated_by=cfg.updated_by,
@@ -109,6 +110,8 @@ async def put_config(
             cfg.search_region = normalise_search_region(body.search_region)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if body.retention_weeks is not None:
+        cfg.retention_weeks = body.retention_weeks
     cfg.updated_by = user.username
 
     await session.commit()

@@ -122,6 +122,13 @@ Current-state tables keep `first_seen_run_id`, `last_seen_run_id` and `deleted_a
 in the last 30 days" and "removed since last run" need no snapshots. Measure the storage cost in
 phase 2 with the scale simulator before adding anything heavier.
 
+Built in issue #7: `shared/history_models.py` (tables and `ObjectMixin` with the tracked-field
+declaration), `shared/history.py` and `worker/retention.py`. Collectors write the change log by
+upserting through `shared.history.upsert_with_history` (it snapshots the tracked fields, calls
+`shared.upsert.upsert_objects`, and diffs only the keys the upsert reports as changed). Removals
+are logged by the derive step from `deleted_at` (the runner's sweep does not report which rows it
+deleted). Retention prunes on each table's `recorded_at`, in batches, at the end of every derive.
+
 ## Derive step
 
 Runs after every collection run (and after a one-collector run) and **rebuilds wholesale**:
@@ -134,6 +141,12 @@ Runs after every collection run (and after a one-collector run) and **rebuilds w
 Deterministic, idempotent, pure functions where possible, each tested. Thresholds come from
 `shared/thresholds.py`, with the editable ones stored in `app_config`.
 
+Built in issue #7 as a skeleton: `worker/derive.py`, `run_derive(session_factory,
+collection_run_id)`, called by the scheduler after every run. Steps register with
+`@derive_step(name, order=…)` and run in their own transaction each; a failing step is recorded
+and the rest still run. Metrics the steps add replace the run's `run_metrics` wholesale, then
+the retention prune runs, and the outcome goes to `collection_runs.stats["derive"]`.
+
 ## Identity resolution
 
 `principals` maps every known identifier to an Entra object ID: user and guest object IDs, UPNs
@@ -141,6 +154,12 @@ Deterministic, idempotent, pure functions where possible, each tested. Threshold
 email addresses (usage reports, search results, Power BI, Bookings) resolve them through it at
 ingest. Unresolved identifiers are kept as text and counted in the run telemetry. Concealed names
 in usage reports (privacy setting on) are detected and reported, not resolved.
+
+Built in issue #7: `shared/principals.py`. Pure normalisers and `resolve()`, row builders from
+Graph user and group payloads (`rows_from_user` reads `mySite` for the OneDrive URL when
+selected), and a per-run `Resolver` whose `telemetry()` (identifiers, resolved, unresolved,
+concealed, empty, a sample of unresolved values) a collector puts in
+`CollectorResult.detail["principals"]`. Concealed names are recognised as 32-digit hex hashes.
 
 ## Authentication and authorisation
 

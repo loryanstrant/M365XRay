@@ -1,0 +1,15 @@
+{
+  "description": "Rows as a usage report gives them: UPNs in any case, an address, a OneDrive URL, a concealed hash, a blank and an unknown person. Fictional Contoso data.",
+  "value": [
+    {"userPrincipalName": "ADELE.VANCE@contoso.onmicrosoft.com"},
+    {"userPrincipalName": "adele@contoso.onmicrosoft.com"},
+    {"userPrincipalName": "alex.wilber_fabrikam.com#EXT#@contoso.onmicrosoft.com"},
+    {"userPrincipalName": "Megan.Bowen@Contoso.com"},
+    {"userPrincipalName": "https://contoso-my.sharepoint.com/personal/adele_vance_contoso_onmicrosoft_com/Documents/Forms/All.aspx"},
+    {"userPrincipalName": "3F2504E04F8911D39A0C0305E82C3301"},
+    {"userPrincipalName": ""},
+    {"userPrincipalName": "nestor.wilke@contoso.com"},
+    {"userPrincipalName": "11111111-aaaa-4aaa-8aaa-000000000003"},
+    {"userPrincipalName": "Megan.Bowen@Contoso.com"}
+  ]
+}
