@@ -392,4 +392,78 @@ export interface LicenceIgnore {
   reason: string | null;
   created_by: string | null;
   created_at: string | null;
+// --- Devices (entra.devices, issue #19) ------------------------------------
+export type DeviceState = "active" | "stale" | "dormant" | "never";
+
+export interface NamedCount {
+  name: string;
+  value: number;
+}
+
+export interface DeviceSummary {
+  total: number;
+  managed: number;
+  compliant: number;
+  non_compliant: number;
+  disabled: number;
+  in_mdm: number;
+  without_owner: number;
+  demo: boolean;
+  thresholds: { active_days: number; stale_days: number };
+  by_state: { name: DeviceState; value: number }[];
+  by_os: NamedCount[];
+  by_os_version: { os: string; version: string; value: number }[];
+  by_mdm: NamedCount[];
+  by_trust_type: NamedCount[];
+  by_managed: NamedCount[];
+  by_compliant: NamedCount[];
+  top_users: {
+    id: string;
+    display_name: string | null;
+    user_principal_name: string | null;
+    devices: number;
+  }[];
+  freshness: {
+    collected_at: string | null;
+    last_success_at: string | null;
+    last_run_at: string | null;
+    last_run_status: "succeeded" | "partial" | "failed" | "skipped" | "running" | null;
+    last_run_reason: string | null;
+    setup_link: string | null;
+    names_returned: boolean | null;
+  };
+}
+
+export interface DevicePerson {
+  id: string;
+  type: string;
+  display_name: string | null;
+  user_principal_name: string | null;
+}
+
+export interface DeviceRow {
+  id: string;
+  device_id: string | null;
+  display_name: string | null;
+  operating_system: string | null;
+  operating_system_version: string | null;
+  trust_type: string | null;
+  is_managed: boolean | null;
+  is_compliant: boolean | null;
+  account_enabled: boolean | null;
+  mdm: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  approximate_last_sign_in_date_time: string | null;
+  registration_date_time: string | null;
+  state: DeviceState;
+  owners: DevicePerson[];
+  users: DevicePerson[];
+}
+
+export interface DevicePage {
+  total: number;
+  page: number;
+  page_size: number;
+  items: DeviceRow[];
 }

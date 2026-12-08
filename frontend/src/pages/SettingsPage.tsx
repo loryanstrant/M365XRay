@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
+import BookingsNamingCard from "../components/BookingsNamingCard";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
 import LicenceIgnoreCard from "../components/LicenceIgnoreCard";
@@ -414,6 +415,7 @@ export default function SettingsPage() {
       <ScheduleSettings />
       {/* Licences ignore list (issue #13). */}
       <LicenceIgnoreCard />
+      <BookingsNamingCard />
 
       {/* Branding last: the connection settings are what an admin must do,
           this is what they want to do. */}

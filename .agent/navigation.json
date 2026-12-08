@@ -1,0 +1,5156 @@
+{
+  "schema_version": "1.0",
+  "repository": "M365XRay",
+  "identity": {
+    "description": "M365 X-Ray shows everything in your Microsoft 365 tenant, connected: people, guests, groups,",
+    "default_branch": "main",
+    "languages": {
+      "Python": 108,
+      "TypeScript": 54,
+      "JavaScript": 2,
+      "PowerShell": 2,
+      "Shell": 1
+    },
+    "topics": [],
+    "licence": "MIT License",
+    "file_count": 276
+  },
+  "start_here": {
+    "readme": "README.md",
+    "agents_md": "AGENTS.md",
+    "entry_points": [
+      "api/main.py",
+      "frontend/src/main.tsx",
+      "worker/main.py",
+      "worker/run.py"
+    ],
+    "decision_records": [
+      "DECISIONS.md"
+    ],
+    "build_config": [
+      "frontend/package.json",
+      "frontend/tsconfig.json",
+      "frontend/vite.config.ts",
+      "pyproject.toml"
+    ],
+    "source_roots": [
+      "scripts",
+      "api",
+      "frontend",
+      "shared",
+      "worker",
+      "install",
+      "release"
+    ]
+  },
+  "documentation": [
+    {
+      "path": ".github/copilot-instructions.md",
+      "title": "Copilot instructions — M365 X-Ray",
+      "lines": 17,
+      "headings": []
+    },
+    {
+      "path": "CHANGELOG.md",
+      "title": "Changelog",
+      "lines": 120,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Unreleased",
+          "anchor": "unreleased"
+        }
+      ]
+    },
+    {
+      "path": "CLAUDE.md",
+      "title": "CLAUDE.md",
+      "lines": 6,
+      "headings": []
+    },
+    {
+      "path": "DECISIONS.md",
+      "title": "Decisions",
+      "lines": 603,
+      "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-08 — Collector entra.groups and the Groups pages (issues #17, #18)",
+          "anchor": "2026-12-08--collector-entragroups-and-the-groups-pages-issues-17-18"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Front-end packages flagged by npm audit",
+          "anchor": "2026-12-08--front-end-packages-flagged-by-npm-audit"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Directory.Read.All coverage and the time zone picker",
+          "anchor": "2026-12-08--directoryreadall-coverage-and-the-time-zone-picker"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Phase 0 follow-ups: advisory lock, worker start-up, demo collector rows",
+          "anchor": "2026-12-08--phase-0-follow-ups-advisory-lock-worker-start-up-demo-collector-rows"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Scheduler, Run now and Run history (issue #6)",
+          "anchor": "2026-12-08--scheduler-run-now-and-run-history-issue-6"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — History, retention and identity resolution (issue #7)",
+          "anchor": "2026-12-08--history-retention-and-identity-resolution-issue-7"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Collector tenant.organisation (issue #10)",
+          "anchor": "2026-12-08--collector-tenantorganisation-issue-10"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Community-edition branding (issue #2)",
+          "anchor": "2026-12-08--community-edition-branding-issue-2"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Setup wizard and permissions (issue #3)",
+          "anchor": "2026-12-08--setup-wizard-and-permissions-issue-3"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Demo-data framework (issue #8)",
+          "anchor": "2026-12-08--demo-data-framework-issue-8"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — CI and test harness (issue #9)",
+          "anchor": "2026-12-08--ci-and-test-harness-issue-9"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Collector framework and Graph client (issue #5)",
+          "anchor": "2026-12-08--collector-framework-and-graph-client-issue-5"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Four-role access model (issue #4)",
+          "anchor": "2026-12-08--four-role-access-model-issue-4"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Phase 0 scaffold (issue #1)",
+          "anchor": "2026-12-08--phase-0-scaffold-issue-1"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-08 — Initial plan",
+          "anchor": "2026-12-08--initial-plan"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "title": "M365 X-Ray",
+      "lines": 82,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Quick start (local)",
+          "anchor": "quick-start-local"
+        },
+        {
+          "level": 3,
+          "text": "Development mode",
+          "anchor": "development-mode"
+        },
+        {
+          "level": 2,
+          "text": "License",
+          "anchor": "license"
+        }
+      ]
+    },
+    {
+      "path": "docs/collectors/tenant-organisation.md",
+      "title": "Collector: tenant.organisation (Organisation)",
+      "lines": 79,
+      "headings": [
+        {
+          "level": 2,
+          "text": "What it collects",
+          "anchor": "what-it-collects"
+        },
+        {
+          "level": 2,
+          "text": "Setup guide text (for the Setup guide page)",
+          "anchor": "setup-guide-text-for-the-setup-guide-page"
+        },
+        {
+          "level": 2,
+          "text": "Run it on its own",
+          "anchor": "run-it-on-its-own"
+        },
+        {
+          "level": 2,
+          "text": "Outcomes",
+          "anchor": "outcomes"
+        },
+        {
+          "level": 2,
+          "text": "Live check (phase 0)",
+          "anchor": "live-check-phase-0"
+        }
+      ]
+    },
+    {
+      "path": "docs/development.md",
+      "title": "Development",
+      "lines": 222,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Repository layout",
+          "anchor": "repository-layout"
+        },
+        {
+          "level": 2,
+          "text": "Running the tests",
+          "anchor": "running-the-tests"
+        },
+        {
+          "level": 2,
+          "text": "Front-end checks",
+          "anchor": "front-end-checks"
+        },
+        {
+          "level": 2,
+          "text": "Migrations",
+          "anchor": "migrations"
+        },
+        {
+          "level": 2,
+          "text": "Demo data",
+          "anchor": "demo-data"
+        },
+        {
+          "level": 3,
+          "text": "Adding a generator for a new collector",
+          "anchor": "adding-a-generator-for-a-new-collector"
+        },
+        {
+          "level": 2,
+          "text": "Pinned dependencies",
+          "anchor": "pinned-dependencies"
+        },
+        {
+          "level": 3,
+          "text": "Python packages",
+          "anchor": "python-packages"
+        },
+        {
+          "level": 3,
+          "text": "Base images",
+          "anchor": "base-images"
+        },
+        {
+          "level": 3,
+          "text": "Front-end packages",
+          "anchor": "front-end-packages"
+        },
+        {
+          "level": 2,
+          "text": "CI",
+          "anchor": "ci"
+        },
+        {
+          "level": 2,
+          "text": "Test fixtures",
+          "anchor": "test-fixtures"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/README.md",
+      "title": "M365 X-Ray — build plan",
+      "lines": 45,
+      "headings": [
+        {
+          "level": 2,
+          "text": "The goal in one paragraph",
+          "anchor": "the-goal-in-one-paragraph"
+        },
+        {
+          "level": 2,
+          "text": "Principles",
+          "anchor": "principles"
+        },
+        {
+          "level": 2,
+          "text": "Out of scope",
+          "anchor": "out-of-scope"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/access-model.md",
+      "title": "Access model",
+      "lines": 60,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Settings",
+          "anchor": "settings"
+        },
+        {
+          "level": 2,
+          "text": "Implementation",
+          "anchor": "implementation"
+        },
+        {
+          "level": 2,
+          "text": "Rules",
+          "anchor": "rules"
+        },
+        {
+          "level": 2,
+          "text": "Open decisions (settle in phase 6)",
+          "anchor": "open-decisions-settle-in-phase-6"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/api-notes.md",
+      "title": "API notes — what changed since the original (checked 8 December 2026)",
+      "lines": 63,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Summary of changes that affect the design",
+          "anchor": "summary-of-changes-that-affect-the-design"
+        },
+        {
+          "level": 2,
+          "text": "Licence-dependent data",
+          "anchor": "licence-dependent-data"
+        },
+        {
+          "level": 2,
+          "text": "Throttling",
+          "anchor": "throttling"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/architecture.md",
+      "title": "Architecture",
+      "lines": 187,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Components",
+          "anchor": "components"
+        },
+        {
+          "level": 2,
+          "text": "Starting point: the Cowork Insights scaffold",
+          "anchor": "starting-point-the-cowork-insights-scaffold"
+        },
+        {
+          "level": 2,
+          "text": "Collector framework",
+          "anchor": "collector-framework"
+        },
+        {
+          "level": 2,
+          "text": "Scheduling",
+          "anchor": "scheduling"
+        },
+        {
+          "level": 2,
+          "text": "History",
+          "anchor": "history"
+        },
+        {
+          "level": 2,
+          "text": "Derive step",
+          "anchor": "derive-step"
+        },
+        {
+          "level": 2,
+          "text": "Identity resolution",
+          "anchor": "identity-resolution"
+        },
+        {
+          "level": 2,
+          "text": "Authentication and authorisation",
+          "anchor": "authentication-and-authorisation"
+        },
+        {
+          "level": 2,
+          "text": "Deployment",
+          "anchor": "deployment"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/collectors.md",
+      "title": "Collector catalogue",
+      "lines": 108,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Phase 0",
+          "anchor": "phase-0"
+        },
+        {
+          "level": 2,
+          "text": "Phase 1 — foundations",
+          "anchor": "phase-1--foundations"
+        },
+        {
+          "level": 2,
+          "text": "Phase 2 — security",
+          "anchor": "phase-2--security"
+        },
+        {
+          "level": 2,
+          "text": "Phase 3 — groups and Teams",
+          "anchor": "phase-3--groups-and-teams"
+        },
+        {
+          "level": 2,
+          "text": "Phase 4 — SharePoint and OneDrive",
+          "anchor": "phase-4--sharepoint-and-onedrive"
+        },
+        {
+          "level": 2,
+          "text": "Phase 5 — Power Platform and Power BI (optional sources)",
+          "anchor": "phase-5--power-platform-and-power-bi-optional-sources"
+        },
+        {
+          "level": 2,
+          "text": "Phase 6 — usage reports (no Copilot)",
+          "anchor": "phase-6--usage-reports-no-copilot"
+        },
+        {
+          "level": 2,
+          "text": "Phase 7 — later",
+          "anchor": "phase-7--later"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/data-model.md",
+      "title": "Data model",
+      "lines": 130,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Platform",
+          "anchor": "platform"
+        },
+        {
+          "level": 2,
+          "text": "Directory (phases 1–2)",
+          "anchor": "directory-phases-12"
+        },
+        {
+          "level": 2,
+          "text": "Collaboration (phase 3)",
+          "anchor": "collaboration-phase-3"
+        },
+        {
+          "level": 2,
+          "text": "Content (phase 4)",
+          "anchor": "content-phase-4"
+        },
+        {
+          "level": 2,
+          "text": "Power Platform and Power BI (phase 5)",
+          "anchor": "power-platform-and-power-bi-phase-5"
+        },
+        {
+          "level": 2,
+          "text": "Usage (phase 6)",
+          "anchor": "usage-phase-6"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/insights.md",
+      "title": "Insights, pages and checks",
+      "lines": 110,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Navigation (target)",
+          "anchor": "navigation-target"
+        },
+        {
+          "level": 2,
+          "text": "Object 360 pages",
+          "anchor": "object-360-pages"
+        },
+        {
+          "level": 2,
+          "text": "Overview (1, grows each phase)",
+          "anchor": "overview-1-grows-each-phase"
+        },
+        {
+          "level": 2,
+          "text": "Concerns (2, grows each phase)",
+          "anchor": "concerns-2-grows-each-phase"
+        },
+        {
+          "level": 2,
+          "text": "Derived states",
+          "anchor": "derived-states"
+        },
+        {
+          "level": 2,
+          "text": "Domain pages",
+          "anchor": "domain-pages"
+        },
+        {
+          "level": 2,
+          "text": "Page access",
+          "anchor": "page-access"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/lineage.md",
+      "title": "Lineage — what M365 X-Ray replaces",
+      "lines": 61,
+      "headings": [
+        {
+          "level": 2,
+          "text": "M365 Insights (2023–2024)",
+          "anchor": "m365-insights-20232024"
+        },
+        {
+          "level": 2,
+          "text": "M365 Reporter (2024, abandoned)",
+          "anchor": "m365-reporter-2024-abandoned"
+        },
+        {
+          "level": 2,
+          "text": "What to keep",
+          "anchor": "what-to-keep"
+        },
+        {
+          "level": 2,
+          "text": "What to design out",
+          "anchor": "what-to-design-out"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/phases.md",
+      "title": "Phases",
+      "lines": 111,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Definition of done (every issue)",
+          "anchor": "definition-of-done-every-issue"
+        },
+        {
+          "level": 2,
+          "text": "Phase 0 — scaffold (0.1.0)",
+          "anchor": "phase-0--scaffold-010"
+        },
+        {
+          "level": 2,
+          "text": "Phase 1 — foundations (0.2.0)",
+          "anchor": "phase-1--foundations-020"
+        },
+        {
+          "level": 2,
+          "text": "Phase 2 — security and concerns (0.3.0)",
+          "anchor": "phase-2--security-and-concerns-030"
+        },
+        {
+          "level": 2,
+          "text": "Phase 3 — groups and Teams in depth (0.4.0)",
+          "anchor": "phase-3--groups-and-teams-in-depth-040"
+        },
+        {
+          "level": 2,
+          "text": "Phase 4 — SharePoint and OneDrive (0.5.0)",
+          "anchor": "phase-4--sharepoint-and-onedrive-050"
+        },
+        {
+          "level": 2,
+          "text": "Phase 5 — Power Platform and Power BI (0.6.0)",
+          "anchor": "phase-5--power-platform-and-power-bi-060"
+        },
+        {
+          "level": 2,
+          "text": "Phase 6 — activity and personal views (1.0.0)",
+          "anchor": "phase-6--activity-and-personal-views-100"
+        },
+        {
+          "level": 2,
+          "text": "Phase 7 — later features (1.x)",
+          "anchor": "phase-7--later-features-1x"
+        },
+        {
+          "level": 2,
+          "text": "Follow-ups outside this repo",
+          "anchor": "follow-ups-outside-this-repo"
+        }
+      ]
+    }
+  ],
+  "code": {
+    "source_roots": [
+      "scripts",
+      "api",
+      "frontend",
+      "shared",
+      "worker",
+      "install",
+      "release"
+    ],
+    "symbol_source": "repomix (tree-sitter signatures)",
+    "routes": [
+      "api/__init__.py",
+      "api/auth.py",
+      "api/main.py",
+      "api/oidc.py",
+      "api/routers/__init__.py",
+      "api/routers/admin.py",
+      "api/routers/audience.py",
+      "api/routers/auth.py",
+      "api/routers/branding.py",
+      "api/routers/groups.py",
+      "api/routers/metrics.py",
+      "api/routers/runs.py",
+      "api/routers/tenant.py",
+      "api/runs.py",
+      "api/schemas.py",
+      "api/scope.py",
+      "frontend/src/api/client.ts",
+      "frontend/src/api/groups.ts",
+      "frontend/src/api/types.ts",
+      "frontend/src/pages/AboutPage.tsx",
+      "frontend/src/pages/AdminOverviewPage.tsx",
+      "frontend/src/pages/GroupPage.tsx",
+      "frontend/src/pages/GroupsPage.tsx",
+      "frontend/src/pages/LoginPage.tsx",
+      "frontend/src/pages/OverviewPage.tsx",
+      "frontend/src/pages/RunHistoryPage.tsx",
+      "frontend/src/pages/SettingsPage.tsx",
+      "frontend/src/pages/SetupGuidePage.tsx",
+      "frontend/src/pages/WelcomePage.tsx"
+    ],
+    "files": [
+      {
+        "path": "api/auth.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "CurrentUser",
+            "parent": "",
+            "signature": "class CurrentUser(BaseModel)"
+          },
+          {
+            "kind": "function",
+            "name": "has_person_view",
+            "parent": "CurrentUser",
+            "signature": "has_person_view(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "is_admin",
+            "parent": "",
+            "signature": "is_admin(user: CurrentUser, session: AsyncSession) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "is_adoption",
+            "parent": "",
+            "signature": "is_adoption(user: CurrentUser, session: AsyncSession) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "is_manager",
+            "parent": "",
+            "signature": "is_manager(user: CurrentUser, session: AsyncSession) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "Roles",
+            "parent": "",
+            "signature": "class Roles(BaseModel)"
+          },
+          {
+            "kind": "function",
+            "name": "resolve_roles",
+            "parent": "",
+            "signature": "resolve_roles(user: CurrentUser, session: AsyncSession) -> Roles"
+          },
+          {
+            "kind": "function",
+            "name": "effective_role",
+            "parent": "",
+            "signature": "effective_role(user: CurrentUser, session: AsyncSession) -> str"
+          }
+        ]
+      },
+      {
+        "path": "api/main.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "lifespan",
+            "parent": "",
+            "signature": "lifespan(_: FastAPI)"
+          },
+          {
+            "kind": "function",
+            "name": "security_headers",
+            "parent": "",
+            "signature": "security_headers(request, call_next)"
+          },
+          {
+            "kind": "route",
+            "name": "health",
+            "parent": "",
+            "signature": "@app.get(\"/health\", tags=[\"system\"]) -> health() -> JSONResponse"
+          },
+          {
+            "kind": "const",
+            "name": "ASSET_CACHE",
+            "parent": "",
+            "signature": "ASSET_CACHE = \"public, max-age=31536000, immutable\""
+          },
+          {
+            "kind": "const",
+            "name": "HTML_CACHE",
+            "parent": "",
+            "signature": "HTML_CACHE = \"no-cache\"  # revalidate every time; the file is ~0.5 KB"
+          },
+          {
+            "kind": "class",
+            "name": "ImmutableAssets",
+            "parent": "",
+            "signature": "class ImmutableAssets(StaticFiles)"
+          },
+          {
+            "kind": "function",
+            "name": "get_response",
+            "parent": "ImmutableAssets",
+            "signature": "get_response(self, path: str, scope)"
+          },
+          {
+            "kind": "route",
+            "name": "spa_fallback",
+            "parent": "",
+            "signature": "@app.get(\"/{full_path:path}\", include_in_schema=False) -> spa_fallback(full_path: str) -> FileResponse"
+          }
+        ]
+      },
+      {
+        "path": "api/oidc.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "STATE_COOKIE",
+            "parent": "",
+            "signature": "STATE_COOKIE = \"mxr_oidc_flow\""
+          },
+          {
+            "kind": "const",
+            "name": "STATE_TTL_SECONDS",
+            "parent": "",
+            "signature": "STATE_TTL_SECONDS = 600"
+          },
+          {
+            "kind": "const",
+            "name": "CALLBACK_PATH",
+            "parent": "",
+            "signature": "CALLBACK_PATH = \"/auth/oidc/callback\""
+          },
+          {
+            "kind": "class",
+            "name": "Principal",
+            "parent": "",
+            "signature": "class Principal"
+          },
+          {
+            "kind": "class",
+            "name": "OidcNotConfigured",
+            "parent": "",
+            "signature": "class OidcNotConfigured(RuntimeError)"
+          },
+          {
+            "kind": "function",
+            "name": "is_configured",
+            "parent": "",
+            "signature": "is_configured(cfg: AppConfig | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "public_base_url",
+            "parent": "",
+            "signature": "public_base_url(request: Request) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "redirect_uri",
+            "parent": "",
+            "signature": "redirect_uri(request: Request) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "reset_app_cache",
+            "parent": "",
+            "signature": "reset_app_cache() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "begin_flow",
+            "parent": "",
+            "signature": "begin_flow(cfg: AppConfig, request: Request) -> tuple[str, str]"
+          },
+          {
+            "kind": "function",
+            "name": "reset_group_cache",
+            "parent": "",
+            "signature": "reset_group_cache() -> None"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/admin.py",
+        "symbols": [
+          {
+            "kind": "route",
+            "name": "get_config",
+            "parent": "",
+            "signature": "@router.get(\"/config\", response_model=AppConfigOut) -> get_config(session: AsyncSession = Depends(get_session)) -> AppConfigOut"
+          },
+          {
+            "kind": "route",
+            "name": "permissions_catalogue",
+            "parent": "",
+            "signature": "@router.get(\"/permissions\") -> permissions_catalogue() -> dict"
+          },
+          {
+            "kind": "route",
+            "name": "status",
+            "parent": "",
+            "signature": "@router.get(\"/status\", response_model=StatusOut) -> status(session: AsyncSession = Depends(get_session)) -> StatusOut"
+          },
+          {
+            "kind": "route",
+            "name": "overview",
+            "parent": "",
+            "signature": "@router.get(\"/overview\") -> overview(session: AsyncSession = Depends(get_session)) -> dict"
+          },
+          {
+            "kind": "route",
+            "name": "clear_demo_data",
+            "parent": "",
+            "signature": "@router.post(\"/clear-demo\") -> clear_demo_data(session: AsyncSession = Depends(get_session)) -> dict"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/branding.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "MAX_LOGO_BYTES",
+            "parent": "",
+            "signature": "MAX_LOGO_BYTES = 1024 * 1024"
+          },
+          {
+            "kind": "const",
+            "name": "VARIANTS",
+            "parent": "",
+            "signature": "VARIANTS = (\"light\", \"dark\")"
+          },
+          {
+            "kind": "const",
+            "name": "LOGO_HEADERS",
+            "parent": "",
+            "signature": "LOGO_HEADERS ="
+          },
+          {
+            "kind": "route",
+            "name": "get_branding",
+            "parent": "",
+            "signature": "@public_router.get(\"\", response_model=BrandingOut) -> get_branding(session: AsyncSession = Depends(get_session)) -> BrandingOut"
+          },
+          {
+            "kind": "route",
+            "name": "preview_ramp",
+            "parent": "",
+            "signature": "@admin_router.post(\"/preview\", response_model=RampPreviewOut) -> preview_ramp(body: RampPreviewIn) -> RampPreviewOut"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/groups.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"entra.groups\""
+          },
+          {
+            "kind": "const",
+            "name": "MAX_PAGE_SIZE",
+            "parent": "",
+            "signature": "MAX_PAGE_SIZE = 200"
+          },
+          {
+            "kind": "function",
+            "name": "group_summary",
+            "parent": "",
+            "signature": "group_summary(g: Group) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "group_detail",
+            "parent": "",
+            "signature": "group_detail(g: Group) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "freshness",
+            "parent": "",
+            "signature": "freshness(session: AsyncSession) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "n",
+            "parent": "",
+            "signature": "n(cond: Any) -> Any"
+          },
+          {
+            "kind": "route",
+            "name": "get_group",
+            "parent": "",
+            "signature": "@router.get(\"/{group_id}\") -> get_group(group_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/metrics.py",
+        "symbols": [
+          {
+            "kind": "route",
+            "name": "get_freshness",
+            "parent": "",
+            "signature": "@common_router.get(\"/freshness\") -> get_freshness(session: AsyncSession = Depends(get_session)) -> dict"
+          },
+          {
+            "kind": "route",
+            "name": "get_about",
+            "parent": "",
+            "signature": "@common_router.get(\"/about\") -> get_about() -> dict"
+          },
+          {
+            "kind": "route",
+            "name": "get_demo_status",
+            "parent": "",
+            "signature": "@common_router.get(\"/demo-status\") -> get_demo_status(session: AsyncSession = Depends(get_session)) -> dict"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/runs.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "get_registry",
+            "parent": "",
+            "signature": "get_registry() -> Registry"
+          },
+          {
+            "kind": "class",
+            "name": "RunRequestIn",
+            "parent": "",
+            "signature": "class RunRequestIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "RunRequestOut",
+            "parent": "",
+            "signature": "class RunRequestOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "RunRequestResult",
+            "parent": "",
+            "signature": "class RunRequestResult(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorScheduleOut",
+            "parent": "",
+            "signature": "class CollectorScheduleOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "ScheduleOut",
+            "parent": "",
+            "signature": "class ScheduleOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "ScheduleIn",
+            "parent": "",
+            "signature": "class ScheduleIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorScheduleIn",
+            "parent": "",
+            "signature": "class CollectorScheduleIn(BaseModel)"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/tenant.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"tenant.organisation\""
+          },
+          {
+            "kind": "function",
+            "name": "organisation_view",
+            "parent": "",
+            "signature": "organisation_view(session: AsyncSession) -> dict[str, Any]"
+          },
+          {
+            "kind": "route",
+            "name": "get_organisation",
+            "parent": "",
+            "signature": "@router.get(\"/organisation\") -> get_organisation(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "api/runs.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "JOB_KIND_LABELS",
+            "parent": "",
+            "signature": "JOB_KIND_LABELS ="
+          },
+          {
+            "kind": "const",
+            "name": "JOB_STATUS_STATE",
+            "parent": "",
+            "signature": "JOB_STATUS_STATE ="
+          },
+          {
+            "kind": "function",
+            "name": "run_history",
+            "parent": "",
+            "signature": "run_history(session: AsyncSession, *, limit: int = 100) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "freshness",
+            "parent": "",
+            "signature": "freshness(session: AsyncSession) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "api/schemas.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "LoginIn",
+            "parent": "",
+            "signature": "class LoginIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "TokenOut",
+            "parent": "",
+            "signature": "class TokenOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "UserOut",
+            "parent": "",
+            "signature": "class UserOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "AuthConfigOut",
+            "parent": "",
+            "signature": "class AuthConfigOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "AppConfigIn",
+            "parent": "",
+            "signature": "class AppConfigIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "AppConfigOut",
+            "parent": "",
+            "signature": "class AppConfigOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "PermissionPresenceOut",
+            "parent": "",
+            "signature": "class PermissionPresenceOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorReadinessOut",
+            "parent": "",
+            "signature": "class CollectorReadinessOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "TestConnectionOut",
+            "parent": "",
+            "signature": "class TestConnectionOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectionRunOut",
+            "parent": "",
+            "signature": "class CollectionRunOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "StatusOut",
+            "parent": "",
+            "signature": "class StatusOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "BrandingOut",
+            "parent": "",
+            "signature": "class BrandingOut(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "BrandingIn",
+            "parent": "",
+            "signature": "class BrandingIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "BrandingAdminOut",
+            "parent": "",
+            "signature": "class BrandingAdminOut(BrandingOut)"
+          },
+          {
+            "kind": "class",
+            "name": "RampPreviewIn",
+            "parent": "",
+            "signature": "class RampPreviewIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "RampPreviewOut",
+            "parent": "",
+            "signature": "class RampPreviewOut(BaseModel)"
+          }
+        ]
+      },
+      {
+        "path": "api/scope.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "users_table_provider",
+            "parent": "",
+            "signature": "users_table_provider(session: AsyncSession, manager_ids: Collection[str]) -> set[str]"
+          },
+          {
+            "kind": "function",
+            "name": "set_provider",
+            "parent": "",
+            "signature": "set_provider(provider: DirectReportsProvider | None) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "has_direct_reports",
+            "parent": "",
+            "signature": "has_direct_reports(session: AsyncSession, user_id: str | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "not_found",
+            "parent": "",
+            "signature": "not_found() -> HTTPException"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/App.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "only",
+            "parent": "",
+            "signature": "const only = (allowed: boolean, element: JSX.Element)"
+          },
+          {
+            "kind": "const",
+            "name": "admin",
+            "parent": "",
+            "signature": "const admin = (element: JSX.Element)"
+          },
+          {
+            "kind": "const",
+            "name": "adoption",
+            "parent": "",
+            "signature": "const adoption = (element: JSX.Element)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/api/client.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "getToken",
+            "parent": "",
+            "signature": "export function getToken(): string | null"
+          },
+          {
+            "kind": "function",
+            "name": "setToken",
+            "parent": "",
+            "signature": "export function setToken(token: string | null): void"
+          },
+          {
+            "kind": "class",
+            "name": "ApiError",
+            "parent": "",
+            "signature": "export class ApiError extends Error"
+          },
+          {
+            "kind": "function",
+            "name": "api",
+            "parent": "",
+            "signature": "export async function api<T>(path: string, options: RequestInit ="
+          },
+          {
+            "kind": "function",
+            "name": "upload",
+            "parent": "",
+            "signature": "export async function upload<T>(path: string, form: FormData): Promise<T>"
+          },
+          {
+            "kind": "function",
+            "name": "patch",
+            "parent": "",
+            "signature": "export async function patch<T>(path: string, form: FormData): Promise<T>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/api/groups.ts",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "GroupType",
+            "parent": "",
+            "signature": "export type GroupType = \"m365\" | \"security\" | \"mail_security\" | \"distribution\";"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupFreshness",
+            "parent": "",
+            "signature": "export interface GroupFreshness"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupListItem",
+            "parent": "",
+            "signature": "export interface GroupListItem"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupSummary",
+            "parent": "",
+            "signature": "export interface GroupSummary"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupListResponse",
+            "parent": "",
+            "signature": "export interface GroupListResponse"
+          },
+          {
+            "kind": "type",
+            "name": "GroupSortKey",
+            "parent": "",
+            "signature": "export type GroupSortKey = \"display_name\" | \"group_type\" | \"created\" | \"owners\" | \"members\" | \"guests\";"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupDetail",
+            "parent": "",
+            "signature": "export interface GroupDetail extends GroupListItem"
+          },
+          {
+            "kind": "type",
+            "name": "OwnerPrincipalType",
+            "parent": "",
+            "signature": "export type OwnerPrincipalType = \"user\" | \"service_principal\" | \"group\" | \"other\";"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupOwner",
+            "parent": "",
+            "signature": "export interface GroupOwner"
+          },
+          {
+            "kind": "interface",
+            "name": "GroupDetailResponse",
+            "parent": "",
+            "signature": "export interface GroupDetailResponse"
+          },
+          {
+            "kind": "function",
+            "name": "groupTypeLabel",
+            "parent": "",
+            "signature": "export function groupTypeLabel(t: string | null | undefined): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/api/types.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "User",
+            "parent": "",
+            "signature": "export interface User"
+          },
+          {
+            "kind": "interface",
+            "name": "AppConfig",
+            "parent": "",
+            "signature": "export interface AppConfig"
+          },
+          {
+            "kind": "interface",
+            "name": "CollectorReadiness",
+            "parent": "",
+            "signature": "export interface CollectorReadiness"
+          },
+          {
+            "kind": "interface",
+            "name": "TestConnectionResult",
+            "parent": "",
+            "signature": "export interface TestConnectionResult"
+          },
+          {
+            "kind": "interface",
+            "name": "JobRun",
+            "parent": "",
+            "signature": "export interface JobRun"
+          },
+          {
+            "kind": "interface",
+            "name": "StatusResult",
+            "parent": "",
+            "signature": "export interface StatusResult"
+          },
+          {
+            "kind": "interface",
+            "name": "CollectorRunRecord",
+            "parent": "",
+            "signature": "export interface CollectorRunRecord"
+          },
+          {
+            "kind": "interface",
+            "name": "RunRecord",
+            "parent": "",
+            "signature": "export interface RunRecord"
+          },
+          {
+            "kind": "interface",
+            "name": "RunRequest",
+            "parent": "",
+            "signature": "export interface RunRequest"
+          },
+          {
+            "kind": "interface",
+            "name": "RunRequestResult",
+            "parent": "",
+            "signature": "export interface RunRequestResult"
+          },
+          {
+            "kind": "interface",
+            "name": "CollectorSchedule",
+            "parent": "",
+            "signature": "export interface CollectorSchedule"
+          },
+          {
+            "kind": "interface",
+            "name": "ScheduleConfig",
+            "parent": "",
+            "signature": "export interface ScheduleConfig"
+          },
+          {
+            "kind": "interface",
+            "name": "JobStatus",
+            "parent": "",
+            "signature": "export interface JobStatus"
+          },
+          {
+            "kind": "interface",
+            "name": "AdminOverview",
+            "parent": "",
+            "signature": "export interface AdminOverview"
+          },
+          {
+            "kind": "interface",
+            "name": "AboutMeta",
+            "parent": "",
+            "signature": "export interface AboutMeta"
+          },
+          {
+            "kind": "interface",
+            "name": "Freshness",
+            "parent": "",
+            "signature": "export interface Freshness"
+          },
+          {
+            "kind": "interface",
+            "name": "DemoStatus",
+            "parent": "",
+            "signature": "export interface DemoStatus"
+          },
+          {
+            "kind": "interface",
+            "name": "DemoSeedResult",
+            "parent": "",
+            "signature": "export interface DemoSeedResult"
+          },
+          {
+            "kind": "interface",
+            "name": "Branding",
+            "parent": "",
+            "signature": "export interface Branding"
+          },
+          {
+            "kind": "interface",
+            "name": "BrandingAdmin",
+            "parent": "",
+            "signature": "export interface BrandingAdmin extends Branding"
+          },
+          {
+            "kind": "interface",
+            "name": "RampPreview",
+            "parent": "",
+            "signature": "export interface RampPreview"
+          },
+          {
+            "kind": "interface",
+            "name": "TenantOrganisation",
+            "parent": "",
+            "signature": "export interface TenantOrganisation"
+          },
+          {
+            "kind": "interface",
+            "name": "TenantDomain",
+            "parent": "",
+            "signature": "export interface TenantDomain"
+          },
+          {
+            "kind": "interface",
+            "name": "TenantOrganisationView",
+            "parent": "",
+            "signature": "export interface TenantOrganisationView"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/auth/AuthContext.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "AuthContextValue",
+            "parent": "",
+            "signature": "interface AuthContextValue"
+          },
+          {
+            "kind": "function",
+            "name": "AuthProvider",
+            "parent": "",
+            "signature": "export function AuthProvider("
+          },
+          {
+            "kind": "const",
+            "name": "onUnauthorized",
+            "parent": "",
+            "signature": "const onUnauthorized = ()"
+          },
+          {
+            "kind": "function",
+            "name": "login",
+            "parent": "",
+            "signature": "async function login(username: string, password: string)"
+          },
+          {
+            "kind": "function",
+            "name": "logout",
+            "parent": "",
+            "signature": "function logout()"
+          },
+          {
+            "kind": "const",
+            "name": "useAuth",
+            "parent": "",
+            "signature": "export const useAuth = ()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/branding/BrandingContext.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "BrandingCtx",
+            "parent": "",
+            "signature": "interface BrandingCtx"
+          },
+          {
+            "kind": "function",
+            "name": "BrandingProvider",
+            "parent": "",
+            "signature": "export function BrandingProvider("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/branding/applyBranding.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "toChannels",
+            "parent": "",
+            "signature": "function toChannels(hex: string): string"
+          },
+          {
+            "kind": "function",
+            "name": "block",
+            "parent": "",
+            "signature": "function block(selector: string, ramp: Record<string, string>): string"
+          },
+          {
+            "kind": "function",
+            "name": "rampCss",
+            "parent": "",
+            "signature": "export function rampCss("
+          },
+          {
+            "kind": "function",
+            "name": "applyRampCss",
+            "parent": "",
+            "signature": "export function applyRampCss(css: string): void"
+          },
+          {
+            "kind": "function",
+            "name": "setTitle",
+            "parent": "",
+            "signature": "export function setTitle(product: string, org: string | null): void"
+          },
+          {
+            "kind": "function",
+            "name": "applyCachedBranding",
+            "parent": "",
+            "signature": "export function applyCachedBranding(product: string): void"
+          },
+          {
+            "kind": "function",
+            "name": "cacheBranding",
+            "parent": "",
+            "signature": "export function cacheBranding(css: string, org: string | null): void"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/branding/logoLuminance.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "channel",
+            "parent": "",
+            "signature": "function channel(value: number): number"
+          },
+          {
+            "kind": "function",
+            "name": "looksDark",
+            "parent": "",
+            "signature": "export async function looksDark(file: File): Promise<boolean | null>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/BrandingCard.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "Field",
+            "parent": "",
+            "signature": "function Field("
+          },
+          {
+            "kind": "function",
+            "name": "bannerClass",
+            "parent": "",
+            "signature": "function bannerClass(kind: \"ok\" | \"error\" | \"info\"): string"
+          },
+          {
+            "kind": "function",
+            "name": "prettyBytes",
+            "parent": "",
+            "signature": "function prettyBytes(n: number): string"
+          },
+          {
+            "kind": "function",
+            "name": "preValidate",
+            "parent": "",
+            "signature": "async function preValidate(file: File): Promise<string | null>"
+          },
+          {
+            "kind": "function",
+            "name": "previewVars",
+            "parent": "",
+            "signature": "function previewVars(ramp: Record<string, string>): React.CSSProperties"
+          },
+          {
+            "kind": "function",
+            "name": "onSave",
+            "parent": "",
+            "signature": "async function onSave()"
+          },
+          {
+            "kind": "function",
+            "name": "onPickFile",
+            "parent": "",
+            "signature": "async function onPickFile(slot: Slot, file: File | undefined)"
+          },
+          {
+            "kind": "function",
+            "name": "onRemoveLogo",
+            "parent": "",
+            "signature": "async function onRemoveLogo(slot: Slot)"
+          },
+          {
+            "kind": "function",
+            "name": "onTogglePlate",
+            "parent": "",
+            "signature": "async function onTogglePlate(next: boolean)"
+          },
+          {
+            "kind": "function",
+            "name": "onReset",
+            "parent": "",
+            "signature": "async function onReset()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/Charts.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Slice",
+            "parent": "",
+            "signature": "export interface Slice"
+          },
+          {
+            "kind": "function",
+            "name": "topSlices",
+            "parent": "",
+            "signature": "export function topSlices(slices: Slice[], keep = 6): Slice[]"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ConnectionReport.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "Mark",
+            "parent": "",
+            "signature": "function Mark("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/CopyButton.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "CopyButton",
+            "parent": "",
+            "signature": "export default function CopyButton("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/CustomerLogo.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "LogoPlacement",
+            "parent": "",
+            "signature": "export type LogoPlacement = \"sidebar\" | \"login-panel\" | \"login-narrow\";"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/DataTable.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "ColumnType",
+            "parent": "",
+            "signature": "export type ColumnType = \"text\" | \"number\" | \"date\";"
+          },
+          {
+            "kind": "type",
+            "name": "SortDir",
+            "parent": "",
+            "signature": "export type SortDir = \"asc\" | \"desc\";"
+          },
+          {
+            "kind": "interface",
+            "name": "Column",
+            "parent": "",
+            "signature": "export interface Column<Row>"
+          },
+          {
+            "kind": "interface",
+            "name": "SortState",
+            "parent": "",
+            "signature": "export interface SortState"
+          },
+          {
+            "kind": "interface",
+            "name": "Props",
+            "parent": "",
+            "signature": "interface Props<Row>"
+          },
+          {
+            "kind": "function",
+            "name": "isEmpty",
+            "parent": "",
+            "signature": "function isEmpty(v: string | number | null | undefined): boolean"
+          },
+          {
+            "kind": "function",
+            "name": "compareValues",
+            "parent": "",
+            "signature": "function compareValues("
+          },
+          {
+            "kind": "function",
+            "name": "defaultDir",
+            "parent": "",
+            "signature": "function defaultDir(type: ColumnType): SortDir"
+          },
+          {
+            "kind": "function",
+            "name": "defaultDisplay",
+            "parent": "",
+            "signature": "function defaultDisplay(v: string | number | null | undefined): ReactNode"
+          },
+          {
+            "kind": "function",
+            "name": "toggle",
+            "parent": "",
+            "signature": "function toggle(col: Column<Row>)"
+          },
+          {
+            "kind": "const",
+            "name": "alignClass",
+            "parent": "",
+            "signature": "const alignClass = (a?: Column<Row>[\"align\"])"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/DemoBanner.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "DemoBanner",
+            "parent": "",
+            "signature": "export default function DemoBanner()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/DemoDataCard.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useDemoAction",
+            "parent": "",
+            "signature": "function useDemoAction()"
+          },
+          {
+            "kind": "function",
+            "name": "run",
+            "parent": "",
+            "signature": "async function run(action: Action)"
+          },
+          {
+            "kind": "function",
+            "name": "Note",
+            "parent": "",
+            "signature": "function Note("
+          },
+          {
+            "kind": "function",
+            "name": "Confirm",
+            "parent": "",
+            "signature": "function Confirm("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/EmptyState.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "EmptyState",
+            "parent": "",
+            "signature": "export default function EmptyState("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/InfoTip.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "InfoTip",
+            "parent": "",
+            "signature": "export default function InfoTip("
+          },
+          {
+            "kind": "const",
+            "name": "show",
+            "parent": "",
+            "signature": "const show = () =>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/KpiCard.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "KpiCard",
+            "parent": "",
+            "signature": "export default function KpiCard("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/Layout.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "NavAudience",
+            "parent": "",
+            "signature": "export type NavAudience = \"person\" | \"manager\" | \"adoption\" | \"admin\";"
+          },
+          {
+            "kind": "interface",
+            "name": "NavLinkEntry",
+            "parent": "",
+            "signature": "interface NavLinkEntry"
+          },
+          {
+            "kind": "interface",
+            "name": "NavGroupEntry",
+            "parent": "",
+            "signature": "interface NavGroupEntry"
+          },
+          {
+            "kind": "function",
+            "name": "canSee",
+            "parent": "",
+            "signature": "function canSee(user: (User & RoleFlags) | null, entry: NavLinkEntry): boolean"
+          },
+          {
+            "kind": "function",
+            "name": "navClass",
+            "parent": "",
+            "signature": "function navClass("
+          },
+          {
+            "kind": "function",
+            "name": "NavSectionLabel",
+            "parent": "",
+            "signature": "function NavSectionLabel("
+          },
+          {
+            "kind": "const",
+            "name": "visible",
+            "parent": "",
+            "signature": "const visible = (entries: NavLinkEntry[])"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/MultiSelect.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Option",
+            "parent": "",
+            "signature": "export interface Option"
+          },
+          {
+            "kind": "function",
+            "name": "MultiSelect",
+            "parent": "",
+            "signature": "export default function MultiSelect("
+          },
+          {
+            "kind": "function",
+            "name": "onDoc",
+            "parent": "",
+            "signature": "function onDoc(e: MouseEvent)"
+          },
+          {
+            "kind": "const",
+            "name": "isChecked",
+            "parent": "",
+            "signature": "const isChecked = (v: string)"
+          },
+          {
+            "kind": "function",
+            "name": "toggle",
+            "parent": "",
+            "signature": "function toggle(v: string)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PageHelp.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "PageHelp",
+            "parent": "",
+            "signature": "export default function PageHelp("
+          },
+          {
+            "kind": "const",
+            "name": "onKey",
+            "parent": "",
+            "signature": "const onKey = (e: KeyboardEvent)"
+          },
+          {
+            "kind": "function",
+            "name": "HelpItem",
+            "parent": "",
+            "signature": "export function HelpItem("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PageSections.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "PageSection",
+            "parent": "",
+            "signature": "export interface PageSection"
+          },
+          {
+            "kind": "const",
+            "name": "jump",
+            "parent": "",
+            "signature": "const jump = (id: string) =>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/RetentionCard.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "RetentionConfig",
+            "parent": "",
+            "signature": "interface RetentionConfig"
+          },
+          {
+            "kind": "interface",
+            "name": "Note",
+            "parent": "",
+            "signature": "interface Note"
+          },
+          {
+            "kind": "function",
+            "name": "cutoffLabel",
+            "parent": "",
+            "signature": "function cutoffLabel(weeks: number): string"
+          },
+          {
+            "kind": "function",
+            "name": "presetLabel",
+            "parent": "",
+            "signature": "function presetLabel(weeks: number): string"
+          },
+          {
+            "kind": "function",
+            "name": "onSave",
+            "parent": "",
+            "signature": "async function onSave()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ScheduleSettings.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Note",
+            "parent": "",
+            "signature": "interface Note"
+          },
+          {
+            "kind": "function",
+            "name": "noteClass",
+            "parent": "",
+            "signature": "function noteClass(ok: boolean): string"
+          },
+          {
+            "kind": "function",
+            "name": "errText",
+            "parent": "",
+            "signature": "function errText(err: unknown, fallback: string): string"
+          },
+          {
+            "kind": "function",
+            "name": "ScheduleSettings",
+            "parent": "",
+            "signature": "export default function ScheduleSettings()"
+          },
+          {
+            "kind": "function",
+            "name": "apply",
+            "parent": "",
+            "signature": "function apply(s: ScheduleConfig)"
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "async function save()"
+          },
+          {
+            "kind": "function",
+            "name": "setOverride",
+            "parent": "",
+            "signature": "async function setOverride(c: CollectorSchedule, value: string)"
+          },
+          {
+            "kind": "function",
+            "name": "run",
+            "parent": "",
+            "signature": "async function run(c: CollectorSchedule | null)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/SearchRegionSelect.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "SearchRegionSelect",
+            "parent": "",
+            "signature": "export default function SearchRegionSelect("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/SetupWizard.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "StepHeader",
+            "parent": "",
+            "signature": "function StepHeader("
+          },
+          {
+            "kind": "function",
+            "name": "Field",
+            "parent": "",
+            "signature": "function Field("
+          },
+          {
+            "kind": "function",
+            "name": "apply",
+            "parent": "",
+            "signature": "function apply(cfg: AppConfig)"
+          },
+          {
+            "kind": "function",
+            "name": "markDone",
+            "parent": "",
+            "signature": "function markDone(i: number)"
+          },
+          {
+            "kind": "function",
+            "name": "onSave",
+            "parent": "",
+            "signature": "async function onSave(e: FormEvent)"
+          },
+          {
+            "kind": "function",
+            "name": "onTest",
+            "parent": "",
+            "signature": "async function onTest()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/SvgDefs.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "SvgDefs",
+            "parent": "",
+            "signature": "export default function SvgDefs()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/chartTheme.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "gradId",
+            "parent": "",
+            "signature": "export function gradId(i: number): string"
+          },
+          {
+            "kind": "function",
+            "name": "barGradId",
+            "parent": "",
+            "signature": "export function barGradId(i: number): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/hooks/useDemoStatus.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "announceDemoChanged",
+            "parent": "",
+            "signature": "export function announceDemoChanged(): void"
+          },
+          {
+            "kind": "function",
+            "name": "useDemoStatus",
+            "parent": "",
+            "signature": "export function useDemoStatus()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/hooks/useSetupStatus.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "SetupStatus",
+            "parent": "",
+            "signature": "interface SetupStatus"
+          },
+          {
+            "kind": "function",
+            "name": "useSetupStatus",
+            "parent": "",
+            "signature": "export function useSetupStatus(enabled: boolean): SetupStatus"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/buildStamp.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "buildStamp",
+            "parent": "",
+            "signature": "export function buildStamp(date: string | null, time: string | null): string"
+          },
+          {
+            "kind": "function",
+            "name": "formatDay",
+            "parent": "",
+            "signature": "function formatDay(date: string): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/format.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "pct",
+            "parent": "",
+            "signature": "export function pct(value: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "pctSmart",
+            "parent": "",
+            "signature": "export function pctSmart(value: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "score10",
+            "parent": "",
+            "signature": "export function score10(value: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "num1",
+            "parent": "",
+            "signature": "export function num1(value: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtDate",
+            "parent": "",
+            "signature": "export function fmtDate(value: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtTime",
+            "parent": "",
+            "signature": "export function fmtTime(value: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtDateTime",
+            "parent": "",
+            "signature": "export function fmtDateTime(value: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtDuration",
+            "parent": "",
+            "signature": "export function fmtDuration(seconds: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtMinutes",
+            "parent": "",
+            "signature": "export function fmtMinutes(value: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "titleCase",
+            "parent": "",
+            "signature": "export function titleCase(value: string | null | undefined): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/runStatus.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "StateLook",
+            "parent": "",
+            "signature": "export interface StateLook"
+          },
+          {
+            "kind": "function",
+            "name": "stateLook",
+            "parent": "",
+            "signature": "export function stateLook(state: string | null | undefined): StateLook"
+          },
+          {
+            "kind": "function",
+            "name": "fmtWhen",
+            "parent": "",
+            "signature": "export function fmtWhen(iso: string | null | undefined, timeZone?: string): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtDuration",
+            "parent": "",
+            "signature": "export function fmtDuration(seconds: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "setupGuideHref",
+            "parent": "",
+            "signature": "export function setupGuideHref("
+          },
+          {
+            "kind": "function",
+            "name": "queuedMessage",
+            "parent": "",
+            "signature": "export function queuedMessage(deduplicated: boolean, ahead: number, what: string): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/setup.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "CataloguePermission",
+            "parent": "",
+            "signature": "export interface CataloguePermission"
+          },
+          {
+            "kind": "interface",
+            "name": "CataloguePhase",
+            "parent": "",
+            "signature": "export interface CataloguePhase"
+          },
+          {
+            "kind": "interface",
+            "name": "PermissionCatalogue",
+            "parent": "",
+            "signature": "export interface PermissionCatalogue"
+          },
+          {
+            "kind": "function",
+            "name": "fetchPermissionCatalogue",
+            "parent": "",
+            "signature": "export function fetchPermissionCatalogue(): Promise<PermissionCatalogue>"
+          },
+          {
+            "kind": "function",
+            "name": "fetchSetupScript",
+            "parent": "",
+            "signature": "export async function fetchSetupScript(phase = DEFAULT_SETUP_PHASE): Promise<string>"
+          },
+          {
+            "kind": "interface",
+            "name": "SetupContent",
+            "parent": "",
+            "signature": "interface SetupContent"
+          },
+          {
+            "kind": "function",
+            "name": "useSetupContent",
+            "parent": "",
+            "signature": "export function useSetupContent(phase = DEFAULT_SETUP_PHASE): SetupContent"
+          },
+          {
+            "kind": "function",
+            "name": "permissionsUpTo",
+            "parent": "",
+            "signature": "export function permissionsUpTo(catalogue: PermissionCatalogue, phase: number): CataloguePermission[]"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/suite.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "SuiteSolution",
+            "parent": "",
+            "signature": "export interface SuiteSolution"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/AboutPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "fmtWhen",
+            "parent": "",
+            "signature": "function fmtWhen(value: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "fmtDay",
+            "parent": "",
+            "signature": "function fmtDay(value: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "statusWord",
+            "parent": "",
+            "signature": "function statusWord(status: string | null | undefined): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/AdminOverviewPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "fmtWhen",
+            "parent": "",
+            "signature": "function fmtWhen(iso: string | null): string"
+          },
+          {
+            "kind": "function",
+            "name": "Check",
+            "parent": "",
+            "signature": "function Check("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/GroupPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "Chip",
+            "parent": "",
+            "signature": "function Chip("
+          },
+          {
+            "kind": "function",
+            "name": "Detail",
+            "parent": "",
+            "signature": "function Detail("
+          },
+          {
+            "kind": "function",
+            "name": "yesNo",
+            "parent": "",
+            "signature": "function yesNo(v: boolean | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "count",
+            "parent": "",
+            "signature": "function count(n: number | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "BackLink",
+            "parent": "",
+            "signature": "function BackLink()"
+          },
+          {
+            "kind": "function",
+            "name": "OwnerName",
+            "parent": "",
+            "signature": "function OwnerName("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/GroupsPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "GroupTypeBadge",
+            "parent": "",
+            "signature": "export function GroupTypeBadge("
+          },
+          {
+            "kind": "function",
+            "name": "YesCell",
+            "parent": "",
+            "signature": "function YesCell("
+          },
+          {
+            "kind": "function",
+            "name": "visibilityLabel",
+            "parent": "",
+            "signature": "export function visibilityLabel(v: string | null | undefined): string"
+          },
+          {
+            "kind": "function",
+            "name": "SortIcon",
+            "parent": "",
+            "signature": "function SortIcon("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/LoginPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "onSubmit",
+            "parent": "",
+            "signature": "async function onSubmit(e: FormEvent)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/OverviewPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "countryName",
+            "parent": "",
+            "signature": "function countryName(code: string | null, fallback: string | null): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/RunHistoryPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "fmtChanges",
+            "parent": "",
+            "signature": "function fmtChanges(c: CollectorRunRecord): string"
+          },
+          {
+            "kind": "function",
+            "name": "requestRun",
+            "parent": "",
+            "signature": "async function requestRun(collectorId: string | null)"
+          },
+          {
+            "kind": "function",
+            "name": "cancel",
+            "parent": "",
+            "signature": "async function cancel(req: RunRequest)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/SettingsPage.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Banner",
+            "parent": "",
+            "signature": "interface Banner"
+          },
+          {
+            "kind": "function",
+            "name": "bannerClass",
+            "parent": "",
+            "signature": "function bannerClass(kind: Banner[\"kind\"]): string"
+          },
+          {
+            "kind": "function",
+            "name": "applyConfig",
+            "parent": "",
+            "signature": "function applyConfig(cfg: AppConfig)"
+          },
+          {
+            "kind": "function",
+            "name": "refreshStatus",
+            "parent": "",
+            "signature": "async function refreshStatus()"
+          },
+          {
+            "kind": "function",
+            "name": "onSave",
+            "parent": "",
+            "signature": "async function onSave(e: FormEvent)"
+          },
+          {
+            "kind": "function",
+            "name": "onTest",
+            "parent": "",
+            "signature": "async function onTest()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/SetupGuidePage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "Card",
+            "parent": "",
+            "signature": "function Card("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/theme/ThemeContext.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "Theme",
+            "parent": "",
+            "signature": "export type Theme = \"light\" | \"dark\";"
+          },
+          {
+            "kind": "function",
+            "name": "initialTheme",
+            "parent": "",
+            "signature": "function initialTheme(): Theme"
+          },
+          {
+            "kind": "function",
+            "name": "apply",
+            "parent": "",
+            "signature": "function apply(theme: Theme): void"
+          },
+          {
+            "kind": "interface",
+            "name": "ThemeCtx",
+            "parent": "",
+            "signature": "interface ThemeCtx"
+          },
+          {
+            "kind": "function",
+            "name": "ThemeProvider",
+            "parent": "",
+            "signature": "export function ThemeProvider("
+          }
+        ]
+      },
+      {
+        "path": "install/install.sh",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "bold",
+            "parent": "",
+            "signature": "bold()"
+          },
+          {
+            "kind": "function",
+            "name": "step",
+            "parent": "",
+            "signature": "step()"
+          },
+          {
+            "kind": "function",
+            "name": "ok",
+            "parent": "",
+            "signature": "ok()"
+          },
+          {
+            "kind": "function",
+            "name": "info",
+            "parent": "",
+            "signature": "info()"
+          },
+          {
+            "kind": "function",
+            "name": "warn",
+            "parent": "",
+            "signature": "warn()"
+          },
+          {
+            "kind": "function",
+            "name": "fail",
+            "parent": "",
+            "signature": "fail()"
+          },
+          {
+            "kind": "function",
+            "name": "ask",
+            "parent": "",
+            "signature": "ask()"
+          },
+          {
+            "kind": "function",
+            "name": "confirm",
+            "parent": "",
+            "signature": "confirm()"
+          },
+          {
+            "kind": "function",
+            "name": "release_value",
+            "parent": "",
+            "signature": "release_value()"
+          },
+          {
+            "kind": "function",
+            "name": "image_field",
+            "parent": "",
+            "signature": "image_field()"
+          },
+          {
+            "kind": "function",
+            "name": "random_string",
+            "parent": "",
+            "signature": "random_string()"
+          },
+          {
+            "kind": "function",
+            "name": "strong_password",
+            "parent": "",
+            "signature": "strong_password()"
+          },
+          {
+            "kind": "function",
+            "name": "admin_password",
+            "parent": "",
+            "signature": "admin_password()"
+          },
+          {
+            "kind": "function",
+            "name": "fernet_key",
+            "parent": "",
+            "signature": "fernet_key()"
+          },
+          {
+            "kind": "function",
+            "name": "compose",
+            "parent": "",
+            "signature": "compose()"
+          },
+          {
+            "kind": "function",
+            "name": "wait_healthy",
+            "parent": "",
+            "signature": "wait_healthy()"
+          },
+          {
+            "kind": "function",
+            "name": "port_free",
+            "parent": "",
+            "signature": "port_free()"
+          },
+          {
+            "kind": "function",
+            "name": "require_root",
+            "parent": "",
+            "signature": "require_root()"
+          },
+          {
+            "kind": "function",
+            "name": "check_docker",
+            "parent": "",
+            "signature": "check_docker()"
+          },
+          {
+            "kind": "function",
+            "name": "check_package",
+            "parent": "",
+            "signature": "check_package()"
+          },
+          {
+            "kind": "function",
+            "name": "write_env",
+            "parent": "",
+            "signature": "write_env()"
+          },
+          {
+            "kind": "function",
+            "name": "read_env",
+            "parent": "",
+            "signature": "read_env()"
+          },
+          {
+            "kind": "function",
+            "name": "set_env",
+            "parent": "",
+            "signature": "set_env()"
+          },
+          {
+            "kind": "function",
+            "name": "unset_env",
+            "parent": "",
+            "signature": "unset_env()"
+          },
+          {
+            "kind": "function",
+            "name": "write_manage_script",
+            "parent": "",
+            "signature": "write_manage_script()"
+          },
+          {
+            "kind": "function",
+            "name": "c",
+            "parent": "",
+            "signature": "c()"
+          },
+          {
+            "kind": "function",
+            "name": "install_or_update",
+            "parent": "",
+            "signature": "install_or_update()"
+          },
+          {
+            "kind": "function",
+            "name": "uninstall",
+            "parent": "",
+            "signature": "uninstall()"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/generators/collection_runs.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEMO_JOB_NAME",
+            "parent": "",
+            "signature": "DEMO_JOB_NAME = \"demo\""
+          },
+          {
+            "kind": "const",
+            "name": "WEEKS",
+            "parent": "",
+            "signature": "WEEKS = 8"
+          },
+          {
+            "kind": "class",
+            "name": "CollectionRunsDemo",
+            "parent": "",
+            "signature": "class CollectionRunsDemo(DemoGenerator)"
+          },
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "CollectionRunsDemo",
+            "signature": "generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "CollectionRunsDemo",
+            "signature": "demo_rows(self) -> ColumnElement[bool]"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/generators/collector_runs.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"tenant.organisation\""
+          },
+          {
+            "kind": "class",
+            "name": "CollectorRunsDemo",
+            "parent": "",
+            "signature": "class CollectorRunsDemo(DemoGenerator)"
+          },
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "CollectorRunsDemo",
+            "signature": "generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "CollectorRunsDemo",
+            "signature": "demo_rows(self) -> ColumnElement[bool]"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/generators/groups.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "demo_groups",
+            "parent": "",
+            "signature": "demo_groups(rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "add",
+            "parent": "",
+            "signature": "add(name: str, gtype: str, **kw: Any) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "GroupsDemo",
+            "parent": "",
+            "signature": "class GroupsDemo(DemoGenerator)"
+          },
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "GroupsDemo",
+            "signature": "generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "GroupsDemo",
+            "signature": "demo_rows(self) -> ColumnElement[bool]"
+          },
+          {
+            "kind": "class",
+            "name": "GroupOwnersDemo",
+            "parent": "",
+            "signature": "class GroupOwnersDemo(DemoGenerator)"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/generators/organisation.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEMO_CREATED",
+            "parent": "",
+            "signature": "DEMO_CREATED = datetime(2019, 3, 14, 4, 12, 9, tzinfo=timezone.utc)"
+          },
+          {
+            "kind": "function",
+            "name": "demo_domains",
+            "parent": "",
+            "signature": "demo_domains(ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "class",
+            "name": "OrganisationDemo",
+            "parent": "",
+            "signature": "class OrganisationDemo(DemoGenerator)"
+          },
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "OrganisationDemo",
+            "signature": "generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "OrganisationDemo",
+            "signature": "demo_rows(self) -> ColumnElement[bool]"
+          },
+          {
+            "kind": "class",
+            "name": "VerifiedDomainsDemo",
+            "parent": "",
+            "signature": "class VerifiedDomainsDemo(DemoGenerator)"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/registry.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "",
+            "signature": "generate(self, rng, ctx)"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "",
+            "signature": "demo_rows(self)"
+          },
+          {
+            "kind": "const",
+            "name": "PROTECTED_TABLES",
+            "parent": "",
+            "signature": "PROTECTED_TABLES = frozenset({\"app_config\", \"app_users\", \"branding_asset\"})"
+          },
+          {
+            "kind": "class",
+            "name": "DemoContext",
+            "parent": "",
+            "signature": "class DemoContext"
+          },
+          {
+            "kind": "class",
+            "name": "DemoGenerator",
+            "parent": "",
+            "signature": "class DemoGenerator"
+          },
+          {
+            "kind": "function",
+            "name": "generate",
+            "parent": "DemoGenerator",
+            "signature": "generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_rows",
+            "parent": "DemoGenerator",
+            "signature": "demo_rows(self) -> ColumnElement[bool]"
+          },
+          {
+            "kind": "function",
+            "name": "clear",
+            "parent": "DemoGenerator",
+            "signature": "clear(self, session: AsyncSession) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "count",
+            "parent": "DemoGenerator",
+            "signature": "count(self, session: AsyncSession) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "real_count",
+            "parent": "DemoGenerator",
+            "signature": "real_count(self, session: AsyncSession) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "demo_generator",
+            "parent": "",
+            "signature": "demo_generator(table: str, order: int)"
+          },
+          {
+            "kind": "function",
+            "name": "register",
+            "parent": "",
+            "signature": "register(cls: G) -> G"
+          },
+          {
+            "kind": "function",
+            "name": "all_generators",
+            "parent": "",
+            "signature": "all_generators() -> list[DemoGenerator]"
+          },
+          {
+            "kind": "function",
+            "name": "unregister",
+            "parent": "",
+            "signature": "unregister(table: str) -> None"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/service.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "RealDataPresent",
+            "parent": "",
+            "signature": "class RealDataPresent(Exception)"
+          },
+          {
+            "kind": "class",
+            "name": "SeedResult",
+            "parent": "",
+            "signature": "class SeedResult"
+          },
+          {
+            "kind": "function",
+            "name": "as_dict",
+            "parent": "SeedResult",
+            "signature": "as_dict(self) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "demo_counts",
+            "parent": "",
+            "signature": "demo_counts(session: AsyncSession) -> dict[str, int]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_status",
+            "parent": "",
+            "signature": "demo_status(session: AsyncSession) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "clear_demo",
+            "parent": "",
+            "signature": "clear_demo(session: AsyncSession) -> dict[str, int]"
+          }
+        ]
+      },
+      {
+        "path": "scripts/demo/tenant.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEMO_PREFIX",
+            "parent": "",
+            "signature": "DEMO_PREFIX = \"demo-\""
+          },
+          {
+            "kind": "const",
+            "name": "DEMO_GUID_PREFIX",
+            "parent": "",
+            "signature": "DEMO_GUID_PREFIX = \"00000000-0000-0000-\""
+          },
+          {
+            "kind": "const",
+            "name": "DEMO_TENANT_ID",
+            "parent": "",
+            "signature": "DEMO_TENANT_ID = \"00000000-0000-0000-0000-0000000000de\""
+          },
+          {
+            "kind": "const",
+            "name": "DEMO_TENANT_NAME",
+            "parent": "",
+            "signature": "DEMO_TENANT_NAME = \"Contoso (demo)\""
+          },
+          {
+            "kind": "const",
+            "name": "DEMO_DOMAIN",
+            "parent": "",
+            "signature": "DEMO_DOMAIN = \"contoso-demo.example\""
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_SEED",
+            "parent": "",
+            "signature": "DEFAULT_SEED = 8"
+          },
+          {
+            "kind": "const",
+            "name": "DEPARTMENTS",
+            "parent": "",
+            "signature": "DEPARTMENTS = ["
+          },
+          {
+            "kind": "const",
+            "name": "CITIES",
+            "parent": "",
+            "signature": "CITIES = [\"Sydney\", \"Melbourne\", \"Auckland\", \"London\", \"Seattle\"]"
+          },
+          {
+            "kind": "function",
+            "name": "demo_id",
+            "parent": "",
+            "signature": "demo_id(kind: str, n: int, width: int = 3) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "demo_guid",
+            "parent": "",
+            "signature": "demo_guid(kind: str, n: int) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "is_demo_guid",
+            "parent": "",
+            "signature": "is_demo_guid(value: str | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "is_demo_id",
+            "parent": "",
+            "signature": "is_demo_id(value: str | None) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "DemoPerson",
+            "parent": "",
+            "signature": "class DemoPerson"
+          },
+          {
+            "kind": "class",
+            "name": "DemoTenant",
+            "parent": "",
+            "signature": "class DemoTenant"
+          },
+          {
+            "kind": "function",
+            "name": "person",
+            "parent": "DemoTenant",
+            "signature": "person(self, key: str) -> DemoPerson"
+          },
+          {
+            "kind": "function",
+            "name": "reports_of",
+            "parent": "DemoTenant",
+            "signature": "reports_of(self, key: str) -> list[DemoPerson]"
+          },
+          {
+            "kind": "function",
+            "name": "build_tenant",
+            "parent": "",
+            "signature": "build_tenant(seed: int = DEFAULT_SEED, people: int = 120) -> DemoTenant"
+          }
+        ]
+      },
+      {
+        "path": "scripts/seed_admin.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "seed",
+            "parent": "",
+            "signature": "seed(username: str, password: str) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main() -> None"
+          }
+        ]
+      },
+      {
+        "path": "scripts/seed_demo.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "seed",
+            "parent": "",
+            "signature": "seed(reset: bool = False) -> dict"
+          },
+          {
+            "kind": "function",
+            "name": "clear",
+            "parent": "",
+            "signature": "clear() -> dict[str, int]"
+          },
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main(argv: list[str] | None = None) -> None"
+          }
+        ]
+      },
+      {
+        "path": "shared/branding.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "STOPS",
+            "parent": "",
+            "signature": "STOPS: tuple[int, ...] = (50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950)"
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_RAMP_HEX",
+            "parent": "",
+            "signature": "DEFAULT_RAMP_HEX: dict[int, str] ="
+          },
+          {
+            "kind": "const",
+            "name": "RAMP_LIGHTNESS",
+            "parent": "",
+            "signature": "RAMP_LIGHTNESS: dict[int, float] ="
+          },
+          {
+            "kind": "const",
+            "name": "RAMP_CHROMA",
+            "parent": "",
+            "signature": "RAMP_CHROMA: dict[int, float] ="
+          },
+          {
+            "kind": "const",
+            "name": "LIGHT_SURFACE",
+            "parent": "",
+            "signature": "LIGHT_SURFACE = \"#ffffff\""
+          },
+          {
+            "kind": "const",
+            "name": "DARK_SURFACE",
+            "parent": "",
+            "signature": "DARK_SURFACE = \"#0f172a\"  # slate-900, the app's dark page background"
+          },
+          {
+            "kind": "const",
+            "name": "LIGHT_ACCENT_STOP",
+            "parent": "",
+            "signature": "LIGHT_ACCENT_STOP = 600  # what `text-brand-600` / `bg-brand-600` use"
+          },
+          {
+            "kind": "const",
+            "name": "DARK_ACCENT_STOP",
+            "parent": "",
+            "signature": "DARK_ACCENT_STOP = 500  # what `dark:text-brand-500` uses"
+          },
+          {
+            "kind": "const",
+            "name": "GRADIENT_LIGHTEST_STOP",
+            "parent": "",
+            "signature": "GRADIENT_LIGHTEST_STOP = 500  # the sign-in panel's `to-brand-500` end"
+          },
+          {
+            "kind": "const",
+            "name": "MIN_CONTRAST",
+            "parent": "",
+            "signature": "MIN_CONTRAST = 4.5  # WCAG 2.1 AA, normal text"
+          },
+          {
+            "kind": "const",
+            "name": "LIFT_STEP",
+            "parent": "",
+            "signature": "LIFT_STEP = 0.01  # OKLab L added per iteration"
+          },
+          {
+            "kind": "const",
+            "name": "LIFT_MAX",
+            "parent": "",
+            "signature": "LIFT_MAX = 0.20  # a guard, not a working range: observed lifts are <= 0.06"
+          },
+          {
+            "kind": "const",
+            "name": "LIFT_TAPER",
+            "parent": "",
+            "signature": "LIFT_TAPER: dict[int, float] = {300: 0.40, 400: 0.75, 500: 1.00, 600: 0.75, 700: 0.40}"
+          },
+          {
+            "kind": "class",
+            "name": "BrandingError",
+            "parent": "",
+            "signature": "class BrandingError(ValueError)"
+          },
+          {
+            "kind": "class",
+            "name": "DerivedBrand",
+            "parent": "",
+            "signature": "class DerivedBrand"
+          },
+          {
+            "kind": "function",
+            "name": "as_json_ramps",
+            "parent": "DerivedBrand",
+            "signature": "as_json_ramps(self) -> tuple[dict[str, str], dict[str, str]]"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_hex",
+            "parent": "",
+            "signature": "normalise_hex(value: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "hex_to_oklch",
+            "parent": "",
+            "signature": "hex_to_oklch(value: str) -> tuple[float, float, float]"
+          },
+          {
+            "kind": "function",
+            "name": "oklch_to_hex",
+            "parent": "",
+            "signature": "oklch_to_hex(light: float, chroma: float, hue: float) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "relative_luminance",
+            "parent": "",
+            "signature": "relative_luminance(value: str) -> float"
+          },
+          {
+            "kind": "function",
+            "name": "contrast_ratio",
+            "parent": "",
+            "signature": "contrast_ratio(a: str, b: str) -> float"
+          },
+          {
+            "kind": "function",
+            "name": "derive_ramps",
+            "parent": "",
+            "signature": "derive_ramps(seed_hex: str) -> DerivedBrand"
+          },
+          {
+            "kind": "function",
+            "name": "ramp_to_channels",
+            "parent": "",
+            "signature": "ramp_to_channels(ramp: dict[str, str]) -> dict[str, str]"
+          }
+        ]
+      },
+      {
+        "path": "shared/config.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEFAULT_SECRET_KEY",
+            "parent": "",
+            "signature": "DEFAULT_SECRET_KEY = \"dev-insecure-change-me\""
+          },
+          {
+            "kind": "const",
+            "name": "MIN_SECRET_KEY_LENGTH",
+            "parent": "",
+            "signature": "MIN_SECRET_KEY_LENGTH = 32"
+          },
+          {
+            "kind": "const",
+            "name": "MIN_FERNET_KEY_LENGTH",
+            "parent": "",
+            "signature": "MIN_FERNET_KEY_LENGTH = 32"
+          },
+          {
+            "kind": "class",
+            "name": "Settings",
+            "parent": "",
+            "signature": "class Settings(BaseSettings)"
+          },
+          {
+            "kind": "function",
+            "name": "is_production",
+            "parent": "Settings",
+            "signature": "is_production(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "get_settings",
+            "parent": "",
+            "signature": "get_settings() -> Settings"
+          }
+        ]
+      },
+      {
+        "path": "shared/crypto.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "CryptoError",
+            "parent": "",
+            "signature": "class CryptoError(RuntimeError)"
+          },
+          {
+            "kind": "function",
+            "name": "coerce_fernet_key",
+            "parent": "",
+            "signature": "coerce_fernet_key(raw: str) -> bytes"
+          },
+          {
+            "kind": "function",
+            "name": "encrypt",
+            "parent": "",
+            "signature": "encrypt(plaintext: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "decrypt",
+            "parent": "",
+            "signature": "decrypt(token: str) -> str"
+          }
+        ]
+      },
+      {
+        "path": "shared/db.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "Base",
+            "parent": "",
+            "signature": "class Base(DeclarativeBase)"
+          },
+          {
+            "kind": "function",
+            "name": "get_session",
+            "parent": "",
+            "signature": "get_session() -> AsyncIterator[AsyncSession]"
+          }
+        ]
+      },
+      {
+        "path": "shared/group_models.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "GROUP_TYPES",
+            "parent": "",
+            "signature": "GROUP_TYPES = (\"m365\", \"security\", \"mail_security\", \"distribution\")"
+          },
+          {
+            "kind": "const",
+            "name": "GROUP_TYPE_LABELS",
+            "parent": "",
+            "signature": "GROUP_TYPE_LABELS ="
+          },
+          {
+            "kind": "const",
+            "name": "OWNER_TYPES",
+            "parent": "",
+            "signature": "OWNER_TYPES = frozenset({\"m365\", \"security\"})"
+          },
+          {
+            "kind": "class",
+            "name": "Group",
+            "parent": "",
+            "signature": "class Group(ObjectMixin, Base)"
+          },
+          {
+            "kind": "class",
+            "name": "GroupOwner",
+            "parent": "",
+            "signature": "class GroupOwner(ObjectMixin, Base)"
+          }
+        ]
+      },
+      {
+        "path": "shared/history.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEFAULT_RETENTION_WEEKS",
+            "parent": "",
+            "signature": "DEFAULT_RETENTION_WEEKS = 26"
+          },
+          {
+            "kind": "const",
+            "name": "MIN_RETENTION_WEEKS",
+            "parent": "",
+            "signature": "MIN_RETENTION_WEEKS = 4"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_RETENTION_WEEKS",
+            "parent": "",
+            "signature": "MAX_RETENTION_WEEKS = 260"
+          },
+          {
+            "kind": "const",
+            "name": "ADDED",
+            "parent": "",
+            "signature": "ADDED = \"added\""
+          },
+          {
+            "kind": "const",
+            "name": "REMOVED",
+            "parent": "",
+            "signature": "REMOVED = \"removed\""
+          },
+          {
+            "kind": "const",
+            "name": "CHANGED",
+            "parent": "",
+            "signature": "CHANGED = \"changed\""
+          },
+          {
+            "kind": "const",
+            "name": "CHANGES",
+            "parent": "",
+            "signature": "CHANGES = (ADDED, REMOVED, CHANGED)"
+          },
+          {
+            "kind": "function",
+            "name": "object_type",
+            "parent": "",
+            "signature": "object_type(model: Any) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "tracked_fields",
+            "parent": "",
+            "signature": "tracked_fields(model: Any) -> tuple[str, ...]"
+          },
+          {
+            "kind": "function",
+            "name": "tracked_models",
+            "parent": "",
+            "signature": "tracked_models() -> list[Any]"
+          },
+          {
+            "kind": "function",
+            "name": "object_key",
+            "parent": "",
+            "signature": "object_key(model: Any) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "format_object_id",
+            "parent": "",
+            "signature": "format_object_id(values: Sequence[Any]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "jsonable",
+            "parent": "",
+            "signature": "jsonable(value: Any) -> Any"
+          },
+          {
+            "kind": "class",
+            "name": "FieldChange",
+            "parent": "",
+            "signature": "class FieldChange"
+          },
+          {
+            "kind": "function",
+            "name": "retention_cutoff",
+            "parent": "",
+            "signature": "retention_cutoff(now: datetime, weeks: int) -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "clamp_retention",
+            "parent": "",
+            "signature": "clamp_retention(weeks: int | None) -> int"
+          },
+          {
+            "kind": "class",
+            "name": "Metric",
+            "parent": "",
+            "signature": "class Metric"
+          },
+          {
+            "kind": "function",
+            "name": "merge_metrics",
+            "parent": "",
+            "signature": "merge_metrics(metrics: Iterable[Metric]) -> list[Metric]"
+          },
+          {
+            "kind": "function",
+            "name": "change_metrics",
+            "parent": "",
+            "signature": "change_metrics(session: AsyncSession, run_id: int) -> list[Metric]"
+          }
+        ]
+      },
+      {
+        "path": "shared/history_models.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "ObjectMixin",
+            "parent": "",
+            "signature": "class ObjectMixin"
+          },
+          {
+            "kind": "class",
+            "name": "RunMetric",
+            "parent": "",
+            "signature": "class RunMetric(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "ObjectChange",
+            "parent": "",
+            "signature": "class ObjectChange(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "Principal",
+            "parent": "",
+            "signature": "class Principal(Base)"
+          }
+        ]
+      },
+      {
+        "path": "shared/migrate.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "upgrade_to_head",
+            "parent": "",
+            "signature": "upgrade_to_head() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "head_revisions",
+            "parent": "",
+            "signature": "head_revisions() -> frozenset[str]"
+          }
+        ]
+      },
+      {
+        "path": "shared/models.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "AppConfig",
+            "parent": "",
+            "signature": "class AppConfig(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectionRun",
+            "parent": "",
+            "signature": "class CollectionRun(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorRun",
+            "parent": "",
+            "signature": "class CollectorRun(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorState",
+            "parent": "",
+            "signature": "class CollectorState(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "AppUser",
+            "parent": "",
+            "signature": "class AppUser(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "BrandingAsset",
+            "parent": "",
+            "signature": "class BrandingAsset(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "Organisation",
+            "parent": "",
+            "signature": "class Organisation(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "VerifiedDomain",
+            "parent": "",
+            "signature": "class VerifiedDomain(Base)"
+          }
+        ]
+      },
+      {
+        "path": "shared/permissions.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "GRAPH_APP_ID",
+            "parent": "",
+            "signature": "GRAPH_APP_ID = \"00000003-0000-0000-c000-000000000000\""
+          },
+          {
+            "kind": "const",
+            "name": "MAX_PHASE",
+            "parent": "",
+            "signature": "MAX_PHASE = 7"
+          },
+          {
+            "kind": "const",
+            "name": "PHASE_TITLES",
+            "parent": "",
+            "signature": "PHASE_TITLES: dict[int, str] ="
+          },
+          {
+            "kind": "const",
+            "name": "PERMISSION_NAME_RE",
+            "parent": "",
+            "signature": "PERMISSION_NAME_RE = re.compile(r\"^[A-Z][A-Za-z]*(-[A-Z][A-Za-z]*)?(\\.[A-Z][A-Za-z]*)+$\")"
+          },
+          {
+            "kind": "class",
+            "name": "PlannedCollector",
+            "parent": "",
+            "signature": "class PlannedCollector"
+          },
+          {
+            "kind": "class",
+            "name": "Permission",
+            "parent": "",
+            "signature": "class Permission"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_search_region",
+            "parent": "",
+            "signature": "normalise_search_region(value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "for_phase",
+            "parent": "",
+            "signature": "for_phase(phase: int) -> list[Permission]"
+          },
+          {
+            "kind": "function",
+            "name": "required_up_to",
+            "parent": "",
+            "signature": "required_up_to(phase: int, *, resource: str | None = None) -> list[Permission]"
+          },
+          {
+            "kind": "function",
+            "name": "permissions_for",
+            "parent": "",
+            "signature": "permissions_for(collector_id: str, *, include_optional: bool = False) -> list[Permission]"
+          },
+          {
+            "kind": "function",
+            "name": "collector",
+            "parent": "",
+            "signature": "collector(collector_id: str) -> PlannedCollector | None"
+          },
+          {
+            "kind": "function",
+            "name": "granted_by",
+            "parent": "",
+            "signature": "granted_by(required: str, roles: list[str] | set[str]) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "is_granted",
+            "parent": "",
+            "signature": "is_granted(required: str, roles: list[str] | set[str]) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "collector_report",
+            "parent": "",
+            "signature": "collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "catalogue",
+            "parent": "",
+            "signature": "catalogue() -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "shared/principals.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "OBJECT_ID",
+            "parent": "",
+            "signature": "OBJECT_ID = \"object_id\""
+          },
+          {
+            "kind": "const",
+            "name": "UPN",
+            "parent": "",
+            "signature": "UPN = \"upn\""
+          },
+          {
+            "kind": "const",
+            "name": "SMTP",
+            "parent": "",
+            "signature": "SMTP = \"smtp\""
+          },
+          {
+            "kind": "const",
+            "name": "PROXY",
+            "parent": "",
+            "signature": "PROXY = \"proxy\""
+          },
+          {
+            "kind": "const",
+            "name": "ONEDRIVE_URL",
+            "parent": "",
+            "signature": "ONEDRIVE_URL = \"onedrive_url\""
+          },
+          {
+            "kind": "const",
+            "name": "KIND_PRIORITY",
+            "parent": "",
+            "signature": "KIND_PRIORITY = (OBJECT_ID, UPN, SMTP, PROXY, ONEDRIVE_URL)"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_object_id",
+            "parent": "",
+            "signature": "normalise_object_id(value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_upn",
+            "parent": "",
+            "signature": "normalise_upn(value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_email",
+            "parent": "",
+            "signature": "normalise_email(value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "smtp_proxy_addresses",
+            "parent": "",
+            "signature": "smtp_proxy_addresses(proxy_addresses: Iterable[str] | None) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "normalise_onedrive_url",
+            "parent": "",
+            "signature": "normalise_onedrive_url(value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "is_concealed",
+            "parent": "",
+            "signature": "is_concealed(value: str | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "classify",
+            "parent": "",
+            "signature": "classify(value: str | None) -> tuple[str, str] | None"
+          },
+          {
+            "kind": "function",
+            "name": "rows_from_user",
+            "parent": "",
+            "signature": "rows_from_user(user: Mapping[str, Any], *, source: str | None = \"entra.users\") -> list[dict]"
+          },
+          {
+            "kind": "function",
+            "name": "rows_from_group",
+            "parent": "",
+            "signature": "rows_from_group(group: Mapping[str, Any], *, source: str | None = \"entra.groups\") -> list[dict]"
+          },
+          {
+            "kind": "class",
+            "name": "ResolveResult",
+            "parent": "",
+            "signature": "class ResolveResult"
+          },
+          {
+            "kind": "function",
+            "name": "get",
+            "parent": "ResolveResult",
+            "signature": "get(self, value: str | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "lookup_candidates",
+            "parent": "",
+            "signature": "lookup_candidates(value: str | None) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "pick",
+            "parent": "",
+            "signature": "pick(matches: Sequence[tuple[str, str]]) -> str | None"
+          },
+          {
+            "kind": "class",
+            "name": "Resolver",
+            "parent": "",
+            "signature": "class Resolver"
+          },
+          {
+            "kind": "function",
+            "name": "resolve",
+            "parent": "Resolver",
+            "signature": "resolve(self, session: AsyncSession, values: Iterable[str | None]) -> dict[str, str]"
+          },
+          {
+            "kind": "function",
+            "name": "telemetry",
+            "parent": "Resolver",
+            "signature": "telemetry(self) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "shared/schedule_models.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "DEFAULT_DAY_OF_WEEK",
+            "parent": "",
+            "signature": "DEFAULT_DAY_OF_WEEK = 5"
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_TIME",
+            "parent": "",
+            "signature": "DEFAULT_TIME = \"01:00\""
+          },
+          {
+            "kind": "const",
+            "name": "REQUEST_STATUSES",
+            "parent": "",
+            "signature": "REQUEST_STATUSES = (\"queued\", \"running\", \"done\", \"failed\", \"cancelled\")"
+          },
+          {
+            "kind": "class",
+            "name": "RunRequest",
+            "parent": "",
+            "signature": "class RunRequest(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "RunSchedule",
+            "parent": "",
+            "signature": "class RunSchedule(Base)"
+          }
+        ]
+      },
+      {
+        "path": "shared/security.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "hash_password",
+            "parent": "",
+            "signature": "hash_password(password: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "verify_password",
+            "parent": "",
+            "signature": "verify_password(password: str, password_hash: str) -> bool"
+          }
+        ]
+      },
+      {
+        "path": "shared/setup_script.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "APP_DISPLAY_NAME",
+            "parent": "",
+            "signature": "APP_DISPLAY_NAME = \"M365 X-Ray\""
+          },
+          {
+            "kind": "function",
+            "name": "build_setup_script",
+            "parent": "",
+            "signature": "build_setup_script(phase: int = 1, redirect_uri: str | None = None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "users",
+            "parent": "",
+            "signature": "users(p) -> list[str]"
+          }
+        ]
+      },
+      {
+        "path": "shared/svg_safe.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "SVG_NS",
+            "parent": "",
+            "signature": "SVG_NS = \"http://www.w3.org/2000/svg\""
+          },
+          {
+            "kind": "const",
+            "name": "ALLOWED_TAGS",
+            "parent": "",
+            "signature": "ALLOWED_TAGS: frozenset[str] = frozenset("
+          },
+          {
+            "kind": "const",
+            "name": "FORBIDDEN_TAGS",
+            "parent": "",
+            "signature": "FORBIDDEN_TAGS: frozenset[str] = frozenset("
+          },
+          {
+            "kind": "class",
+            "name": "UnsafeSvgError",
+            "parent": "",
+            "signature": "class UnsafeSvgError(ValueError)"
+          },
+          {
+            "kind": "function",
+            "name": "sanitise_svg",
+            "parent": "",
+            "signature": "sanitise_svg(raw: bytes) -> bytes"
+          }
+        ]
+      },
+      {
+        "path": "shared/upsert.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "FIRST_SEEN",
+            "parent": "",
+            "signature": "FIRST_SEEN = \"first_seen_run_id\""
+          },
+          {
+            "kind": "const",
+            "name": "LAST_SEEN",
+            "parent": "",
+            "signature": "LAST_SEEN = \"last_seen_run_id\""
+          },
+          {
+            "kind": "const",
+            "name": "DELETED_AT",
+            "parent": "",
+            "signature": "DELETED_AT = \"deleted_at\""
+          },
+          {
+            "kind": "const",
+            "name": "UPDATED_AT",
+            "parent": "",
+            "signature": "UPDATED_AT = \"updated_at\""
+          },
+          {
+            "kind": "class",
+            "name": "UpsertCounts",
+            "parent": "",
+            "signature": "class UpsertCounts"
+          }
+        ]
+      },
+      {
+        "path": "shared/version.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "APP_VERSION",
+            "parent": "",
+            "signature": "APP_VERSION = \"0.1.0\""
+          },
+          {
+            "kind": "const",
+            "name": "BUILD_DATE",
+            "parent": "",
+            "signature": "BUILD_DATE = _stamp(\"BUILD_DATE\")"
+          },
+          {
+            "kind": "const",
+            "name": "BUILD_TIME",
+            "parent": "",
+            "signature": "BUILD_TIME = _stamp(\"BUILD_TIME\")"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/__init__.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_MODULES",
+            "parent": "",
+            "signature": "COLLECTOR_MODULES: list[str] = ["
+          },
+          {
+            "kind": "function",
+            "name": "load_collectors",
+            "parent": "",
+            "signature": "load_collectors() -> Registry"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/base.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "STATUSES",
+            "parent": "",
+            "signature": "STATUSES = (\"succeeded\", \"partial\", \"failed\", \"skipped\")"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorSkip",
+            "parent": "",
+            "signature": "class CollectorSkip(Exception)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorResult",
+            "parent": "",
+            "signature": "class CollectorResult"
+          },
+          {
+            "kind": "function",
+            "name": "add_counts",
+            "parent": "CollectorResult",
+            "signature": "add_counts(self, counts: UpsertCounts) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorContext",
+            "parent": "",
+            "signature": "class CollectorContext"
+          },
+          {
+            "kind": "function",
+            "name": "collector_id",
+            "parent": "CollectorContext",
+            "signature": "collector_id(self) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "add_items",
+            "parent": "CollectorContext",
+            "signature": "add_items(self, n: int = 1) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "save_checkpoint",
+            "parent": "CollectorContext",
+            "signature": "save_checkpoint(self, data: dict[str, Any]) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "set_delta_link",
+            "parent": "CollectorContext",
+            "signature": "set_delta_link(self, link: str | None) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "track",
+            "parent": "CollectorContext",
+            "signature": "track(self, model: Any, *, scope: dict[str, Any] | None = None) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "mark_deleted",
+            "parent": "CollectorContext",
+            "signature": "mark_deleted(self, model: Any, *, key: str, ids: list[Any]) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "skip",
+            "parent": "CollectorContext",
+            "signature": "skip(self, reason: str, *, setup_anchor: str | None = None) -> None"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/entra_groups.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"entra.groups\""
+          },
+          {
+            "kind": "const",
+            "name": "PERMISSION",
+            "parent": "",
+            "signature": "PERMISSION = \"Group.Read.All\""
+          },
+          {
+            "kind": "const",
+            "name": "SELECT_FIELDS",
+            "parent": "",
+            "signature": "SELECT_FIELDS = ("
+          },
+          {
+            "kind": "const",
+            "name": "SELECT",
+            "parent": "",
+            "signature": "SELECT = \",\".join(SELECT_FIELDS)"
+          },
+          {
+            "kind": "const",
+            "name": "SELECT_NO_LABELS",
+            "parent": "",
+            "signature": "SELECT_NO_LABELS = \",\".join(f for f in SELECT_FIELDS if f != \"assignedLabels\")"
+          },
+          {
+            "kind": "const",
+            "name": "OWNER_SELECT",
+            "parent": "",
+            "signature": "OWNER_SELECT = \"id,displayName,userPrincipalName\""
+          },
+          {
+            "kind": "const",
+            "name": "EVENTUAL",
+            "parent": "",
+            "signature": "EVENTUAL = {\"ConsistencyLevel\": \"eventual\"}"
+          },
+          {
+            "kind": "const",
+            "name": "ENGAGE_MARKER",
+            "parent": "",
+            "signature": "ENGAGE_MARKER = \"yammerprovisioning\""
+          },
+          {
+            "kind": "const",
+            "name": "DETAIL_PAGE",
+            "parent": "",
+            "signature": "DETAIL_PAGE = 100"
+          },
+          {
+            "kind": "const",
+            "name": "ENGAGE_URL",
+            "parent": "",
+            "signature": "ENGAGE_URL = f\"{GRAPH_BETA}/groups\""
+          },
+          {
+            "kind": "const",
+            "name": "ENGAGE_PARAMS",
+            "parent": "",
+            "signature": "ENGAGE_PARAMS ="
+          },
+          {
+            "kind": "class",
+            "name": "TransformError",
+            "parent": "",
+            "signature": "class TransformError(ValueError)"
+          },
+          {
+            "kind": "function",
+            "name": "classify_group",
+            "parent": "",
+            "signature": "classify_group(group_types: Any, mail_enabled: Any, security_enabled: Any) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "transform_group",
+            "parent": "",
+            "signature": "transform_group(item: dict[str, Any], *, engage_ids: frozenset[str] = frozenset()) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "owner_type",
+            "parent": "",
+            "signature": "owner_type(item: dict[str, Any]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "transform_owners",
+            "parent": "",
+            "signature": "transform_owners(group_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "odata_count",
+            "parent": "",
+            "signature": "odata_count(body: Any) -> int | None"
+          },
+          {
+            "kind": "function",
+            "name": "detail_requests",
+            "parent": "",
+            "signature": "detail_requests(group_id: str, *, owners: bool) -> list[BatchRequest]"
+          },
+          {
+            "kind": "class",
+            "name": "DetailOutcome",
+            "parent": "",
+            "signature": "class DetailOutcome"
+          },
+          {
+            "kind": "function",
+            "name": "collect_groups",
+            "parent": "",
+            "signature": "collect_groups(ctx: CollectorContext) -> CollectorResult"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/prereq.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "SETUP_GUIDE_PATH",
+            "parent": "",
+            "signature": "SETUP_GUIDE_PATH = \"/setup-guide\""
+          },
+          {
+            "kind": "const",
+            "name": "ANCHOR_CONNECTION",
+            "parent": "",
+            "signature": "ANCHOR_CONNECTION = \"connection\""
+          },
+          {
+            "kind": "const",
+            "name": "ANCHOR_PERMISSIONS",
+            "parent": "",
+            "signature": "ANCHOR_PERMISSIONS = \"permissions\""
+          },
+          {
+            "kind": "const",
+            "name": "ANCHOR_LICENCES",
+            "parent": "",
+            "signature": "ANCHOR_LICENCES = \"licences\""
+          },
+          {
+            "kind": "const",
+            "name": "ANCHOR_POWER_BI",
+            "parent": "",
+            "signature": "ANCHOR_POWER_BI = \"power-bi\""
+          },
+          {
+            "kind": "const",
+            "name": "ANCHOR_POWER_PLATFORM",
+            "parent": "",
+            "signature": "ANCHOR_POWER_PLATFORM = \"power-platform\""
+          },
+          {
+            "kind": "function",
+            "name": "setup_link",
+            "parent": "",
+            "signature": "setup_link(anchor: str | None) -> str | None"
+          },
+          {
+            "kind": "class",
+            "name": "Skip",
+            "parent": "",
+            "signature": "class Skip"
+          },
+          {
+            "kind": "function",
+            "name": "source_skip",
+            "parent": "",
+            "signature": "source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None"
+          },
+          {
+            "kind": "function",
+            "name": "has_permission",
+            "parent": "",
+            "signature": "has_permission(required: str, roles: set[str]) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "missing_permissions",
+            "parent": "",
+            "signature": "missing_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "permission_skip",
+            "parent": "",
+            "signature": "permission_skip(spec: CollectorSpec, roles: list[str] | set[str]) -> Skip | None"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/registry.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "collect_groups",
+            "parent": "",
+            "signature": "collect_groups(ctx: CollectorContext) -> CollectorResult: ..."
+          },
+          {
+            "kind": "const",
+            "name": "SOURCES",
+            "parent": "",
+            "signature": "SOURCES = frozenset({\"graph\", \"powerbi\", \"powerplatform\", \"reference\"})"
+          },
+          {
+            "kind": "const",
+            "name": "OPTIONAL_SOURCES",
+            "parent": "",
+            "signature": "OPTIONAL_SOURCES = frozenset({\"powerbi\", \"powerplatform\"})"
+          },
+          {
+            "kind": "const",
+            "name": "SCHEDULES",
+            "parent": "",
+            "signature": "SCHEDULES = frozenset({\"daily\", \"weekly\", \"fortnightly\", \"monthly\", \"off\"})"
+          },
+          {
+            "kind": "class",
+            "name": "RegistryError",
+            "parent": "",
+            "signature": "class RegistryError(ValueError)"
+          },
+          {
+            "kind": "class",
+            "name": "CollectorSpec",
+            "parent": "",
+            "signature": "class CollectorSpec"
+          },
+          {
+            "kind": "function",
+            "name": "optional",
+            "parent": "CollectorSpec",
+            "signature": "optional(self) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "Registry",
+            "parent": "",
+            "signature": "class Registry"
+          },
+          {
+            "kind": "function",
+            "name": "add",
+            "parent": "Registry",
+            "signature": "add(self, spec: CollectorSpec) -> CollectorSpec"
+          },
+          {
+            "kind": "function",
+            "name": "decorate",
+            "parent": "",
+            "signature": "decorate(func: CollectorFunc) -> CollectorFunc"
+          },
+          {
+            "kind": "function",
+            "name": "get",
+            "parent": "Registry",
+            "signature": "get(self, collector_id: str) -> CollectorSpec"
+          },
+          {
+            "kind": "function",
+            "name": "all",
+            "parent": "Registry",
+            "signature": "all(self) -> list[CollectorSpec]"
+          },
+          {
+            "kind": "function",
+            "name": "ids",
+            "parent": "Registry",
+            "signature": "ids(self) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "clear",
+            "parent": "Registry",
+            "signature": "clear(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "validate",
+            "parent": "Registry",
+            "signature": "validate(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "topo_order",
+            "parent": "Registry",
+            "signature": "topo_order(self, ids: Iterable[str]) -> list[CollectorSpec]"
+          },
+          {
+            "kind": "function",
+            "name": "collector",
+            "parent": "",
+            "signature": "collector(**kwargs: Any) -> Callable[[CollectorFunc], CollectorFunc]"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/runner.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "TRIGGERS",
+            "parent": "",
+            "signature": "TRIGGERS = (\"schedule\", \"manual\", \"single\")"
+          },
+          {
+            "kind": "const",
+            "name": "JOB_NAMES",
+            "parent": "",
+            "signature": "JOB_NAMES = {\"schedule\": \"scheduled\", \"manual\": \"manual\", \"single\": \"single\"}"
+          },
+          {
+            "kind": "const",
+            "name": "ADVISORY_LOCK_KEY",
+            "parent": "",
+            "signature": "ADVISORY_LOCK_KEY = 0x4D585205"
+          },
+          {
+            "kind": "class",
+            "name": "CollectionBusyError",
+            "parent": "",
+            "signature": "class CollectionBusyError(RuntimeError)"
+          },
+          {
+            "kind": "class",
+            "name": "UnknownCollectorError",
+            "parent": "",
+            "signature": "class UnknownCollectorError(KeyError)"
+          }
+        ]
+      },
+      {
+        "path": "worker/collectors/tenant_organisation.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"tenant.organisation\""
+          },
+          {
+            "kind": "const",
+            "name": "PERMISSION",
+            "parent": "",
+            "signature": "PERMISSION = \"Organization.Read.All\""
+          },
+          {
+            "kind": "const",
+            "name": "SELECT_FIELDS",
+            "parent": "",
+            "signature": "SELECT_FIELDS = ("
+          },
+          {
+            "kind": "const",
+            "name": "SELECT",
+            "parent": "",
+            "signature": "SELECT = \",\".join(SELECT_FIELDS)"
+          },
+          {
+            "kind": "class",
+            "name": "TransformError",
+            "parent": "",
+            "signature": "class TransformError(ValueError)"
+          },
+          {
+            "kind": "function",
+            "name": "parse_graph_datetime",
+            "parent": "",
+            "signature": "parse_graph_datetime(value: Any) -> datetime | None"
+          },
+          {
+            "kind": "function",
+            "name": "transform_domains",
+            "parent": "",
+            "signature": "transform_domains(tenant_id: str, domains: list[dict[str, Any]]) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "transform_organisation",
+            "parent": "",
+            "signature": "transform_organisation(org: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]] | None]"
+          },
+          {
+            "kind": "function",
+            "name": "collect_organisation",
+            "parent": "",
+            "signature": "collect_organisation(ctx: CollectorContext) -> CollectorResult"
+          }
+        ]
+      },
+      {
+        "path": "worker/connection.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "NotConfiguredError",
+            "parent": "",
+            "signature": "class NotConfiguredError(RuntimeError)"
+          },
+          {
+            "kind": "function",
+            "name": "build_graph_client",
+            "parent": "",
+            "signature": "build_graph_client(config: AppConfig) -> GraphClient"
+          },
+          {
+            "kind": "function",
+            "name": "token_roles",
+            "parent": "",
+            "signature": "token_roles(token: str) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "check_graph_connection",
+            "parent": "",
+            "signature": "check_graph_connection(config: AppConfig) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "worker/derive.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "DeriveContext",
+            "parent": "",
+            "signature": "class DeriveContext"
+          },
+          {
+            "kind": "function",
+            "name": "add_metric",
+            "parent": "DeriveContext",
+            "signature": "add_metric(self, metric: str, value: float, dimension: str = \"\") -> None"
+          },
+          {
+            "kind": "function",
+            "name": "add_metrics",
+            "parent": "DeriveContext",
+            "signature": "add_metrics(self, metrics: list[history.Metric]) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "DeriveStep",
+            "parent": "",
+            "signature": "class DeriveStep"
+          },
+          {
+            "kind": "function",
+            "name": "derive_step",
+            "parent": "",
+            "signature": "derive_step(name: str, *, order: int = 500) -> Callable[[StepFn], StepFn]"
+          },
+          {
+            "kind": "function",
+            "name": "wrap",
+            "parent": "",
+            "signature": "wrap(fn: StepFn) -> StepFn"
+          },
+          {
+            "kind": "function",
+            "name": "steps",
+            "parent": "",
+            "signature": "steps() -> list[DeriveStep]"
+          }
+        ]
+      },
+      {
+        "path": "worker/graph.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "GRAPH_HOST",
+            "parent": "",
+            "signature": "GRAPH_HOST = \"graph.microsoft.com\""
+          },
+          {
+            "kind": "const",
+            "name": "GRAPH_BASE",
+            "parent": "",
+            "signature": "GRAPH_BASE = \"https://graph.microsoft.com/v1.0\""
+          },
+          {
+            "kind": "const",
+            "name": "GRAPH_BETA",
+            "parent": "",
+            "signature": "GRAPH_BETA = \"https://graph.microsoft.com/beta\""
+          },
+          {
+            "kind": "const",
+            "name": "BATCH_LIMIT",
+            "parent": "",
+            "signature": "BATCH_LIMIT = 20"
+          },
+          {
+            "kind": "const",
+            "name": "HOST_CONCURRENCY",
+            "parent": "",
+            "signature": "HOST_CONCURRENCY: dict[str, int] ="
+          },
+          {
+            "kind": "const",
+            "name": "LICENCE_ERROR_CODES",
+            "parent": "",
+            "signature": "LICENCE_ERROR_CODES = frozenset("
+          },
+          {
+            "kind": "const",
+            "name": "DELTA_RESYNC_CODES",
+            "parent": "",
+            "signature": "DELTA_RESYNC_CODES = frozenset("
+          },
+          {
+            "kind": "class",
+            "name": "GraphError",
+            "parent": "",
+            "signature": "class GraphError(RuntimeError)"
+          },
+          {
+            "kind": "class",
+            "name": "GraphAuthError",
+            "parent": "",
+            "signature": "class GraphAuthError(GraphError)"
+          },
+          {
+            "kind": "class",
+            "name": "GraphPermissionError",
+            "parent": "",
+            "signature": "class GraphPermissionError(GraphError)"
+          },
+          {
+            "kind": "class",
+            "name": "GraphLicenceError",
+            "parent": "",
+            "signature": "class GraphLicenceError(GraphError)"
+          },
+          {
+            "kind": "class",
+            "name": "GraphThrottledError",
+            "parent": "",
+            "signature": "class GraphThrottledError(GraphError)"
+          },
+          {
+            "kind": "class",
+            "name": "GraphStats",
+            "parent": "",
+            "signature": "class GraphStats"
+          },
+          {
+            "kind": "function",
+            "name": "add_wait",
+            "parent": "GraphStats",
+            "signature": "add_wait(self, seconds: float) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "GraphAuth",
+            "parent": "",
+            "signature": "class GraphAuth"
+          },
+          {
+            "kind": "function",
+            "name": "token",
+            "parent": "GraphAuth",
+            "signature": "token(self, scopes: list[str] | None = None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "parse_retry_after",
+            "parent": "",
+            "signature": "parse_retry_after(value: str | None, *, now: datetime | None = None) -> float | None"
+          },
+          {
+            "kind": "function",
+            "name": "backoff_delay",
+            "parent": "",
+            "signature": "backoff_delay(attempt: int) -> float"
+          },
+          {
+            "kind": "function",
+            "name": "classify_error",
+            "parent": "",
+            "signature": "classify_error(status: int, body: Any, *, url: str = \"\") -> GraphError"
+          },
+          {
+            "kind": "function",
+            "name": "relative_graph_url",
+            "parent": "",
+            "signature": "relative_graph_url(url: str) -> str"
+          },
+          {
+            "kind": "class",
+            "name": "BatchRequest",
+            "parent": "",
+            "signature": "class BatchRequest"
+          },
+          {
+            "kind": "function",
+            "name": "to_json",
+            "parent": "BatchRequest",
+            "signature": "to_json(self, *, keep_depends_on: set[str] | None = None) -> dict[str, Any]"
+          },
+          {
+            "kind": "class",
+            "name": "BatchResponse",
+            "parent": "",
+            "signature": "class BatchResponse"
+          },
+          {
+            "kind": "function",
+            "name": "ok",
+            "parent": "BatchResponse",
+            "signature": "ok(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "header",
+            "parent": "BatchResponse",
+            "signature": "header(self, name: str) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "error",
+            "parent": "BatchResponse",
+            "signature": "error(self) -> GraphError"
+          },
+          {
+            "kind": "function",
+            "name": "find",
+            "parent": "",
+            "signature": "find(x: str) -> str"
+          },
+          {
+            "kind": "class",
+            "name": "HostGate",
+            "parent": "",
+            "signature": "class HostGate"
+          },
+          {
+            "kind": "function",
+            "name": "pause",
+            "parent": "HostGate",
+            "signature": "pause(self, seconds: float) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "remaining",
+            "parent": "HostGate",
+            "signature": "remaining(self) -> float"
+          },
+          {
+            "kind": "class",
+            "name": "DeltaSync",
+            "parent": "",
+            "signature": "class DeltaSync"
+          },
+          {
+            "kind": "function",
+            "name": "is_removed",
+            "parent": "",
+            "signature": "is_removed(item: dict[str, Any]) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "GraphClient",
+            "parent": "",
+            "signature": "class GraphClient"
+          },
+          {
+            "kind": "function",
+            "name": "aclose",
+            "parent": "GraphClient",
+            "signature": "aclose(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "acquire_token",
+            "parent": "GraphClient",
+            "signature": "acquire_token(self) -> str"
+          }
+        ]
+      },
+      {
+        "path": "worker/main.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main() -> None"
+          }
+        ]
+      },
+      {
+        "path": "worker/retention.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "BATCH",
+            "parent": "",
+            "signature": "BATCH = 20_000"
+          },
+          {
+            "kind": "function",
+            "name": "register_prunable",
+            "parent": "",
+            "signature": "register_prunable(model: Any, timestamp: str, id_column: str = \"id\") -> None"
+          },
+          {
+            "kind": "function",
+            "name": "retention_weeks",
+            "parent": "",
+            "signature": "retention_weeks(session: AsyncSession) -> int"
+          }
+        ]
+      },
+      {
+        "path": "worker/run.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "main",
+            "parent": "",
+            "signature": "main(argv: list[str] | None = None) -> int"
+          }
+        ]
+      },
+      {
+        "path": "worker/scheduler.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "SCHEDULE_CHOICES",
+            "parent": "",
+            "signature": "SCHEDULE_CHOICES = (\"daily\", \"weekly\", \"fortnightly\", \"monthly\", \"off\")"
+          },
+          {
+            "kind": "const",
+            "name": "DAY_NAMES",
+            "parent": "",
+            "signature": "DAY_NAMES = (\"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", \"Sunday\")"
+          },
+          {
+            "kind": "const",
+            "name": "MIN_GAP",
+            "parent": "",
+            "signature": "MIN_GAP = {\"fortnightly\": timedelta(days=13), \"monthly\": timedelta(days=27)}"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_ATTEMPTS",
+            "parent": "",
+            "signature": "MAX_ATTEMPTS = 3"
+          },
+          {
+            "kind": "const",
+            "name": "REQUEST_RETENTION",
+            "parent": "",
+            "signature": "REQUEST_RETENTION = timedelta(days=90)"
+          },
+          {
+            "kind": "function",
+            "name": "parse_time",
+            "parent": "",
+            "signature": "parse_time(value: str) -> tuple[int, int]"
+          },
+          {
+            "kind": "function",
+            "name": "tenant_zone",
+            "parent": "",
+            "signature": "tenant_zone(name: str | None) -> ZoneInfo"
+          },
+          {
+            "kind": "function",
+            "name": "effective_schedule",
+            "parent": "",
+            "signature": "effective_schedule(spec: CollectorSpec, state: CollectorState | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "runs_in_full_run",
+            "parent": "",
+            "signature": "runs_in_full_run(state: CollectorState | None) -> bool"
+          },
+          {
+            "kind": "class",
+            "name": "ScheduleSettings",
+            "parent": "",
+            "signature": "class ScheduleSettings"
+          },
+          {
+            "kind": "function",
+            "name": "fingerprint",
+            "parent": "ScheduleSettings",
+            "signature": "fingerprint(self) -> tuple[Any, ...]"
+          },
+          {
+            "kind": "function",
+            "name": "load_schedule",
+            "parent": "",
+            "signature": "load_schedule(session: AsyncSession) -> ScheduleSettings"
+          },
+          {
+            "kind": "class",
+            "name": "Claimed",
+            "parent": "",
+            "signature": "class Claimed"
+          },
+          {
+            "kind": "function",
+            "name": "claim_next",
+            "parent": "",
+            "signature": "claim_next(session_factory: async_sessionmaker[AsyncSession]) -> Claimed | None"
+          },
+          {
+            "kind": "function",
+            "name": "recover_interrupted",
+            "parent": "",
+            "signature": "recover_interrupted(session_factory: async_sessionmaker[AsyncSession]) -> int"
+          },
+          {
+            "kind": "class",
+            "name": "WorkerScheduler",
+            "parent": "",
+            "signature": "class WorkerScheduler"
+          },
+          {
+            "kind": "function",
+            "name": "refresh",
+            "parent": "WorkerScheduler",
+            "signature": "refresh(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "tick",
+            "parent": "WorkerScheduler",
+            "signature": "tick(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "queue_loop",
+            "parent": "WorkerScheduler",
+            "signature": "queue_loop(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "run",
+            "parent": "WorkerScheduler",
+            "signature": "run(self) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "stop",
+            "parent": "WorkerScheduler",
+            "signature": "stop(self) -> None"
+          }
+        ]
+      }
+    ]
+  },
+  "tests": [
+    "tests/conftest.py",
+    "tests/payloads/__init__.py",
+    "tests/payloads/framework/fakes.py",
+    "tests/payloads/graph.py",
+    "tests/test_access_roles.py",
+    "tests/test_admin_group.py",
+    "tests/test_auth.py",
+    "tests/test_branding_api.py",
+    "tests/test_branding_defaults_unchanged.py",
+    "tests/test_branding_ramp.py",
+    "tests/test_collector_registry.py",
+    "tests/test_collector_runner.py",
+    "tests/test_config_guard.py",
+    "tests/test_connection_errors.py",
+    "tests/test_crypto.py",
+    "tests/test_demo_data.py",
+    "tests/test_entra_groups_collector.py",
+    "tests/test_entra_groups_transform.py",
+    "tests/test_env_isolation.py",
+    "tests/test_graph_client.py",
+    "tests/test_groups_route.py",
+    "tests/test_hardening.py",
+    "tests/test_health.py",
+    "tests/test_history.py",
+    "tests/test_migrations.py",
+    "tests/test_models.py",
+    "tests/test_object_upsert.py",
+    "tests/test_oidc.py",
+    "tests/test_payload_helpers.py",
+    "tests/test_permission_coverage.py",
+    "tests/test_principals.py",
+    "tests/test_retention_setting.py",
+    "tests/test_run_controls_api.py",
+    "tests/test_run_history.py",
+    "tests/test_runner_advisory_lock.py",
+    "tests/test_scheduler.py",
+    "tests/test_scope.py",
+    "tests/test_session_checks.py",
+    "tests/test_setup.py",
+    "tests/test_static_cache.py",
+    "tests/test_svg_sanitise.py",
+    "tests/test_tenant_organisation_collector.py",
+    "tests/test_tenant_organisation_transform.py",
+    "tests/test_tenant_route.py",
+    "tests/test_upsert.py",
+    "tests/test_version.py",
+    "tests/test_wait_for_schema.py"
+  ],
+  "operations": [
+    ".dockerignore",
+    ".env.example",
+    ".gitea/workflows/ci.yml",
+    ".github/workflows/publish-images.yml",
+    ".github/workflows/tests.yml",
+    "Dockerfile",
+    "alembic/env.py",
+    "alembic/script.py.mako",
+    "alembic/versions/0001_platform_tables.py",
+    "alembic/versions/0002_four_role_groups.py",
+    "alembic/versions/0003_collector_framework.py",
+    "alembic/versions/0004_search_region.py",
+    "alembic/versions/0005_tenant_organisation.py",
+    "alembic/versions/0006_history_principals.py",
+    "alembic/versions/0007_scheduler.py",
+    "alembic/versions/0011_entra_groups.py",
+    "docker-compose.yml",
+    "install/docker/compose.yaml"
+  ],
+  "limitations": {
+    "unparsed_languages": [
+      "PowerShell",
+      "Shell"
+    ],
+    "excluded_dirs": [],
+    "code_map_truncated": true,
+    "code_map_symbols_capped": true,
+    "tracked_files_only": true
+  },
+  "generated": {
+    "source_commit": "cccc6c3e0765a1af48d9b74cc039d56bd7fed286",
+    "content_hash": "57ccb70702fc4acb",
+    "generator": "navgen"
+  }
+}

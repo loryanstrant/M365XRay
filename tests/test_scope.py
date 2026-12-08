@@ -1,7 +1,7 @@
 """The manager chain (api.scope): reporting lines, cycles, and the empty default.
 
-Uses a fake direct-reports provider; the real one reads ``users.manager_id``,
-which arrives with the phase 1 ``entra.users`` collector.
+Mostly uses a fake direct-reports provider; the real one reads
+``users.manager_id``, written by the ``entra.users`` collector (issue #14).
 """
 from __future__ import annotations
 
@@ -76,44 +76,24 @@ async def test_no_reports_and_no_identity(chart):
 
 
 async def test_default_provider_is_empty_until_users_are_collected(session):
-    """No ``users`` table in the models yet, so nobody manages anyone."""
+    """No users collected yet, so nobody manages anyone."""
     scope.set_provider(None)
-    from shared.db import Base
-
-    assert "users" not in Base.metadata.tables
     assert await scope.reporting_line(session, "ceo") == set()
     assert await scope.has_direct_reports(session, "ceo") is False
 
 
 async def test_default_provider_reads_users_manager_id(session):
-    """Once a ``users`` table with ``manager_id`` exists the default provider
-    uses it, and skips soft-deleted accounts."""
-    import sqlalchemy as sa
+    """The default provider reads ``users.manager_id`` (issue #14) and skips
+    soft-deleted accounts."""
+    from shared.models import User
 
-    from shared.db import Base, engine
-
-    users = sa.Table(
-        "users",
-        Base.metadata,
-        sa.Column("id", sa.Text, primary_key=True),
-        sa.Column("manager_id", sa.Text),
-        sa.Column("deleted_at", sa.DateTime(timezone=True)),
-    )
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(users.create)
-            await conn.execute(
-                users.insert(),
-                [
-                    {"id": "m", "manager_id": None, "deleted_at": None},
-                    {"id": "r1", "manager_id": "m", "deleted_at": None},
-                    {"id": "r2", "manager_id": "r1", "deleted_at": None},
-                    {"id": "gone", "manager_id": "m", "deleted_at": datetime(2026, 11, 1, tzinfo=timezone.utc)},
-                ],
-            )
-        assert await scope.reporting_line(session, "m") == {"r1", "r2"}
-        assert await scope.reporting_line(session, "m", direct_only=True) == {"r1"}
-    finally:
-        async with engine.begin() as conn:
-            await conn.run_sync(users.drop)
-        Base.metadata.remove(users)
+    scope.set_provider(None)
+    session.add_all([
+        User(id="m", manager_id=None),
+        User(id="r1", manager_id="m"),
+        User(id="r2", manager_id="r1"),
+        User(id="gone", manager_id="m", deleted_at=datetime(2026, 11, 1, tzinfo=timezone.utc)),
+    ])
+    await session.commit()
+    assert await scope.reporting_line(session, "m") == {"r1", "r2"}
+    assert await scope.reporting_line(session, "m", direct_only=True) == {"r1"}

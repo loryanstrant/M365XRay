@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#solutions/bookingBusinesses('ContosoITDesk%40contoso.com')/staffMembers",
+  "value": [
+    {"id": "8ee1c803-a1fa-406d-8259-7ab53233f148", "displayName": "Adele Vance", "emailAddress": "AdeleV@contoso.com", "role": "administrator", "membershipStatus": "active", "timeZone": "AUS Eastern Standard Time", "useBusinessHours": true, "availabilityIsAffectedByPersonalCalendar": true, "isEmailNotificationEnabled": true, "createdDateTime": "2024-03-01T01:10:00Z", "lastUpdatedDateTime": "2026-01-01T00:00:00Z", "workingHours": []},
+    {"id": "1c2b3a4d-0000-4000-8000-000000000002", "displayName": "Alex Wilber", "emailAddress": "AlexW@contoso.com", "role": "scheduler", "membershipStatus": "active", "useBusinessHours": false, "availabilityIsAffectedByPersonalCalendar": false, "isEmailNotificationEnabled": true},
+    {"id": "1c2b3a4d-0000-4000-8000-000000000003", "displayName": "Guest Helper", "emailAddress": "helper@fabrikam.example", "role": "externalGuest", "membershipStatus": "pendingAcceptance"}
+  ]
+}

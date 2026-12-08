@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "syncStateNotFound",
+    "message": "The sync state is not found or has expired."
+  }
+}

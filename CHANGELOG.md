@@ -15,6 +15,39 @@
   `licence_sku_ignores` (0009); demo data for all of them, including eight weeks of SKU trends.
   The Setup guide says the server needs outbound HTTPS to `download.microsoft.com` and
   `learn.microsoft.com`.
+- Add the `entra.devices` collector and the Devices page (#19). The collector reads every Entra
+  ID device (operating system and version, join type, managed, compliant, MDM, approximate last
+  sign-in, registration) with its registered owners and users, in one paged `$expand`
+  enumeration. Lists capped at 20 by `$expand` are re-read through `$batch`, with a fallback when
+  Graph refuses two expansions in one request. Tables `devices` and `device_owners` (migration
+  0012), daily by default, `Device.Read.All` only. The Devices page (admin) shows the inventory by
+  operating system, version, join type, MDM, managed and compliant, last sign-in bands (Active,
+  Stale, Dormant, Never signed in), the people with the most devices, and a filterable, server-paged
+  device list whose owners link to `/users/:id`. Demo data adds 191 fictional devices.
+- Add the `entra.users` collector (#14): every user and guest from `users/delta` with `$select`
+  (profile, account enabled, user type, guest state, manager via `manager@delta`, assigned
+  licences), then last sign-in dates from `users?$select=id,signInActivity` (page size 500).
+  The first run is a full delta round, checkpointed every five pages; later runs are incremental
+  from the stored deltaLink, and removed users are soft-deleted. Without `AuditLog.Read.All` or
+  Entra ID P1/P2 only the sign-in columns are skipped, with the reason in the run detail. New
+  tables `users` and `user_licences` (migration 0010); `principals` gets each user's object ID,
+  UPN, mail and SMTP proxy addresses; the change log tracks account enabled, department, job
+  title, manager and licences. New API: `GET /inventory/users` (filters, sort, paging) and
+  `GET /inventory/users/facets` for the adoption role; `GET /inventory/users/{id}`, `/manager`, `/direct-reports`
+  and `/changes` for the person, their reporting line and adoption. Demo data adds 120 members
+  and 9 guests with licences and sign-in dates. The manager role now works, because
+  `users.manager_id` exists.
+
+- Add the `bookings.businesses` collector and the Bookings page (#20). The collector lists every
+  Bookings calendar (splitting the 500-calendar list with `query=` when it comes back full),
+  reads each calendar's details and staff through `$batch`, and counts appointments over the
+  last 365 and next 90 days through `calendarView`, keeping the last and next appointment but
+  not the appointments themselves. New tables `bookings_businesses` and `bookings_staff`
+  (migration 0013), with demo data. The Bookings page shows calendars, staff and roles,
+  appointment counts, days since the last appointment as Active / Quiet / Dormant, and a naming
+  check: a calendar whose name contains the organisation name or an acronym set in the new
+  Settings card "Bookings naming check" is marked as named after the organisation.
+  `Bookings.Read.All` was already in the permission list and setup script.
 
 - Add the `entra.groups` collector (#17) and the Groups and Group pages (#18). The collector
   reads every group through `groups/delta` (full first round, then incremental) with type
