@@ -96,3 +96,66 @@ run the tests. Refresh deliberately, at least before each release.
 
 `frontend/package-lock.json` pins the front end; the image installs it with `npm ci`. Run
 `npm update` in `frontend/` to take updates.
+
+## CI
+
+Pull requests on Gitea run `.gitea/workflows/ci.yml` (Gitea Actions); the GitHub mirror runs the
+same jobs from `.github/workflows/tests.yml`. Keep the two in step. Three jobs:
+
+| Job | What it runs |
+|---|---|
+| `pytest` | Python 3.12, `pip install --require-hashes --no-deps -r requirements.lock` plus the test extras, then `pytest -q -m "not postgres"` (SQLite, no services) |
+| `migrations (postgres 16)` | A `postgres:16-alpine` service, then `pytest -q -m postgres` with `MXR_TEST_DATABASE_URL` set |
+| `types and build` | Node 22, `npm ci`, `npx tsc --noEmit`, `npm run build` in `frontend/` |
+
+Actions are pinned to commit SHAs. To move one forward, find the tag's commit with
+`git ls-remote https://github.com/actions/<name> <tag>` and update both workflow files.
+
+The migration test (`tests/test_migrations.py`, marker `postgres`) runs upgrade head → downgrade
+base → upgrade head and then `alembic check`, which fails if the models and the migrations have
+drifted apart. It is skipped unless `MXR_TEST_DATABASE_URL` is set, and it wipes that database, so
+point it only at a throwaway one:
+
+```
+docker network create mxr-migtest
+docker run -d --rm --name mxr-migtest-db --network mxr-migtest -e POSTGRES_PASSWORD=test postgres:16-alpine
+docker run --rm --network mxr-migtest -v "$PWD:/src:ro" python:3.12-slim sh -c \
+  "cp -r /src /app && cd /app && pip install -q --require-hashes --no-deps -r requirements.lock && \
+   pip install -q pytest pytest-asyncio aiosqlite asgi-lifespan && \
+   MXR_TEST_DATABASE_URL=postgresql+psycopg://postgres:test@mxr-migtest-db:5432/postgres pytest -q -m postgres"
+docker stop mxr-migtest-db && docker network rm mxr-migtest
+```
+
+Your local `.env` does not affect the tests: `tests/conftest.py` pins the settings that matter
+and switches `.env` reading off before any app module is imported
+(`tests/test_env_isolation.py` proves it).
+
+## Test fixtures
+
+`tests/payloads/graph.py` builds synthetic Microsoft Graph responses (all fictional, Contoso):
+
+| Builder | Gives you |
+|---|---|
+| `page(items, next_link=…, delta_link=…)`, `empty_page()` | One collection page |
+| `paged(items, url, page_size=…)` | Pages chained by `@odata.nextLink` (`$skiptoken`) |
+| `delta_pages(items, url, delta_token=…)`, `removed(id)` | A delta round ending in `@odata.deltaLink`; deleted objects |
+| `throttled(retry_after=…)`, `unavailable(retry_after=…)`, `forbidden()`, `not_found()`, `error(...)` | `429` / `503` / `403` / `404` responses with Graph's error body |
+| `batch_item`, `batch_throttled_item`, `batch_error_item`, `batch_response`, `batch_handler(fn)` | `$batch` responses with per-item status (partial batches) |
+
+`FakeGraph` serves those through `httpx.MockTransport`. Routes match on method, host and path
+(not the query), so a collection's first request and its `nextLink` follow-ups take the queued
+pages in order; an unscripted request fails the test.
+
+```python
+async def test_users_paging(graph_client, fake_graph):
+    fake_graph.add("GET", "/v1.0/users", *paged(users, f"{GRAPH_V1}/users", page_size=2))
+    fake_graph.add("GET", "/v1.0/groups", throttled(retry_after=3), empty_page())
+    ...
+    assert fake_graph.sleeps == [3.0]
+    fake_graph.assert_all_consumed()
+```
+
+Fixtures in `tests/conftest.py`: `fake_graph` (a fresh `FakeGraph`) and `graph_client` (a
+`worker.graph.GraphClient` with a static fake token, wired to `fake_graph`, whose `Retry-After`
+and backoff waits return at once and are recorded in `fake_graph.sleeps`). For other clients, pass
+`fake_graph.transport` or `fake_graph.client()` in place of a real `httpx.AsyncClient`.

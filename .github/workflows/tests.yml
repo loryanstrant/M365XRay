@@ -1,14 +1,10 @@
 name: Tests
 
-# Runs the checks that would otherwise only ever run on someone's laptop.
-#
-# Deliberately three steps and no linter. A linter gate can follow once the code
-# base has one clean run; a gate that is red on the day it lands is a gate
-# people learn to ignore.
-#
-# The tsc step is the one that earns its place: `npm run build` is only
-# `vite build`, which strips TypeScript types without checking them, so a type
-# error builds perfectly happily and ships.
+# The GitHub mirror's copy of .gitea/workflows/ci.yml (Gitea, the source of
+# truth, ignores this directory once .gitea/workflows exists). Same jobs, same
+# pins; the only difference is that GitHub runs jobs on the runner host, so the
+# migration job reaches Postgres on localhost instead of by service name. Keep
+# the two in step. Image publishing is a separate workflow (issue #2).
 
 on:
   pull_request:
@@ -25,7 +21,6 @@ jobs:
     name: pytest
     runs-on: ubuntu-latest
     steps:
-      # Actions are pinned to a commit, not a tag: a tag can be moved to other code.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -33,19 +28,64 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      # Runtime dependencies come from the hash-pinned lock file, exactly as the
+      # Runtime dependencies from the hash-pinned lock file, exactly as the
       # images get them. The test-only extras (pyproject [dev]) are not in the
-      # lock, so they are installed separately; pytest's pythonpath setting
-      # makes the project importable without installing it.
-      # No database service needed: tests/conftest.py forces SQLite into a temp
-      # file and disables the startup migration.
+      # lock; pytest's pythonpath setting makes the project importable without
+      # installing it. No database: tests/conftest.py forces SQLite.
       - name: Install
         run: |
-          pip install --require-hashes -r requirements.lock
+          pip install --require-hashes --no-deps -r requirements.lock
           pip install "pytest>=8.2" "pytest-asyncio>=0.23" "aiosqlite>=0.20" "asgi-lifespan>=2.1"
 
       - name: pytest
-        run: pytest -q
+        run: pytest -q -m "not postgres"
+
+  migrations:
+    name: migrations (postgres 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: mxr_test
+        # GitHub runs this job on the runner host, not in a container, so the
+        # service is reached through a published port on localhost.
+        ports:
+          - 5432:5432
+    env:
+      MXR_TEST_DATABASE_URL: postgresql+psycopg://postgres:test@localhost:5432/mxr_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install --require-hashes --no-deps -r requirements.lock
+          pip install "pytest>=8.2" "pytest-asyncio>=0.23" "aiosqlite>=0.20" "asgi-lifespan>=2.1"
+
+      # Not every runner waits for a service's health check, so wait here.
+      - name: Wait for Postgres
+        run: |
+          python - <<'EOF'
+          import os, time, psycopg
+          url = os.environ["MXR_TEST_DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+          for _ in range(60):
+              try:
+                  psycopg.connect(url, connect_timeout=2).close()
+                  break
+              except psycopg.OperationalError:
+                  time.sleep(1)
+          else:
+              raise SystemExit("Postgres did not become ready")
+          EOF
+
+      - name: Migration test
+        run: pytest -q -m postgres -rs
 
   frontend:
     name: types and build
