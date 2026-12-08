@@ -43,7 +43,7 @@ const PRIMARY_NAV: NavEntry[] = [
     label: "People",
     items: [
       { label: "Users", to: "/users", audience: "adoption" },
-      { label: "Guests", to: "/guests", audience: "adoption", ready: false },
+      { label: "Guests", to: "/guests", audience: "adoption" },
       { label: "Managers", to: "/managers", audience: "adoption", ready: false },
     ],
   },

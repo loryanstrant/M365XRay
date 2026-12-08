@@ -14,6 +14,7 @@ from asgi_lifespan import LifespanManager
 
 from api.auth import create_access_token
 from scripts.demo import seed_demo
+from scripts.demo.generators.users import GUESTS
 from shared.db import SessionLocal
 from shared.models import AppConfig, ObjectChange, User, UserLicence, CollectionRun
 
@@ -197,7 +198,7 @@ async def test_demo_users_seed_and_list(client):
         await seed_demo(s)
     r = await client.get("/inventory/users", headers=ADOPTION, params={"user_type": "guest"})
     body = r.json()
-    assert body["total"] == 9 and all(u["demo"] for u in body["items"])
+    assert body["total"] == GUESTS and all(u["demo"] for u in body["items"])
     r = await client.get("/inventory/users/facets", headers=ADOPTION)
     assert r.json()["totals"]["members"] == 120
     assert r.json()["sign_in_activity"]["available"] is True

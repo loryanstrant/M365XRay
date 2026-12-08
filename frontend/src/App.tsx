@@ -9,6 +9,7 @@ import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
+import GuestsPage from "./pages/GuestsPage";
 import BookingsPage from "./pages/BookingsPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -65,6 +66,8 @@ export default function App() {
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
+        {/* Guests (issue #16); its API is /inventory/guests. */}
+        <Route path="/guests" element={adoption(<GuestsPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />

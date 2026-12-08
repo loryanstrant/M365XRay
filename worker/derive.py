@@ -126,6 +126,11 @@ async def run_derive(
     session_factory: async_sessionmaker[AsyncSession], collection_run_id: int
 ) -> None:
     """Rebuild derived data for ``collection_run_id``, then prune history."""
+    # Collector modules register their own derive steps (e.g. guests.activity,
+    # issue #16); make sure they're imported whoever calls this.
+    from worker.collectors import load_collectors
+
+    load_collectors()
     async with session_factory() as session:
         run = await session.get(CollectionRun, collection_run_id)
         if run is None:

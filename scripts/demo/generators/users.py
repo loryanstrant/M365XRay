@@ -27,8 +27,11 @@ from shared.models import User, UserLicence
 DEMO_SKUS = {1: "Demo Enterprise E5", 2: "Demo Frontline F3", 3: "Demo Audio Conferencing"}
 #: A demo group the frontline licence is inherited from.
 DEMO_LICENCE_GROUP = demo_guid("group", 900)
-GUEST_DOMAINS = ["fabrikam-demo.example", "northwind-demo.example", "tailspin-demo.example"]
-GUESTS = 9
+GUEST_DOMAINS = ["fabrikam-demo.example", "northwind-demo.example", "tailspin-demo.example",
+                 "adatum-demo.example", "woodgrove-demo.example", "litware-demo.example",
+                 "proseware-demo.example"]
+#: Issue #16: enough guests for the Guests page's domain chart and every activity state.
+GUESTS = 42
 
 
 def _seen_at(ctx: DemoContext) -> datetime:
@@ -47,6 +50,23 @@ def _sign_ins(rng: random.Random, now: datetime) -> tuple[datetime | None, ...]:
         non = now - timedelta(minutes=5)
     ok = max(v for v in (last, non) if v is not None)
     return last, non, ok
+
+
+def _guest_sign_ins(rng: random.Random, now: datetime,
+                    invited: datetime) -> tuple[datetime | None, ...]:
+    """Guests: a spread of active, inactive, stale and never signed in (issue #16)."""
+    roll = rng.random()
+    if roll < 0.12:
+        return None, None, None
+    age = max(1, (now - invited).days)
+    if roll < 0.55:
+        days = rng.randint(0, min(age, 80))
+    elif roll < 0.8:
+        days = rng.randint(min(age, 95), max(min(age, 95), min(age, 360)))
+    else:
+        days = rng.randint(min(age, 370), max(min(age, 370), age))
+    last = now - timedelta(days=days, hours=rng.randint(0, 23))
+    return last, None, last
 
 
 def demo_users(rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
@@ -99,12 +119,14 @@ def demo_users(rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
             "_skus": skus,
         })
     for n in range(1, GUESTS + 1):
-        domain = GUEST_DOMAINS[(n - 1) % len(GUEST_DOMAINS)]
+        # Skewed towards the first few partners, like a real tenant.
+        domain = GUEST_DOMAINS[min(int(rng.random() ** 1.8 * len(GUEST_DOMAINS)),
+                                   len(GUEST_DOMAINS) - 1)]
         oid = demo_guid("user", 900 + n)
         mail = f"guest-{n:03d}@{domain}"
-        pending = n % 4 == 0
-        invited = ctx.now - timedelta(days=rng.randint(10, 700))
-        last, non, ok = (None, None, None) if pending else _sign_ins(rng, ctx.now)
+        pending = n % 7 == 0
+        invited = ctx.now - timedelta(days=rng.randint(10, 900))
+        last, non, ok = (None, None, None) if pending else _guest_sign_ins(rng, ctx.now, invited)
         rows.append({
             "id": oid,
             "user_principal_name": f"{mail.replace('@', '_')}#EXT#@{ctx.tenant.domain}",

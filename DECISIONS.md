@@ -2,6 +2,51 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Guests collector and page (issue #16)
+
+**Guests are read from `users`, not enumerated again.** `entra.users` already stores every
+guest with `externalUserState`, its change date, `creationType` and sign-in dates, so
+`entra.guests` only adds what Users can't get: sponsors (`GET /users/{id}/sponsors` through
+`$batch`). It depends on `entra.users` and walks the `users` table by object ID, 100 guests per
+checkpointed page. Learn matches the plan (v1.0, `User.Read.All`, users and groups returned), so
+no permission changes. *Lesson: when an earlier collector already holds the objects, fan out from
+the table rather than from Graph.*
+
+**Sponsors are re-read every run.** Sponsors aren't a `users/delta` property, so there's no cheap
+way to know which changed. `$expand=sponsors` on the user list might do it in one enumeration,
+but Learn documents it only on the single-user endpoint, so it isn't relied on (worth a live try).
+Weekly by default.
+
+**Activity state is derived, and rebuilt after every run.** The `guests.activity` derive step
+recomputes domain and state for every current guest whichever collectors ran, so a Users-only run
+moves the states on too. It lives in the collector module and `run_derive` now imports the
+collector modules first, so collector-owned derive steps always register. Thresholds are in
+`shared/thresholds.py` (90 / 365 days, `insights.md`).
+
+**Last *successful* sign-in, with a pre-2023 fallback.** `lastSignInDateTime` includes failed
+attempts, so a guest repeatedly failing to sign in would look active. The state uses
+`lastSuccessfulSignInDateTime`, which only exists from 1 December 2023 and isn't backfilled; when
+it's empty and the last attempt is older than that date, the attempt is the best evidence and is
+used. When sign-in activity wasn't collected at all (no P1/P2 or no `AuditLog.Read.All`) the state
+is **Not available**, not "Never signed in". *Lesson: absence of data isn't evidence of
+inactivity — give it its own state.*
+
+**Invited date is `createdDateTime`.** Graph has no invitation date on the user; for a guest
+created by invitation the object is created when the invitation is sent. The page shows it as
+"Invited" with the invitation state (Accepted / Invitation pending) beneath.
+
+**Two tables: `guests` and `user_sponsors`.** `user_sponsors` follows the data model's name;
+`guests` holds guest-only and derived columns keyed on the user ID, with `sponsor_count` NULL
+until sponsors have been read, so "no sponsor" and "not read yet" stay apart. The API lists from
+`users` left-joined to `guests`, so a guest Users has read but Guests hasn't still appears, with
+its state worked out on the fly.
+
+**API at `/inventory/guests`.** `/guests` is the SPA route; a test checks no API path claims it.
+`/inventory/guests/sponsored-by/{user_id}` is person-scoped (404 out of scope) for the User page's
+"Guests sponsored".
+
+**Demo guests: 9 → 42, over seven domains.** The domain chart and every activity state needed
+more than nine guests. Members are generated first, so their data is unchanged.
 ## 2026-12-09 — Users and User pages (issue #15)
 
 **CSV export is server-side and streamed.** `GET /inventory/users/export.csv` takes the list's
