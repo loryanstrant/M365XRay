@@ -39,6 +39,7 @@ the starting position, not a guarantee.
 | Setup scripts | `AzureAD` module | `AzureAD` deprecated; **MSOnline retired 30 May 2025**. Use Microsoft Graph PowerShell (`New-MgApplication`, `New-MgServicePrincipal`, `Add-MgApplicationPassword`, `New-MgServicePrincipalAppRoleAssignment`) |
 | Exchange | Graph only | EWS blocked from 1 Oct 2026, gone 1 Apr 2027 — never use it. Azure AD Graph retired 31 Aug 2025 |
 | Sensitivity labels on groups | — | `assignedLabels` needs P1 and `$select`; now covers cloud security groups too |
+| Group types and Viva Engage | `creationOptions` (beta) | Learn "Overview of groups" table: M365 = `groupTypes` has `Unified`; security = not mail-enabled, security-enabled; mail-enabled security = both; distribution = mail-enabled only. Dynamic distribution groups aren't in Graph. Viva Engage: v1.0 has only `resourceBehaviorOptions` (`YammerProvisioning`, groups before April 2019); newer ones carry it in beta `creationOptions` — Learn doesn't document either as the Engage marker (community answers only) ⚠ verify live. Checked 8 Dec 2026 |
 | Guest sponsors | — | `users/{id}/sponsors` v1.0, `User.Read.All` |
 | Search region | — | `region` is required for app-only search. Valid values are the Multi-Geo geography codes (APC, ARE, AUS, AUT, BRA, CAN, CHE, CHL, DEU, DNK, ESP, EUR, FRA, GBR, IDN, IND, ISR, ITA, JPN, KOR, MEX, MYS, NAM, NOR, NZL, POL, QAT, SWE, TWN, ZAF — checked 8 Dec 2026); the tenant's own is `siteCollection.dataLocationCode` |
 

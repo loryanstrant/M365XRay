@@ -1,0 +1,5 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#groups(id)",
+  "@odata.count": 1,
+  "value": [{"id": "11111111-0000-0000-0000-000000000001"}]
+}

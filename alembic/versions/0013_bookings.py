@@ -2,10 +2,10 @@
 
 Current-state tables for the ``bookings.businesses`` collector (issue #20), plus
 ``app_config.bookings_name_acronyms`` for the Bookings naming check set in
-Settings. Self-contained: the integrator re-chains ``down_revision`` at merge.
+Settings. Chained after 0011 (entra.groups); self-contained, so it re-chains easily.
 
 Revision ID: 0013
-Revises: 0007
+Revises: 0011
 Create Date: 2026-12-08
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0013"
-down_revision: str | None = "0007"
+down_revision: str | None = "0011"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

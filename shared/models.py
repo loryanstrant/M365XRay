@@ -270,4 +270,5 @@ class VerifiedDomain(Base):
 
 from shared.history_models import ObjectChange, ObjectMixin, Principal, RunMetric  # noqa: E402,F401  (issue #7)
 from shared.schedule_models import RunRequest, RunSchedule  # noqa: E402,F401  (issue #6)
+from shared.group_models import Group, GroupOwner  # noqa: E402,F401  (issue #17)
 from shared.bookings_models import BookingBusiness, BookingStaffMember  # noqa: E402,F401  (issue #20)

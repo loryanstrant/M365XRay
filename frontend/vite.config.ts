@@ -31,6 +31,7 @@ export default defineConfig({
       "/admin/": target,
       "/metrics": target,
       "/tenant/": target,
+      // Inventory read APIs (/inventory/groups …); the SPA owns /groups itself.
       "/inventory/": target,
       "/health": target,
     },

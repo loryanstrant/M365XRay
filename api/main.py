@@ -133,6 +133,7 @@ async def health() -> JSONResponse:
 def _register_routers() -> None:
     """Mount feature routers (kept in a function so imports stay lazy-free)."""
     from api.routers import admin, audience, auth, branding, metrics, runs, tenant
+    from api.routers import groups  # issue #18
 
     app.include_router(auth.router)
     app.include_router(admin.router)
@@ -143,6 +144,7 @@ def _register_routers() -> None:
     app.include_router(audience.manager_router)
     app.include_router(audience.adoption_router)
     app.include_router(tenant.router)
+    app.include_router(groups.router)  # issue #18
     from api.routers import bookings  # issue #20
 
     app.include_router(bookings.router)

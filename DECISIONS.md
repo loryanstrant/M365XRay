@@ -47,6 +47,50 @@ bookingAppointment resources). Differences from the plan:
   in `app_config.bookings_name_acronyms`, behind their own admin-only endpoint, so the card can't
   overwrite the connection settings. *Lesson: a check that depends on a setting is cheaper to
   compute on read than to keep in sync with the setting.*
+## 2026-12-08 — Collector `entra.groups` and the Groups pages (issues #17, #18)
+
+Checked on Microsoft Learn on 8 Dec 2026 (group-delta, group-list-owners, group-list-members,
+resources/group, resources/groups-overview, json-batching, aad-advanced-queries).
+
+- **Endpoints as planned, with three differences.** (1) Counts use `members?$count=true&$top=1`
+  and read `@odata.count`, not the `/$count` segment: the segment answers `text/plain`, and
+  json-batching doesn't say how a non-JSON body comes back inside `$batch`. (2) Owners are asked
+  for only for Microsoft 365 and cloud security groups: Learn says owners "are currently not
+  available in Microsoft Graph for groups that were created in Exchange, distribution groups, or
+  groups that are synchronized from an on-premises environment", so those calls would be wasted.
+  The group row carries `owners_supported` and the UI says why there are none. (3) Owners are
+  requested with `id,displayName,userPrincipalName` and stored by object ID with a name snapshot,
+  so the page reads well before `entra.users` exists. *Lesson: when an endpoint has a JSON and a
+  plain-text form, pick the JSON one for `$batch`.*
+- **Permissions.** Learn's least-privileged application permissions differ per endpoint
+  (`Group-NestingSupport.ReadWrite.All` is listed as least for groups/delta,
+  `GroupMember.Read.All` for owners, `GroupMember.ReadBasic.All` for members), but
+  `Group.Read.All` is listed as accepted for all three, so it stays the one permission the
+  setup script grants. No setup change.
+- **No dependency.** The plan had `entra.groups` depend on `entra.users`. The runner skips a
+  collector until its dependencies have succeeded, and groups reads no other collector's table
+  (owners are object IDs; links to `/users/:id` resolve when that page exists), so it has none
+  and can run first. *Lesson: declare a dependency only for data you read, not for data you
+  link to.*
+- **Delta plus a full detail pass.** Properties come from `groups/delta` (full first round,
+  incremental after). Membership changes don't show in a property-only delta, and selecting
+  `members` would pull every membership link on the first round (millions at 330,000 users), so
+  owners and counts are refreshed for every current group each run via `$batch`, 100 groups
+  (≤300 items) per page with a checkpoint after each page. A resumed run skips the delta round.
+  Only a full round sweeps groups; owners are replaced per group as they are read (an owner no
+  longer listed is soft-deleted), and owners of swept or `@removed` groups are soft-deleted
+  with them. Detail errors make the run *partial*, which keeps the old delta link.
+- **Sensitivity labels need Entra ID P1.** A licence error on the first delta page retries the
+  round without `assignedLabels`; the run detail says labels aren't available.
+- **Viva Engage is best effort.** v1.0 has no `creationOptions`; `resourceBehaviorOptions` only
+  marks groups created through Viva Engage before April 2019 (Microsoft Q&A, not Learn). The
+  collector also asks beta for `creationOptions/any(c:c eq 'YammerProvisioning')` IDs; if beta
+  refuses the filter it falls back to v1.0 and says so in the run detail. Needs a live check.
+- **API under `/inventory/groups`.** FastAPI routes win over the SPA fallback, so an API at
+  `/groups` would turn a refresh of the Groups page into a 401 JSON body. Read APIs for
+  inventory pages go under `/inventory/…`, and the Vite proxy forwards `/inventory/`. The list
+  is filtered, sorted and paged on the server. *Lesson: never give an API router the same
+  prefix as a client-side route.*
 
 ## 2026-12-08 — Front-end packages flagged by npm audit
 
