@@ -469,3 +469,149 @@ export interface DevicePage {
   page_size: number;
   items: DeviceRow[];
 }
+
+// --- overview and users by manager (issue #21) -------------------------------
+export interface TrendPoint {
+  run_id: number;
+  at: string | null;
+  value: number;
+}
+
+export interface OverviewCount {
+  value: number;
+  trend: TrendPoint[];
+}
+
+export interface OverviewGroupType {
+  group_type: string;
+  label: string;
+  count: number;
+}
+
+export interface OverviewChangeExample {
+  object_id: string;
+  change: "added" | "removed" | "changed";
+  name: string | null;
+  /** SPA route for the object, when it has a page. */
+  link: string | null;
+}
+
+export interface OverviewChange {
+  object_type: string;
+  label: string;
+  label_one: string;
+  run_id: number;
+  at: string | null;
+  added: number;
+  removed: number;
+  changed: number;
+  total: number;
+  fields: { field: string; label: string; count: number }[];
+  examples: OverviewChangeExample[];
+}
+
+export type FreshnessState = "current" | "stale" | "failed" | "skipped" | "never" | "off";
+
+export interface CollectorFreshness {
+  collector_id: string;
+  title: string;
+  phase: number;
+  schedule: string;
+  collected_at: string | null;
+  last_run_at: string | null;
+  last_run_status: string | null;
+  state: FreshnessState;
+  /** Admins only; null for everyone else. */
+  reason: string | null;
+  setup_link: string | null;
+}
+
+/** GET /metrics/overview (adoption). */
+export interface OverviewView {
+  kpis: {
+    members: OverviewCount;
+    guests: OverviewCount;
+    groups: OverviewCount & { by_type: OverviewGroupType[] };
+    teams: OverviewCount;
+    devices: OverviewCount;
+    licences: {
+      assigned: number;
+      enabled: number;
+      available: number;
+      utilisation: number | null;
+      trend: TrendPoint[];
+    };
+    bookings: OverviewCount & { published: number };
+  };
+  changes: OverviewChange[];
+  freshness: CollectorFreshness[];
+  generated_at: string;
+}
+
+/** The person fields /inventory/users and /inventory/managers share. */
+export interface PersonSummary {
+  id: string;
+  display_name: string | null;
+  user_principal_name: string | null;
+  mail: string | null;
+  user_type: string | null;
+  account_enabled: boolean | null;
+  job_title: string | null;
+  department: string | null;
+  company_name: string | null;
+  office_location: string | null;
+  country: string | null;
+  manager_id: string | null;
+  licence_count: number;
+  last_sign_in: string | null;
+  deleted: boolean;
+  demo: boolean;
+}
+
+/** GET /inventory/managers (adoption). */
+export interface ManagerList {
+  items: (PersonSummary & { direct_report_count: number })[];
+  total: number;
+}
+
+export type SignInState = "recent" | "idle" | "inactive" | "never" | "unknown";
+
+export interface TeamMember extends PersonSummary {
+  /** 1 = direct report. */
+  level: number;
+  reports_to: { id: string; display_name: string | null } | null;
+  direct_report_count: number;
+  licences: { sku_id: string; name: string | null }[];
+  sign_in_state: SignInState;
+  device_count: number;
+  devices: {
+    id: string;
+    display_name: string | null;
+    operating_system: string | null;
+    last_sign_in: string | null;
+  }[];
+}
+
+/** GET /inventory/managers/{id|me}/team (manager or adoption). */
+export interface TeamView {
+  manager: PersonSummary & { direct_report_count: number };
+  is_self: boolean;
+  /** The manager's own managers, top first (for a manager: down from themselves). */
+  chain: { id: string; display_name: string | null; job_title: string | null }[];
+  direct_only: boolean;
+  totals: {
+    people: number;
+    direct: number;
+    depth: number;
+    licensed: number;
+    signed_in_30_days: number;
+    with_devices: number;
+    devices: number;
+  };
+  items: TeamMember[];
+  total: number;
+  page: number;
+  page_size: number;
+  sign_in_activity: { available: boolean; reason: string | null };
+  freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
+}

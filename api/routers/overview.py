@@ -1,0 +1,213 @@
+"""``GET /metrics/overview`` (issue #21): the Overview page in one call.
+
+Adoption (admin implies adoption), gated at the router: the Overview is an
+organisation-wide inventory view (``docs/plan/insights.md`` → Page access).
+It returns only counts, never named people, so the device count is shown to
+adoption users even though the Devices page itself is admin only.
+
+* ``kpis`` — live counts (:func:`shared.overview.overview_counts`), each with a
+  trend series from ``run_metrics``;
+* ``changes`` — "changed since last run", per object type, from
+  ``object_changes``, with a few named examples;
+* ``freshness`` — one row per registered collector. The failure or skip reason
+  is for admins only: adoption users don't see Run history detail
+  (``docs/plan/access-model.md``).
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.auth import Roles, get_roles, require_adoption
+from api.runs import JOB_STATUS_STATE
+from shared import overview as ov
+from shared.db import get_session
+from shared.group_models import GROUP_TYPE_LABELS, GROUP_TYPES
+from shared.models import CollectorRun, CollectorState, ObjectChange
+
+router = APIRouter(prefix="/metrics", tags=["adoption"], dependencies=[Depends(require_adoption)])
+
+#: How many named examples each change type carries.
+EXAMPLES = 5
+
+
+def _iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
+
+
+def _kpis(metrics: list, series: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    groups = ov.dimensions(metrics, ov.GROUPS)
+    by_type = [{"group_type": t, "label": GROUP_TYPE_LABELS.get(t, t), "count": groups.get(t, 0)}
+               for t in GROUP_TYPES]
+    by_type += [{"group_type": t, "label": t.replace("_", " ").capitalize(), "count": n}
+                for t, n in sorted(groups.items()) if t not in GROUP_TYPES]
+    assigned = ov.metric_value(metrics, ov.LICENCES_ASSIGNED)
+    enabled = ov.metric_value(metrics, ov.LICENCES_ENABLED)
+    members = ov.metric_value(metrics, ov.USERS, "member")
+    guests = ov.metric_value(metrics, ov.USERS, "guest")
+    return {
+        "members": {"value": members, "trend": series["members"]},
+        "guests": {"value": guests, "trend": series["guests"]},
+        "groups": {"value": sum(groups.values()), "trend": series["groups"],
+                   "by_type": by_type},
+        "teams": {"value": ov.metric_value(metrics, ov.TEAMS), "trend": series["teams"]},
+        "devices": {"value": ov.metric_value(metrics, ov.DEVICES), "trend": series["devices"]},
+        "licences": {
+            "assigned": assigned, "enabled": enabled, "available": max(0, enabled - assigned),
+            "utilisation": round(assigned / enabled, 4) if enabled else None,
+            "trend": series["licences_assigned"],
+        },
+        "bookings": {"value": ov.metric_value(metrics, ov.BOOKINGS),
+                     "published": ov.metric_value(metrics, ov.BOOKINGS_PUBLISHED),
+                     "trend": series["bookings"]},
+    }
+
+
+def _name_lookup() -> dict[str, tuple[Any, Any, str | None]]:
+    """Object type → (model, name column, SPA link pattern)."""
+    from shared.bookings_models import BookingBusiness
+    from shared.device_models import Device
+    from shared.group_models import Group
+    from shared.licence_models import LicenceSku
+    from shared.user_models import User
+
+    return {
+        "user": (User, User.display_name, "/users/{id}"),
+        "group": (Group, Group.display_name, "/groups/{id}"),
+        "device": (Device, Device.display_name, None),
+        "licence_sku": (LicenceSku, LicenceSku.display_name, None),
+        "bookings_business": (BookingBusiness, BookingBusiness.display_name, None),
+    }
+
+
+async def _examples(session: AsyncSession, entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """A few named objects from one type's latest run, newest change first."""
+    lookup = _name_lookup().get(entry["object_type"])
+    if lookup is None:
+        return []
+    model, name_col, link = lookup
+    rows = (await session.execute(
+        select(ObjectChange.object_id, ObjectChange.change, func.max(ObjectChange.id))
+        .where(ObjectChange.object_type == entry["object_type"],
+               ObjectChange.run_id == entry["run_id"])
+        .group_by(ObjectChange.object_id, ObjectChange.change)
+        # Arrivals and departures first: they say more than a field edit.
+        .order_by(case((ObjectChange.change == "added", 0),
+                       (ObjectChange.change == "removed", 1), else_=2),
+                  func.max(ObjectChange.id).desc())
+        .limit(EXAMPLES)
+    )).all()
+    ids = {r[0] for r in rows}
+    pk = list(model.__table__.primary_key.columns)[0]
+    names = dict((await session.execute(select(pk, name_col).where(pk.in_(ids)))).all()) if ids else {}
+    return [{"object_id": oid, "change": change, "name": names.get(oid),
+             "link": link.format(id=oid) if link and oid in names else None}
+            for oid, change, _ in rows]
+
+
+#: Collector → (model, freshness column) for "data as of" when no run says so
+#: (demo data, or data loaded before run telemetry existed).
+def _data_tables() -> dict[str, Any]:
+    from shared.bookings_models import BookingBusiness
+    from shared.device_models import Device
+    from shared.group_models import Group
+    from shared.licence_models import LicenceSku, ReferenceProduct
+    from shared.models import Organisation
+    from shared.user_models import User
+
+    return {
+        "tenant.organisation": Organisation,
+        "entra.users": User,
+        "entra.groups": Group,
+        "entra.devices": Device,
+        "licences.skus": LicenceSku,
+        "reference.products": ReferenceProduct,
+        "bookings.businesses": BookingBusiness,
+    }
+
+
+async def _freshness(session: AsyncSession, roles: Roles, now: datetime) -> list[dict[str, Any]]:
+    from worker.collectors import load_collectors
+
+    specs = load_collectors().all()
+    latest_ids = select(func.max(CollectorRun.id)).group_by(CollectorRun.collector_id)
+    runs = {r.collector_id: r for r in (await session.scalars(
+        select(CollectorRun).where(CollectorRun.id.in_(latest_ids))
+    )).all()}
+    states = {s.collector_id: s for s in (await session.scalars(select(CollectorState))).all()}
+    tables = _data_tables()
+    out = []
+    for spec in specs:
+        run, state = runs.get(spec.id), states.get(spec.id)
+        model = tables.get(spec.id)
+        data_at = None
+        if model is not None:
+            q = select(func.max(model.updated_at))
+            if hasattr(model, "deleted_at"):
+                q = q.where(model.deleted_at.is_(None))
+            data_at = await session.scalar(q)
+        if data_at is not None and data_at.tzinfo is None:
+            data_at = data_at.replace(tzinfo=timezone.utc)
+        success = state.last_success_at if state else None
+        if success is not None and success.tzinfo is None:
+            success = success.replace(tzinfo=timezone.utc)
+        collected = max((v for v in (success, data_at) if v is not None), default=None)
+        status = JOB_STATUS_STATE.get(run.status, run.status) if run else None
+        schedule = (state.schedule_override if state and state.schedule_override
+                    else spec.default_schedule)
+        detail = run.detail if run is not None and isinstance(run.detail, dict) else {}
+        out.append({
+            "collector_id": spec.id,
+            "title": spec.title,
+            "phase": spec.phase,
+            "schedule": schedule,
+            "collected_at": _iso(collected),
+            "last_run_at": _iso(run.started_at) if run else None,
+            "last_run_status": status,
+            "state": ov.freshness_state(
+                collected_at=collected, last_run_status=status, schedule=schedule,
+                enabled=state.enabled if state else True, now=now,
+            ),
+            # Run history detail is for admins (docs/plan/access-model.md).
+            "reason": ((run.skip_reason or run.error) if run else None) if roles.is_admin else None,
+            "setup_link": detail.get("setup_link") if roles.is_admin else None,
+        })
+    return out
+
+
+async def overview_view(
+    session: AsyncSession, roles: Roles, *, now: datetime | None = None
+) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    metrics = await ov.overview_counts(session)
+    series = await ov.series(session)
+    counts, run_times = await ov.change_counts(session)
+    changes = ov.summarise_changes(counts, run_times)
+    for entry in changes:
+        entry["examples"] = await _examples(session, entry)
+    return {
+        "kpis": _kpis(metrics, series),
+        "changes": changes,
+        "freshness": await _freshness(session, roles, now),
+        "generated_at": _iso(now),
+    }
+
+
+@router.get("/overview")
+async def get_overview(
+    roles: Roles = Depends(get_roles),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Inventory KPIs with trends, changes since the last run, and data freshness."""
+    return await overview_view(session, roles)
+
+
+__all__ = ["overview_view", "router"]

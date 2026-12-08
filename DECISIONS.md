@@ -2,6 +2,49 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Overview and Users by manager (issue #21)
+
+**No new endpoint, permission or migration.** Both pages read tables the phase 1 collectors already
+fill (`users`, `user_licences`, `groups`, `devices`, `device_owners`, `licence_skus`,
+`bookings_businesses`) and the history tables (`run_metrics`, `object_changes`). Nothing to check on
+Microsoft Learn; the setup guide and permission list are unchanged.
+*Lesson: a page built on collected data adds no Graph surface; say so rather than re-verify.*
+
+**The KPI and its sparkline come from one function.** `shared.overview.overview_counts` gives the
+live figure and is also what the new derive step `metrics.overview` writes to `run_metrics`, so the
+tile and the last point of its trend can't disagree. Runs from before the step existed have no
+`overview.*` metrics; for groups, devices and Bookings the generic `objects.current` count stands in,
+and a run with neither is a gap, not a zero. Licences use the Licences page's own rule (not ignored,
+not tenant-wide, not inactive). *Lesson: when a number appears live and as history, derive both from
+one function.*
+
+**Guests come from `users.user_type`.** The guests collector (#16) adds guest detail, not a second
+list of people, and its tables may not exist yet; `user_type` is collected by `entra.users` for
+everyone. A null `user_type` counts as a member.
+
+**"Changed since last run" is per object type.** A one-collector run (Run Devices, say) would hide
+every other type's changes if the summary used only the latest run. Each type shows its own latest
+change-recording run, with that run's date, so the summary stays honest after partial runs.
+
+**Devices: the count is adoption, the list is admin.** The Overview is an adoption page and shows
+only an aggregate device count; the Devices page, which names devices and owners, stays admin only.
+On Users by manager a manager sees the devices of people in their own line: devices are part of the
+*Person* footprint, which a manager sees for their reporting line (access-model.md).
+
+**Users by manager: a manager may open lines below them.** `/inventory/managers/{id}/team` is gated
+by `require_manager` (manager or adoption). Adoption opens anyone's line; a manager opens their own
+(`me`) and that of anyone inside it, so they can drill down; anything else is 404. The upward chain
+above the shown manager stops at the caller for managers, so nobody sees above themselves. The list
+of all managers (`/inventory/managers`) is adoption only. Freshness reasons (errors and skip reasons)
+are admin only, because adoption users don't see Run history detail.
+
+**The line is walked level by level with names, and only the page is loaded.** At 330,000 users a
+chief executive's line is the whole tenant. The walk reads `(id, display_name, manager_id)` one level
+at a time in chunks of 500 IDs (SQLite's variable limit), orders by level then name, and loads full
+rows, licences and devices only for the requested page. Line totals (licensed, signed in within 30
+days, with devices) are chunked queries over the IDs.
+*Lesson: page the expensive part, not the cheap one — IDs and names for a whole line are cheap.*
+
 ## 2026-12-08 — Licences: reference.products and licences.skus (issues #12, #13)
 
 **Checked on Microsoft Learn 8 Dec 2026.** `GET /v1.0/subscribedSkus` supports only `$select` (no

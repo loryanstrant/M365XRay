@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Add the Overview's first cut and **Users by manager** (#21). The Overview now shows KPIs for
+  users, guests (from `users.user_type`), groups (with Teams and a by-type split), devices,
+  licences assigned / available and Bookings calendars, each with a trend sparkline; a
+  **Changed since last run** summary from `object_changes` (per object type, the latest run's
+  added / removed / changed counts, the fields that changed and a few named examples linking to
+  `/users/:id` and `/groups/:id`); and **Data freshness** for every collector (● Current,
+  ◐ Stale, ○ Last run failed / skipped, ◇ Not collected yet, – Turned off; the reason is shown to
+  admins only). A new derive step `metrics.overview` writes `overview.*` run metrics after every
+  run; older runs fall back to `objects.current`. New read APIs: `GET /metrics/overview`
+  (adoption), `GET /inventory/managers` (adoption) and `GET /inventory/managers/{id|me}/team`
+  (managers for their own line and the lines below them, adoption for anyone; 404 out of scope).
+  The **Users by manager** page (`/managers`, People → Users by manager) lists a manager's
+  reporting line level by level, with a direct-reports-only toggle, search and paging, showing
+  job, department, licences, last sign-in (shape and word) and devices for each person. Demo data
+  adds eight weeks of overview metrics and a change log for the last two demo runs. No migration
+  and no new permission.
 - Add the Licences page and its two collectors (#12, #13). **Licence product names**
   (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
   last good copy when a download fails or isn't the CSV; if the CSV's link moves it follows the

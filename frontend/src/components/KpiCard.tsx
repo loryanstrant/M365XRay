@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import InfoTip from "./InfoTip";
 
 export default function KpiCard({
@@ -5,12 +6,15 @@ export default function KpiCard({
   value,
   hint,
   info,
+  footer,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   /** What the figure means and how it is worked out, behind an "i". */
   info?: string;
+  /** Optional content under the hint, such as a trend sparkline. */
+  footer?: ReactNode;
 }) {
   return (
     // Only the glow is clipped: clipping the card itself would cut off the
@@ -34,6 +38,7 @@ export default function KpiCard({
       <div className="mt-1 min-h-[1rem] text-xs text-slate-400 dark:text-slate-500">
         {hint}
       </div>
+      {footer && <div className="mt-3">{footer}</div>}
     </div>
   );
 }

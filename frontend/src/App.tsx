@@ -10,6 +10,7 @@ import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import BookingsPage from "./pages/BookingsPage";
+import UsersByManagerPage from "./pages/UsersByManagerPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
@@ -63,6 +64,11 @@ export default function App() {
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
+        {/* Users by manager (issue #21): managers see their own line, adoption any. */}
+        <Route
+          path="/managers"
+          element={only(user.is_manager || user.is_adoption, <UsersByManagerPage />)}
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>
