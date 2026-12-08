@@ -14,6 +14,7 @@ from asgi_lifespan import LifespanManager
 
 from api.auth import create_access_token
 from scripts.demo import seed_demo
+from scripts.demo.generators.users import GUESTS
 from shared.db import SessionLocal
 from shared.models import AppConfig, ObjectChange, User, UserLicence, CollectionRun
 
@@ -197,7 +198,7 @@ async def test_demo_users_seed_and_list(client):
         await seed_demo(s)
     r = await client.get("/inventory/users", headers=ADOPTION, params={"user_type": "guest"})
     body = r.json()
-    assert body["total"] == 9 and all(u["demo"] for u in body["items"])
+    assert body["total"] == GUESTS and all(u["demo"] for u in body["items"])
     r = await client.get("/inventory/users/facets", headers=ADOPTION)
     assert r.json()["totals"]["members"] == 120
     assert r.json()["sign_in_activity"]["available"] is True
@@ -226,3 +227,85 @@ async def test_local_admin_opens_any_user_and_local_viewer_sees_nobody(client):
     assert (await client.get("/inventory/users", headers=admin)).status_code == 200
     assert (await client.get(f"/inventory/users/{MGR}", headers=viewer)).status_code == 404
     assert (await client.get("/inventory/users", headers=viewer)).status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# Users page (issue #15): office and sign-in band filters, CSV export, owned groups
+# ---------------------------------------------------------------------------
+async def test_office_and_sign_in_band_filters(client):
+    await _seed()
+    async with SessionLocal() as s:
+        (await s.get(User, CEO)).office_location = "Sydney"
+        await s.commit()
+
+    async def ids(**params):
+        r = await client.get("/inventory/users", headers=ADOPTION, params=params)
+        assert r.status_code == 200, r.text
+        return {u["id"] for u in r.json()["items"]}
+
+    assert await ids(office_location="Sydney") == {CEO}
+    assert await ids(sign_in_band="0-30") == {CEO}
+    assert await ids(sign_in_band="181-365") == {MGR}
+    assert await ids(sign_in_band="31-90") == set()
+    assert await ids(sign_in_band="never") == {STAFF}
+    # Users without collected sign-in data are in no band.
+    assert OTHER not in await ids(sign_in_band="365+")
+    r = await client.get("/inventory/users", headers=ADOPTION, params={"sign_in_band": "bogus"})
+    assert r.status_code == 422
+    r = await client.get("/inventory/users/facets", headers=ADOPTION)
+    assert {"value": "Sydney", "count": 1} in r.json()["offices"]
+
+
+async def test_csv_export_is_adoption_only_and_filtered(client):
+    await _seed()
+    assert (await client.get("/inventory/users/export.csv")).status_code == 401
+    assert (await client.get("/inventory/users/export.csv", headers=_as(MGR))).status_code == 403
+    r = await client.get("/inventory/users/export.csv", headers=ADOPTION,
+                         params={"department": "Sales"})
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "attachment" in r.headers["content-disposition"]
+    text = r.content.decode("utf-8-sig")
+    lines = text.strip().split("\r\n")
+    assert lines[0].startswith("Display name,User principal name")
+    assert lines[0].endswith(",Licences")
+    # Sales: Adele isn't (Executive); Ben and Chloe are; the deleted user isn't.
+    assert [ln.split(",")[0] for ln in lines[1:]] == ["Ben Walters", "Chloe Smith"]
+    r = await client.get("/inventory/users/export.csv", headers=ADOPTION, params={"licensed": True})
+    rows = r.content.decode("utf-8-sig").strip().split("\r\n")
+    assert len(rows) == 2 and rows[1].endswith(E5)  # no licence_skus name: the SKU ID
+
+
+def test_csv_cells_are_safe_for_spreadsheets():
+    from api.routers.users import csv_cell, csv_rows
+
+    assert csv_cell(None) == "" and csv_cell(True) == "Yes" and csv_cell(False) == "No"
+    assert csv_cell("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert csv_cell("@cmd") == "'@cmd" and csv_cell("+1") == "'+1"
+    out = csv_rows([{"id": "x", "display_name": 'A, "B"'}], {"x": ["E5", "Copilot"]})
+    assert out.startswith('"A, ""B"""') and out.endswith("E5; Copilot\r\n")
+
+
+async def test_user_detail_lists_owned_groups(client):
+    from shared.group_models import Group, GroupOwner
+
+    await _seed()
+    async with SessionLocal() as s:
+        s.add_all([
+            Group(id="g1", display_name="Sales team", group_type="m365", is_team=True,
+                  first_seen_run_id=1, last_seen_run_id=1),
+            Group(id="g2", display_name="Old group", group_type="security", deleted_at=NOW,
+                  first_seen_run_id=1, last_seen_run_id=1),
+        ])
+        await s.flush()
+        s.add_all([
+            GroupOwner(group_id="g1", principal_id=MGR, principal_type="user",
+                       first_seen_run_id=1, last_seen_run_id=1),
+            GroupOwner(group_id="g2", principal_id=MGR, principal_type="user",
+                       first_seen_run_id=1, last_seen_run_id=1),
+        ])
+        await s.commit()
+    r = await client.get(f"/inventory/users/{MGR}", headers=ADOPTION)
+    assert [g["display_name"] for g in r.json()["owned_groups"]] == ["Sales team"]
+    r = await client.get(f"/inventory/users/{CEO}", headers=ADOPTION)
+    assert r.json()["owned_groups"] == []

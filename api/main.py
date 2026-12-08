@@ -166,6 +166,11 @@ def _register_routers() -> None:
     app.include_router(overview.router)
     app.include_router(managers.router)
     app.include_router(managers.team_router)
+    from api.routers import guests  # issue #16: /inventory/guests (never /guests, a SPA route)
+
+    # The adoption list routes first, so /summary is never read as a path parameter.
+    app.include_router(guests.router)
+    app.include_router(guests.person_router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

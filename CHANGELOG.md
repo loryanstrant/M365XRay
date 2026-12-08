@@ -18,6 +18,27 @@
   job, department, licences, last sign-in (shape and word) and devices for each person. Demo data
   adds eight weeks of overview metrics and a change log for the last two demo runs. No migration
   and no new permission.
+- Add the `entra.guests` collector and the Guests page (#16). The collector reads each guest's
+  sponsors (users and groups) with `GET /v1.0/users/{id}/sponsors` through `$batch`, 100 guests
+  per checkpointed page, from the guests `entra.users` already collected (`User.Read.All`, weekly,
+  depends on Users). Each guest gets a home domain and a derived activity state — ◇ Never signed
+  in, ● Active (< 90 days), ◐ Inactive (< 365), ○ Stale (≥ 365), or ? Not available without
+  sign-in data — rebuilt for every guest by a new `guests.activity` derive step after every run,
+  with `guests.*` run metrics. New tables `guests` and `user_sponsors` (migration 0014). New API
+  for adoption: `GET /inventory/guests` (filters, sort, paging) and `/inventory/guests/summary`;
+  person-scoped `GET /inventory/guests/sponsored-by/{user_id}`. The Guests page shows KPIs,
+  activity, a guests-by-domain chart and the list (domain, sponsor, invited date, last successful
+  sign-in, activity), with guests and sponsors linking to `/users/:id` and group sponsors to
+  `/groups/:id`. Demo data now has 42 guests over seven `.example` domains, with sponsors.
+- Add the Users and User pages (#15). Users lists every user and guest with search and filters
+  for type, department, company, country, office, licence, account enabled and last sign-in band
+  (0–30, 31–90, 91–180, 181–365, 365+ days, never), sortable columns, KPIs and Export CSV. The
+  User page shows the identity card, manager and direct reports as links, licences (friendly
+  names once the Licences collector has run), and groups owned and recent changes when there are
+  any. Both are for the adoption and admin roles. API additions: `office_location` and
+  `sign_in_band` filters, `offices` in the facets, `owned_groups` on one user, and
+  `GET /inventory/users/export.csv`.
+
 - Add the Licences page and its two collectors (#12, #13). **Licence product names**
   (`reference.products`, monthly, no permission) downloads Microsoft's licensing CSV and keeps the
   last good copy when a download fails or isn't the CSV; if the CSV's link moves it follows the

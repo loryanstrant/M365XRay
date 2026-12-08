@@ -11,3 +11,9 @@ from __future__ import annotations
 DEVICE_ACTIVE_DAYS = 90
 #: Older than ``DEVICE_ACTIVE_DAYS`` but newer than this is **Stale**; older is **Dormant**.
 DEVICE_STALE_DAYS = 365
+
+# --- Guests (entra.guests, issue #16) --------------------------------------
+#: A guest whose last successful sign-in is newer than this is **Active**.
+GUEST_ACTIVE_DAYS = 90
+#: Older than ``GUEST_ACTIVE_DAYS`` but newer than this is **Inactive**; older is **Stale**.
+GUEST_STALE_DAYS = 365
