@@ -1,0 +1,40 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#groups(id,displayName)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/groups/delta?$skiptoken=page2",
+  "value": [
+    {
+      "id": "11111111-0000-0000-0000-000000000001",
+      "displayName": "Contoso Marketing",
+      "description": "Marketing team",
+      "mail": "marketing@contoso.com",
+      "mailNickname": "marketing",
+      "mailEnabled": true,
+      "securityEnabled": false,
+      "groupTypes": ["Unified"],
+      "visibility": "Private",
+      "resourceProvisioningOptions": ["Team"],
+      "resourceBehaviorOptions": [],
+      "createdDateTime": "2021-03-04T05:06:07Z",
+      "expirationDateTime": "2027-03-04T05:06:07Z",
+      "renewedDateTime": "2026-03-04T05:06:07Z",
+      "proxyAddresses": ["SMTP:marketing@contoso.com", "smtp:mkt@contoso.com"],
+      "assignedLabels": [{"labelId": "aaaaaaaa-0000-0000-0000-000000000001", "displayName": "Confidential"}],
+      "isAssignableToRole": null,
+      "onPremisesSyncEnabled": null
+    },
+    {
+      "id": "11111111-0000-0000-0000-000000000002",
+      "displayName": "All employees",
+      "mailEnabled": false,
+      "securityEnabled": true,
+      "groupTypes": ["DynamicMembership"],
+      "membershipRule": "(user.userType -eq \"Member\")",
+      "membershipRuleProcessingState": "On",
+      "visibility": null,
+      "resourceProvisioningOptions": [],
+      "createdDateTime": "2020-01-01T00:00:00.1234567Z",
+      "assignedLabels": [],
+      "isAssignableToRole": false
+    }
+  ]
+}

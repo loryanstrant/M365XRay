@@ -1,0 +1,107 @@
+// Types for the Groups inventory (issues #17 / #18). Kept out of types.ts so
+// parallel sessions adding other domains don't conflict on one file.
+
+export type GroupType = "m365" | "security" | "mail_security" | "distribution";
+
+export const GROUP_TYPE_LABEL: Record<GroupType, string> = {
+  m365: "Microsoft 365",
+  security: "Security",
+  mail_security: "Mail-enabled security",
+  distribution: "Distribution",
+};
+
+/** Graph doesn't return owners for these; Exchange manages them. */
+export const OWNERS_NOT_SUPPORTED_NOTE =
+  "Microsoft Graph doesn't return owners for distribution and mail-enabled security groups; they're managed in Exchange.";
+
+export interface GroupFreshness {
+  collected_at: string | null;
+  last_success_at: string | null;
+  last_run_at: string | null;
+  last_run_status: string | null;
+  last_run_reason: string | null;
+  setup_link: string | null;
+}
+
+export interface GroupListItem {
+  id: string;
+  display_name: string | null;
+  mail: string | null;
+  group_type: GroupType;
+  is_team: boolean;
+  is_viva_engage: boolean;
+  is_dynamic: boolean;
+  visibility: string | null;
+  created_date_time: string | null;
+  expiration_date_time: string | null;
+  /** null = not collected yet. */
+  owner_count: number | null;
+  member_count: number | null;
+  guest_count: number | null;
+  owners_supported: boolean;
+  sensitivity_labels: string[];
+}
+
+export interface GroupSummary {
+  total: number;
+  m365: number;
+  security: number;
+  mail_security: number;
+  distribution: number;
+  teams: number;
+  engage: number;
+  dynamic: number;
+  no_owners: number;
+  with_guests: number;
+}
+
+export interface GroupListResponse {
+  items: GroupListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: GroupSummary;
+  freshness: GroupFreshness;
+}
+
+export type GroupSortKey = "display_name" | "group_type" | "created" | "owners" | "members" | "guests";
+
+export interface GroupDetail extends GroupListItem {
+  description: string | null;
+  group_types: string[];
+  security_enabled: boolean | null;
+  mail_enabled: boolean | null;
+  mail_nickname: string | null;
+  membership_rule: string | null;
+  membership_rule_processing_state: string | null;
+  resource_provisioning_options: string[];
+  renewed_date_time: string | null;
+  is_assignable_to_role: boolean | null;
+  on_premises_sync_enabled: boolean | null;
+  classification: string | null;
+  first_seen_run_id: string | number | null;
+  last_seen_run_id: string | number | null;
+  deleted_at: string | null;
+  counts_collected_at: string | null;
+}
+
+export type OwnerPrincipalType = "user" | "service_principal" | "group" | "other";
+
+export interface GroupOwner {
+  id: string;
+  display_name: string | null;
+  user_principal_name: string | null;
+  principal_type: OwnerPrincipalType;
+}
+
+export interface GroupDetailResponse {
+  group: GroupDetail;
+  owners: GroupOwner[];
+  owners_supported: boolean;
+  freshness: GroupFreshness;
+}
+
+export function groupTypeLabel(t: string | null | undefined): string {
+  if (!t) return "—";
+  return GROUP_TYPE_LABEL[t as GroupType] ?? t;
+}
