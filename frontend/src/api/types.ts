@@ -115,6 +115,18 @@ export interface Freshness {
   last_run_status: string | null;
 }
 
+/** GET /metrics/demo-status. True when fictional demo rows are loaded. */
+export interface DemoStatus {
+  demo_data: boolean;
+}
+
+/** POST /admin/seed-demo. */
+export interface DemoSeedResult {
+  status: "seeded" | "already_loaded";
+  counts: Record<string, number>;
+  demo_data: boolean;
+}
+
 /** Customer branding (docs/specs/customer-branding.md).
  *
  *  Ramps are keyed by stop number AS A STRING. JSON object keys are strings;

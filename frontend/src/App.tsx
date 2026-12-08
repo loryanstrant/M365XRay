@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import DemoBanner from "./components/DemoBanner";
 import Layout from "./components/Layout";
 import { useAuth } from "./auth/AuthContext";
 import { useSetupStatus } from "./hooks/useSetupStatus";
@@ -51,6 +52,7 @@ export default function App() {
 
   return (
     <Layout>
+      <DemoBanner />
       <Routes>
         <Route path="/" element={landing} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />

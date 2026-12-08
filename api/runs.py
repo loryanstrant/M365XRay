@@ -13,6 +13,7 @@ from shared.models import CollectionRun, CollectorRun
 JOB_KIND_LABELS = {
     "scheduled": "Scheduled collection",
     "manual": "Manual collection",
+    "demo": "Demo data (fictional)",
     "single": "Single collector",
 }
 
