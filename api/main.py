@@ -171,6 +171,9 @@ def _register_routers() -> None:
     # The adoption list routes first, so /summary is never read as a path parameter.
     app.include_router(guests.router)
     app.include_router(guests.person_router)
+    from api.routers import cross_tenant  # issue #28: /inventory/cross-tenant (admin)
+
+    app.include_router(cross_tenant.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

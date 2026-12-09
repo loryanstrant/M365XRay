@@ -9,6 +9,7 @@ import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
+import CrossTenantPage from "./pages/CrossTenantPage";
 import GuestsPage from "./pages/GuestsPage";
 import BookingsPage from "./pages/BookingsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
@@ -74,6 +75,8 @@ export default function App() {
         />
         {/* Guests (issue #16); its API is /inventory/guests. */}
         <Route path="/guests" element={adoption(<GuestsPage />)} />
+        {/* Cross-tenant (issue #28); its API is /inventory/cross-tenant. Admin only. */}
+        <Route path="/cross-tenant" element={admin(<CrossTenantPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />
