@@ -2,6 +2,34 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — OneNote dropped; group mailbox activity from the groups activity report (issues #37, #38)
+
+**Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**
+OneNote: the OneNote API overview says Graph "will no longer support app-only authentication
+effective March 31, 2025"; the List notebooks page still lists `Notes.Read.All` as an application
+permission, which is stale. **Decision: drop `groups.onenote`.** Delegated auth needs a signed-in
+user who can open each notebook, so nothing tenant-wide exists, and the groups activity report has
+no OneNote column (its signals are mail, SharePoint files and Viva Engage). No collector and no
+`onenote_notebooks` table; the catalogue keeps it as `unavailable`. Revisit only if Microsoft
+restores app-only access.
+*Lesson: a permission table on a Learn reference page can outlive the feature; the overview page's
+notes are the authority.*
+
+**Group mailbox activity uses `getOffice365GroupsActivityDetail(period='D180')`, not per-group
+`conversations`.** One CSV for the tenant (14 report calls per 10 minutes is the limit) against one
+call per group; `Reports.Read.All` only, so `Group-Conversation.Read.All` is dropped from the
+catalogue and the setup script. The live file has a `Group Id` column, so rows resolve by object ID
+with no name matching, even when names are concealed (a name match is only a fallback when names
+are readable and unique). The report is *not* a last-mail date: it has one `Last Activity Date`
+(any workload) and per-workload counts over the period, so the mailbox signal is `mailbox_active`
+(mail received in 180 days) plus counts; #39 can't tell "no mail in 100 days" from "no mail in 10".
+Learn's example header says `Guest Count`; the live file says `External Member Count` (both accepted).
+`$format=application/json` returns 400, so CSV only. `Reports.Read.All` and
+`ReportSettings.Read.All` move to phase 3 in the catalogue. `GraphClient.download_report` follows the
+302 without the bearer token (the pre-authenticated URL wants none). If `ReportSettings.Read.All`
+is missing the run still works and detects concealment from the 32-hex-digit names.
+*Lesson: check the actual file header, not just the Learn schema, and say what a report can't tell you.*
+
 ## 2026-12-09 — Sidebar restyled to the Copilot Insights pattern (collapsible groups)
 
 The maintainer asked for the left menu to use the same style as the Microsoft Copilot Insights
@@ -1102,3 +1130,39 @@ gets forgotten; the default has to be the compliant behaviour.*
 *Lesson: when a threshold becomes editable, every place that shows a state built on it has to
 read the same value, or the filtered list and the count disagree.*
 
+## 2026-12-09 - `groups.details` (#32)
+
+- **Own table, not columns on `groups`.** `group_details` (migration 0023) is keyed on the group ID and
+  written only by this collector, so `entra.groups` upserts and the groups change log are untouched.
+  A `NULL` flag means "not collected"; `settings_status` (`collected`, `forbidden`, `error`) says why.
+- **Incremental by age, not by delta.** Exchange-backed settings are not in `groups/delta`, so a group
+  delta cannot say they changed. New groups (no row) are read at once; settings are re-read after 6
+  days (so a weekly run refreshes all), the site link after 30 days, failures every run. Never sweeps:
+  a group not asked about is not "missing". About 100k M365 groups is 100k settings calls a week plus
+  a monthly site pass, in `$batch` of 20, a checkpoint per 100 groups.
+- **The settings need `Group.Read.All` itself.** `Directory.Read.All` satisfies the permission check
+  for other group collectors, but the live probe showed 403 for these properties. The collector
+  declares both `Group.Read.All` and `Sites.Read.All`, treats 403 as `forbidden` (not a failure), stops
+  asking after a page of refusals and still collects the site link. Unverified: behaviour with
+  `Group.Read.All` granted.
+- **Not collected:** `isSubscribedByMail`, `unseenCount` (per signed-in user, meaningless app-only) and
+  `accessType`.
+## Planner plans and task counting (#36, 9 Dec 2026)
+
+- **Application permission `Tasks.Read.All`** covers list plans, list buckets and list tasks (Learn,
+  v1.0) and a live probe confirmed the tenant's app holds it and all three return 200 app-only.
+  Already in the phase 3 permission list, so no setup change.
+- **Task counts by reading the list.** Learn documents no `$count`, `$top` or `$orderby` for Planner
+  tasks, and the probe showed `@odata.count` is only the size of the returned page, so a total or a
+  newest-task date can't be had cheaper. The cost is bounded instead: plan lists for Microsoft 365
+  groups only, through `$batch`, 100 groups per checkpointed page; buckets and tasks only for the
+  minority of groups that have plans (6 of 100 sampled had any); `$select` keeps a task to about
+  100 bytes; a task list is followed at most 50 pages, beyond which the plan is flagged
+  `tasks_truncated` and its count is a lower bound (Planner caps a plan at 11,000 tasks, so this is
+  rare). Weekly default schedule.
+- **Open task** = `percentComplete` below 100 (or missing). "Quiet" plan = newest task older than 90
+  days, matching the Active threshold in the group activity state.
+- **Removed plans** are swept after a complete run like any tracked table; an incomplete run keeps
+  them.
+- **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
+  section follows the Group page's own audience.

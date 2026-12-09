@@ -5,10 +5,14 @@ import {
   OWNERS_NOT_SUPPORTED_NOTE,
   type GroupDetailResponse,
   type GroupOwner,
+  type GroupSettings,
 } from "../api/groups";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
+import GroupActivityCard from "../components/GroupActivityCard";
 import KpiCard from "../components/KpiCard";
+import type { GroupPlansResponse, PlannerPlanItem } from "../api/planner";
+import { LastTaskCell, TasksCell } from "./PlannerPage";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { FreshnessLine, GroupTypeBadge, LastRunWarning, visibilityLabel } from "./GroupsPage";
@@ -45,6 +49,66 @@ function yesNo(v: boolean | null | undefined): string {
 
 function count(n: number | null | undefined): string {
   return n === null || n === undefined ? "—" : n.toLocaleString();
+}
+
+function settingFlag(v: boolean | null | undefined): ReactNode {
+  if (v === null || v === undefined) return "—";
+  return v ? "✓ Yes" : "✕ No";
+}
+
+function SettingsSection({ group, details }: { group: { group_type: string }; details: GroupSettings | null }) {
+  if (group.group_type !== "m365") return null;
+  const refused = details?.settings_status === "forbidden";
+  return (
+    <section className="card p-5">
+      <h2 className="text-lg font-semibold">Settings</h2>
+      {!details ? (
+        <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+          Not collected yet. Run <strong>Group details</strong> on the Collectors page.
+        </p>
+      ) : (
+        <>
+          {refused && (
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
+              ▲ These settings couldn't be read: Microsoft Graph refused the request. They need the{" "}
+              <code>Group.Read.All</code> permission itself; <code>Directory.Read.All</code> isn't enough.
+            </p>
+          )}
+          <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            <Detail label="Hidden from address lists">{settingFlag(details.hide_from_address_lists)}</Detail>
+            <Detail label="Hidden from Outlook">{settingFlag(details.hide_from_outlook_clients)}</Detail>
+            <Detail label="Allows external senders">{settingFlag(details.allow_external_senders)}</Detail>
+            <Detail label="Auto-subscribes new members">{settingFlag(details.auto_subscribe_new_members)}</Detail>
+            <div className="sm:col-span-2">
+              <Detail label="SharePoint site">
+                {details.site_web_url ? (
+                  <a
+                    href={details.site_web_url}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="break-all font-medium text-brand-700 hover:underline dark:text-brand-400"
+                  >
+                    {details.site_display_name || details.site_web_url} ↗
+                  </a>
+                ) : details.site_status === "none" ? (
+                  "No site has been created for this group"
+                ) : details.site_status === "error" ? (
+                  "▲ Couldn't be read"
+                ) : (
+                  "—"
+                )}
+              </Detail>
+            </div>
+          </dl>
+          {details.settings_collected_at && (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              As of {fmtDate(details.settings_collected_at)}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
 }
 
 function BackLink() {
@@ -102,6 +166,19 @@ const OWNER_COLUMNS: Column<GroupOwner>[] = [
   },
 ];
 
+const PLAN_COLUMNS: Column<PlannerPlanItem>[] = [
+  { key: "title", header: "Plan", accessor: (p) => p.title, render: (p) => <span className="font-medium">{p.title || "(No title)"}</span> },
+  { key: "buckets", header: "Buckets", type: "number", align: "right", accessor: (p) => p.bucket_count },
+  { key: "tasks", header: "Tasks", type: "number", align: "right", accessor: (p) => p.task_count, render: (p) => <TasksCell plan={p} /> },
+  { key: "open", header: "Open", type: "number", align: "right", accessor: (p) => p.open_task_count },
+  {
+    key: "last",
+    header: "Last task created",
+    type: "date",
+    accessor: (p) => p.last_task_created,
+    render: (p) => <LastTaskCell plan={p} recentDays={90} />,
+  },
+];
 
 export default function GroupPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -110,6 +187,18 @@ export default function GroupPage() {
   const [notFound, setNotFound] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [plans, setPlans] = useState<GroupPlansResponse | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setPlans(null);
+    api<GroupPlansResponse>(`/inventory/planner/group/${encodeURIComponent(id)}`)
+      .then((d) => live && setPlans(d))
+      .catch(() => live && setPlans(null));
+    return () => {
+      live = false;
+    };
+  }, [id, demoLoaded]);
 
   useEffect(() => {
     let live = true;
@@ -273,6 +362,8 @@ export default function GroupPage() {
           </dl>
         </section>
 
+        <SettingsSection group={g} details={data.details} />
+
         <section className="card">
           <div className="p-5 pb-3">
             <h2 className="text-lg font-semibold">Owners</h2>
@@ -298,6 +389,34 @@ export default function GroupPage() {
           )}
         </section>
       </div>
+
+      {g.group_type === "m365" && plans && (
+        <section className="card">
+          <div className="p-5 pb-3">
+            <h2 className="text-lg font-semibold">Planner plans</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Basic plans only; <Link to="/planner" className="underline">all plans</Link>.
+            </p>
+          </div>
+          {plans.items.length === 0 ? (
+            <div className="px-5 pb-5">
+              <EmptyState title="No Planner plans">
+                {plans.freshness.collected_at || plans.freshness.last_success_at
+                  ? "This group has no basic Planner plans."
+                  : "Planner plans haven't been collected yet."}
+              </EmptyState>
+            </div>
+          ) : (
+            <DataTable
+              columns={PLAN_COLUMNS}
+              rows={plans.items}
+              getRowKey={(p) => p.id}
+              searchPlaceholder="Search plans"
+            />
+          )}
+        </section>
+      )}
+      {g.group_type === "m365" && <GroupActivityCard activity={data.activity} />}
     </div>
   );
 }

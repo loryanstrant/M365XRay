@@ -20,7 +20,7 @@ Each object has a detail page that links to every related object.
 | Page | Shows (phase) |
 |---|---|
 | **User** | Identity card, manager and reports, licences (1); devices (1); groups owned / member (1, 3); guests sponsored (1); Bookings (1); admin roles, apps owned (2); Teams, channels, external tenants (3); OneDrive, sites, Loop / Whiteboard / Lists, calendar sharing (4); Power Platform and Power BI items (5); activity across workloads (6); change history |
-| **Group / Team** | Properties, owners, counts, guests (1); team settings, channels, shared channels and external members, apps, Planner, OneNote, mailbox, activity state across workloads (3); connected site, channel sites and storage, lists (4) |
+| **Group / Team** | Properties, owners, counts, guests (1); team settings, channels, shared channels and external members, apps, Planner, mailbox and file activity, activity state across workloads (3); connected site, channel sites and storage, lists (4) |
 | **Site** | Properties, hub, connected group/team, storage, sharing capability, label, lists, activity, sharing links (4) |
 | **App** (registration + service principal) | Credentials and expiry, owners, required vs granted permissions with risk flags, delegated grants, last sign-in, Teams app link (2–3) |
 | **Workspace** | Access, items, item permissions, data sources, widely shared items (5) |
@@ -95,7 +95,7 @@ activity, credential state, unused apps, licence health), so a page and a concer
 
 | State | Rule (defaults) |
 |---|---|
-| Group activity state | Latest activity across mail, Teams, site, files, Planner, OneNote, Engage: **Active** < 90 days, **Dormant** < 180, **Inactive** < 365, **Stale** ≥ 365 |
+| Group activity state | Latest activity across mail, Teams, site, files, Planner, Engage (no OneNote: dropped, #37; the groups activity report gives one date across mail, files and Engage): **Active** < 90 days, **Dormant** < 180, **Inactive** < 365, **Stale** ≥ 365 |
 | Site activity | **Active** if activity in 180 days, else **Stale**; zero page-view and "test"-named sites flagged |
 | Guest activity | **Never signed in**, **Active** < 90, **Inactive** < 365, **Stale** ≥ 365 |
 | Device state | **Active** < 90, **Stale** < 365, **Dormant** ≥ 365 |
@@ -111,7 +111,7 @@ All thresholds live in `shared/thresholds.py`; the ones marked editable are expo
 | Section | Pages (phase) |
 |---|---|
 | People | Users list with filters by department, company, country, office, licence, sign-in (1); Guests with domain, sponsor, activity (1); Users by manager (1 list, 6 footprint) |
-| Groups & Teams | Groups list with type, owner / member / guest counts, visibility, dynamic (1); Groups overview (3); Teams overview, channels, shared channels and external members, Teams apps and permissions, apps in teams, apps per user (3); Planner, OneNote (3); Group activity (3) |
+| Groups & Teams | Groups list with type, owner / member / guest counts, visibility, dynamic (1); Groups overview (3); Teams overview, channels, shared channels and external members, Teams apps and permissions, apps in teams, apps per user (3); Planner (3); Group activity (3); OneNote dropped (#37) |
 | SharePoint & OneDrive | SharePoint overview, sites, hub and site explorer (tree), storage (treemap), lists, media storage, team and channel storage (4); OneDrive usage, Loop / Whiteboard / Lists in OneDrive (4); Calendar sharing (4) |
 | Devices | Inventory by OS, version, MDM, managed, trust type; staleness; users with most devices (1) |
 | Licences | SKUs with friendly names, enabled / assigned / available, utilisation, health; ignore list (replaces the SharePoint list) (1) |

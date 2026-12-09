@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites/$entity",
+  "id": "contoso.sharepoint.com,2c712604-1370-44e7-a1f5-426573fda80a,2d2244c3-251a-49ea-93a8-39e1c3a060fe",
+  "displayName": "Marketing and Comms",
+  "name": "marketing",
+  "createdDateTime": "2024-05-09T20:56:00Z",
+  "webUrl": "https://contoso.sharepoint.com/sites/marketing"
+}

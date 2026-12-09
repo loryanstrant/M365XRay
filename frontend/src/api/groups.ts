@@ -94,10 +94,49 @@ export interface GroupOwner {
   principal_type: OwnerPrincipalType;
 }
 
+/** Settings and site link from the `groups.details` collector (Microsoft 365 groups only). */
+export interface GroupSettings {
+  hide_from_address_lists: boolean | null;
+  hide_from_outlook_clients: boolean | null;
+  allow_external_senders: boolean | null;
+  auto_subscribe_new_members: boolean | null;
+  /** collected | forbidden | error */
+  settings_status: string;
+  settings_collected_at: string | null;
+  site_id: string | null;
+  site_web_url: string | null;
+  site_display_name: string | null;
+  /** found | none | error */
+  site_status: string;
+  site_collected_at: string | null;
+}
+
+/** Activity from the Microsoft 365 groups activity report (collector groups.mailbox_activity). */
+export interface GroupActivity {
+  last_activity_date: string | null;
+  report_refresh_date: string | null;
+  period_days: number | null;
+  mailbox_active: boolean;
+  mailbox_received_count: number | null;
+  mailbox_item_count: number | null;
+  mailbox_storage_bytes: number | null;
+  sharepoint_active: boolean;
+  sharepoint_active_file_count: number | null;
+  sharepoint_total_file_count: number | null;
+  sharepoint_storage_bytes: number | null;
+  engage_active: boolean;
+  engage_posted_count: number | null;
+  engage_read_count: number | null;
+  engage_liked_count: number | null;
+  collected_at: string | null;
+}
+
 export interface GroupDetailResponse {
   group: GroupDetail;
+  details: GroupSettings | null;
   owners: GroupOwner[];
   owners_supported: boolean;
+  activity?: GroupActivity | null;
   freshness: GroupFreshness;
 }
 
