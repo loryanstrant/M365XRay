@@ -2,6 +2,58 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Media files, OneDrive accounts, Loop and Whiteboard files (issues #44, #45)
+
+**Checked on Microsoft Learn and a live tenant (counts and shapes only).**
+- **Search page size and paging.** Learn's `searchRequest` says `size` is at most 500 (the overview
+  says 1,000); live, 500 works and 1,000 returns 400. `from` past 1,000 also worked app-only here,
+  although Learn warns about deep paging, so each collector caps its hits anyway (1,000 media files,
+  1,000 per Loop/Fluid/Whiteboard kind). Totals come from the first response's `total`.
+- **Aggregations for totals.** Only refinable properties aggregate (`fileType` and `size` ranges are
+  used; `SPSiteUrl`, `Author` and `FileExtension` also returned buckets, `SiteId`, `SiteTitle` and
+  `CreatedBy` did not). Counts are approximate and there is no sum, so no total bytes of video.
+- **Private content.** App-only search sees shared content unless
+  `sharePointOneDriveOptions.includeContent = "privateContent,sharedContent"`. The first such request
+  provisions a private index (days to a week or more) and Microsoft retires it after three months
+  unused, so a weekly run keeps it alive. v1.0 accepted the option live. "Private index ready" is
+  inferred (more hits with private content than without); equal totals show a "may be missing" note,
+  never stored zeros as truth. If a tenant refuses the option (400) the run falls back to shared only.
+- **SharePoint Embedded is out of scope.** Loop workspaces and Teams chat notes live in containers app-only
+  search can't see; counts cover Loop components in OneDrive and team sites only (phase 7).
+- **No creator ID on search hits** (`createdBy.user` has a display name only). Owners come from the
+  personal-site URL (`/personal/ann_contoso_com` is the UPN with `@` and `.` as `_`); files in team
+  sites have no owner. `parentReference.siteId` is a composite, so the middle GUID is stored as `site_id`
+  (it matches the usage report's `Site Id`). Row IDs are `<driveId>:<itemId>` because item IDs are only
+  unique per drive. "Lifecycle" is the standard `first_seen_run_id` / `last_seen_run_id` / `deleted_at`.
+- **The OneDrive usage report has no user ID.** It does have a `Site Id` column (not in Learn). Rows join
+  to users by UPN (case-insensitive), then by the personal-site URL; `resolved_by` records which. When
+  the tenant conceals names the rows can't be joined, so only tenant totals are kept (in the run detail,
+  shown on the page) and the run is partial and not swept.
+- **Access.** Media files and Loop/Whiteboard files list file names, owners and links, so they are
+  admin only; OneDrive accounts (storage and counts, no content) is adoption, like Users.
+- **Not built:** per-run `run_metrics` for these tables (the run detail holds the figures); per-site and
+  per-author aggregates (they would be approximate and the page doesn't need them yet).
+*Lesson: search gives index counts, not truth; say "approximate" and what it can't see.*
+## 2026-12-10 — Group activity state: sources, limits and the Unknown state (issue #39)
+
+**Built only on what is already collected; no new Graph calls.** A group's state is judged on the
+newest of: the groups activity report's `last_activity_date` (one date across mail, SharePoint files
+and Viva Engage; counts are over 180 days but the date itself reaches further back: 70 of 145 live
+report dates are over a year old, 45 are blank; DECISIONS 2026-12-09), the newest Planner task created, the newest
+channel created in its team (channels shared in from other tenants excluded; the team's own creation
+counts), `renewedDateTime`, and the group's `createdDateTime`. Creation is a signal so a new group is
+not stale before anyone used it. OneNote is not a source (#37). Only Microsoft 365 groups are classified
+(the report covers nothing else); security and distribution groups carry no state.
+**Limits, stated on the page:** the report cannot say *which* of mail, files or Engage was last, and chat and channel *messages* are not visible, so a team that only chats
+can look quieter than it is. Site (SharePoint) activity beyond the report waits for the phase 4 sites collector.
+**Unknown state:** if the report has never been collected, a date older than the Active window proves
+nothing (recent mail may be unseen), so the group is **Unknown**, not Dormant or Stale; a recent date is
+always conclusive (Active). The stale-group concern requires `groups.mailbox_activity` for the same reason.
+**Thresholds** `group_active_days` 90, `group_dormant_days` 180, `group_inactive_days` 365 (Stale at or
+above), editable under Settings, Concern thresholds, ordered pairs enforced. Derived wholesale each run
+into `group_activity` (no history; per-state counts in `run_metrics` as `groups.activity`).
+*Lesson: when the strongest source has a window, say what "no activity" means outside it, and prefer Unknown to a guess.*
+
 ## 2026-12-09 — OneNote dropped; group mailbox activity from the groups activity report (issues #37, #38)
 
 **Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**
@@ -1273,3 +1325,16 @@ read the same value, or the filtered list and the count disagree.*
   whether `$top=5000` is honoured (the client follows nextLink whatever the page size) and the cost
   at 100k sites.
 - **Concern `large_list`** (low): item count of 100,000 or more, or a capped count.
+## Group / Team 360 and overviews (#40)
+
+- **Overviews are separate pages**, `/groups-overview` and `/teams-overview` (Workloads in the nav), not
+  a block on top of the Groups list. The list page is already a dense filter-and-table page with a row
+  of KPI cards; the overviews are chart pages (KpiCard + ChartCard donuts + a DataTable) in the style
+  of the other Overview pages, and each reads one small tenant-wide endpoint
+  (`/inventory/groups/overview`, `/inventory/teams/overview`, adoption role).
+- **Team 360 reuses existing read APIs** (`/inventory/teams/{id}`, `/inventory/teams-apps/teams/{id}`,
+  `/inventory/planner/group/{id}`). The only new per-team endpoint is
+  `/inventory/shared-channels/team/{id}` so the page doesn't download every shared channel. The apps
+  and RSC sections are admin-only like their API and are left out for other roles.
+- The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
+  present (shape plus word) and is absent otherwise; the derivation belongs to #39.

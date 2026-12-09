@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 
 
 def _stamp(name: str) -> str | None:

@@ -17,19 +17,31 @@ from scripts.demo.tenant import DEMO_GUID_PREFIX
 from shared.group_activity_models import GroupReportActivity
 
 
+def group_kinds(ctx: DemoContext) -> dict[str, str]:
+    """Demo group ID -> busy | steady | quiet | silent (shared with the Planner demo, so a silent
+    group has no recent tasks either and the Group activity states spread across all four)."""
+    r = random.Random(f"{ctx.seed}:group-report-activity")
+    out: dict[str, str] = {}
+    for g in _all_rows(ctx):
+        if g["group_type"] == "m365":
+            out[g["id"]] = r.choices(["busy", "steady", "quiet", "silent"], [3, 4, 3, 4])[0]
+    return out
+
+
 @demo_generator("group_report_activity", order=42)
 class GroupReportActivityDemo(DemoGenerator):
     model = GroupReportActivity
 
     def generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
-        r = random.Random(f"{ctx.seed}:group-report-activity")
+        r = random.Random(f"{ctx.seed}:group-report-activity-values")
+        kinds = group_kinds(ctx)
         today = ctx.now.date()
         out: list[dict[str, Any]] = []
         for g in _all_rows(ctx):
             if g["group_type"] != "m365":
                 continue
             # busy | steady | quiet | silent
-            kind = r.choices(["busy", "steady", "quiet", "silent"], [3, 4, 3, 2])[0]
+            kind = kinds[g["id"]]
             idle = {"busy": r.randint(0, 3), "steady": r.randint(4, 30),
                     "quiet": r.randint(60, 170), "silent": None}[kind]
             mail = {"busy": r.randint(40, 600), "steady": r.randint(3, 60),

@@ -10,7 +10,9 @@ import {
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import GroupActivityCard from "../components/GroupActivityCard";
+import CollapsibleCard from "../components/CollapsibleCard";
 import KpiCard from "../components/KpiCard";
+import Team360Sections from "../components/Team360Sections";
 import type { GroupPlansResponse, PlannerPlanItem } from "../api/planner";
 import { LastTaskCell, TasksCell } from "./PlannerPage";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -31,6 +33,19 @@ function Chip({ mark, children }: { mark: string; children: ReactNode }) {
       {children}
     </span>
   );
+}
+
+/** Activity state (issue #39): shape plus word, never colour alone. Tolerates states it doesn't know. */
+function activityLabel(state: string): string {
+  const s = state.replace(/_/g, " ").toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function activityMark(state: string): string {
+  const s = state.toLowerCase();
+  if (s.includes("inactive") || s.includes("stale") || s.includes("dormant")) return "▲";
+  if (s.includes("active")) return "●";
+  return "○";
 }
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -60,8 +75,7 @@ function SettingsSection({ group, details }: { group: { group_type: string }; de
   if (group.group_type !== "m365") return null;
   const refused = details?.settings_status === "forbidden";
   return (
-    <section className="card p-5">
-      <h2 className="text-lg font-semibold">Settings</h2>
+    <CollapsibleCard id="group-settings" title="Settings">
       {!details ? (
         <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
           Not collected yet. Run <strong>Group details</strong> on the Collectors page.
@@ -107,7 +121,7 @@ function SettingsSection({ group, details }: { group: { group_type: string }; de
           )}
         </>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -286,8 +300,18 @@ export default function GroupPage() {
           {g.is_team && <Chip mark="✓">Team</Chip>}
           {g.is_viva_engage && <Chip mark="✓">Viva Engage</Chip>}
           {g.is_dynamic && <Chip mark="⟳">Dynamic</Chip>}
+          {g.activity_state && (
+            <span title={g.activity_reason ?? undefined}>
+              <Chip mark={activityMark(g.activity_state)}>{activityLabel(g.activity_state)}</Chip>
+            </span>
+          )}
           {g.visibility && <Chip mark={g.visibility === "Public" ? "○" : "●"}>{visibilityLabel(g.visibility)}</Chip>}
         </div>
+        {g.activity_state && g.activity_reason && (
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            Activity: {activityLabel(g.activity_state)}. {g.activity_reason}
+          </p>
+        )}
         {g.mail && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{g.mail}</p>}
         <div className="mt-2">
           <FreshnessLine freshness={data.freshness} what="Groups" />
@@ -318,8 +342,7 @@ export default function GroupPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold">Properties</h2>
+        <CollapsibleCard id="group-properties" title="Properties">
           <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Detail label="Description">{g.description || "—"}</Detail>
@@ -360,46 +383,50 @@ export default function GroupPage() {
             <Detail label="Last seen run">{g.last_seen_run_id ?? "—"}</Detail>
             {g.deleted_at && <Detail label="Deleted">{fmtDateTime(g.deleted_at)}</Detail>}
           </dl>
-        </section>
+        </CollapsibleCard>
 
         <SettingsSection group={g} details={data.details} />
 
-        <section className="card">
-          <div className="p-5 pb-3">
-            <h2 className="text-lg font-semibold">Owners</h2>
-          </div>
+        <CollapsibleCard
+          id="group-owners"
+          title="Owners"
+          summary={ownersSupported ? `${count(g.owner_count ?? data.owners.length)}` : "Managed in Exchange"}
+        >
           {!ownersSupported ? (
-            <div className="px-5 pb-5">
+            <div className="pb-2">
               <p className="text-sm text-slate-500 dark:text-slate-400">{OWNERS_NOT_SUPPORTED_NOTE}</p>
             </div>
           ) : data.owners.length === 0 ? (
-            <div className="px-5 pb-5">
+            <div className="pb-2">
               <EmptyState title="▲ No owners">
                 Nobody is accountable for this group. Add at least one owner (two is better) in the Microsoft
                 Entra or Microsoft 365 admin centre.
               </EmptyState>
             </div>
           ) : (
-            <DataTable
-              columns={OWNER_COLUMNS}
-              rows={data.owners}
-              getRowKey={(o) => o.id}
-              searchPlaceholder="Search owners"
-            />
+            <div className="-mx-6">
+              <DataTable
+                columns={OWNER_COLUMNS}
+                rows={data.owners}
+                getRowKey={(o) => o.id}
+                searchPlaceholder="Search owners"
+              />
+            </div>
           )}
-        </section>
+        </CollapsibleCard>
       </div>
 
       {g.group_type === "m365" && plans && (
-        <section className="card">
-          <div className="p-5 pb-3">
-            <h2 className="text-lg font-semibold">Planner plans</h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Basic plans only; <Link to="/planner" className="underline">all plans</Link>.
-            </p>
-          </div>
+        <CollapsibleCard
+          id="group-planner"
+          title="Planner plans"
+          summary={`${plans.items.length} basic plan${plans.items.length === 1 ? "" : "s"}`}
+        >
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Basic plans only; <Link to="/planner" className="underline">all plans</Link>.
+          </p>
           {plans.items.length === 0 ? (
-            <div className="px-5 pb-5">
+            <div className="mt-3">
               <EmptyState title="No Planner plans">
                 {plans.freshness.collected_at || plans.freshness.last_success_at
                   ? "This group has no basic Planner plans."
@@ -407,15 +434,18 @@ export default function GroupPage() {
               </EmptyState>
             </div>
           ) : (
-            <DataTable
-              columns={PLAN_COLUMNS}
-              rows={plans.items}
-              getRowKey={(p) => p.id}
-              searchPlaceholder="Search plans"
-            />
+            <div className="-mx-6 mt-3">
+              <DataTable
+                columns={PLAN_COLUMNS}
+                rows={plans.items}
+                getRowKey={(p) => p.id}
+                searchPlaceholder="Search plans"
+              />
+            </div>
           )}
-        </section>
+        </CollapsibleCard>
       )}
+      {g.is_team && <Team360Sections groupId={g.id} />}
       {g.group_type === "m365" && <GroupActivityCard activity={data.activity} />}
     </div>
   );

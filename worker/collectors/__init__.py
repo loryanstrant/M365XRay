@@ -44,6 +44,8 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.teams_sharing",  # issue #34 (teams.shared_channels, teams.external_tenants)
     "worker.collectors.teams_apps",  # issue #35
     "worker.collectors.sharepoint_sites",  # issues #42, #43 (sharepoint.sites, sharepoint.lists)
+    "worker.collectors.sharepoint_media_files",  # issue #44
+    "worker.collectors.onedrive",  # issue #45 (onedrive.accounts, onedrive.files)
 ]
 
 

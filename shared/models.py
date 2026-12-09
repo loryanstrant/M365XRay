@@ -290,8 +290,12 @@ from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)
 from shared.group_details_models import GroupDetail  # noqa: E402,F401  (issue #32)
 from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
 from shared.group_activity_models import GroupReportActivity  # noqa: E402,F401  (issue #38)
+from shared.group_activity_state_models import GroupActivity  # noqa: E402,F401  (issue #39)
 from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)
     Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, SharedChannelTeam, Team,
 )
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp  # noqa: E402,F401  (issue #35)
 from shared.site_models import Site, SiteList, SiteUsage  # noqa: E402,F401  (issues #42, #43)
+from shared.files_models import (  # noqa: E402,F401  (issues #44, #45)
+    MediaFile, MediaFileSummary, OneDriveAccount, OneDriveFile, OneDriveFileCount,
+)

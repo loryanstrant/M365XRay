@@ -12,6 +12,34 @@
   New concern **Large list**. Read APIs `/inventory/sharepoint/sites` and `/lists`, two list pages under
   Workloads, demo data, migration 0030.
 
+- Media files (#44): collector `sharepoint.media_files` reads the Microsoft Search index for video files
+  (counts by type and size band, and the largest 1,000 over 100 MB with where they are and who owns them).
+  Needs `Files.Read.All` and the search region. New **Media files** page (admin) and
+  `/inventory/media-files`. Figures are approximate. Migration 0031, demo data.
+- OneDrive (#45): collector `onedrive.accounts` (the OneDrive usage report: owner, files, active files and
+  storage per OneDrive, joined to users by UPN or the OneDrive address; `Reports.Read.All`,
+  `ReportSettings.Read.All`) and `onedrive.files` (Loop, Fluid, Whiteboard and Lists counts from search,
+  with up to 1,000 files per kind; `Files.Read.All`). New pages **OneDrive accounts** (adoption) and
+  **Loop and Whiteboard files** (admin) under Workloads, APIs `/inventory/onedrive/accounts` and
+  `/inventory/onedrive/files`. When names are concealed only totals are shown. Migration 0031, demo data.
+
+## 0.4.0 — 2026-12-10
+
+- Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible
+  sections and, for teams, adds Team settings (with archived state), Channels (membership type, files
+  site), Shared channels and external members, and (admins) Installed apps and RSC grants linking to
+  App 360; it shows the group activity state when the API provides it. New read endpoints
+  `/inventory/groups/overview`, `/inventory/teams/overview` and `/inventory/shared-channels/team/{id}`;
+  `/inventory/teams-apps/teams/{id}` also returns the App 360 id. New pages Groups overview and
+  Teams overview under Workloads. No migration.
+
+- Group activity (#39): the `groups.activity` derive step rebuilds `group_activity` after every run,
+  giving each Microsoft 365 group an **Active / Dormant / Inactive / Stale** state from the newest of
+  the groups activity report's last activity date (mail, files, Viva Engage), the newest Planner task,
+  the newest channel created, the group's renewal and creation dates. New **Group activity** page
+  (Workloads), a **Stale group** concern, three editable thresholds (Settings, Concern thresholds:
+  90 / 180 / 365 days) and `activity_state` on `GET /inventory/groups` and `/inventory/groups/{id}`.
+  API `/inventory/group-activity`. Migration 0029, demo data. No new Graph permission.
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

@@ -348,16 +348,23 @@ async def team_apps(team_id: str, session: AsyncSession = Depends(get_session)) 
         select(G).where(G.team_id == team_id, G.deleted_at.is_(None))
         .order_by(func.lower(G.permission), G.id))).all()
     catalogue = await load_catalogue(session)
+    clients = {c for c in [i.azure_ad_app_id for i in installs] + [x.client_app_id for x in grants] if c}
+    linked = set((await session.scalars(select(ServicePrincipal.app_id).where(
+        ServicePrincipal.app_id.in_(clients or [""]), ServicePrincipal.deleted_at.is_(None)))).all())
+    linked |= set((await session.scalars(select(Application.app_id).where(
+        Application.app_id.in_(clients or [""]), Application.deleted_at.is_(None)))).all())
     return {
         "team_id": team_id,
         "installed_apps": [{
             "installation_id": i.installation_id, "teams_app_id": i.teams_app_id,
             "display_name": i.display_name, "publisher": i.distribution_method,
             "version": i.version, "azure_ad_app_id": i.azure_ad_app_id,
+            "entra_app_id": i.azure_ad_app_id if i.azure_ad_app_id in linked else None,
             "requested_rsc_count": i.requested_rsc_count, "consented_rsc": i.consented_rsc or [],
         } for i in installs],
         "grants": [{
             "client_app_id": x.client_app_id, "permission": x.permission,
+            "entra_app_id": x.client_app_id if x.client_app_id in linked else None,
             "type": (x.permission_type or "").lower() or None,
             "is_write": x.is_write or describe_rsc(catalogue, x.permission, x.permission_type)["is_write"],
             "description": describe_rsc(catalogue, x.permission, x.permission_type)["description"],

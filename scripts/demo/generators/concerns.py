@@ -39,6 +39,11 @@ def _latest_run(ctx: DemoContext) -> Any:
     return max(runs, key=lambda r: (r.started_at, r.id)) if runs else None
 
 
+def _group_activity_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    names = {g["id"]: g.get("display_name") for g in _rows(ctx, "groups")}
+    return [{**r, "display_name": names.get(r["group_id"])} for r in _rows(ctx, "group_activity")]
+
+
 def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     users = _current(_rows(ctx, "users"))
     guests = {g["id"]: g for g in _current(_rows(ctx, "guests"))}
@@ -60,6 +65,7 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
         "admins": (C.admin_rows(assignments, defs, {u["id"]: u for u in users}), {}),
         "guests": (C.guest_rows(users, guests), {}),
         "groups": (_current(_rows(ctx, "groups")), {}),
+        "group_activity": (_group_activity_rows(ctx), {}),
         "shared_channels": (C.shared_channel_rows(
             _current(_rows(ctx, "channels")), _current(_rows(ctx, "shared_channel_members")),
             {t["id"]: t.get("display_name") for t in _rows(ctx, "teams")}), {}),
