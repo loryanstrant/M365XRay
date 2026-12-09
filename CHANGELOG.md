@@ -15,6 +15,13 @@
   `CrossTenantUserProfileSharing.Read.All`); `Directory.Read.All` now also satisfies the two Team
   permissions.
 
+
+- Settings, Schedule and data: each card now collapses, with a summary line beside the title (for
+  example "12 thresholds, 2 changed"). Collection schedule starts open; History retention, Licences
+  ignore list, Bookings naming check and Concern thresholds start collapsed. The choice is remembered
+  per user in the browser, and a link to a card (such as `#thresholds`) opens it.
+- Concern thresholds: the input, unit and Reset button now sit in fixed columns, so every row lines
+  up whatever the unit (days, %, seats).
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.
