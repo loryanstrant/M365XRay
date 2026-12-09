@@ -38,6 +38,50 @@ function Badge({ mark, children }: { mark: string; children: ReactNode }) {
   );
 }
 
+type Dir = "asc" | "desc";
+
+/** A sortable column header: a button inside a th that carries aria-sort. */
+function SortTh({
+  label,
+  col,
+  sort,
+  dir,
+  onSort,
+  right,
+}: {
+  label: string;
+  col: string;
+  sort: string;
+  dir: Dir;
+  onSort: (col: string) => void;
+  right?: boolean;
+}) {
+  const active = sort === col;
+  return (
+    <th
+      scope="col"
+      className={`${TH} ${right ? "text-right" : ""}`}
+      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+    >
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 font-medium uppercase tracking-wide hover:text-slate-900 dark:hover:text-white"
+        onClick={() => onSort(col)}
+      >
+        {label}
+        <span aria-hidden className="text-slate-400">
+          {active ? (dir === "asc" ? "▲" : "▼") : "↕"}
+        </span>
+        <span className="sr-only">
+          {active ? (dir === "asc" ? "sorted ascending" : "sorted descending") : "sort"}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+const SELECT = "input w-auto max-w-[14rem]";
+
 function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -53,22 +97,43 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
   const q = useDebounced(search.trim());
   const [data, setData] = useState<ManagerList | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sort, setSort] = useState("display_name");
+  const [dir, setDir] = useState<Dir>("asc");
+  const [department, setDepartment] = useState("");
+  const [page, setPage] = useState(1);
+  const [departments, setDepartments] = useState<string[]>([]);
+  const onSort = (col: string) => {
+    if (col === sort) setDir(dir === "asc" ? "desc" : "asc");
+    else {
+      setSort(col);
+      setDir(col === "direct_reports" ? "desc" : "asc");
+    }
+    setPage(1);
+  };
 
   useEffect(() => {
     let live = true;
-    const params = new URLSearchParams({ limit: "50" });
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(PAGE_SIZE),
+      sort,
+      order: dir,
+    });
     if (q) params.set("q", q);
+    if (department) params.set("department", department);
     api<ManagerList>(`/inventory/managers?${params}`)
       .then((d) => {
         if (!live) return;
         setData(d);
+        setDepartments(d.facets.departments);
         setError(null);
       })
       .catch((e) => live && setError(e instanceof Error ? e.message : "Couldn't load managers"));
     return () => {
       live = false;
     };
-  }, [q, demoLoaded]);
+  }, [q, demoLoaded, sort, dir, department, page]);
+  useEffect(() => setPage(1), [q]);
 
   return (
     <section className="card overflow-hidden">
@@ -76,18 +141,35 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
         <div>
           <h2 className="text-lg font-semibold">Choose a manager</h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Everyone with at least one direct report in the collected data, largest teams
-            first.
+            Everyone with at least one direct report in the collected data, A to Z by name.
           </p>
         </div>
-        <input
-          className="input w-full max-w-xs"
-          type="search"
-          placeholder="Search managers"
-          aria-label="Search managers"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className={SELECT}
+            aria-label="Filter by department"
+            value={department}
+            onChange={(e) => {
+              setDepartment(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All departments</option>
+            {departments.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+          <input
+            className="input w-full max-w-xs"
+            type="search"
+            placeholder="Search managers"
+            aria-label="Search managers"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
       </div>
       {error && (
         <div className="m-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
@@ -96,9 +178,9 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
       )}
       {data && data.items.length === 0 && (
         <div className="p-5">
-          <EmptyState title={q ? "No managers match" : "No managers yet"}>
-            {q
-              ? "Try another name or user principal name."
+          <EmptyState title={q || department ? "No managers match" : "No managers yet"}>
+            {q || department
+              ? "Try another name, user principal name or department."
               : "Managers appear once Users has run and collected each person's manager."}
           </EmptyState>
         </div>
@@ -108,10 +190,10 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
           <table className="w-full text-left text-sm">
             <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
               <tr>
-                <th className={TH}>Name</th>
-                <th className={TH}>Job title</th>
-                <th className={TH}>Department</th>
-                <th className={`${TH} text-right`}>Direct reports</th>
+                <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
+                <SortTh label="Job title" col="job_title" sort={sort} dir={dir} onSort={onSort} />
+                <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
+                <SortTh label="Direct reports" col="direct_reports" sort={sort} dir={dir} onSort={onSort} right />
                 <th className={TH}>
                   <span className="sr-only">Action</span>
                 </th>
@@ -145,12 +227,30 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
               ))}
             </tbody>
           </table>
-          {data.total > data.items.length && (
-            <p className="px-5 py-3 text-xs text-slate-500 dark:text-slate-400">
-              Showing the first {data.items.length} of {data.total} managers. Search to find
-              others.
-            </p>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm text-slate-600 dark:text-slate-300">
+            <span>
+              Showing {(data.page - 1) * data.page_size + 1}–
+              {Math.min(data.total, data.page * data.page_size)} of {data.total}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={data.page * data.page_size >= data.total}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </section>
@@ -218,6 +318,11 @@ export default function UsersByManagerPage() {
   const directOnly = params.get("direct") === "1";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const qParam = params.get("q") ?? "";
+  const sort = params.get("sort") ?? "display_name";
+  const dir: Dir = params.get("order") === "desc" ? "desc" : "asc";
+  const deptParam = params.get("department") ?? "";
+  const levelParam = params.get("level") ?? "";
+  const signInParam = params.get("sign_in") ?? "";
 
   const [search, setSearch] = useState(qParam);
   const q = useDebounced(search.trim());
@@ -236,7 +341,14 @@ export default function UsersByManagerPage() {
   };
   const pick = (id: string | null) => {
     setSearch("");
-    update({ manager: id, page: null, q: null });
+    update({
+      manager: id, page: null, q: null, sort: null, order: null,
+      department: null, level: null, sign_in: null,
+    });
+  };
+  const onSort = (col: string) => {
+    if (col === sort) update({ order: dir === "asc" ? null : "asc", sort: col === "display_name" ? null : col, page: null });
+    else update({ sort: col === "display_name" ? null : col, order: null, page: null });
   };
 
   // Keep the search box and the URL in step.
@@ -259,6 +371,11 @@ export default function UsersByManagerPage() {
     const qs = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
     if (directOnly) qs.set("direct_only", "true");
     if (qParam) qs.set("q", qParam);
+    qs.set("sort", sort);
+    qs.set("order", dir);
+    if (deptParam) qs.set("department", deptParam);
+    if (levelParam) qs.set("level", levelParam);
+    if (signInParam) qs.set("sign_in", signInParam);
     api<TeamView>(`/inventory/managers/${encodeURIComponent(manager)}/team?${qs}`)
       .then((d) => {
         if (!live) return;
@@ -276,7 +393,7 @@ export default function UsersByManagerPage() {
     return () => {
       live = false;
     };
-  }, [manager, directOnly, page, qParam, demoLoaded]);
+  }, [manager, directOnly, page, qParam, sort, dir, deptParam, levelParam, signInParam, demoLoaded]);
 
   const t = team?.totals;
   const name = team?.manager.display_name || team?.manager.user_principal_name || "this manager";
@@ -413,20 +530,63 @@ export default function UsersByManagerPage() {
               <h2 className="text-lg font-semibold">
                 {directOnly ? "Direct reports" : "Reporting line"}
               </h2>
-              <input
-                className="input w-full max-w-xs"
-                type="search"
-                placeholder="Search names"
-                aria-label="Search names in this line"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  className={SELECT}
+                  aria-label="Filter by department"
+                  value={deptParam}
+                  onChange={(e) => update({ department: e.target.value || null, page: null })}
+                >
+                  <option value="">All departments</option>
+                  {team.facets.departments.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                {!directOnly && team.facets.levels.length > 1 && (
+                  <select
+                    className={SELECT}
+                    aria-label="Filter by level"
+                    value={levelParam}
+                    onChange={(e) => update({ level: e.target.value || null, page: null })}
+                  >
+                    <option value="">All levels</option>
+                    {team.facets.levels.map((l) => (
+                      <option key={l} value={String(l)}>
+                        {l === 1 ? "Direct" : `Level ${l}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <select
+                  className={SELECT}
+                  aria-label="Filter by last sign-in"
+                  value={signInParam}
+                  onChange={(e) => update({ sign_in: e.target.value || null, page: null })}
+                >
+                  <option value="">Any sign-in</option>
+                  {team.facets.sign_in.map((v) => (
+                    <option key={v} value={v}>
+                      {SIGN_IN[v].mark} {SIGN_IN[v].word}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="input w-full max-w-xs"
+                  type="search"
+                  placeholder="Search names"
+                  aria-label="Search names in this line"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
             </div>
 
             {team.items.length === 0 ? (
               <div className="p-5">
-                {qParam ? (
-                  <EmptyState title="No one matches">Try another name.</EmptyState>
+                {qParam || deptParam || levelParam || signInParam ? (
+                  <EmptyState title="No one matches">Try another name or filter.</EmptyState>
                 ) : (
                   <EmptyState title={`No one reports to ${name} in the collected data`}>
                     The reporting line comes from each person's manager in Microsoft Entra ID,
@@ -440,10 +600,10 @@ export default function UsersByManagerPage() {
                   <table className="w-full text-left text-sm">
                     <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                       <tr>
-                        <th className={TH}>Name</th>
-                        <th className={TH}>Level</th>
-                        <th className={TH}>Job title</th>
-                        <th className={TH}>Department</th>
+                        <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
+                        <SortTh label="Level" col="level" sort={sort} dir={dir} onSort={onSort} />
+                        <SortTh label="Job title" col="job_title" sort={sort} dir={dir} onSort={onSort} />
+                        <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
                         <th className={TH}>Licences</th>
                         <th className={TH}>Last sign-in</th>
                         <th className={TH}>Devices</th>

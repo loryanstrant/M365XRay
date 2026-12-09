@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Apply the **Every table** rule to every existing table: alphabetical by default, sortable
+  columns and filters. `DataTable` now sorts A-Z and shows a search and drop-down filters by
+  default; Overview, Admin overview, Licences, Bookings, Run history, Group 360 and Devices
+  summary tables use it. Users, Guests, Groups, Devices and Users by manager gain server-side
+  sort keys and filters (Users by manager is now paged).
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,

@@ -64,7 +64,7 @@ export interface GroupListResponse {
   freshness: GroupFreshness;
 }
 
-export type GroupSortKey = "display_name" | "group_type" | "created" | "owners" | "members" | "guests";
+export type GroupSortKey = "display_name" | "group_type" | "created" | "owners" | "members" | "guests" | "visibility" | "features";
 
 export interface GroupDetail extends GroupListItem {
   description: string | null;

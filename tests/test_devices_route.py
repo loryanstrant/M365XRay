@@ -159,6 +159,50 @@ async def test_list_filters_and_owners(client):
     assert bad.status_code == 422
 
 
+async def test_list_sort_keys_default_order_and_filters(client):
+    await _config()
+    await _world()
+
+    async def names(**params):
+        r = await client.get("/inventory/devices", headers=ADMIN, params=params)
+        assert r.status_code == 200, r.text
+        return [d["display_name"] for d in r.json()["items"]]
+
+    az = ["CONTOSO-001", "CONTOSO-002", "CONTOSO-003", "CONTOSO-004"]
+    assert await names() == az
+    assert await names(sort="name", direction="desc") == az[::-1]
+    # Join type: AzureAd (1, 4), ServerAd (3), Workplace (2).
+    assert await names(sort="trust_type") == ["CONTOSO-001", "CONTOSO-004", "CONTOSO-003", "CONTOSO-002"]
+    assert await names(sort="trust_type", direction="desc") == [
+        "CONTOSO-002", "CONTOSO-003", "CONTOSO-001", "CONTOSO-004"]
+    # Managed: false (2) before true.
+    assert (await names(sort="managed"))[0] == "CONTOSO-002"
+    assert (await names(sort="managed", direction="desc"))[-1] == "CONTOSO-002"
+    # Compliant: null (2) last either way.
+    assert (await names(sort="compliant"))[-1] == "CONTOSO-002"
+    assert (await names(sort="compliant", direction="desc"))[-1] == "CONTOSO-002"
+    # MDM: no MDM (2) last; the raw ID (4) sorts before "Microsoft Intune" only if lower.
+    assert (await names(sort="mdm"))[-1] == "CONTOSO-002"
+    assert (await names(sort="mdm", direction="desc"))[-1] == "CONTOSO-002"
+    assert (await names(sort="mdm"))[:3] == ["CONTOSO-004", "CONTOSO-001", "CONTOSO-003"]
+    # MDM filter.
+    assert await names(mdm="none") == ["CONTOSO-002"]
+    assert await names(mdm="other") == ["CONTOSO-004"]
+    assert await names(mdm="intune") == ["CONTOSO-001", "CONTOSO-003"]
+    for params in ({"sort": "owner"}, {"sort": "name;drop"}, {"mdm": "vmware"}, {"direction": "up"}):
+        r = await client.get("/inventory/devices", headers=ADMIN, params=params)
+        assert r.status_code == 422, params
+
+
+async def test_sort_requests_keep_the_role_checks(client):
+    await _config()
+    for who in ("adoption-oid", "person-oid"):
+        r = await client.get("/inventory/devices", headers=_as(who),
+                             params={"sort": "mdm", "mdm": "none"})
+        assert r.status_code == 403
+    assert (await client.get("/inventory/devices", params={"sort": "mdm"})).status_code == 401
+
+
 async def test_demo_devices(client):
     await _config()
     async with SessionLocal() as s:

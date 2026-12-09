@@ -115,6 +115,56 @@ function activity(row: BookingBusinessRow): { mark: string; word: string; tone: 
   return { mark: "○", word: "Dormant", tone: TONE.bad };
 }
 
+const STAFF_COLUMNS: Column<StaffMember>[] = [
+  {
+    key: "name",
+    header: "Name",
+    accessor: (m) => m.display_name ?? m.email_address,
+    render: (m) =>
+      m.user_id ? (
+        <Link
+          to={`/users/${m.user_id}`}
+          className="font-medium text-brand-600 hover:underline dark:text-brand-400"
+        >
+          {m.display_name ?? m.email_address}
+        </Link>
+      ) : (
+        <span className="font-medium">{m.display_name ?? "—"}</span>
+      ),
+  },
+  { key: "email", header: "Email", accessor: (m) => m.email_address },
+  {
+    key: "role",
+    header: "Role",
+    filter: "select",
+    accessor: (m) => ROLE_LABEL[m.role ?? ""] ?? m.role,
+  },
+  {
+    key: "membership",
+    header: "Membership",
+    filter: "select",
+    accessor: (m) => MEMBERSHIP[m.membership_status ?? ""]?.word ?? m.membership_status,
+    render: (m) => {
+      const ms = MEMBERSHIP[m.membership_status ?? ""];
+      return ms ? (
+        <Mark mark={ms.mark} word={ms.word} tone={m.membership_status === "active" ? TONE.good : TONE.warn} />
+      ) : (
+        (m.membership_status ?? "—")
+      );
+    },
+  },
+  {
+    key: "availability",
+    header: "Availability",
+    filter: "select",
+    accessor: (m) => (m.use_business_hours === false ? "Own hours" : "Business hours"),
+    render: (m) =>
+      `${m.use_business_hours === false ? "Own hours" : "Business hours"}${
+        m.availability_is_affected_by_personal_calendar ? " · checks their calendar" : ""
+      }`,
+  },
+];
+
 function Mark({ mark, word, tone }: { mark: string; word: string; tone: string }) {
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap ${tone}`}>
@@ -353,6 +403,7 @@ export default function BookingsPage() {
               getRowKey={(r) => r.id}
               initialSort={{ key: "name", dir: "asc" }}
               filterable
+              searchPlaceholder="Search calendars"
               onRowClick={(r) => setSelected((cur) => (cur === r.id ? null : r.id))}
               rowClassName={(r) =>
                 `cursor-pointer ${r.id === selected ? "bg-brand-50 dark:bg-brand-900/30" : ""}`
@@ -432,65 +483,13 @@ export default function BookingsPage() {
                 </EmptyState>
               )}
               {staff && staff.business_id === chosen.id && staff.staff.length > 0 && (
-                <div className="mt-4 overflow-x-auto">
-                  <table className="min-w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                        <th className="py-2 pr-4 font-medium">Name</th>
-                        <th className="py-2 pr-4 font-medium">Email</th>
-                        <th className="py-2 pr-4 font-medium">Role</th>
-                        <th className="py-2 pr-4 font-medium">Membership</th>
-                        <th className="py-2 pr-4 font-medium">Availability</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staff.staff.map((m) => {
-                        const ms = MEMBERSHIP[m.membership_status ?? ""];
-                        return (
-                          <tr
-                            key={m.id}
-                            className="border-b border-slate-100 last:border-0 dark:border-slate-700/60"
-                          >
-                            <td className="py-2 pr-4">
-                              {m.user_id ? (
-                                <Link
-                                  to={`/users/${m.user_id}`}
-                                  className="font-medium text-brand-600 hover:underline dark:text-brand-400"
-                                >
-                                  {m.display_name ?? m.email_address}
-                                </Link>
-                              ) : (
-                                <span className="font-medium">{m.display_name ?? "—"}</span>
-                              )}
-                            </td>
-                            <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
-                              {m.email_address ?? "—"}
-                            </td>
-                            <td className="py-2 pr-4">
-                              {ROLE_LABEL[m.role ?? ""] ?? m.role ?? "—"}
-                            </td>
-                            <td className="py-2 pr-4">
-                              {ms ? (
-                                <Mark
-                                  mark={ms.mark}
-                                  word={ms.word}
-                                  tone={m.membership_status === "active" ? TONE.good : TONE.warn}
-                                />
-                              ) : (
-                                m.membership_status ?? "—"
-                              )}
-                            </td>
-                            <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
-                              {m.use_business_hours === false ? "Own hours" : "Business hours"}
-                              {m.availability_is_affected_by_personal_calendar
-                                ? " · checks their calendar"
-                                : ""}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="-mx-6 mt-4">
+                  <DataTable
+                    columns={STAFF_COLUMNS}
+                    rows={staff.staff}
+                    getRowKey={(m) => m.id}
+                    searchPlaceholder="Search staff"
+                  />
                 </div>
               )}
             </div>

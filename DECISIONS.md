@@ -919,3 +919,12 @@ Power BI; activity and personal views (1.0.0); later features.
 
 **Suite heading renamed** to "Part of a suite of Microsoft 365 reporting tools" so a non-Copilot
 tool belongs; sibling repos follow in their own issues.
+
+**One table component, one rule.** Every table is sorted A-Z by its name column by default, has
+sortable headers and a filter bar (text search plus a drop-down per low-cardinality column).
+Client-side tables use `components/DataTable.tsx`, which does all three by default
+(`filter: "select"` on a column adds its drop-down; `initialSort`, `keepOrder` and `toolbar={false}`
+are the exceptions). Server-paged lists (Users, Guests, Groups, Devices, Users by manager and its
+team) send `sort`/`order` and filter parameters to the API, validated against an allow-list, and
+apply the same role checks as before. *Lesson: a rule that needs each page to re-implement it
+gets forgotten; the default has to be the compliant behaviour.*

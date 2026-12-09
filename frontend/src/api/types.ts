@@ -572,6 +572,11 @@ export interface PersonSummary {
 export interface ManagerList {
   items: (PersonSummary & { direct_report_count: number })[];
   total: number;
+  page: number;
+  page_size: number;
+  sort: string;
+  order: "asc" | "desc";
+  facets: { departments: string[] };
 }
 
 export type SignInState = "recent" | "idle" | "inactive" | "never" | "unknown";
@@ -612,6 +617,9 @@ export interface TeamView {
   total: number;
   page: number;
   page_size: number;
+  sort: string;
+  order: "asc" | "desc";
+  facets: { departments: string[]; levels: number[]; sign_in: SignInState[] };
   sign_in_activity: { available: boolean; reason: string | null };
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
 }

@@ -315,7 +315,7 @@ export default function UsersPage() {
         </div>
       ),
     },
-    { key: "account", header: "Account", render: (u) => <AccountBadge enabled={u.account_enabled} /> },
+    { key: "account", header: "Account", sort: "account_enabled", render: (u) => <AccountBadge enabled={u.account_enabled} /> },
     {
       key: "licences",
       header: "Licences",
