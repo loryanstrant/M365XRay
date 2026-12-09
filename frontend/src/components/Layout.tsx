@@ -1,147 +1,100 @@
-import { type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { NavLink, useLocation } from "react-router-dom";
 import { useAuth, type User } from "../auth/AuthContext";
+import {
+  NAV_OPEN_KEY,
+  navSections,
+  readOpenSections,
+  sectionForPath,
+  type RoleFlags,
+} from "../lib/navSections";
 import { useTheme } from "../theme/ThemeContext";
 import CustomerLogo, { useHasCustomerBranding } from "./CustomerLogo";
 import SvgDefs from "./SvgDefs";
 
-// ---------------------------------------------------------------------------
-// Navigation skeleton (docs/plan/insights.md → Navigation).
-//
-// Every entry names the role it is for and is shown when the signed-in person
-// holds that role (see canSee). Entries with no audience are for everyone
-// signed in (About). Entries marked `ready: false` are sections
-// whose collectors and pages do not exist yet: they stay hidden until the
-// issue that builds them flips the flag (and adds the route in App.tsx).
-//
-// The front end only hides what the server already refuses — this list is a
-// convenience, not access control (docs/plan/access-model.md).
-// ---------------------------------------------------------------------------
-
-export type NavAudience = "person" | "manager" | "adoption" | "admin";
-
-interface NavLinkEntry {
-  label: string;
-  to: string;
-  audience?: NavAudience;
-  /** False until the page exists. Omitted means ready. */
-  ready?: boolean;
-}
-
-interface NavGroupEntry {
-  label: string;
-  items: NavLinkEntry[];
-}
-
-type NavEntry = NavLinkEntry | NavGroupEntry;
-
-// Primary pages, in the plan's order.
-const PRIMARY_NAV: NavEntry[] = [
-  { label: "Overview", to: "/overview", audience: "adoption" },
-  { label: "Concerns", to: "/concerns", audience: "admin" },
-  {
-    label: "People",
-    items: [
-      { label: "Users", to: "/users", audience: "adoption" },
-      { label: "Guests", to: "/guests", audience: "adoption" },
-      { label: "Users by manager", to: "/managers", audience: "manager" },
-    ],
-  },
-  { label: "Groups & Teams", to: "/groups", audience: "adoption" },
-  { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
-  { label: "Devices", to: "/devices", audience: "admin" },
-  { label: "Licences", to: "/licences", audience: "adoption" },
-  {
-    label: "Apps & access",
-    items: [
-      { label: "App registrations", to: "/apps", audience: "admin" },
-      {
-        label: "Service principals",
-        to: "/service-principals",
-        audience: "admin",
-      },
-      { label: "Admin roles", to: "/admin-roles", audience: "admin" },
-      { label: "Cross-tenant", to: "/cross-tenant", audience: "admin" },
-      { label: "Permission catalogue", to: "/permissions", audience: "admin" },
-    ],
-  },
-  { label: "Bookings", to: "/bookings", audience: "adoption" },
-  { label: "Power Platform", to: "/power-platform", audience: "adoption" },
-  { label: "Power BI", to: "/power-bi", audience: "adoption" },
-  { label: "Activity", to: "/activity", audience: "adoption" },
-  { label: "My footprint", to: "/me", audience: "person" },
-  { label: "My team", to: "/my-team", audience: "manager" },
-];
-
-// Admin-only pages, then Setup guide, then About (UI standard §4).
-const ADMIN_NAV: NavLinkEntry[] = [
-  { label: "Admin overview", to: "/admin-overview", audience: "admin" },
-  { label: "Settings", to: "/settings", audience: "admin" },
-  { label: "Run history", to: "/run-history", audience: "admin" },
-];
-
-const HELP_NAV: NavLinkEntry[] = [
-  { label: "Setup guide", to: "/help", audience: "admin" },
-  { label: "About", to: "/about" },
-];
-
-// The role flags come from `/auth/me` (issue #4): is_admin, is_adoption (admin
-// implies adoption), is_manager, has_person_view (only with an Entra object
-// ID). Read defensively, since the User type gains them in that issue.
-type RoleFlags = Partial<{
-  is_admin: boolean;
-  is_adoption: boolean;
-  is_manager: boolean;
-  has_person_view: boolean;
-}>;
-
-// Admins do not bypass the person and manager checks: a local admin has no
-// directory identity, and the API refuses /me/* and /team/* without one.
-// (Admin implies adoption on the server, so admins still see adoption pages.)
-function canSee(user: (User & RoleFlags) | null, entry: NavLinkEntry): boolean {
-  if (entry.ready === false || !user) return false;
-  switch (entry.audience) {
-    case undefined:
-      return true;
-    case "admin":
-      return !!user?.is_admin;
-    case "adoption":
-      return !!user?.is_adoption;
-    case "manager":
-      return !!(user?.is_manager || user?.is_adoption);
-    case "person":
-      return !!user?.has_person_view;
-    default:
-      return false;
-  }
-}
-
-function navClass({ isActive }: { isActive: boolean }): string {
+function navClass({ isActive }: { isActive: boolean }, nested = false): string {
   return [
-    "block rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+    "block rounded-lg px-3 py-2 font-normal transition-colors",
+    nested ? "text-[13px]" : "text-sm",
     isActive
       ? "bg-brand-600 text-white"
       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white",
   ].join(" ");
 }
 
-function NavSectionLabel({ children }: { children: ReactNode }) {
+function BrandMark() {
   return (
-    <div className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-      {children}
-    </div>
+    <img src="/app-logo.png" alt="M365 X-Ray" className="h-9 w-9 shrink-0 rounded-lg object-contain" />
   );
 }
 
-function NavLinks({ entries }: { entries: NavLinkEntry[] }) {
+// Storage being unavailable (a locked-down private window) must not take the
+// menu down: it just isn't remembered for next time.
+function rememberOpen(state: Record<string, boolean>): Record<string, boolean> {
+  try {
+    localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(state));
+  } catch {
+    /* not remembered */
+  }
+  return state;
+}
+
+function loadOpen(): Record<string, boolean> {
+  try {
+    return readOpenSections(localStorage.getItem(NAV_OPEN_KEY));
+  } catch {
+    return {};
+  }
+}
+
+function NavSectionToggle({
+  label,
+  open,
+  here,
+  controls,
+  onToggle,
+}: {
+  label: string;
+  open: boolean;
+  here: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
   return (
-    <>
-      {entries.map((e) => (
-        <NavLink key={e.to} to={e.to} className={navClass}>
-          {e.label}
-        </NavLink>
-      ))}
-    </>
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={(e) => {
+        // Folding a section is not leaving the page, so it must not close the
+        // mobile drawer.
+        e.stopPropagation();
+        onToggle();
+      }}
+      className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+    >
+      <span className="flex min-w-0 items-center gap-1.5">
+        {/* Down when open, along when shut: the state is a shape, not a colour. */}
+        <span aria-hidden>{open ? "\u25BE" : "\u25B8"}</span>
+        <span className="truncate">{label}</span>
+      </span>
+      {here && !open && (
+        <span className="flex shrink-0 items-center gap-1">
+          <span aria-hidden title="The page you are on is in here">
+            {"\u25CF"}
+          </span>
+          <span className="sr-only">the page you are on is in here</span>
+        </span>
+      )}
+    </button>
   );
 }
 
@@ -152,30 +105,116 @@ export default function Layout({ children }: { children: ReactNode }) {
   const hasCustomerBranding = useHasCustomerBranding();
   const primaryName = user?.display_name ?? user?.upn ?? user?.username;
   const identifier = user?.upn ?? user?.username;
+  // Below md the sidebar becomes an off-canvas drawer.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
 
-  const visible = (entries: NavLinkEntry[]) => entries.filter((e) => canSee(user, e));
-  const admin = visible(ADMIN_NAV);
-  const help = visible(HELP_NAV);
+  const sections = useMemo(
+    () => navSections(user),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user],
+  );
+  const activeSection = sectionForPath(sections, pathname);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);
+  const arrivedFrom = useRef<string | null>(null);
+
+  // Arriving in a section opens it, so the page you are on is visible. The one
+  // exception is a section you folded away while standing in it: reloading
+  // keeps the fold (the heading shows a dot instead). Walking away and coming
+  // back opens it again.
+  useEffect(() => {
+    if (!activeSection) return;
+    const movedHere = arrivedFrom.current !== null && arrivedFrom.current !== activeSection;
+    arrivedFrom.current = activeSection;
+    setOpenSections((prev) => {
+      if (prev[activeSection]) return prev;
+      if (!movedHere && prev[activeSection] === false) return prev;
+      return rememberOpen({ ...prev, [activeSection]: true });
+    });
+  }, [activeSection]);
+
+  const toggleSection = useCallback((id: string) => {
+    setOpenSections((prev) => rememberOpen({ ...prev, [id]: !prev[id] }));
+  }, []);
+
+  // <main> scrolls, not the window, so every page opens at its own top.
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  }, [pathname]);
+
+  const closeNav = useCallback(() => {
+    setMobileNavOpen(false);
+    toggleRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!mobileNavOpen) {
+      main?.removeAttribute("inert");
+      return;
+    }
+    main?.setAttribute("inert", "");
+    drawerRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeNav();
+    };
+    const wide = window.matchMedia("(min-width: 768px)");
+    const onWide = () => wide.matches && setMobileNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+      main?.removeAttribute("inert");
+    };
+  }, [mobileNavOpen, closeNav]);
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col md:flex-row">
       <SvgDefs />
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+      <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700 md:hidden">
+        <button
+          type="button"
+          ref={toggleRef}
+          onClick={() => (mobileNavOpen ? closeNav() : setMobileNavOpen(true))}
+          aria-expanded={mobileNavOpen}
+          aria-controls="app-sidebar"
+          aria-label={mobileNavOpen ? "Close the menu" : "Open the menu"}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+        >
+          <span aria-hidden>{mobileNavOpen ? "\u2715" : "\u2630"}</span>
+        </button>
+        <BrandMark />
+        <span className="text-sm font-semibold text-slate-900 dark:text-white">M365 X-Ray</span>
+      </header>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          aria-label="Close the menu"
+          className="fixed inset-0 z-30 bg-slate-900/40 md:hidden"
+          onClick={closeNav}
+        />
+      )}
+      <aside
+        id="app-sidebar"
+        ref={drawerRef}
+        tabIndex={-1}
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col overflow-hidden border-r border-slate-200 bg-white shadow-xl transition-transform duration-200 dark:border-slate-700 dark:bg-slate-800 md:static md:z-auto md:translate-x-0 md:shadow-none md:transition-none ${
+          mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
         {/* The organisation's own logo (customer branding, kept by decision on
-            2026-12-08), above the product mark and separated from it by a
-            hairline. Its own strip rather than a square beside the product
-            mark, because corporate logos are usually wide wordmarks. */}
+            2026-12-08), in its own strip above the product mark. */}
         {hasCustomerBranding && (
           <div className="flex items-center border-b border-slate-200 px-5 py-3 dark:border-slate-700">
             <CustomerLogo placement="sidebar" />
           </div>
         )}
         <div className="flex items-center gap-3 px-5 py-5">
-          <img
-            src="/app-logo.png"
-            alt="M365 X-Ray"
-            className="h-8 w-8 shrink-0 object-contain"
-          />
+          <BrandMark />
           <div>
             <div className="text-sm font-semibold text-brand-600 dark:text-brand-500">M365</div>
             <div className="text-lg font-bold leading-tight text-slate-900 dark:text-white">
@@ -183,42 +222,47 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
-          {PRIMARY_NAV.map((entry) => {
-            if ("items" in entry) {
-              const items = visible(entry.items);
-              if (items.length === 0) return null;
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4" onClick={closeNav}>
+          {sections.map((section) => {
+            // A heading over one page hides nothing, so it is shown as the link.
+            if (section.items.length === 1) {
+              const only = section.items[0];
               return (
-                <div key={entry.label}>
-                  <NavSectionLabel>{entry.label}</NavSectionLabel>
-                  <div className="space-y-1">
-                    <NavLinks entries={items} />
-                  </div>
+                <div key={section.id} className="pt-2">
+                  <NavLink to={only.to} className={navClass}>
+                    {only.label}
+                  </NavLink>
                 </div>
               );
             }
-            return canSee(user, entry) ? (
-              <NavLink key={entry.to} to={entry.to} className={navClass}>
-                {entry.label}
-              </NavLink>
-            ) : null;
+            const open = openSections[section.id] ?? false;
+            const panelId = `nav-section-${section.id}`;
+            return (
+              <div key={section.id}>
+                <NavSectionToggle
+                  label={section.label}
+                  open={open}
+                  here={section.id === activeSection}
+                  controls={panelId}
+                  onToggle={() => toggleSection(section.id)}
+                />
+                {/* Hidden rather than removed, so aria-controls always points at something. */}
+                <div id={panelId} hidden={!open} className="space-y-1 pb-1 pl-5 pt-1">
+                  {section.items.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      className={(state) => navClass(state, true)}
+                    >
+                      {item.label}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            );
           })}
-
-          {admin.length > 0 && (
-            <>
-              <NavSectionLabel>Administration</NavSectionLabel>
-              <NavLinks entries={admin} />
-            </>
-          )}
-
-          {help.length > 0 && (
-            <>
-              <NavSectionLabel>Help</NavSectionLabel>
-              <NavLinks entries={help} />
-            </>
-          )}
         </nav>
-        <div className="space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700">
+        <div className="shrink-0 space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700">
           <button
             onClick={toggle}
             className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"

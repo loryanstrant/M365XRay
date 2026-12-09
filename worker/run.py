@@ -51,6 +51,10 @@ def _list() -> int:
 async def _run(ids: list[str] | None) -> int:
     trigger = "single" if ids and len(ids) == 1 else "manual"
     run_id = await run_collection(SessionLocal, trigger=trigger, collector_ids=ids)
+    # Same as the run queue: rebuild derived data (concerns, activity states, metrics).
+    from worker.scheduler import run_derive_hook
+
+    await run_derive_hook(SessionLocal, run_id)
     async with SessionLocal() as session:
         run = await session.get(CollectionRun, run_id)
         rows = (
