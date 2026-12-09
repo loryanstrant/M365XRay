@@ -641,6 +641,8 @@ async def devices_for(session: AsyncSession, user_id: str) -> list[dict[str, Any
             }
         if rel not in row["relationships"]:
             row["relationships"].append(rel)
+    for row in out.values():
+        row["relationships"].sort(key=lambda r: r != "owner")  # owner first
     return list(out.values())
 
 
