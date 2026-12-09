@@ -274,6 +274,21 @@ def scan_lookup_values(scan: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def workspace_owner(ws: Mapping[str, Any], resolved: Mapping[str, str]) -> tuple[str | None, str | None]:
+    """The workspace's owner: for a personal workspace its Admin user (the person whose "My workspace"
+    it is); for others the first Admin. Returns (identifier as given, Entra object ID if known)."""
+    admins = [u for u in _users(ws) if u.get("groupUserAccessRight") == "Admin"
+              and u.get("principalType") in (None, "User")]
+    if not admins:
+        return None, None
+    u = admins[0]
+    ident = text(u.get("emailAddress")) or text(u.get("identifier"))
+    oid = guid(u.get("graphId"))
+    if oid is None:
+        oid = next((resolved[v] for v in principal_values(u) if v in resolved), None)
+    return ident, oid
+
+
 def transform_scan(scan: Mapping[str, Any], *, now: datetime,
                    resolved: Mapping[str, str]) -> dict[str, list[dict[str, Any]]]:
     """One ``scanResult`` → rows for workspaces, items, item access and data sources.
@@ -290,6 +305,7 @@ def transform_scan(scan: Mapping[str, Any], *, now: datetime,
         if ws.get("state") in WORKSPACE_GONE:
             out["gone"].append({"id": wid})
             continue
+        owner_ident, owner_oid = workspace_owner(ws, resolved)
         counts = {k: sum(1 for i in ws.get(k) or [] if isinstance(i, Mapping)) for k in ITEM_KINDS}
         out["workspaces"].append({
             "id": wid,
@@ -299,6 +315,8 @@ def transform_scan(scan: Mapping[str, Any], *, now: datetime,
             "description": text(ws.get("description")),
             "is_on_dedicated_capacity": bool(ws.get("isOnDedicatedCapacity")),
             "capacity_id": text(ws.get("capacityId")),
+            "owner": owner_ident,
+            "owner_object_id": owner_oid,
             "report_count": counts["reports"],
             "semantic_model_count": counts["datasets"],
             "dataflow_count": counts["dataflows"],

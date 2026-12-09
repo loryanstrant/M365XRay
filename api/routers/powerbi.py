@@ -88,8 +88,9 @@ async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any
 
 @router.get("/workspaces", dependencies=adoption)
 async def list_workspaces(
-    q: str | None = None, state: str | None = None,
-    sort: Literal["name", "type", "state", "items", "users"] = "name",
+    q: str | None = None, state: str | None = None, workspace_type: str | None = None,
+    owner_object_id: str | None = None,
+    sort: Literal["name", "type", "state", "owner", "items", "users"] = "name",
     order: Literal["asc", "desc"] = "asc", page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE), session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
@@ -99,7 +100,12 @@ async def list_workspaces(
         query = query.where(_like(W.name, q))
     if state:
         query = query.where(W.state == state)
+    if workspace_type:
+        query = query.where(W.workspace_type == workspace_type)
+    if owner_object_id:
+        query = query.where(W.owner_object_id == owner_object_id.lower())
     sorts = {"name": func.lower(W.name), "type": W.workspace_type, "state": W.state,
+             "owner": func.lower(W.owner),
              "items": W.report_count + W.semantic_model_count + W.dataflow_count + W.dashboard_count,
              "users": W.user_count}
     rows, total = await _page(session, W, query, sorts=sorts, sort=sort, order=order, page=page,
@@ -107,7 +113,8 @@ async def list_workspaces(
     return {"items": [{
         "id": w.id, "name": w.name, "type": w.workspace_type, "state": w.state,
         "description": w.description, "is_on_dedicated_capacity": w.is_on_dedicated_capacity,
-        "capacity_id": w.capacity_id, "reports": w.report_count, "semantic_models": w.semantic_model_count,
+        "capacity_id": w.capacity_id, "owner": w.owner, "owner_object_id": w.owner_object_id,
+        "reports": w.report_count, "semantic_models": w.semantic_model_count,
         "dataflows": w.dataflow_count, "dashboards": w.dashboard_count, "users": w.user_count,
         "scanned_at": _iso(w.scanned_at)} for w in rows],
         "total": total, "page": page, "page_size": page_size, "freshness": await freshness(session)}

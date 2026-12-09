@@ -9,7 +9,10 @@ getArtifactUsers on; datasetSchema and datasetExpressions off, so no model conte
   for workspaces modified since then (at least 30 minutes ago, at most 29 days ago). A full scan
   runs when there is no watermark, the watermark is too old, or the last full scan is over 7 days
   old (an incremental run cannot see deleted items inside a scanned workspace).
-* **Rate limits:** at most :data:`MAX_BATCHES` getInfo calls a run (500 an hour is the limit), 4
+* **Personal workspaces are included** (``excludePersonalWorkspaces=false``): the correlation with
+  users needs each person's own content. Their owner is the workspace's Admin user in the scan.
+* **Rate limits:** at most ``powerbi_max_workspaces_per_run`` workspaces a run (a Settings threshold,
+  default 30,000; 500 getInfo calls an hour is the limit), 4
   scans in flight (16 is the limit), polling with a pause. 429 is handled by the shared client.
 * **Skipped when the tenant setting is off:** a 401 (PowerBINotAuthorizedException) ends the run as
   skipped with the Setup guide steps.
@@ -26,6 +29,7 @@ from shared.powerbi_models import (
     PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWorkspace,
 )
 from shared.principals import Resolver
+from shared.threshold_settings import load_thresholds
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.powerbi_common import (
     SKIP_REASON, PowerBIClient, is_not_authorised, scan_lookup_values, transform_app,
@@ -38,7 +42,6 @@ from worker.graph import GraphError
 COLLECTOR_ID = "powerbi.inventory"
 BATCH = 100
 PARALLEL = 4
-MAX_BATCHES = 300
 POLL_SECONDS = 5.0
 POLL_LIMIT = 180  # about 15 minutes
 FULL_EVERY = timedelta(days=7)
@@ -74,7 +77,7 @@ def _fmt(dt: datetime) -> str:
 
 
 async def list_modified(pbi: PowerBIClient, since: datetime | None) -> list[str]:
-    params: dict[str, Any] = {"excludePersonalWorkspaces": "true"}
+    params: dict[str, Any] = {"excludePersonalWorkspaces": "false"}
     if since:
         params["modifiedSince"] = _fmt(since)
     data = await pbi.request("admin/workspaces/modified", params=params)
@@ -172,8 +175,11 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         done = int(cp.get("done") or 0)
         batches = [ids[i:i + BATCH] for i in range(0, len(ids), BATCH)]
         todo = batches[done // BATCH:]
-        capped = len(todo) > MAX_BATCHES
-        todo = todo[:MAX_BATCHES]
+        async with ctx.session_factory() as session:
+            max_ws = (await load_thresholds(session)).powerbi_max_workspaces_per_run
+        max_batches = max(1, max_ws // BATCH)
+        capped = len(todo) > max_batches
+        todo = todo[:max_batches]
         for start in range(0, len(todo), PARALLEL):
             group = todo[start:start + PARALLEL]
             outcomes = await asyncio.gather(*(scan_batch(pbi, b) for b in group), return_exceptions=True)
@@ -205,7 +211,7 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         raise
     if capped:
         result.status = "partial"
-        result.error = (f"Only {MAX_BATCHES * BATCH} workspaces were scanned this run to stay inside "
+        result.error = (f"Only {max_batches * BATCH} workspaces were scanned this run to stay inside "
                         "the getInfo limit of 500 an hour; run again to continue.")
     elif stats["errors"]:
         result.status = "partial"

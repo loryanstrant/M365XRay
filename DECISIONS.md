@@ -1303,9 +1303,12 @@ read the same value, or the filtered list and the count disagree.*
   is not used. App users are not read (`admin/apps/{id}/users` is one call per app).
 - **Scan shape:** `datasetSchema` and `datasetExpressions` are false, so no model tables, measures or
   M queries are read, and the extra metadata-scanning tenant settings are not needed. Personal
-  workspaces are excluded (`excludePersonalWorkspaces`), as one per user would dwarf the rest.
-- **Limits:** at most 300 getInfo calls (30,000 workspaces) a run and 4 scans in flight, under 500 an
-  hour and 16 at once; a run that hits the cap is `partial` and says so. `workspaces/modified` allows 30
+  workspaces are **included** (`excludePersonalWorkspaces=false`; maintainer decision, the per-user Power BI
+  footprint needs them). The workspace owner (its Admin user, which for a personal workspace is the person) is
+  stored with its Entra object ID.
+- **Limits:** at most `powerbi_max_workspaces_per_run` workspaces a run (Settings threshold, default 30,000, so
+  300 getInfo calls) and 4 scans in flight, under 500 an hour and 16 at once; a run that hits the cap is
+  `partial` and says so. `workspaces/modified` allows 30
   an hour, `scanResult` 500, widely shared 200 per endpoint.
 - **Incremental:** the watermark (start of the last good run, plus the time of the last full scan) is in
   `collector_state.delta_link`. `modifiedSince` is clamped to 30 minutes to 29 days ago; a full scan

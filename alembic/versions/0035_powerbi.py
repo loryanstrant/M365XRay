@@ -55,8 +55,11 @@ def upgrade() -> None:
        sa.Column("name", sa.Text()), sa.Column("workspace_type", sa.Text()),
        sa.Column("state", sa.Text()), sa.Column("description", sa.Text()),
        _bool("is_on_dedicated_capacity"), sa.Column("capacity_id", sa.Text()),
+       sa.Column("owner", sa.Text()), sa.Column("owner_object_id", sa.Text()),
        _int("report_count"), _int("semantic_model_count"), _int("dataflow_count"),
        _int("dashboard_count"), _int("user_count"), sa.Column("scanned_at", _TS))
+
+    op.create_index("ix_powerbi_workspaces_owner_object_id", "powerbi_workspaces", ["owner_object_id"])
 
     _t("powerbi_items",
        sa.Column("id", sa.Text(), nullable=False),

@@ -91,6 +91,7 @@ def test_transform_scan_rows():
     ws = out["workspaces"][0]
     assert (ws["report_count"], ws["semantic_model_count"], ws["dataflow_count"], ws["dashboard_count"]) == (1, 1, 1, 1)
     assert ws["is_on_dedicated_capacity"] is True and ws["user_count"] == 1
+    assert (ws["owner"], ws["owner_object_id"]) == ("john@contoso.com", GRAPH_ID)
     items = {i["item_type"]: i for i in out["items"]}
     assert set(items) == {"report", "semantic_model", "dataflow", "dashboard"}
     rep = items["report"]
@@ -110,6 +111,14 @@ def test_transform_scan_rows():
     assert acc[("dataflow", "john@contoso.com")]["access_right"] == "ReadWrite"
     org = acc[("semantic_model", "everyone")]
     assert org["object_id"] is None and org["resolved"] is True and org["principal_type"] == "None"
+
+
+def test_personal_workspace_owner_is_its_admin_user():
+    personal = {"id": "5c9f8c24-2a94-4fd2-a105-9a8b096c5af1", "name": "Jane's", "type": "Personal", "state": "Active",
+                "users": [{**NO_GRAPH, "groupUserAccessRight": "Admin"}], "reports": []}
+    out = pc.transform_scan({"workspaces": [personal]}, now=NOW, resolved={"Jane@contoso.com": "jane-oid"})
+    ws = out["workspaces"][0]
+    assert (ws["workspace_type"], ws["owner"], ws["owner_object_id"]) == ("Personal", "Jane@contoso.com", "jane-oid")
 
 
 def test_unknown_fabric_item_lists_are_stored_generically():
@@ -252,6 +261,8 @@ async def test_inventory_full_scan_stores_everything_joinable():
     fake = FakePowerBI()
     row = await _run(fake, "powerbi.inventory")
     assert row.status == "succeeded", row.error or row.skip_reason
+    assert all(r.url.params["excludePersonalWorkspaces"] == "false"
+               for r in fake.requests if r.url.path.endswith("/workspaces/modified"))
     assert row.detail["scan"] == "full" and row.detail["workspaces"] == 1 and row.detail["apps"] == 1
     assert len(fake.bodies) == 1 and sorted(fake.bodies[0]["workspaces"]) == sorted([WS1, WS2])
     assert fake.status_calls == 2
@@ -287,6 +298,22 @@ async def test_second_run_is_incremental_and_sweeps_nothing():
     assert row.detail["apps"] == 0  # apps have no incremental view, so only full scans read them
     async with SessionLocal() as s:
         assert len((await s.scalars(select(PowerBIItem).where(PowerBIItem.deleted_at.is_(None)))).all()) == 5
+
+
+async def test_workspace_cap_is_a_settings_threshold():
+    from shared.threshold_settings import effective
+    assert effective({"powerbi_max_workspaces_per_run": 100}).powerbi_max_workspaces_per_run == 100
+    assert effective({"powerbi_max_workspaces_per_run": 5}).powerbi_max_workspaces_per_run == 30_000  # below min
+    await _seed()
+    async with SessionLocal() as s:
+        cfg = await s.get(AppConfig, 1)
+        cfg.thresholds = {"powerbi_max_workspaces_per_run": 100}
+        await s.commit()
+    fake = FakePowerBI()
+    fake.modified = [{"id": f"00000000-0000-4000-8000-{i:012d}"} for i in range(250)]
+    row = await _run(fake, "powerbi.inventory")
+    assert row.status == "partial" and "100 workspaces" in row.error
+    assert len(fake.bodies) == 1
 
 
 async def test_401_is_a_skip_with_setup_steps():
@@ -375,6 +402,8 @@ async def test_demo_lists_sorted_filtered_and_paged(client):
     body = (await client.get("/inventory/powerbi/workspaces", headers=h)).json()
     names = [w["name"].lower() for w in body["items"]]
     assert body["total"] == 8 and names == sorted(names)
+    personal = (await client.get("/inventory/powerbi/workspaces", headers=h, params={"workspace_type": "Personal"})).json()
+    assert personal["total"] == 3 and all(w["owner_object_id"] for w in personal["items"])
     items = (await client.get("/inventory/powerbi/items", headers=h, params={"item_type": "report", "page_size": 5})).json()
     assert items["total"] > 5 and len(items["items"]) == 5 and all(i["item_type"] == "report" for i in items["items"])
     s = (await client.get("/inventory/powerbi/summary", headers=h)).json()

@@ -1,6 +1,6 @@
 """Demo rows for the Power BI tables (collectors ``powerbi.inventory`` and ``powerbi.widely_shared``).
 
-Eight workspaces with reports, semantic models, dataflows, and dashboards, owned by and
+Eight workspaces (five shared, three personal) with reports, semantic models, dataflows, and dashboards, owned by and
 shared with the demo people (access rows carry the demo person's object ID), a handful of data
 sources (one misconfigured, none with credentials) and three widely shared items. Every ID is a demo
 GUID (``00000000-0000-0000-…``) so clearing can never touch real rows.
@@ -78,8 +78,11 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
                 "principal_type": "User", "object_id": p.object_id, "identifier": p.upn,
                 "email_address": p.mail, "display_name": p.display_name, "access_right": right,
                 "resolved": True, "raw_json": {"demo": True}, "updated_at": seen})
+        personal = w > 5  # the last three are people's own "My workspace"
         out["ws"].append({
-            "id": wid, "name": name, "workspace_type": "Workspace", "state": "Active",
+            "id": wid, "name": f"{members[0].display_name} My workspace" if personal else name,
+            "workspace_type": "Personal" if personal else "Workspace", "state": "Active",
+            "owner": members[0].upn, "owner_object_id": members[0].object_id,
             "is_on_dedicated_capacity": w % 3 == 0, "report_count": counts["report"],
             "semantic_model_count": counts["semantic_model"], "dataflow_count": counts["dataflow"],
             "dashboard_count": counts["dashboard"], "user_count": 4, "scanned_at": seen,

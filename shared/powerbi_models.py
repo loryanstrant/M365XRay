@@ -33,6 +33,9 @@ class PowerBIWorkspace(ObjectMixin, Base):
     description: Mapped[str | None] = mapped_column(Text)
     is_on_dedicated_capacity: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     capacity_id: Mapped[str | None] = mapped_column(Text)
+    #: The workspace's Admin user (for a personal workspace, whose it is), as Power BI gives it.
+    owner: Mapped[str | None] = mapped_column(Text)
+    owner_object_id: Mapped[str | None] = mapped_column(Text, index=True)
     report_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     semantic_model_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     dataflow_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
