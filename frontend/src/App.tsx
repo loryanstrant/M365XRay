@@ -11,6 +11,9 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import GuestsPage from "./pages/GuestsPage";
 import BookingsPage from "./pages/BookingsPage";
+import AppPage from "./pages/AppPage";
+import AppRegistrationsPage from "./pages/AppRegistrationsPage";
+import ServicePrincipalsPage from "./pages/ServicePrincipalsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -66,6 +69,10 @@ export default function App() {
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
+        {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
+        <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
+        <Route path="/apps/:id" element={admin(<AppPage />)} />
+        <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route

@@ -14,7 +14,8 @@ Endpoints (checked against Microsoft Learn and a live tenant on 2026-12-09, see
   on each resource because the resources are not known up front; a tenant of
   50,000 service principals costs 2,500 batch calls (about ten minutes).
 * ``GET /v1.0/oauth2PermissionGrants`` — **tenant-wide**, one paged list of every
-  delegated grant (``Directory.Read.All`` least privileged per Learn), instead of
+  delegated grant (``Directory.Read.All`` is the least privileged per Learn, so the
+  collector declares it), instead of
   one call per service principal.
 * ``GET /v1.0/servicePrincipals/{resourceId}?$select=…appRoles,oauth2PermissionScopes``
   for each resource API that holds assignments, to name the application
@@ -84,6 +85,7 @@ from worker.graph import (
 COLLECTOR_ID = "entra.service_principals"
 PERMISSION = "Application.Read.All"
 SIGN_IN_PERMISSION = "AuditLog.Read.All"
+GRANTS_PERMISSION = "Directory.Read.All"
 SELECT_FIELDS = (
     "id", "appId", "displayName", "appDisplayName", "servicePrincipalType", "accountEnabled",
     "appOwnerOrganizationId", "appRoleAssignmentRequired", "createdDateTime", "signInAudience",
@@ -482,7 +484,7 @@ collector(
     title="Service principals",
     source="graph",
     depends_on=["entra.applications"],
-    permissions=[PERMISSION, SIGN_IN_PERMISSION],
+    permissions=[PERMISSION, GRANTS_PERMISSION, SIGN_IN_PERMISSION],
     default_schedule="daily",
     phase=2,
     description=(

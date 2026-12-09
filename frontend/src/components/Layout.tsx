@@ -54,12 +54,11 @@ const PRIMARY_NAV: NavEntry[] = [
   {
     label: "Apps & access",
     items: [
-      { label: "App registrations", to: "/apps", audience: "admin", ready: false },
+      { label: "App registrations", to: "/apps", audience: "admin" },
       {
         label: "Service principals",
         to: "/service-principals",
         audience: "admin",
-        ready: false,
       },
       { label: "Admin roles", to: "/admin-roles", audience: "admin", ready: false },
       { label: "Cross-tenant", to: "/cross-tenant", audience: "admin", ready: false },

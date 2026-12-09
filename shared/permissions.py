@@ -167,9 +167,11 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "AuditLog.Read.All", 1, ["entra.users", "entra.service_principals"],
-        "Reads last sign-in dates, so inactive accounts can be found.",
+        "Reads last sign-in dates, so inactive accounts and unused apps can be found.",
         notes="Needed with User.Read.All for signInActivity, which also needs "
-        "Entra ID P1 or P2. Without the licence the sign-in columns are skipped.",
+        "Entra ID P1 or P2. Without the licence the sign-in columns are skipped. "
+        "Also the least privileged permission for the beta service principal and "
+        "credential sign-in reports; without it app sign-in dates show as not available.",
     ),
     Permission(
         "Group.Read.All", 1, ["entra.groups", "groups.details"],
@@ -194,6 +196,19 @@ PERMISSIONS: list[Permission] = [
         ["reference.permissions", "entra.applications", "entra.service_principals"],
         "Reads app registrations, service principals, their credentials and the "
         "permissions granted to them.",
+        notes="Least privileged for applications, applications/{id}/owners and "
+        "servicePrincipals (with their owners and appRoleAssignments). Secret values "
+        "are never returned by Graph on a read and are never stored.",
+    ),
+    Permission(
+        "Directory.Read.All", 2, ["entra.service_principals"],
+        "Reads the tenant-wide list of delegated permission grants (consent), so each "
+        "app's delegated permissions can be shown and risk-flagged.",
+        notes="Learn lists Directory.Read.All as the least privileged application "
+        "permission for GET /oauth2PermissionGrants (Application.Read.All is not "
+        "accepted). It also covers the narrower read permissions and the beta "
+        "sign-in reports, so tenants that already granted it need nothing more. "
+        "Checked 9 Dec 2026.",
     ),
     Permission(
         "RoleManagement.Read.Directory", 2, ["entra.role_assignments"],

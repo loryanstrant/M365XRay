@@ -2,6 +2,59 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — App registrations, service principals and the App page (issues #25, #26, #27)
+
+**Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**
+`GET /applications` (`Application.Read.All`; page 100 default, 999 max; `keyCredentials` only when
+selected, throttled to 150/min, so one paged read). `secretText` and `key` are in the response
+shape but null on a read; the transform drops them anyway and a test plants values to prove it.
+**Tenant-wide `GET /oauth2PermissionGrants` needs `Directory.Read.All`** as its least privileged
+application permission (`Application.Read.All` is not accepted), so it is now a catalogue entry,
+declared by the collector and granted by the setup script. `Directory.Read.All` also covers
+`Application.Read.All` and the beta reports. Beta `reports/servicePrincipalSignInActivities` and
+`appCredentialSignInActivities`: `AuditLog.Read.All` or `Directory.Read.All`, one paged list each
+(`$top` 1000 worked); they return one row per `appId` and per credential. Learn's example shows
+offsets like `-8:00`, which Python can't parse; Graph returns `Z`, and an unparseable date becomes
+empty rather than failing.
+*Lesson: the per-object and the tenant-wide form of a Graph list can have different least
+privileged permissions; check each page.*
+
+**App role assignments per service principal (`$batch`), not `appRoleAssignedTo` per resource.**
+The resources aren't known up front, and assignments held by managed identities matter most.
+Owners are skipped for Microsoft first-party apps (they have none that mean anything). Cost: 2 calls
+per 20 service principals; 2,100 service principals took 105 batches in the live probe.
+*Lesson: pick the fan-out whose key set you know in advance.*
+
+**Permissions are named from the tenant's own resource service principals.** The collectors read
+`appRoles` and `oauth2PermissionScopes` of each resource API that is actually referenced (a handful),
+through `$batch`, and store the name, `is_all` and `is_write` on each row. The permission catalogue
+(`reference.permissions`, #23, built in parallel) is only a fallback behind
+`shared.app_risk.permission_name(resource_app_id, permission_id, kind)`, which returns None until a
+lookup is registered with `set_permission_lookup`. **Integrator:** after merging #23, call
+`set_permission_lookup(...)` with its pure lookup (for example at worker start-up), and add
+`reference.permissions` to `depends_on` of `entra.applications` if wanted. An unnamed permission
+shows as its ID and is never risk-flagged (we don't guess).
+*Lesson: write against a one-function interface so two parallel builds can meet later.*
+
+**Risk rules.** Scope risk: the last segment of the name is `All`. Write risk: the name contains
+`Write` (so `ReadWrite`) or `FullControl`. A service principal is **High** with both, **Elevated**
+with either, across its application permissions and delegated grants. Credential state is judged on
+the newest end date, so a rotated secret isn't a finding (expired / expiring within 30 days /
+valid / none). "Unused" is no sign-in for 90 days. Thresholds are in `shared/thresholds.py`.
+
+**Sign-in reports are optional.** A 403 or licence error on the beta reports leaves the collector
+succeeded, with `detail.sign_in_activity` saying why; the pages show "Not available" instead of
+guessing. Tables are only swept for a report that was read in full.
+
+**App 360 is keyed on the client ID**, so one URL covers an app that has both a registration and a
+service principal, and a service principal for an app registered elsewhere. The Entra portal links
+(`entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Overview/appId/…` and
+`…Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/…/appId/…`) are portal deep links, not
+documented API, so they may change.
+
+**No checkpoint on `entra.applications`.** One paged read plus `ceil(apps/20)` owner batches costs
+minutes at most; a rerun starts over.
+
 ## 2026-12-09 — Users delta: one user arrives in several items (issue #22 live check)
 
 **Live finding.** On the test tenant a full `users/delta` round returned 784 items for 432 IDs:

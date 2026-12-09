@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add **App registrations**, **Service principals** and the **App** 360 page (#25, #26, #27), admin
+  only. New collectors `entra.applications` and `entra.service_principals` read app registrations
+  (secrets and certificates with their expiry, owners, requested permissions), service principals
+  (owners, application permissions, tenant-wide delegated grants) and the beta sign-in reports.
+  Microsoft first-party apps are recognised by their owning tenant; every permission is flagged for
+  scope risk (`.All`) and write risk (Write, ReadWrite, FullControl). Secret values are never
+  collected. Tenant-wide delegated grants need `Directory.Read.All`, now in the permission list and
+  the setup script. Migrations 0017 and 0018; APIs under `/admin/apps`.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,
