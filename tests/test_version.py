@@ -1,4 +1,4 @@
-"""The version is stated in several places; they must agree (0.2.0 after phase 1)."""
+"""The version is stated in several places; they must agree (0.3.0 after phase 2)."""
 from __future__ import annotations
 
 import json
@@ -11,8 +11,8 @@ from shared.version import APP_VERSION
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_phase_1_version():
-    assert APP_VERSION == "0.2.0"
+def test_phase_2_version():
+    assert APP_VERSION == "0.3.0"
 
 
 def test_every_copy_of_the_version_agrees():
