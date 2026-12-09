@@ -6,6 +6,7 @@ import ChartCard from "../components/ChartCard";
 import ChartTooltip from "../components/ChartTooltip";
 import { barGradId } from "../components/chartTheme";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -191,6 +192,7 @@ const PAGE_SIZE = 50;
 
 export default function GuestsPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const [summary, setSummary] = useState<GuestSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -221,7 +223,7 @@ export default function GuestsPage() {
     return () => clearTimeout(t);
   }, [query]);
 
-  useEffect(() => setPage(1), [filters, sort]);
+  useEffect(() => setPage(1), [filters, sort, concern]);
 
   useEffect(() => {
     if (!summary || summary.totals.guests === 0) return;
@@ -233,6 +235,7 @@ export default function GuestsPage() {
     if (filters.has_sponsor) params.set("has_sponsor", filters.has_sponsor);
     if (filters.external_user_state) params.set("external_user_state", filters.external_user_state);
     if (filters.account_enabled) params.set("account_enabled", filters.account_enabled);
+    if (concern) params.set("concern", concern);
     params.set("sort", sort.key);
     params.set("order", sort.dir);
     params.set("page", String(page));
@@ -247,7 +250,7 @@ export default function GuestsPage() {
     return () => {
       live = false;
     };
-  }, [summary, filters, sort, page]);
+  }, [summary, filters, sort, page, concern]);
 
   const toggle = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: f[k] === v ? "" : v }));
   const fresh = summary?.freshness;
@@ -302,6 +305,8 @@ export default function GuestsPage() {
           invited and when they last signed in successfully.
         </p>
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

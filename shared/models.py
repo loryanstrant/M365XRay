@@ -64,6 +64,9 @@ class AppConfig(Base):
     bookings_name_acronyms: Mapped[str | None] = mapped_column(Text)
     # Weeks of run metrics and change log to keep (issue #7, worker.retention).
     retention_weeks: Mapped[int] = mapped_column(Integer, default=26, server_default="26")
+    # Editable thresholds that differ from the defaults (issue #29):
+    # {key: int}, keys from shared.thresholds.EDITABLE. NULL = all defaults.
+    thresholds: Mapped[dict | None] = mapped_column(JsonType)
     # --- customer branding ---
     # Shown beside the product's own marks, never instead of them.
     org_display_name: Mapped[str | None] = mapped_column(Text)
@@ -283,3 +286,4 @@ from shared.app_models import (  # noqa: E402,F401  (issues #25, #26)
     AppCredentialSignIn, Application, ApplicationCredential, ApplicationOwner, ApplicationPermission,
     AppSignInActivity, DelegatedGrant, ServicePrincipal, ServicePrincipalAppRole, ServicePrincipalOwner,
 )
+from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)

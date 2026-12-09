@@ -27,6 +27,8 @@ from shared.bookings_naming import (
     core_organisation_name,
     parse_acronyms,
 )
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_id_set
 from shared.db import get_session
 from shared.models import AppConfig, CollectorRun, CollectorState, Organisation
 
@@ -117,7 +119,10 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 @router.get("", dependencies=[Depends(require_adoption)])
-async def list_bookings(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def list_bookings(
+    concern: str | None = Depends(concern_filter),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
     """Every current Bookings calendar with its figures and naming check."""
     now = datetime.now(timezone.utc)
     organisation = await _organisation_name(session)
@@ -131,6 +136,10 @@ async def list_bookings(session: AsyncSession = Depends(get_session)) -> dict[st
     ).scalars().all()
     rows = [business_view(b, now=now, organisation=organisation, acronyms=acronyms)
             for b in businesses]
+    summary = summarise(rows)
+    if concern:  # admin only; the summary stays tenant-wide
+        ids = await object_id_set(session, concern)
+        rows = [r for r in rows if r["id"] in ids]
 
     last_run = await session.scalar(
         select(CollectorRun)
@@ -142,7 +151,7 @@ async def list_bookings(session: AsyncSession = Depends(get_session)) -> dict[st
     collected_at = max((b.updated_at for b in businesses if b.updated_at), default=None)
     return {
         "businesses": rows,
-        "summary": summarise(rows),
+        "summary": summary,
         "naming": {
             "organisation_name": organisation,
             "organisation_match": core_organisation_name(organisation) or None,

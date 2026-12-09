@@ -35,11 +35,14 @@ from api.auth import (
     require_person_in_scope,
 )
 from api.routers.users import collection_status as users_status
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.guest_activity import guest_row
 from shared.guest_models import ACTIVITY_STATES, Guest, UserSponsor
 from shared.models import CollectorRun, CollectorState
-from shared.thresholds import GUEST_ACTIVE_DAYS, GUEST_STALE_DAYS
+from shared.threshold_settings import DEFAULTS, Thresholds, load_thresholds
+from shared.thresholds import GUEST_ACTIVE_DAYS, GUEST_STALE_DAYS  # noqa: F401
 from shared.user_models import User
 
 COLLECTOR_ID = "entra.guests"
@@ -85,6 +88,7 @@ def apply_filters(
     sponsor_id: str | None = None,
     external_user_state: str | None = None,
     account_enabled: bool | None = None,
+    concern: str | None = None,
 ) -> Select:
     if q:
         like = f"%{q.strip().lower()}%"
@@ -109,6 +113,8 @@ def apply_filters(
         query = query.where(User.external_user_state == external_user_state)
     if account_enabled is not None:
         query = query.where(User.account_enabled.is_(account_enabled))
+    if concern:
+        query = query.where(User.id.in_(concern_ids(concern)))
     return query
 
 
@@ -162,12 +168,13 @@ async def _sponsors_for(session: AsyncSession, ids: list[str]) -> dict[str, list
 
 
 def _item(u: User, g: Guest | None, sponsors: list[dict[str, Any]],
-          now: datetime) -> dict[str, Any]:
+          now: datetime, t: Thresholds = DEFAULTS) -> dict[str, Any]:
     if g is None or g.activity_state is None:
         derived = guest_row({c: getattr(u, c) for c in (
             "id", "mail", "user_principal_name", "last_successful_sign_in_date_time",
             "last_sign_in_date_time", "last_non_interactive_sign_in_date_time",
-            "sign_in_collected_at")}, now=now)
+            "sign_in_collected_at")}, now=now, active_days=t.guest_active_days,
+            stale_days=t.guest_stale_days)
     else:
         derived = {"domain": g.domain, "activity_state": g.activity_state,
                    "activity_at": g.activity_at}
@@ -197,6 +204,7 @@ def _item(u: User, g: Guest | None, sponsors: list[dict[str, Any]],
 
 async def guests_status(session: AsyncSession) -> dict[str, Any]:
     """Freshness of the Guests collector, plus Users' sign-in availability."""
+    t = await load_thresholds(session)
     last_run = await session.scalar(
         select(CollectorRun).where(CollectorRun.collector_id == COLLECTOR_ID)
         .order_by(CollectorRun.started_at.desc(), CollectorRun.id.desc()).limit(1)
@@ -205,7 +213,7 @@ async def guests_status(session: AsyncSession) -> dict[str, Any]:
     users = await users_status(session)
     return {
         "sign_in_activity": users["sign_in_activity"],
-        "thresholds": {"active_days": GUEST_ACTIVE_DAYS, "stale_days": GUEST_STALE_DAYS},
+        "thresholds": {"active_days": t.guest_active_days, "stale_days": t.guest_stale_days},
         "freshness": {
             "last_success_at": _iso(state.last_success_at) if state else None,
             "last_run_at": _iso(last_run.started_at) if last_run else None,
@@ -225,6 +233,7 @@ async def list_guests(
     sponsor_id: str | None = None,
     external_user_state: str | None = None,
     account_enabled: bool | None = None,
+    concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
@@ -234,7 +243,7 @@ async def list_guests(
     """Guests with domain, sponsors, invited date, last successful sign-in and activity."""
     filters = dict(q=q, domain=domain, activity_state=activity_state, has_sponsor=has_sponsor,
                    sponsor_id=sponsor_id, external_user_state=external_user_state,
-                   account_enabled=account_enabled)
+                   account_enabled=account_enabled, concern=concern)
     total = await session.scalar(apply_filters(_base(select(func.count())), **filters)) or 0
     col = _SORTS[sort]
     ordered = col.desc() if order == "desc" else col.asc()
@@ -245,8 +254,9 @@ async def list_guests(
     )).all()
     sponsors = await _sponsors_for(session, [u.id for u, _ in rows])
     now = datetime.now(timezone.utc)
+    t = await load_thresholds(session)
     return {
-        "items": [_item(u, g, sponsors.get(u.id, []), now) for u, g in rows],
+        "items": [_item(u, g, sponsors.get(u.id, []), now, t) for u, g in rows],
         "total": total,
         "page": page,
         "page_size": page_size,

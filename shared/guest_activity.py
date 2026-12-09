@@ -98,7 +98,8 @@ def activity_state(
     return "stale"
 
 
-def guest_row(user: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
+def guest_row(user: Mapping[str, Any], *, now: datetime, active_days: int = GUEST_ACTIVE_DAYS,
+              stale_days: int = GUEST_STALE_DAYS) -> dict[str, Any]:
     """A ``users`` row (as a mapping) → the derived columns of its ``guests`` row."""
     basis = activity_basis(
         user.get("last_successful_sign_in_date_time"),
@@ -106,7 +107,8 @@ def guest_row(user: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
         user.get("last_non_interactive_sign_in_date_time"),
     )
     state = activity_state(
-        sign_in_collected=user.get("sign_in_collected_at") is not None, basis=basis, now=now
+        sign_in_collected=user.get("sign_in_collected_at") is not None, basis=basis, now=now,
+        active_days=active_days, stale_days=stale_days,
     )
     return {
         "id": user["id"],

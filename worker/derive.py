@@ -123,6 +123,19 @@ async def _overview_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
     ctx.add_metrics(await overview_counts(session))
 
 
+@derive_step("concerns.build", order=800)
+async def _concerns(session: AsyncSession, ctx: DeriveContext) -> None:
+    """Rebuild ``concerns`` wholesale (issue #29), after the other derived states."""
+    from shared import concerns_store
+    from shared.threshold_settings import load_thresholds
+
+    result = await concerns_store.rebuild(
+        session, run_id=ctx.run_id, thresholds=await load_thresholds(session),
+        now=datetime.now(timezone.utc))
+    for metric, value, dim in concerns_store.metrics(result):
+        ctx.add_metric(metric, value, dim)
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------

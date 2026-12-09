@@ -10,6 +10,7 @@ import {
   type GroupSortKey,
   type GroupType,
 } from "../api/groups";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import InfoTip from "../components/InfoTip";
 import KpiCard from "../components/KpiCard";
@@ -29,6 +30,7 @@ const FILTER_KEYS = [
   "visibility",
   "no_owners",
   "has_guests",
+  "concern",
   "sort",
   "dir",
   "page",
@@ -341,6 +343,8 @@ export default function GroupsPage() {
           <FreshnessLine freshness={fresh} what="Groups" />
         </div>
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

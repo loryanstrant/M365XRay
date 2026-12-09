@@ -42,3 +42,59 @@ LICENCE_SEATS_RULE_MIN_RATIO = 0.50
 APP_CREDENTIAL_WARN_DAYS = 30
 #: A service principal or app with no sign-in for this many days is **Unused**.
 APP_UNUSED_DAYS = 90
+
+# --- Concerns (issue #29) ---------------------------------------------------
+#: A guest who has never signed in is only a concern once invited this many days ago.
+GUEST_NEVER_SIGNED_IN_GRACE_DAYS = 30
+#: How many failing objects one check keeps in ``concerns`` at most (a guard for a
+#: 330,000-user tenant; the count in ``run_metrics`` is always the full figure).
+CONCERNS_MAX_PER_CHECK = 100_000
+
+
+# ---------------------------------------------------------------------------
+# Editable thresholds (Settings → Concern thresholds, issue #29)
+# ---------------------------------------------------------------------------
+# The constants above are the defaults. The ones listed here can be changed in
+# Settings; the overrides live in ``app_config.thresholds`` and are applied by
+# :func:`shared.threshold_settings.load_thresholds`. Pages and the derive step
+# read the effective values from there, so a page state and a concern always
+# agree.
+from dataclasses import dataclass  # noqa: E402
+
+
+@dataclass(frozen=True)
+class ThresholdSpec:
+    key: str
+    label: str
+    help: str
+    #: days | percent | seats
+    unit: str
+    group: str
+    default: int
+    min: int
+    max: int
+
+
+EDITABLE: tuple[ThresholdSpec, ...] = (
+    ThresholdSpec("app_credential_warn_days", "Credential expiring within", "An app registration whose newest secret or certificate ends within this many days is Expiring.", "days", "Apps & access", APP_CREDENTIAL_WARN_DAYS, 1, 365),
+    ThresholdSpec("app_unused_days", "Service principal unused after", "A non-Microsoft service principal with no sign-in for this many days is Unused.", "days", "Apps & access", APP_UNUSED_DAYS, 7, 730),
+    ThresholdSpec("admin_inactive_days", "Admin inactive after", "A privileged role holder with no sign-in for this many days is an inactive admin.", "days", "Apps & access", ADMIN_INACTIVE_DAYS, 7, 730),
+    ThresholdSpec("guest_never_signed_in_grace_days", "Guest never signed in, invited more than", "A guest who has never signed in is flagged once invited this many days ago.", "days", "Guests", GUEST_NEVER_SIGNED_IN_GRACE_DAYS, 1, 365),
+    ThresholdSpec("guest_active_days", "Guest active within", "A guest who signed in within this many days is Active; older is Inactive.", "days", "Guests", GUEST_ACTIVE_DAYS, 7, 730),
+    ThresholdSpec("guest_stale_days", "Guest stale after", "A guest with no successful sign-in for this many days is Stale, and an inactive-guest concern.", "days", "Guests", GUEST_STALE_DAYS, 30, 1825),
+    ThresholdSpec("device_active_days", "Device stale after", "A device with no sign-in for this many days is no longer Active, and a stale-device concern.", "days", "Devices", DEVICE_ACTIVE_DAYS, 7, 730),
+    ThresholdSpec("device_stale_days", "Device dormant after", "A device with no sign-in for this many days is Dormant.", "days", "Devices", DEVICE_STALE_DAYS, 30, 1825),
+    ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
+    ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
+    ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),
+    ThresholdSpec("licence_nearly_exhausted_seats_left", "Licence nearly exhausted with seats left", "This many seats left or fewer (once half are assigned) is Nearly exhausted.", "seats", "Licences", LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT, 0, 1000),
+)
+EDITABLE_BY_KEY = {s.key: s for s in EDITABLE}
+
+#: Pairs that must stay ordered: (lower key, higher key, message).
+ORDERED_PAIRS = (
+    ("guest_active_days", "guest_stale_days", "Guest stale days must be more than guest active days."),
+    ("device_active_days", "device_stale_days", "Device dormant days must be more than device stale days."),
+    ("licence_at_risk_percent", "licence_nearly_exhausted_percent", "Nearly exhausted must be a higher share than at risk."),
+    ("licence_nearly_exhausted_seats_left", "licence_at_risk_seats_left", "At-risk seats left must be at least the nearly-exhausted seats left."),
+)

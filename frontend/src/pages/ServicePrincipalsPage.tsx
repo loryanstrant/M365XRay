@@ -5,6 +5,7 @@ import type { Activity, ServicePrincipalRow, ServicePrincipalsSummary } from "..
 import { DateCell, Mark, OwnersCell, PUBLISHER_WORDS, RiskFlags, RiskMark, RISK_WORDS, RUN_STATE } from "../components/AppBits";
 import ChartCard from "../components/ChartCard";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
@@ -111,6 +112,7 @@ const TYPE_WORDS: Record<string, string> = {
 
 export default function ServicePrincipalsPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const [summary, setSummary] = useState<ServicePrincipalsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [anyDemo, setAnyDemo] = useState(false);
@@ -139,6 +141,7 @@ export default function ServicePrincipalsPage() {
         </p>
       </div>
 
+      <ConcernFilterBanner />
       {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>}
 
       {summary && total === 0 && (
@@ -205,6 +208,7 @@ export default function ServicePrincipalsPage() {
           <ChartCard title="All service principals" size="section" flush subtitle={`${total.toLocaleString()} service principals`}>
             <ServerList<ServicePrincipalRow>
               endpoint="/admin/apps/service-principals"
+              concern={concern}
               columns={COLUMNS}
               rowKey={(s) => s.id}
               defaultSort="display_name"

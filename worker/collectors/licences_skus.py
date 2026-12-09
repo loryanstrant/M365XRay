@@ -275,8 +275,11 @@ async def licence_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
         return
     ignored = set((await session.execute(select(LicenceSkuIgnore.sku_id))).scalars().all())
     counts = {s: 0 for s in HEALTH_STATES}
+    from shared.threshold_settings import load_thresholds
+
+    t = await load_thresholds(session)
     for sku in skus:
-        health = sku_health(sku)
+        health = sku_health(sku, thresholds=t)
         ctx.add_metric("licences.assigned", sku.consumed_units or 0, sku.sku_id)
         ctx.add_metric("licences.enabled", sku.enabled_units or 0, sku.sku_id)
         ctx.add_metric("licences.available", health.available, sku.sku_id)

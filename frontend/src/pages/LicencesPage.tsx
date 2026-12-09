@@ -18,6 +18,7 @@ import ChartTooltip from "../components/ChartTooltip";
 import { CHART_COLORS } from "../components/chartTheme";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -293,6 +294,7 @@ function SkuDetail({ sku }: { sku: LicenceSku }) {
 export default function LicencesPage() {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const isAdmin =
     Boolean((user as { is_admin?: boolean } | null)?.is_admin) || user?.role === "admin";
   const setup = useSetupStatus(isAdmin);
@@ -304,7 +306,7 @@ export default function LicencesPage() {
 
   useEffect(() => {
     let live = true;
-    api<LicencesView>("/inventory/licences")
+    api<LicencesView>(`/inventory/licences${concern ? `?concern=${encodeURIComponent(concern)}` : ""}`)
       .then((d) => live && setData(d))
       .catch((e) => {
         if (!live) return;
@@ -314,7 +316,7 @@ export default function LicencesPage() {
     return () => {
       live = false;
     };
-  }, [demoLoaded]);
+  }, [demoLoaded, concern]);
 
   const fresh = data?.freshness;
   const lastRun = fresh?.last_run_status ? RUN_STATE[fresh.last_run_status] : null;
@@ -336,6 +338,8 @@ export default function LicencesPage() {
           available, and which need attention.
         </p>
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

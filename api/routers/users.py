@@ -614,8 +614,10 @@ def _change(c) -> dict[str, Any]:
 async def devices_for(session: AsyncSession, user_id: str) -> list[dict[str, Any]]:
     """Current devices this user is a registered owner and/or registered user of, by name."""
     from api.routers.devices import device_state
+    from shared.threshold_settings import load_thresholds
 
     now = datetime.now(timezone.utc)
+    t = await load_thresholds(session)
     links = (await session.execute(
         select(Device, DeviceOwner.relationship)
         .join(DeviceOwner, DeviceOwner.device_id == Device.id)
@@ -637,7 +639,9 @@ async def devices_for(session: AsyncSession, user_id: str) -> list[dict[str, Any
                 "is_managed": d.is_managed,
                 "is_compliant": d.is_compliant,
                 "last_sign_in": _iso(d.approximate_last_sign_in_date_time),
-                "state": device_state(d.approximate_last_sign_in_date_time, now),
+                "state": device_state(d.approximate_last_sign_in_date_time, now,
+                                      active_days=t.device_active_days,
+                                      stale_days=t.device_stale_days),
                 "relationships": [],
             }
         if rel not in row["relationships"]:

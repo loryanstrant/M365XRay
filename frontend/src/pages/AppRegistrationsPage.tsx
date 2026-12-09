@@ -5,6 +5,7 @@ import type { Registration, RegistrationsSummary } from "../api/apps";
 import { CredentialMark, CREDENTIAL_WORDS, DateCell, OwnersCell, RiskFlags, RUN_STATE } from "../components/AppBits";
 import ChartCard from "../components/ChartCard";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
@@ -83,6 +84,7 @@ const AUDIENCE: Record<string, string> = {
 
 export default function AppRegistrationsPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const [summary, setSummary] = useState<RegistrationsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [anyDemo, setAnyDemo] = useState(false);
@@ -111,6 +113,7 @@ export default function AppRegistrationsPage() {
         </p>
       </div>
 
+      <ConcernFilterBanner />
       {error && <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>}
 
       {summary && total === 0 && (
@@ -177,6 +180,7 @@ export default function AppRegistrationsPage() {
           >
             <ServerList<Registration>
               endpoint="/admin/apps/registrations"
+              concern={concern}
               columns={COLUMNS}
               rowKey={(a) => a.id}
               defaultSort="display_name"

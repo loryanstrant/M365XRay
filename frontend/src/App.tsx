@@ -11,6 +11,7 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
 import GuestsPage from "./pages/GuestsPage";
+import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
 import PermissionsPage from "./pages/PermissionsPage";
@@ -65,6 +66,7 @@ export default function App() {
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
         <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/concerns" element={admin(<ConcernsPage />)} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
