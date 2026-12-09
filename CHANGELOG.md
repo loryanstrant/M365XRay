@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `python -m worker.run <collector>` now runs the derive step afterwards, as the run queue
+  does, so concerns and other derived data no longer go stale after a command-line run.
+
 ## 0.3.0 — 2026-12-09
 
 Phase 2: apps, access and admin roles, plus the concerns engine. The scale simulator (#30) is
