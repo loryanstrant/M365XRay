@@ -308,3 +308,61 @@ async def test_read_api_is_role_gated_sorted_and_joinable(client):
     obj = (await client.get(f"{base}/object/{U1.upper()}", headers=_as("admin-oid"))).json()
     assert [r["report_id"] for r in obj["items"]] == ["mailbox"]
     assert (await client.get(f"{base}/nope", headers=_as("admin-oid"))).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Exact live headers (v1.0, D30, 10 Dec 2026) and demo data
+# ---------------------------------------------------------------------------
+_APP_NAMES = ("Outlook", "Word", "Excel", "PowerPoint", "OneNote", "Teams")
+_FILES = ("Viewed Or Edited File Count, Synced File Count, Shared Internally File Count, "
+          "Shared Externally File Count, Visited Page Count, Assigned Products, Report Period")
+LIVE_HEADERS = {
+    "getTeamsUserActivityUserDetail": "Report Refresh Date, User Id, User Principal Name, Last Activity Date, Is Deleted, Deleted Date, Assigned Products, Team Chat Message Count, Private Chat Message Count, Call Count, Meeting Count, Meetings Organized Count, Meetings Attended Count, Ad Hoc Meetings Organized Count, Ad Hoc Meetings Attended Count, Scheduled One-time Meetings Organized Count, Scheduled One-time Meetings Attended Count, Scheduled Recurring Meetings Organized Count, Scheduled Recurring Meetings Attended Count, Audio Duration, Video Duration, Screen Share Duration, Audio Duration In Seconds, Video Duration In Seconds, Screen Share Duration In Seconds, Has Other Action, Urgent Messages, Post Messages, Tenant Display Name, Shared Channel Tenant Display Names, Reply Messages, Is Licensed, Report Period",
+    "getTeamsTeamActivityDetail": "Report Refresh Date, Team Id, Team Name, Last Activity Date, Team Type, Is Deleted, Report Period, Active Users, Active Channels, Channel Messages, Reactions, Meetings Organized, Post Messages, Reply Messages, Urgent Messages, Mentions, Guests, Active Shared Channels, Active External Users",
+    "getTeamsDeviceUsageUserDetail": "Report Refresh Date, User Id, User Principal Name, Last Activity Date, Is Deleted, Deleted Date, Used Web, Used Windows Phone, Used iOS, Used Mac, Used Android Phone, Used Windows, Used  Chrome OS, Used Linux, Is Licensed, Report Period",
+    "getMailboxUsageDetail": "Report Refresh Date, User Principal Name, Display Name, Is Deleted, Deleted Date, Created Date, Last Activity Date, Item Count, Storage Used (Byte), Issue Warning Quota (Byte), Prohibit Send Quota (Byte), Prohibit Send/Receive Quota (Byte), Deleted Item Count, Deleted Item Size (Byte), Deleted Item Quota (Byte), Has Archive, Report Period",
+    "getEmailActivityUserDetail": "Report Refresh Date, User Principal Name, Display Name, Is Deleted, Deleted Date, Last Activity Date, Send Count, Receive Count, Read Count, Meeting Created Count, Meeting Interacted Count, Assigned Products, Report Period",
+    "getEmailAppUsageUserDetail": "Report Refresh Date, User Principal Name, Display Name, Is Deleted, Deleted Date, Last Activity Date, Mail For Mac, Outlook For Mac, Outlook For Windows, Outlook For Mobile, Other For Mobile, Outlook For Web, POP3 App, IMAP4 App, SMTP App, Report Period",
+    "getOneDriveActivityUserDetail": "Report Refresh Date, User Principal Name, Is Deleted, Deleted Date, Last Activity Date, " + _FILES,
+    "getSharePointActivityUserDetail": "Report Refresh Date, User Principal Name, Is Deleted, Deleted Date, Last Activity Date, " + _FILES,
+    "getYammerActivityUserDetail": "Report Refresh Date, User Principal Name, Display Name, User State, State Change Date, Last Activity Date, Posted Count, Read Count, Liked Count, Assigned Products, Report Period",
+    "getYammerGroupsActivityDetail": "Report Refresh Date, Group Display Name, Is Deleted, Owner Principal Name, Last Activity Date, Group Type, Office 365 Connected, Member Count, Posted Count, Read Count, Liked Count, Report Period, Network Display Name",
+    "getM365AppUserDetail": "Report Refresh Date, User Principal Name, Last Activation Date, Last Activity Date, Report Period, Windows, Mac, Mobile, Web, " + ", ".join(_APP_NAMES) + ", "
+    + ", ".join(f"{a} ({p})" for p in ("Windows", "Mac", "Mobile", "Web") for a in _APP_NAMES),
+    "getOffice365ActiveUserDetail": "Report Refresh Date, User Principal Name, Display Name, Is Deleted, Deleted Date, Has Exchange License, Has OneDrive License, Has SharePoint License, Has Skype For Business License, Has Yammer License, Has Teams License, Exchange Last Activity Date, OneDrive Last Activity Date, SharePoint Last Activity Date, Skype For Business Last Activity Date, Yammer Last Activity Date, Teams Last Activity Date, Exchange License Assign Date, OneDrive License Assign Date, SharePoint License Assign Date, Skype For Business License Assign Date, Yammer License Assign Date, Teams License Assign Date, Assigned Products",
+}
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.collector_id)
+def test_every_spec_column_exists_in_the_exact_live_header_row(spec):
+    live = LIVE_HEADERS[spec.function].split(", ")
+    # Header matching collapses whitespace, so the two-space Chrome OS header still matches.
+    from shared.usage_reports import _header
+    normalised = {_header(h) for h in live}
+    missing = [c.header for c in spec.columns if c.header not in normalised]
+    assert not missing
+    for h in (spec.id_header, spec.upn_header, spec.name_header):
+        assert h is None or h in normalised
+    # A payload from the exact live header row parses, with every column typed.
+    values = {"Report Refresh Date": "2026-12-08", "Last Activity Date": "2026-12-01", "Is Deleted": "False",
+              "Report Period": "30", "User Id": U1, "Team Id": U1, "User Principal Name": "a@contoso.test",
+              "Group Display Name": "Community"}
+    line = ",".join(values.get(h, "1") for h in live)
+    parsed = parse_report(spec, ",".join(live) + "\n" + line + "\n")
+    assert len(parsed) == 1 and len(parsed[0].metrics) == len(spec.columns)
+
+
+async def test_demo_usage_data_joins_to_demo_users_and_clears():
+    from scripts.demo import seed_demo
+    from shared.models import User
+    async with SessionLocal() as s:
+        await seed_demo(s)
+        user_ids = set((await s.execute(select(User.id))).scalars())
+        rows = (await s.execute(select(UsageReportRow))).scalars().all()
+        totals = (await s.execute(select(UsageReportTotals))).scalars().all()
+    by_report = {}
+    for r in rows:
+        by_report.setdefault(r.report_id, []).append(r)
+    assert {"teams_user", "teams_team", "mailbox", "m365_apps"} <= set(by_report)
+    assert {r.object_id for r in by_report["mailbox"]} <= user_ids
+    assert len(totals) == len(SPECS) and next(t for t in totals if t.report_id == "mailbox").stored_rows > 0

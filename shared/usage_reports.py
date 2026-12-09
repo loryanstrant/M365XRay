@@ -115,10 +115,11 @@ _PLATFORMS = ("Windows", "Mac", "Mobile", "Web")
 _M365_APP_COLUMNS = (
     *_flags(*((p.lower(), p) for p in _PLATFORMS)),
     *_flags(*((a.lower(), a) for a in _APPS)),
-    *_flags(*((f"{a.lower()}_{p.lower()}", f"{a} {p}") for p in _PLATFORMS for a in _APPS)),
+    *_flags(*((f"{a.lower()}_{p.lower()}", f"{a} ({p})") for p in _PLATFORMS for a in _APPS)),
+    Col("last_activation_date", "Last Activation Date", DATE),
 )
 _FILE_COUNTS = _ints(
-    ("viewed_or_edited_files", "Viewed or Edited File Count"),
+    ("viewed_or_edited_files", "Viewed Or Edited File Count"),
     ("synced_files", "Synced File Count"),
     ("shared_internally_files", "Shared Internally File Count"),
     ("shared_externally_files", "Shared Externally File Count"),
@@ -146,6 +147,9 @@ SPECS: tuple[ReportSpec, ...] = (
             Col("audio_seconds", "Audio Duration", SECONDS),
             Col("video_seconds", "Video Duration", SECONDS),
             Col("screen_share_seconds", "Screen Share Duration", SECONDS),
+            *_ints(("audio_seconds_total", "Audio Duration In Seconds"),
+                   ("video_seconds_total", "Video Duration In Seconds"),
+                   ("screen_share_seconds_total", "Screen Share Duration In Seconds")),
             *_flags(("has_other_action", "Has Other Action"), ("is_licensed", "Is Licensed")),
             Col("shared_channel_tenants", "Shared Channel Tenant Display Names", STR),
         ),
@@ -158,7 +162,7 @@ SPECS: tuple[ReportSpec, ...] = (
             Col("team_type", "Team Type", STR),
             *_ints(("active_users", "Active Users"), ("active_channels", "Active Channels"),
                    ("guests", "Guests"), ("reactions", "Reactions"),
-                   ("meetings_organised", "Meetings Organized Count"),
+                   ("meetings_organised", "Meetings Organized"),
                    ("post_messages", "Post Messages"), ("reply_messages", "Reply Messages"),
                    ("channel_messages", "Channel Messages"), ("urgent_messages", "Urgent Messages"),
                    ("mentions", "Mentions"), ("active_shared_channels", "Active Shared Channels"),
@@ -212,7 +216,8 @@ SPECS: tuple[ReportSpec, ...] = (
     ),
     ReportSpec(
         "usage.onedrive_activity", "OneDrive activity", "getOneDriveActivityUserDetail", UPN,
-        columns=_FILE_COUNTS, description="OneDrive file activity per user.",
+        columns=(*_FILE_COUNTS, *_ints(("visited_pages", "Visited Page Count"))),
+        description="OneDrive file activity per user.",
     ),
     ReportSpec(
         "usage.sharepoint_activity", "SharePoint activity", "getSharePointActivityUserDetail", UPN,
