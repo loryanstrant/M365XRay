@@ -1,3 +1,4 @@
+import CollapsibleCard from "./CollapsibleCard";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import type { LicenceIgnore, LicencesView, LicenceSku } from "../api/types";
@@ -77,8 +78,7 @@ export default function LicenceIgnoreCard() {
   }
 
   return (
-    <div id="licences" className="card scroll-mt-20 p-6" data-testid="licence-ignore-card">
-      <h2 className="text-lg font-semibold">Licences — ignore list</h2>
+    <CollapsibleCard id="licences" anchorId="licences" testId="licence-ignore-card" title="Licences — ignore list" defaultOpen={false} summary={skus === null ? undefined : `${ignores.length} ignored`}>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Ignored SKUs (free, trial or self-service licences nobody manages, for example) stay on
         the Licences page, marked, but are left out of the totals and health counts.
@@ -194,6 +194,6 @@ export default function LicenceIgnoreCard() {
           {note.text}
         </div>
       )}
-    </div>
+    </CollapsibleCard>
   );
 }

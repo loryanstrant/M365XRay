@@ -1,3 +1,4 @@
+import CollapsibleCard from "./CollapsibleCard";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getThresholds, putThresholds, type Threshold } from "../api/concerns";
 
@@ -79,9 +80,12 @@ export default function ThresholdsCard() {
   const resetAll = () =>
     void send(Object.fromEntries((items ?? []).map((t) => [t.key, null])), "All thresholds reset to their defaults.");
 
+  const customised = (items ?? []).filter((t) => t.value !== t.default).length;
+  const summary =
+    items === null || items.length === 0 ? undefined : `${items.length} thresholds, ${customised} changed`;
+
   return (
-    <div id="thresholds" className="card scroll-mt-20 p-6" data-testid="thresholds-card">
-      <h2 className="text-lg font-semibold">Concern thresholds</h2>
+    <CollapsibleCard id="thresholds" anchorId="thresholds" testId="thresholds-card" title="Concern thresholds" defaultOpen={false} summary={summary}>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         The limits the Concerns page uses to decide what needs attention. Page states (such as a credential
         showing as expiring) use new values straight away; the Concerns page picks them up after the next run,
@@ -101,8 +105,11 @@ export default function ThresholdsCard() {
                   .map((t) => {
                     const dirty = draft[t.key]?.trim() !== String(t.value);
                     return (
-                      <li key={t.key} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                        <div className="min-w-[16rem] flex-1">
+                      <li
+                        key={t.key}
+                        className="grid grid-cols-1 items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:grid-cols-[minmax(0,1fr)_7rem_3.5rem_5rem]"
+                      >
+                        <div className="min-w-0">
                           <label htmlFor={`th-${t.key}`} className="text-sm font-medium text-slate-800 dark:text-slate-100">
                             {t.label}
                           </label>
@@ -111,28 +118,31 @@ export default function ThresholdsCard() {
                             Default: {t.default} {UNIT[t.unit]} · allowed {t.min} to {t.max}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        {/* Fixed columns (input, unit, Reset) so every row lines up whatever the unit. */}
+                        <>
                           <input
                             id={`th-${t.key}`}
                             type="number"
                             inputMode="numeric"
                             min={t.min}
                             max={t.max}
-                            className="input w-28"
+                            className="input w-full"
                             value={draft[t.key] ?? ""}
                             onChange={(e) => setDraft((d) => ({ ...d, [t.key]: e.target.value }))}
                           />
-                          <span className="text-sm text-slate-500 dark:text-slate-400">{UNIT[t.unit]}</span>
+                          <span className="text-sm text-slate-500 dark:text-slate-400" data-testid="th-unit">
+                            {UNIT[t.unit]}
+                          </span>
                           <button
                             type="button"
-                            className="btn-secondary"
+                            className="btn-secondary w-full justify-center"
                             disabled={busy || (!dirty && t.value === t.default)}
                             onClick={() => resetOne(t)}
                             aria-label={`Reset ${t.label} to default`}
                           >
                             Reset
                           </button>
-                        </div>
+                        </>
                       </li>
                     );
                   })}
@@ -168,6 +178,6 @@ export default function ThresholdsCard() {
           {note.text}
         </div>
       )}
-    </div>
+    </CollapsibleCard>
   );
 }

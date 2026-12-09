@@ -1,3 +1,4 @@
+import CollapsibleCard from "./CollapsibleCard";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 
@@ -68,8 +69,7 @@ export default function BookingsNamingCard() {
   }
 
   return (
-    <div className="card p-6" id="bookings-naming" data-testid="bookings-naming-card">
-      <h2 className="text-lg font-semibold">Bookings naming check</h2>
+    <CollapsibleCard id="bookings-naming" anchorId="bookings-naming" testId="bookings-naming-card" title="Bookings naming check" defaultOpen={false} summary={data ? `${data.acronyms.length} ${data.acronyms.length === 1 ? "acronym" : "acronyms"}` : undefined}>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         The Bookings page marks a calendar as named after the organisation when its name contains
         the organisation&rsquo;s name
@@ -133,6 +133,6 @@ export default function BookingsNamingCard() {
           )}
         </div>
       )}
-    </div>
+    </CollapsibleCard>
   );
 }
