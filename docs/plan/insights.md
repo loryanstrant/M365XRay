@@ -60,8 +60,9 @@ Clicking a concern **filters** the destination (the original could not).
 | Stale device | last sign-in > 90 days | 1→2 |
 | Group without owners / single owner | owners = 0 / = 1 (M365 and security groups) | 1→2 |
 | Group with guests | guest count > 0 | 1→2 |
-| Licence at risk | SKU suspended / warning / locked out > 0 | 1→2 |
-| Licence nearly exhausted | assigned / enabled > 90 % | 1→2 |
+| Licence at risk | SKU suspended / warning / locked out > 0, or assigned / enabled ≥ 75 % (or ≤ 5 seats left) | 1→2 |
+| Licence nearly exhausted | assigned / enabled ≥ 90 % (or ≤ 2 seats left) | 1→2 |
+| Licence exhausted | assigned ≥ enabled | 1→2 |
 | Bookings calendar named after the organisation | name contains the organisation name or a configured acronym | 1→2 |
 | Users in external shared channels | internal user belongs to a shared channel in another tenant | 3 |
 | Stale M365 group | no activity in any workload for 365 days | 3 |
@@ -83,7 +84,7 @@ Clicking a concern **filters** the destination (the original could not).
 | Site activity | **Active** if activity in 180 days, else **Stale**; zero page-view and "test"-named sites flagged |
 | Guest activity | **Never signed in**, **Active** < 90, **Inactive** < 365, **Stale** ≥ 365 |
 | Device state | **Active** < 90, **Stale** < 365, **Dormant** ≥ 365 |
-| Licence health | **Healthy**, **At risk** (suspended / warning / locked out), **Nearly exhausted** (> 90 %) |
+| Licence health | **Healthy**, **At risk** (≥ 75 %, ≤ 5 seats left, suspended / warning / locked out), **Nearly exhausted** (≥ 90 %, ≤ 2 seats left), **Exhausted** (assigned ≥ enabled) |
 | Service principal risk | **Scope risk** (`.All`), **Write risk**; first-party Microsoft apps distinguished |
 | Teams app risk | catalogue app → its service principal → granted permissions and RSC |
 

@@ -1,0 +1,4 @@
+{"value": [
+ {"id": "plain-1", "principalId": "aaaaaaaa-0000-4000-8000-000000000001", "roleDefinitionId": "11111111-0000-4000-8000-0000000000a1", "directoryScopeId": "/",
+  "principal": {"@odata.type": "#microsoft.graph.user", "id": "aaaaaaaa-0000-4000-8000-000000000001", "displayName": "Adele Vance"}}
+]}

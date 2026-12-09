@@ -2,6 +2,25 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Admin roles collector (issue #24)
+
+**Checked on Learn and against the live test tenant (read-only, counts only).**
+`roleDefinitions` and `roleAssignments` list `RoleManagement.Read.Directory` as least privileged and
+accept `Directory.Read.All`; the live app (which holds `Directory.Read.All` only) read both (150
+definitions, 85 assignments; `$expand=principal` returned users, groups and service principals).
+The PIM endpoints `roleAssignmentSchedules` / `roleEligibilitySchedules` (and the instances) list
+`RoleAssignmentSchedule.Read.Directory` / `RoleEligibilitySchedule.Read.Directory` as least
+privileged, with `RoleManagement.Read.Directory` as a higher one; they returned 403 on the live app,
+so they are separate **optional** permissions, and without them the collector falls back to
+`roleAssignments` (active, permanent) and skips eligible with a reason. **`isPrivileged` is
+beta-only:** v1.0 neither returns it by default nor accepts it in `$select`; beta returned it for all
+150 definitions (35 true). Definitions are read from beta first, v1.0 if beta fails (flag left
+blank, said on the page). Active and eligible rows share one table keyed `<kind>:<Graph id>` and are
+swept separately, so a skipped eligible read never retires stored eligible rows. "Inactive admin" =
+a user principal holding any role (active or eligible) with no successful sign-in for more than 90
+days or never, judged with the Guests date rule; groups' members aren't expanded.
+*Lesson: a permission that covers the list endpoint may not cover its sibling endpoints; probe each.*
+
 ## 2026-12-09 — Users delta: one user arrives in several items (issue #22 live check)
 
 **Live finding.** On the test tenant a full `users/delta` round returned 784 items for 432 IDs:
@@ -938,3 +957,15 @@ run. My first recalled ID for `Application.ReadWrite.All` was wrong by one digit
 **Risk flags** are by value: `.All` suffix is broad; `Write` or `FullControl` anywhere is write. Roles whose `allowedMemberTypes` is
 only `User` (app assignment roles, as Microsoft Defender lists) are left out: they aren't API permissions.
 
+## 2026-12-09 — Licence health is one monotonic scale (issue #91)
+
+Live, Windows 365 (5 of 5) read "Nearly exhausted" and Teams (98 of 112) and Copilot (22 of 25)
+read "Healthy". The old rule had only "more than 90 %" and let a warning outrank a full SKU.
+The scale is now **Exhausted** (assigned >= enabled, over-assigned included) > **Nearly
+exhausted** (>= 90 %, or <= 2 seats left) > **At risk** (>= 75 %, or <= 5 seats left, or
+warning / suspended / locked-out units) > **Healthy**. The worse of the usage and subscription
+states wins. The seats-left rules apply only from 50 % assigned, so a barely used five-seat SKU
+is not flagged. Exhausted is shown as ■ with the word. The thresholds are constants in
+`shared/thresholds.py`; the plan does not mark them editable, so they are not in Settings yet.
+*Lesson: a percentage alone fails small SKUs; a state scale needs an explicit order, and a test
+that proves more usage never gives a better state.*

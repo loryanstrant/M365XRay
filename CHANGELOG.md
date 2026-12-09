@@ -10,6 +10,21 @@
   and a built-in Graph seed so common permissions are named before the first run. New read API
   `GET /inventory/permissions` (admin) and demo data. No new permission: `Application.Read.All`
   was already asked for.
+- Add the `entra.role_assignments` collector and the **Admin roles** page (#24, admin only).
+  Reads role definitions (beta, for the `isPrivileged` flag; v1.0 doesn't return it), active
+  assignments and eligible assignments from the PIM schedules for users, groups and service
+  principals, and falls back to `roleAssignments` (permanent active only) when the schedules aren't
+  permitted or licensed. New tables `role_definitions` and `role_assignments` (migration 0016). The
+  page shows assignments by role, status, duration and principal type, admins inactive for more
+  than 90 days (joined to Users' sign-in data) and permanent privileged assignments. New admin APIs
+  under `/admin/roles`. New optional permissions `RoleAssignmentSchedule.Read.Directory` and
+  `RoleEligibilitySchedule.Read.Directory`; `Directory.Read.All` now also covers
+  `RoleManagement.Read.Directory`.
+- Settings page (#93): the cards are grouped into tabs (Connection, Sign-in and access, Schedule and data, Appearance and demo; kept mounted so edits survive switching, `?tab=` links, keyboard arrows). The setup guide card and first-time setup are hidden once the app is configured, with a Setup guide link and a Show first-time setup toggle. The per-collector schedule table is now sortable, filterable and sorted by collector name.
+- Fix the licence health scale (#91). Added **Exhausted** ■ (nothing left to assign, including
+  over-assigned), and made the scale monotonic: Exhausted > Nearly exhausted (90 % or more, or 2
+  or fewer seats left) > At risk (75 % or more, 5 or fewer seats left, or warning / suspended /
+  locked-out units) > Healthy. Small SKUs such as 25 seats with 1 left no longer show Healthy.
 
 ## 0.2.0 — 2026-12-09
 

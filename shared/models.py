@@ -277,3 +277,4 @@ from shared.group_models import Group, GroupOwner  # noqa: E402,F401  (issue #17
 from shared.bookings_models import BookingBusiness, BookingStaffMember  # noqa: E402,F401  (issue #20)
 from shared.guest_models import Guest, UserSponsor  # noqa: E402,F401  (issue #16)
 from shared.permission_models import ReferencePermission  # noqa: E402,F401  (issue #23)
+from shared.role_models import RoleAssignment, RoleDefinition  # noqa: E402,F401  (issue #24)
