@@ -30,6 +30,9 @@ import RunHistoryPage from "./pages/RunHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import SetupGuidePage from "./pages/SetupGuidePage";
 import WelcomePage from "./pages/WelcomePage";
+import MediaFilesPage from "./pages/MediaFilesPage";
+import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
+import OneDriveFilesPage from "./pages/OneDriveFilesPage";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -87,6 +90,10 @@ export default function App() {
         <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
         {/* Teams apps and permissions (issue #35); its API is /inventory/teams-apps. Admin only. */}
         <Route path="/teams-apps" element={admin(<TeamsAppsPage />)} />
+        {/* SharePoint and OneDrive lists (issues #44, #45); APIs are /inventory/media-files and /inventory/onedrive/... */}
+        <Route path="/media-files" element={admin(<MediaFilesPage />)} />
+        <Route path="/onedrive-accounts" element={adoption(<OneDriveAccountsPage />)} />
+        <Route path="/onedrive-files" element={admin(<OneDriveFilesPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route

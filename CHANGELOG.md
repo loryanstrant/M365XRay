@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Media files (#44): collector `sharepoint.media_files` reads the Microsoft Search index for video files
+  (counts by type and size band, and the largest 1,000 over 100 MB with where they are and who owns them).
+  Needs `Files.Read.All` and the search region. New **Media files** page (admin) and
+  `/inventory/media-files`. Figures are approximate. Migration 0031, demo data.
+- OneDrive (#45): collector `onedrive.accounts` (the OneDrive usage report: owner, files, active files and
+  storage per OneDrive, joined to users by UPN or the OneDrive address; `Reports.Read.All`,
+  `ReportSettings.Read.All`) and `onedrive.files` (Loop, Fluid, Whiteboard and Lists counts from search,
+  with up to 1,000 files per kind; `Files.Read.All`). New pages **OneDrive accounts** (adoption) and
+  **Loop and Whiteboard files** (admin) under Workloads, APIs `/inventory/onedrive/accounts` and
+  `/inventory/onedrive/files`. When names are concealed only totals are shown. Migration 0031, demo data.
+
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

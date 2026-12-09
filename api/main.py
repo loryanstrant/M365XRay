@@ -198,6 +198,11 @@ def _register_routers() -> None:
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)
+    from api.routers import files as files_routes  # issues #44, #45: /inventory/media-files, /inventory/onedrive/...
+
+    app.include_router(files_routes.media_router)
+    app.include_router(files_routes.accounts_router)
+    app.include_router(files_routes.files_router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

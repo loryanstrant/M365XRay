@@ -2,6 +2,39 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Media files, OneDrive accounts, Loop and Whiteboard files (issues #44, #45)
+
+**Checked on Microsoft Learn and a live tenant (counts and shapes only).**
+- **Search page size and paging.** Learn's `searchRequest` says `size` is at most 500 (the overview
+  says 1,000); live, 500 works and 1,000 returns 400. `from` past 1,000 also worked app-only here,
+  although Learn warns about deep paging, so each collector caps its hits anyway (1,000 media files,
+  1,000 per Loop/Fluid/Whiteboard kind). Totals come from the first response's `total`.
+- **Aggregations for totals.** Only refinable properties aggregate (`fileType` and `size` ranges are
+  used; `SPSiteUrl`, `Author` and `FileExtension` also returned buckets, `SiteId`, `SiteTitle` and
+  `CreatedBy` did not). Counts are approximate and there is no sum, so no total bytes of video.
+- **Private content.** App-only search sees shared content unless
+  `sharePointOneDriveOptions.includeContent = "privateContent,sharedContent"`. The first such request
+  provisions a private index (days to a week or more) and Microsoft retires it after three months
+  unused, so a weekly run keeps it alive. v1.0 accepted the option live. "Private index ready" is
+  inferred (more hits with private content than without); equal totals show a "may be missing" note,
+  never stored zeros as truth. If a tenant refuses the option (400) the run falls back to shared only.
+- **SharePoint Embedded is out of scope.** Loop workspaces and Teams chat notes live in containers app-only
+  search can't see; counts cover Loop components in OneDrive and team sites only (phase 7).
+- **No creator ID on search hits** (`createdBy.user` has a display name only). Owners come from the
+  personal-site URL (`/personal/ann_contoso_com` is the UPN with `@` and `.` as `_`); files in team
+  sites have no owner. `parentReference.siteId` is a composite, so the middle GUID is stored as `site_id`
+  (it matches the usage report's `Site Id`). Row IDs are `<driveId>:<itemId>` because item IDs are only
+  unique per drive. "Lifecycle" is the standard `first_seen_run_id` / `last_seen_run_id` / `deleted_at`.
+- **The OneDrive usage report has no user ID.** It does have a `Site Id` column (not in Learn). Rows join
+  to users by UPN (case-insensitive), then by the personal-site URL; `resolved_by` records which. When
+  the tenant conceals names the rows can't be joined, so only tenant totals are kept (in the run detail,
+  shown on the page) and the run is partial and not swept.
+- **Access.** Media files and Loop/Whiteboard files list file names, owners and links, so they are
+  admin only; OneDrive accounts (storage and counts, no content) is adoption, like Users.
+- **Not built:** per-run `run_metrics` for these tables (the run detail holds the figures); per-site and
+  per-author aggregates (they would be approximate and the page doesn't need them yet).
+*Lesson: search gives index counts, not truth; say "approximate" and what it can't see.*
+
 ## 2026-12-09 — OneNote dropped; group mailbox activity from the groups activity report (issues #37, #38)
 
 **Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**

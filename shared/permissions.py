@@ -300,7 +300,7 @@ PERMISSIONS: list[Permission] = [
         "Reads Microsoft 365 usage reports: group activity, storage, activity and file counts.",
     ),
     Permission(
-        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", *_USAGE],
+        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", "onedrive.accounts", *_USAGE],
         "Checks whether usage reports conceal names, so joins can be explained.",
     ),
     # --- Phase 4 ------------------------------------------------------------
