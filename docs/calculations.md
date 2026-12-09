@@ -1,0 +1,503 @@
+# Calculations and decisions
+
+Every value M365 X-Ray derives, with its exact rule, thresholds, the Settings key that changes it
+and the file that implements it. This describes what the code does. If it differs from
+[plan/insights.md](plan/insights.md), the code is right and the difference is a discrepancy to fix
+in one of the two. Per-collector behaviour (what is read, change detection, caps) is in
+[collectors/](collectors/).
+
+Conventions used below:
+
+* "Days" are elapsed time divided by 86,400 seconds. Where the code floors to whole days the text
+  says so. `<` and `<=` are stated for every boundary.
+* A date with no time of day is treated as midnight UTC (`shared/group_activity.py`, `aware`).
+* "Settings key" is the name in `app_config.thresholds` (Settings, Concern thresholds). A value
+  outside its range, or one that breaks an ordering rule, is ignored and the default is used
+  (`shared/threshold_settings.py`, `effective`).
+
+## Thresholds and Settings keys
+
+Defaults are in `shared/thresholds.py`; the editable ones are `EDITABLE`. The derive steps, the
+pages and the concern checks read the effective values through
+`shared.threshold_settings.load_thresholds`, so a page state and its concern always agree.
+
+| Settings key | Default | Range | Used by |
+|---|---|---|---|
+| `app_credential_warn_days` | 30 days | 1 to 365 | App credential state; concerns `app_credential_expiring`, `app_credential_expired` |
+| `app_unused_days` | 90 days | 7 to 730 | Concern `sp_unused` |
+| `admin_inactive_days` | 90 days | 7 to 730 | Admin activity; concern `inactive_admin` |
+| `guest_never_signed_in_grace_days` | 30 days | 1 to 365 | Concern `guest_never_signed_in` |
+| `guest_active_days` | 90 days | 7 to 730 | Guest activity (Active below it) |
+| `guest_stale_days` | 365 days | 30 to 1,825 | Guest activity (Stale at or above it); concern `guest_inactive` |
+| `device_active_days` | 90 days | 7 to 730 | Device state (Active below it); concern `device_stale`. Labelled "Device stale after" in Settings |
+| `device_stale_days` | 365 days | 30 to 1,825 | Device state (Dormant at or above it). Labelled "Device dormant after" |
+| `shared_channel_external_members` | 1 person | 1 to 1,000 | Concern `shared_channel_external_members` |
+| `group_active_days` | 90 days | 7 to 730 | Group activity (Active below it) |
+| `group_dormant_days` | 180 days | 14 to 1,095 | Group activity (Dormant below it) |
+| `group_inactive_days` | 365 days | 30 to 1,825 | Group activity (Stale at or above it); concern `group_stale` |
+| `licence_at_risk_percent` | 75 % | 1 to 100 | Licence health |
+| `licence_nearly_exhausted_percent` | 90 % | 1 to 100 | Licence health |
+| `licence_at_risk_seats_left` | 5 seats | 0 to 1,000 | Licence health |
+| `licence_nearly_exhausted_seats_left` | 2 seats | 0 to 1,000 | Licence health |
+
+Ordering rules (`ORDERED_PAIRS`; a stored set that breaks one falls back to the defaults for that
+pair, and Settings refuses to save it): `guest_active_days < guest_stale_days`,
+`device_active_days < device_stale_days`, `group_active_days < group_dormant_days < group_inactive_days`,
+`licence_at_risk_percent < licence_nearly_exhausted_percent` (all strict), and
+`licence_nearly_exhausted_seats_left <= licence_at_risk_seats_left` (equal is allowed).
+
+Fixed values (not editable):
+
+| Constant | Value | File |
+|---|---|---|
+| `LICENCE_SEATS_RULE_MIN_RATIO` | 0.50: the seats-left rules apply only once at least half the seats are assigned | `shared/thresholds.py` |
+| `SUCCESSFUL_SIGN_IN_SINCE` | 1 December 2023 UTC: `lastSuccessfulSignInDateTime` exists only from this date | `shared/guest_activity.py` |
+| `CONCERNS_MAX_PER_CHECK` | 100,000 concern rows stored per check (counts stay exact) | `shared/thresholds.py` |
+| `MICROSOFT_TENANT_IDS` | `f8cdef31-a31e-4b4a-93e4-5f571e91255a`, `72f988bf-86f1-41af-91ab-2d7cd011db47` | `shared/app_risk.py` |
+| Bookings acronyms | `app_config.bookings_name_acronyms`, up to 20 entries of up to 40 characters (Settings) | `shared/bookings_naming.py` |
+
+## Group activity
+
+Files: `shared/group_activity.py` (`classify`, `group_activity_row`), `shared/group_activity_store.py`
+(`rebuild`), derive step `groups.activity`. Only current Microsoft 365 groups (`group_type = m365`)
+get a row; `group_activity` is deleted and rewritten in full on every derive run.
+
+**Signals.** The newest date among five sources:
+
+| Source (`last_activity_source`) | Value | Where from |
+|---|---|---|
+| `report` | `last_activity_date` of the groups activity report (latest of mail, files and Viva Engage) | `group_report_activity` ([collector](collectors/groups-mailbox-activity.md)) |
+| `planner` | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
+| `teams` | The later of the group's newest **own** channel creation (incoming channels excluded) and the team's own creation date | `channels`, `teams` |
+| `renewed` | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
+| `created` | `created_date_time` of the group | `groups` |
+
+OneNote is not a source; chat and channel messages are not seen.
+
+**Rule** (`classify`), with `age = floor((now - newest) / 86,400 s)`, never below 0:
+
+| Order | Condition | State |
+|---|---|---|
+| 1 | No source has a date | Unknown |
+| 2 | `age < group_active_days` (default 90) | **Active** |
+| 3 | `age >= group_active_days` and the report has never been collected | Unknown (newer mail or file activity cannot be ruled out) |
+| 4 | `age < group_dormant_days` (default 180) | **Dormant** |
+| 5 | `age < group_inactive_days` (default 365) | **Inactive** |
+| 6 | otherwise | **Stale** |
+
+"Report collected" means `group_report_activity` has at least one current row
+(`report_collected`). A recent date is enough for Active whether or not the report exists. On a tie
+between sources the earlier in the order report, planner, teams, renewed, created is reported.
+
+**Worked examples** (report collected, defaults):
+
+| Newest signal | `age` | State |
+|---|---|---|
+| 89 days 23 hours ago | 89 | Active |
+| exactly 90 days ago | 90 | **Dormant** (`90 < 90` is false) |
+| 179 days 23 hours | 179 | Dormant |
+| exactly 180 days | 180 | Inactive |
+| exactly 365 days | 365 | **Stale** |
+| Created 100 days ago, no other signal | 100 | Dormant (creation counts as activity) |
+| 200 days old, report never collected | 200 | Unknown |
+
+The stale concern reads these rows: see `group_stale` below.
+
+## Guest activity
+
+File: `shared/guest_activity.py`; derive step `guests.activity` (`worker/collectors/entra_guests.py`).
+
+**Sign-in date used** (`activity_basis`):
+
+1. `last_successful_sign_in_date_time` if present.
+2. Otherwise the later of the interactive and non-interactive sign-in dates, **only if it is before
+   1 December 2023** (an attempt older than the field's introduction is the best evidence there is).
+3. Otherwise none. A newer attempt with no successful sign-in is a failed one and counts for nothing.
+
+**State** (`activity_state`), `days = (now - basis) / 86,400 s` (fractional):
+
+| Condition | State |
+|---|---|
+| Sign-in activity not collected for the guest (`sign_in_collected_at` empty) | `unknown` |
+| No sign-in date used | `never_signed_in` |
+| `days < guest_active_days` (90) | `active` |
+| `days < guest_stale_days` (365) | `inactive` |
+| otherwise | `stale` |
+
+`activity_at` (the date used) is stored only for active, inactive and stale. The derive step also
+sets `domain` (`guest_domain`: the domain of `mail`; else, for an `#EXT#` UPN, the text after the
+last `_` before `#EXT#` if it contains a dot; else the domain of a UPN without `#EXT#`), and
+writes run metrics `guests.total`, `guests.activity` per state, `guests.without_sponsor`
+(`sponsor_count = 0`) and `guests.domains`. Guests whose `users` row is gone are soft-deleted.
+
+Boundary examples: exactly 90 days is `inactive` (`90.0 < 90` is false); exactly 365 days is `stale`.
+Concern `guest_inactive` flags only `stale` guests (at or above `guest_stale_days`); the `inactive`
+band is shown on the page but is not a concern.
+
+## Admin role activity
+
+File: `shared/role_activity.py` (`admin_activity`), same sign-in date rule as guests.
+
+| Condition | State |
+|---|---|
+| User not known, or sign-in not collected | `unknown` (never flagged: missing data is not evidence) |
+| No sign-in date used | `never_signed_in` |
+| `(now - basis) / 86,400 s > admin_inactive_days` (90) | `inactive` (**strictly greater**) |
+| otherwise | `active` |
+
+`is_inactive` is true for `inactive` and `never_signed_in`. Exactly 90 days is `active`; 90 days and
+one second is `inactive`. Contrast with guests, where exactly 90 days is no longer Active. Which
+roles count: see `inactive_admin`.
+
+## Device state
+
+File: `api/routers/devices.py` (`device_state` for one device, `_state_expr` for list filters and
+counts). The input is `approximate_last_sign_in_date_time`.
+
+| Condition | State |
+|---|---|
+| No date | `never` |
+| `age < device_active_days` (90) | `active` |
+| `age < device_stale_days` (365) | `stale` |
+| otherwise | `dormant` |
+
+The list filter (`_state_expr`) uses `last_sign_in >= now - 90 days` for Active, so at *exactly* 90
+days the filter says Active while `device_state` says Stale; at every other instant they agree. The
+concern `device_stale` is separate: see below.
+
+## Licence health
+
+File: `shared/licence_health.py` (`licence_health`, `sku_health`); derive step `licences.metrics`.
+Inputs per SKU: `consumed_units` (assigned), `enabled_units`, `suspended_units`, `warning_units`,
+`locked_out_units`, `capability_status`. Negative and missing numbers count as 0.
+
+Derived: `available = max(0, enabled - consumed)`; `utilisation = consumed / enabled` (none when
+`enabled = 0`).
+
+**Usage state**, tested in this order (`few` means `utilisation >= 0.50`):
+
+| Order | Condition | Usage state |
+|---|---|---|
+| 1 | `consumed > 0` and `consumed >= enabled` (includes over-assigned, and assigned with none enabled) | Exhausted |
+| 2 | `consumed > 0` and (`utilisation >= nearly percent / 100` (0.90), or `few` and `available <= licence_nearly_exhausted_seats_left` (2)) | Nearly exhausted |
+| 3 | `consumed > 0` and (`utilisation >= at-risk percent / 100` (0.75), or `few` and `available <= licence_at_risk_seats_left` (5)) | At risk |
+| 4 | otherwise (including `consumed = 0`) | Healthy |
+
+**Subscription risk**: At risk if `capability_status` is `Warning`, `Suspended` or `LockedOut`, or
+any warning, suspended or locked-out units are above 0.
+
+**Final state**: Inactive if there is no subscription risk, `capability_status` is `Deleted`, and
+`enabled = 0` and `consumed = 0`. Otherwise the worse of the subscription state (At risk when there
+is risk, else Healthy) and the usage state, with order Healthy, At risk, Nearly exhausted,
+Exhausted. Every reason is kept, the one that explains the final state first.
+
+**Worked examples** (defaults):
+
+| Enabled | Assigned | Utilisation | Left | State and why |
+|---|---|---|---|---|
+| 100 | 90 | 0.90 | 10 | Nearly exhausted (`0.90 >= 0.90`) |
+| 100 | 89 | 0.89 | 11 | At risk (`>= 0.75`) |
+| 100 | 75 | 0.75 | 25 | At risk (`>= 0.75`) |
+| 100 | 74 | 0.74 | 26 | Healthy |
+| 25 | 24 | 0.96 | 1 | Nearly exhausted |
+| 20 | 18 | 0.90 | 2 | Nearly exhausted |
+| 10 | 8 | 0.80 | 2 | Nearly exhausted (`few` and `2 <= 2`) |
+| 10 | 5 | 0.50 | 5 | At risk (`few`: `0.50 >= 0.50`, and `5 <= 5`) |
+| 10 | 4 | 0.40 | 6 | Healthy (seat rules need half assigned) |
+| 5 | 5 | 1.00 | 0 | Exhausted |
+| 0 | 3 | none | 0 | Exhausted ("3 assigned with no enabled units") |
+| 50 | 10, with 2 suspended units | 0.20 | 40 | At risk (suspended units) |
+| 0 | 0, status `Deleted` | none | 0 | Inactive |
+
+Settings keys: `licence_at_risk_percent`, `licence_nearly_exhausted_percent`,
+`licence_at_risk_seats_left`, `licence_nearly_exhausted_seats_left`. The derive step writes
+`licences.assigned`, `licences.enabled` and `licences.available` per SKU ID and `licences.health` per
+state (ignored SKUs, listed in `licence_sku_ignore`, are left out of the health counts only).
+
+## App risk
+
+File: `shared/app_risk.py`; the flags are stored by `entra.applications`, `entra.service_principals`
+and `reference.permissions`, and rolled up by the derive steps `apps.applications` (order 150) and
+`apps.service_principals` (151).
+
+**Permission flags** (`permission_risk(name)`):
+
+| Flag | Rule |
+|---|---|
+| `is_all` (scope risk) | The last dot-separated segment equals `All` exactly (`Mail.Read.All` yes; `All.Something` no) |
+| `is_write` (write risk) | The name contains `Write` (so `ReadWrite` and `Write`) or `FullControl` |
+| Unnamed permission (ID only) | Neither (`(False, False)`): the risk cannot be judged |
+
+For a delegated grant's space-separated `scope`, `scopes_risk`: `is_all` if any scope is, `is_write`
+if any scope is. `risk_level`: `high` when both `has_all` and `has_write`; `elevated` when either;
+else `none`. (`reference.permissions` stores the same flags with `risk_flags`: `endswith(".All")`
+and `"Write"` or `"FullControl"` in the value.)
+
+**Roll-ups.** Registration (`apps.applications`): `required_permission_count`, `required_has_all`,
+`required_has_write` over its current `application_permissions`. Service principal
+(`apps.service_principals`): `app_role_count`, `delegated_grant_count` (every current grant of that
+client, whatever the consent type), `has_all_scope` and `has_write_scope` (any current app role or
+grant with the flag).
+
+**Publisher** (`publisher_kind`): no owner organisation ID gives `unknown`; one of the two Microsoft
+tenant IDs gives `microsoft`; equal to the configured tenant gives `this_tenant`; else
+`other_tenant`. Concerns treat everything that is not `microsoft` as third party.
+
+**Credential state** (`credential_status`), judged on the *newest* end date
+(`credentials_latest_expiry`, the maximum over secrets and certificates), so a rotated secret is not a
+problem:
+
+| Condition | State |
+|---|---|
+| No credentials | `none` |
+| `latest_end < now` | `expired` |
+| `latest_end < now + app_credential_warn_days` (30) | `expiring` |
+| otherwise | `valid` |
+
+Boundaries: an end date exactly equal to `now` is not `< now`, so it is `expiring`, not `expired`; an
+end date exactly 30 days ahead is `valid`. `credentials_next_expiry` (earliest end date not before
+now) is stored but not used for the state.
+
+**Permission names.** `resolve_permission`: the name from the tenant's own copy of the resource
+(`appRoles`, `oauth2PermissionScopes`; entries with no value are skipped) first, then the
+`reference.permissions` catalogue, else the ID.
+
+The derive step `apps.applications` writes metrics `apps.applications`, `apps.credential_state` per
+state and `apps.without_owner` (`owner_count = 0`); `apps.service_principals` writes
+`apps.service_principals`, `apps.service_principals_by_publisher`, `apps.third_party_with_risk`
+(dimension `all` or `write`, non-Microsoft only) and `apps.delegated_grants`.
+
+## Teams app permissions
+
+File: `shared/teams_apps.py`. A resource-specific consent permission name has the shape
+`Resource.Verb.Group` (or `.Chat`).
+
+* `rsc_is_write(name)`: take the middle part (for two segments the second one; for three or more,
+  everything between the first and last) and test it against
+  `Write|FullControl|Create|Delete|Send|Update|Manage|Add|Remove|Install`. So `ChannelMessage.Send.Group`
+  and `TeamsTab.ReadWrite.Group` are write; `ChannelSettings.Read.Group` is not. A name with one
+  segment has no middle and is not write.
+* `publisher(distributionMethod)`: `store`, `organization`, or `sideloaded` (anything else,
+  including unknown).
+
+## Overview figures
+
+File: `shared/overview.py`; derive step `metrics.overview` (order 930) writes them to `run_metrics`
+and the API reads the same function, so a figure and its trend always agree. Only current (not
+soft-deleted) rows count.
+
+| KPI | Rule | Source |
+|---|---|---|
+| Members, guests (`overview.users`) | Count of `users` by `user_kind`: `guest` when `user_type` is `Guest` (any case, trimmed), otherwise `member` (null counts as member) | `users` |
+| Groups (`overview.groups`) | Count by `group_type` (`unknown` when null) | `groups` |
+| Teams (`overview.teams`) | Groups with `is_team` | `groups` |
+| Devices (`overview.devices`) | All current devices | `devices` |
+| Licences assigned and enabled | Sum of `consumed_units` and of `enabled_units` over SKUs **not** ignored, **not** tenant-wide (`applies_to = Company`) and whose health is not Inactive | `licence_skus` |
+| Bookings (`overview.bookings`, `.published`) | Count of calendars, and those with `is_published` true | `bookings_businesses` |
+
+**Trends** (`build_series`): up to the latest 12 runs that have a value, ordered by run start then
+ID. A run without the KPI's own metric uses its fallback (`objects.current` for groups, devices and
+bookings, so history from before the step existed still plots); a run with neither is a gap, not a
+zero.
+
+**Changed since last run** (`summarise_changes`): for each object type, the figures of the latest
+run that recorded any change for it: distinct objects added, removed and changed, and per field the
+distinct objects whose field changed (sorted by count then label). Types with a total of zero are
+left out.
+
+**Freshness** (`freshness_state`), per collector, first match wins:
+
+| Order | Condition | State |
+|---|---|---|
+| 1 | Collector disabled, or schedule is `off` | `off` |
+| 2 | Latest run `failed` or `cancelled` | `failed` |
+| 3 | Latest run `skipped` | `skipped` |
+| 4 | No collected-at time | `never` |
+| 5 | `now - collected_at > STALE_AFTER[schedule]` | `stale` |
+| 6 | otherwise | `current` |
+
+`STALE_AFTER`: daily 2 days, weekly 9 days, fortnightly 16 days, monthly 34 days (an unknown
+schedule uses the weekly value). The comparison is strictly greater than.
+
+## Principal resolution
+
+File: `shared/principals.py`. The `principals` table maps every known identifier to an Entra object
+ID, with columns `identifier`, `kind`, `object_id`, `principal_type` and `source`, unique on
+`(identifier, kind)`.
+
+**Kinds and priority** (`KIND_PRIORITY`): `object_id`, `upn`, `smtp`, `proxy`, `onedrive_url`. When one
+identifier maps to different objects under different kinds, the earlier kind wins.
+
+**Where rows come from.** `entra.users`: for each user the object ID, the UPN, the `mail` (as `smtp`),
+each `smtp:` entry of `proxyAddresses` (as `proxy`) and `mySite` as a OneDrive URL (type `user` or
+`guest`). `entra.groups`: the object ID, `mail` and `smtp:` proxy addresses (type `group`). `entra.devices`
+also contributes user rows from the owner payloads it reads (`rows_from_user`).
+
+**Normalisation:**
+
+| Kind | Rule |
+|---|---|
+| Object ID | Trim, remove braces, lower case; must match the GUID pattern |
+| UPN | Trim, lower case; must contain `@` (a guest `#EXT#` suffix is kept) |
+| Address | Trim, remove a leading `smtp:` (any case), lower case; must match `x@y.z` |
+| Proxy addresses | Only entries starting `smtp:` (not `X500:`, `SIP:`, `SPO:`); de-duplicated |
+| OneDrive URL | Scheme and host required; path (percent-decoded) must start `/personal/<site>`; result `https://<host>/personal/<site>` lower case |
+
+**Resolving a raw value** (`resolve`, `Resolver.resolve`), per distinct value:
+
+1. Blank values count as `empty`.
+2. A 32-hex-digit upper-case value (a concealed report name) is `concealed`, not looked up.
+3. `classify`: a GUID is an object ID; text starting `http://` or `https://` is a OneDrive URL (none
+   if it is not a personal site); text starting `smtp:` is an address; anything else is tried as a
+   UPN or address (it must contain `@`).
+4. The normalised identifier is looked up in `principals` under **any** kind; if several rows match,
+   the kind priority above picks one.
+5. An object ID resolves only when `principals` already knows it; an ID never seen is
+   **unresolved**, so a deleted or foreign object is not silently treated as known.
+
+**Unresolved values** are not an error. The caller keeps the original value (for example the
+Bookings `email`), stores `NULL` for the resolved column, and the count goes in the run detail
+`principals`: `identifiers`, `resolved`, `unresolved`, `concealed`, `empty` and up to 20 unresolved
+samples. Resolver results are cached for the run.
+
+Used by: `bookings.businesses` (calendar mailbox owner and staff). `entra.groups` and `entra.users`
+write the rows. The groups activity report resolves by group ID and display name in
+`shared/group_activity_report.py` (`resolve_rows`), not through `principals`; see
+[its page](collectors/groups-mailbox-activity.md#identity-resolution-resolve_rows).
+
+## Concern checks
+
+Files: `shared/concerns.py` (the checks, pure functions) and `shared/concerns_store.py` (reading,
+rebuild, "collected" state); derive step `concerns.build` (order 800).
+
+**Engine.**
+
+* `concerns` is deleted and rebuilt in full on every derive run, after the other derived states.
+* Each check runs over current rows only. A finding is a failing object; the same `(check, object)`
+  is stored once.
+* The full count per check is always kept in `run_metrics` (`concerns.check`, `concerns.severity`,
+  `concerns.total`), but at most **100,000** rows per check are stored (`CONCERNS_MAX_PER_CHECK`); when
+  a check passes that, the rest are counted but not stored.
+* A check is **collected** when every collector it needs has at least one `succeeded` or `partial`
+  run, or its source table holds current rows (`collected`). A check that is not collected is shown
+  as not collected, never as passing, and has no `concerns.check` metric.
+* Severity comes from the check, unless a finding overrides it (only `teams_app_rsc_write`).
+* "Links to" is the object's own page; where the object has none (or the link is empty) the check's
+  list page is the destination.
+* Rows with a missing value are not flagged where the value means "not read" (owner counts, sponsor
+  counts, sign-in dates): no evidence either way.
+
+| Id | Title | Severity | Needs collectors | Condition | Threshold (Settings key, default) | Object and link |
+|---|---|---|---|---|---|---|
+| `app_credential_expired` | App credential expired | High | `entra.applications` | `credential_status = expired`: the newest secret or certificate end is before now | None | App registration, `/apps/{appId}` |
+| `app_credential_expiring` | App credential expiring | Medium | `entra.applications` | `credential_status = expiring`: newest end is not before now and before now plus the warning days | `app_credential_warn_days`, 30 | App registration, `/apps/{appId}` |
+| `app_without_owners` | App without owners | Medium | `entra.applications` | `owner_count = 0` exactly (`NULL` means owners not read) | None | App registration, `/apps/{appId}` |
+| `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all` | None | Service principal, `/apps/{appId}` |
+| `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or a delegated grant with **consent type `AllPrincipals`** has a write scope | None | Service principal, `/apps/{appId}` |
+| `sp_unused` | Unused service principal | Low | `entra.service_principals` | See below | `app_unused_days`, 90 | Service principal, `/apps/{appId}` |
+| `inactive_admin` | Inactive admin | High | `entra.role_assignments`, `entra.users` | See below | `admin_inactive_days`, 90 | User, `/users/{id}` |
+| `permanent_privileged_assignment` | Permanent privileged assignment | Medium | `entra.role_assignments` | Assignment `kind = active`, `permanent` true, and the role's `is_privileged` is not false | None | Role assignment (name "principal, role"); `/users/{id}` when the principal is a user, else the Admin roles list |
+| `guest_never_signed_in` | Guest never signed in | Low | `entra.users`, `entra.guests` | Sign-in collected, no sign-in date used (see Guest activity) and `created_date_time` strictly older than the grace period | `guest_never_signed_in_grace_days`, 30 | User, `/users/{id}` |
+| `guest_inactive` | Inactive guest | Medium | `entra.users`, `entra.guests` | Sign-in collected, a sign-in date exists and `days >= guest_stale_days` | `guest_stale_days`, 365 | User, `/users/{id}` |
+| `guest_without_sponsor` | Guest without sponsor | Low | `entra.guests` | `sponsor_count = 0` exactly (`NULL` means sponsors not read) | None | User, `/users/{id}` |
+| `group_without_owners` | Group without owners | High | `entra.groups` | `group_type` is `m365` or `security`, `owners_supported` is not false, and `owner_count = 0` exactly | None | Group, `/groups/{id}` |
+| `group_single_owner` | Group with a single owner | Low | `entra.groups` | Same population, `owner_count = 1` | None | Group, `/groups/{id}` |
+| `group_with_guests` | Group with guests | Low | `entra.groups` | `guest_count > 0` (any group type) | None | Group, `/groups/{id}` |
+| `group_stale` | Stale group | Low | `entra.groups`, `groups.mailbox_activity` | `group_activity.activity_state = stale` | `group_inactive_days`, 365 | Group, `/groups/{id}` |
+| `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold` | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
+| `teams_app_rsc_write` | Teams app that can change team content | Medium; **High** when the app is not from the store | `teams.installed_apps` | App has at least one write RSC grant (see below) | None | Teams app, `/apps/{clientAppId}` when it has an Entra app, else `/teams-apps` |
+| `device_stale` | Stale device | Low | `entra.devices` | See below | `device_active_days`, 90 | Device, Devices list |
+| `licence_exhausted` | Licence exhausted | High | `licences.skus` | Licence health state is Exhausted | See Licence health | Licence SKU, Licences list |
+| `licence_nearly_exhausted` | Licence nearly exhausted | Medium | `licences.skus` | Licence health state is Nearly exhausted | `licence_nearly_exhausted_percent` 90, `licence_nearly_exhausted_seats_left` 2 | Licence SKU, Licences list |
+| `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
+| `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
+
+Notes on the checks whose condition needs more than a line:
+
+**`sp_unused`** (`eval_sp_unused`). Considered only when the publisher is not `microsoft`, sign-in
+activity has been collected at all (`app_sign_in_activity` has any row, otherwise the check cannot
+judge), the principal's type is `Application` (a missing type counts as `Application`; managed
+identities and others are skipped), and `account_enabled` is not false. Then:
+
+* if the app has a last sign-in: flagged when `last_sign_in < now - app_unused_days` (**strictly
+  older**: exactly 90 days is not flagged);
+* if it has never signed in: flagged only when `created_date_time < now - app_unused_days`; a
+  newer app, or one with no created date, is not.
+
+The last sign-in is `last_sign_in_date_time` of `app_sign_in_activity` joined on `appId`.
+
+**`inactive_admin`** (`eval_inactive_admin`, `admin_rows`). The population is users who hold a role
+*directly* (assignments whose principal is a user; groups holding roles are not expanded), whose
+`users` row is current. Of their roles only **privileged** ones count: `is_privileged` is not false,
+so a role whose privilege is unknown counts ("missing a privileged admin is worse than one extra
+row"). Both active and eligible assignments count. The user is flagged when `admin_activity` is
+`inactive` (more than `admin_inactive_days` since the sign-in date used) or `never_signed_in`; `unknown`
+is not flagged. Evidence lists up to 10 role names and whether every held role is only eligible.
+
+**`device_stale`** (`eval_device_stale`). With a last sign-in: not flagged while
+`floor(days since) < device_active_days`, so flagged at 90 whole days or more. With none: flagged only
+if `registration_date_time` is strictly older than `device_active_days`; with neither date it is not
+flagged. (A device that never signed in is state `never` on the Devices page.)
+
+**`teams_app_rsc_write`** (`teams_app_rows`). The population is catalogue apps plus sideloaded installs
+whose app is not in the catalogue. An app joins its grants through its Entra application (client) ID:
+current `team_permission_grants` with `is_write` and a `client_app_id`. Apps with no client ID cannot
+be judged. Evidence: up to 10 permission names, the count, number of teams and the publisher.
+Severity is High unless the publisher is `store`.
+
+**`bookings_named_after_organisation`** (`shared/bookings_naming.py`, `check_name`). Both the calendar
+name and the organisation name are folded (lower case, accents removed, punctuation to single
+spaces). The organisation name loses bracketed text and trailing legal words (`pty`, `ltd`, `inc`,
+`gmbh`, `llc` and the others in `LEGAL_SUFFIXES`). The calendar is flagged when that core name appears
+**anywhere** in the folded calendar name (so "ContosoCare" matches "Contoso"), or when any configured
+acronym appears as a **whole word** (so "IT" matches "IT help desk", not "Fitness"). An empty
+organisation name or empty calendar name never matches.
+
+**Licence checks** (`_licence`): SKUs in `licence_sku_ignore` are skipped; the state must equal the
+check's state and not be Inactive. Evidence: assigned, enabled, available, utilisation (4 decimal
+places) and the reasons.
+
+**Boundary summary** for the age-based checks, using the defaults:
+
+| Check | Flagged when | Exactly the threshold |
+|---|---|---|
+| `app_credential_expiring` | `end < now + 30 days` and `end >= now` | 30 days ahead: not flagged |
+| `sp_unused` | `last sign-in < now - 90 days` | 90 days ago: not flagged |
+| `inactive_admin` | `days > 90` | 90 days: not flagged |
+| `guest_never_signed_in` | `created < now - 30 days` | 30 days: not flagged |
+| `guest_inactive` | `days >= 365` | 365 days: flagged |
+| `device_stale` | `floor(days) >= 90` | 90 days: flagged |
+| `group_stale` | `floor(days) >= 365` | 365 days: flagged |
+
+## Derive step order
+
+File: `worker/derive.py` (`derive_step`, `run_derive`); steps registered by collector modules are
+loaded by `load_collectors`. `run_derive` runs after every collection run (full or one collector;
+called by the scheduler and by `python -m worker.run`) and executes steps by `(order, name)`.
+
+| Order | Step | File | What it does |
+|---|---|---|---|
+| 10 | `change_log.removals` | `worker/derive.py` | Logs `removed` entries for objects the runner soft-deleted during this run |
+| 100 | `guests.activity` | `worker/collectors/entra_guests.py` | Guest domain and activity state, wholesale; guest metrics |
+| 150 | `apps.applications` | `worker/collectors/entra_applications.py` | Requested-permission roll-up and credential metrics |
+| 151 | `apps.service_principals` | `worker/collectors/entra_service_principals.py` | Permission counts and flags per service principal; app metrics |
+| 200 | `licences.metrics` | `worker/collectors/licences_skus.py` | Per-SKU assigned, enabled, available and health counts (does nothing when there are no SKUs) |
+| 700 | `groups.activity` | `worker/derive.py` | Rebuilds `group_activity` |
+| 800 | `concerns.build` | `worker/derive.py` | Rebuilds `concerns` (reads `group_activity`, so it runs after 700) |
+| 900 | `metrics.objects` | `worker/derive.py` | Object counts per tracked type |
+| 910 | `metrics.changes` | `worker/derive.py` | Change counts for the run |
+| 920 | `metrics.principals` | `worker/derive.py` | Distinct objects per principal type |
+| 930 | `metrics.overview` | `worker/derive.py` | The Overview KPIs |
+
+Rules of the loop:
+
+* Each step runs in its own session and transaction. A failing step is logged and recorded
+  (`status: failed`, first 500 characters of the error); its metrics are discarded; the other steps
+  still run. `run_derive` never raises because of a step.
+* After the steps, `run_metrics` for the run is replaced with what the steps added, so running derive
+  twice for one run gives the same result. Then the retention prune runs.
+* The outcome (steps, metrics, pruned, `succeeded` or `failed`, times) is stored in
+  `collection_runs.stats["derive"]`.
+* Every step that uses a threshold loads the effective thresholds at that moment, so a Settings
+  change takes effect on the next derive run, and states move with the calendar even when no
+  collector ran for that data.

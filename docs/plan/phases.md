@@ -18,6 +18,11 @@ on. Pages follow their collectors.
 - Collector runnable on its own (UI `Run` and CLI), with run telemetry and skip reasons.
 - Pages follow the UI standard in light and dark mode, with empty states; links to related
   objects; server-side role checks with tests.
+- Every collector change includes its `docs/collectors/<id>.md` page, covering change detection
+  (delta or full, watermark, checkpoints, deletions, caps per run), identity resolution and skip
+  reasons.
+- Every derived value or concern change updates `docs/calculations.md` in the same PR, with its
+  exact rule, thresholds and Settings key.
 - Setup guide, permissions list and the PowerShell setup script updated for any new permission.
 - `pytest` green, `npm run build` and `npx tsc --noEmit` clean, `docker compose up` works.
 - PR on Gitea with screenshots (demo data only), `CHANGELOG.md` and `DECISIONS.md` updated.

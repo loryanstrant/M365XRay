@@ -147,4 +147,8 @@ Once the scaffold lands (phase 0) the expected gates are:
   the PR (`Closes #n`).
 - Imperative commit subjects; a body explaining why. Update `CHANGELOG.md`, `DECISIONS.md` (dated
   entry + one-line lesson for any non-obvious choice) and the affected `docs/` in the same change.
+- Every collector change includes its `docs/collectors/<id>.md` page (dashes for dots), covering
+  change detection, caps, identity resolution and skip reasons. Every derived value or concern
+  change updates `docs/calculations.md` (exact rule, thresholds, Settings key) in the same PR, so
+  the maintainer can validate the logic.
 - Never commit secrets, `.env`, tenant data or credentials.
