@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fix `entra.users` losing managers, job titles, departments and licences in a full sync (found in
+  the phase 1 live check, #22). Graph splits one user across several delta items and leaves out
+  null properties: `manager@delta` comes only on the first, so later items reset the manager to
+  empty and could retire licences or blank other fields. In a full round only a user's first item
+  now writes every column; later items only add what they carry, and the items of one user on a
+  page are merged. A round resumed from a checkpoint writes only what is present.
+
 - Add the Overview's first cut and **Users by manager** (#21). The Overview now shows KPIs for
   users, guests (from `users.user_type`), groups (with Teams and a by-type split), devices,
   licences assigned / available and Bookings calendars, each with a trend sparkline; a

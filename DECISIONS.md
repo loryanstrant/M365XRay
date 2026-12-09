@@ -2,6 +2,21 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Users delta: one user arrives in several items (issue #22 live check)
+
+**Live finding.** On the test tenant a full `users/delta` round returned 784 items for 432 IDs:
+most users came in two or three items, each with a different subset of the selected properties,
+because Graph omits null properties and pages large `$select`s. `manager@delta` came only on the
+first item. The transform treated every absent property as NULL in a full round, so each later item
+reset `manager_id` (0 of 312 users had a manager) and could blank `jobTitle` / `department` or
+retire licences. **Fix:** in a full round only a user's first item (tracked in a per-round set of
+IDs) writes every column; later items write only what they carry, and items for one user on the same
+page are merged before the upsert. A round resumed from a checkpoint doesn't know its earlier pages,
+so it writes only what is present (stale values may then survive until the next full sync, which is
+safer than wiping). `groups/delta` was probed the same way and returned one item per group.
+*Lesson: in a delta round "absent" means "not in this item", not "null"; merge by ID before treating
+missing as empty.*
+
 ## 2026-12-09 — Overview and Users by manager (issue #21)
 
 **No new endpoint, permission or migration.** Both pages read tables the phase 1 collectors already

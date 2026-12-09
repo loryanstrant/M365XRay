@@ -231,9 +231,27 @@ class PageResult:
     untyped: list[str] = field(default_factory=list)
 
 
-def transform_page(items: Iterable[Mapping[str, Any]], *, full: bool) -> PageResult:
-    """A page of delta items → rows for every table the collector writes. Pure."""
+def transform_page(
+    items: Iterable[Mapping[str, Any]], *, full: bool, seen: set[str] | None = None,
+    resumed: bool = False,
+) -> PageResult:
+    """A page of delta items → rows for every table the collector writes. Pure.
+
+    Graph splits one user across several delta items, on the same page or on
+    later ones, and leaves out null properties: the manager (``manager@delta``)
+    typically comes only on the first item and ``jobTitle`` or
+    ``assignedLicenses`` may be on one item and not the next. So in a full sync
+    only a user's *first* item writes every column (absent → NULL); later items
+    only add what they carry. ``seen`` holds the users already written this
+    round, across pages, and is updated in place (a fresh set when omitted).
+    ``resumed`` (a round restarted from a checkpoint, whose earlier pages are
+    unknown) writes only what is present, so nothing written before the
+    restart is wiped.
+    """
     out = PageResult()
+    if seen is None:
+        seen = set()
+    users: dict[str, dict[str, Any]] = {}
     for item in items:
         if not isinstance(item, Mapping):
             continue
@@ -241,17 +259,24 @@ def transform_page(items: Iterable[Mapping[str, Any]], *, full: bool) -> PageRes
             if oid := _guid(item.get("id")):
                 out.removed.append(oid)
             continue
-        row = transform_user(item, full=full)
+        oid = _guid(item.get("id"))
+        first = bool(full and not resumed and oid and oid not in seen)
+        row = transform_user(item, full=first)
         if row is None:
             continue
-        out.users.append(row)
-        if "assignedLicenses" in item or full:
+        seen.add(row["id"])
+        if row["id"] in users:
+            users[row["id"]].update(row)  # merge the chunks of one user on this page
+        else:
+            users[row["id"]] = row
+        if "assignedLicenses" in item or first:
             out.licences[row["id"]] = licence_rows(row["id"], item)
         principals = rows_from_user(item, source=COLLECTOR_ID)
         if principals:
             out.principals.extend(principals)
             if "userType" not in item:
                 out.untyped.append(row["id"])
+    out.users = list(users.values())
     return out
 
 
@@ -378,8 +403,13 @@ async def _write_sign_ins(ctx: CollectorContext, rows: list[dict[str, Any]]) -> 
 async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
     cp = ctx.checkpoint or {}
     select_value = cp.get("select") or SELECT
+    # Users already written this round (see transform_page). A resumed round
+    # doesn't know its earlier pages, so it writes only what each item carries.
+    seen: set[str] = set()
+    resumed = False
     if cp.get("next_link"):
         url, params, full = cp["next_link"], None, bool(cp.get("full", True))
+        resumed = True
     elif ctx.delta_link:
         url, params, full = ctx.delta_link, None, False
     else:
@@ -396,7 +426,7 @@ async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
                 raise
             if is_delta_expired(exc) and not resynced and stats["pages"] == 0:
                 # Stored link (or checkpoint) expired: full sync from the start.
-                resynced, full = True, True
+                resynced, full, seen, resumed = True, True, set(), False
                 ctx.sweep_run_id = ctx.run_id
                 url, params = DELTA_URL, {"$select": select_value}
                 continue
@@ -410,7 +440,7 @@ async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
         stats["pages"] += 1
         items = data.get("value") or []
         ctx.add_items(len(items))
-        await _write_page(ctx, transform_page(items, full=full), stats)
+        await _write_page(ctx, transform_page(items, full=full, seen=seen, resumed=resumed), stats)
         next_link = data.get("@odata.nextLink")
         params = None
         if next_link:
