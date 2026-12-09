@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: `groups.details` marked groups as "collected" with no values when their settings were
+  skipped after a refused page; they are now recorded as refused (`forbidden`).
+
 - Add the `groups.details` collector (#32): per Microsoft 365 group, hidden from address lists / Outlook,
   allows external senders, auto-subscribe new members, and the SharePoint site link
   (`groups/{id}/sites/root`), through `$batch`, incremental and checkpointed. The Group page gets a

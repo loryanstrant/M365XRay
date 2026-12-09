@@ -163,7 +163,9 @@ def read_page(
 # ---------------------------------------------------------------------------
 async def _next_page(
     ctx: CollectorContext, after_id: str, *, now: datetime, settings_blocked: bool
-) -> dict[str, tuple[bool, bool]]:
+) -> tuple[dict[str, tuple[bool, bool]], set[str]]:
+    """The next page of groups: what to ask for each, and the groups whose settings are due
+    but were not asked because settings calls were refused earlier this run."""
     d = aliased(GroupDetail)
     s_cut = now - timedelta(days=SETTINGS_REFRESH_DAYS)
     site_cut = now - timedelta(days=SITE_REFRESH_DAYS)
@@ -185,7 +187,18 @@ async def _next_page(
             .limit(PAGE)
         )
         rows = (await session.execute(stmt)).all()
-    return {r[0]: (bool(r[1]) and not settings_blocked, bool(r[2])) for r in rows}
+    wants = {r[0]: (bool(r[1]) and not settings_blocked, bool(r[2])) for r in rows}
+    skipped = {r[0] for r in rows if settings_blocked and r[1]}
+    return wants, skipped
+
+
+def refused_rows(group_ids: set[str], gone: set[str], now: datetime) -> list[dict[str, Any]]:
+    """Settings rows for groups not asked because the permission was refused this run.
+
+    Without these, a group first written by its site row took the column default and looked
+    "collected" with no values (found live, 10 Dec 2026)."""
+    return [{"group_id": gid, "collected_at": now, **{c: None for c in _FLAG_COLUMNS.values()},
+             "settings_status": "forbidden"} for gid in sorted(group_ids - gone)]
 
 
 async def _write(ctx: CollectorContext, out: PageOutcome) -> None:
@@ -241,7 +254,7 @@ async def collect_group_details(ctx: CollectorContext) -> CollectorResult:
     samples: list[str] = []
     try:
         while True:
-            wants = await _next_page(ctx, after, now=now, settings_blocked=blocked)
+            wants, skipped = await _next_page(ctx, after, now=now, settings_blocked=blocked)
             if not wants:
                 break
             reqs = [r for gid, (s, t) in wants.items() for r in requests_for(gid, settings=s, site=t)]
@@ -249,6 +262,7 @@ async def collect_group_details(ctx: CollectorContext) -> CollectorResult:
             parts = await asyncio.gather(*(ctx.graph.batch(c) for c in chunks))
             responses = {k: v for part in parts for k, v in part.items()}
             out = read_page(wants, responses, now)
+            out.settings_rows.extend(refused_rows(skipped, out.gone, now))
             await _write(ctx, out)
             if out.settings_asked and out.settings_refused == out.settings_asked and not blocked:
                 blocked = True  # every settings call was refused: stop asking this run

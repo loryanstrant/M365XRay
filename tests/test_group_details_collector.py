@@ -131,6 +131,24 @@ async def test_refused_settings_stop_after_one_page_and_site_still_collected():
     assert row.detail["settings_refused"] == 3 and "Group.Read.All" in row.detail["settings_note"]
 
 
+async def test_groups_after_the_refused_page_are_forbidden_not_collected(monkeypatch):
+    """Found live: once settings were blocked, later groups got a row from their site link
+    and the column default made them look "collected" with no values."""
+    from worker.collectors import groups_details
+    monkeypatch.setattr(groups_details, "PAGE", 2)
+    await _seed()
+    fake = FakeGraph()
+    fake.settings_status = 403
+    row = await _run(fake)
+    assert row.status == "succeeded", row.error
+    d = await _details()
+    assert set(d) == set(G[:3])
+    assert {x.settings_status for x in d.values()} == {"forbidden"}
+    assert all(x.site_status == "found" for x in d.values())
+    # Only the first page asked for settings.
+    assert sum(1 for i in fake.items if "/sites/" not in i["url"]) == 2
+
+
 async def test_deleted_group_retires_its_details():
     await _seed()
     fake = FakeGraph()
