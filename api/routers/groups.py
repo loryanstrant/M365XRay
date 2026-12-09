@@ -18,11 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption as require_audience
 from api.routers.concerns import concern_filter
+from api.routers.group_activity import activity_fields, activity_for, activity_signals
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.group_details_models import GroupDetail
 from shared.group_activity_models import GroupReportActivity
 from shared.group_activity_report import activity_payload
+from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group, GroupOwner
 from shared.models import CollectorRun, CollectorState
 
@@ -189,6 +191,7 @@ async def list_groups(
     visibility: str | None = Query(None, max_length=40),
     no_owners: bool = False,
     has_guests: bool = False,
+    activity_state: Literal["active", "dormant", "inactive", "stale", "unknown"] | None = None,
     concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
     dir: Literal["asc", "desc"] = "asc",  # noqa: A002
@@ -216,6 +219,9 @@ async def list_groups(
         conds.append(Group.guest_count > 0)
     if concern:
         conds.append(Group.id.in_(concern_ids(concern)))
+    if activity_state:  # issue #39
+        conds.append(Group.id.in_(
+            select(GroupActivity.group_id).where(GroupActivity.activity_state == activity_state)))
 
     total = int(await session.scalar(select(func.count()).select_from(Group).where(*conds)) or 0)
     col = _SORT_COLUMNS[sort]
@@ -226,8 +232,9 @@ async def list_groups(
             .offset((page - 1) * page_size).limit(page_size)
         )
     ).scalars().all()
+    states = await activity_for(session, [g.id for g in rows])  # issue #39
     return {
-        "items": [group_summary(g) for g in rows],
+        "items": [{**group_summary(g), **activity_fields(states.get(g.id))} for g in rows],
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -292,8 +299,10 @@ async def get_group(group_id: str, session: AsyncSession = Depends(get_session))
         )
     ).scalars().all()
     details = await session.get(GroupDetail, g.id)
+    state = await session.get(GroupActivity, g.id)  # issue #39
     return {
-        "group": group_detail(g),
+        "group": {**group_detail(g), **activity_fields(state)},
+        "activity_state": activity_signals(state),
         "details": settings_detail(details),
         "owners": [
             {

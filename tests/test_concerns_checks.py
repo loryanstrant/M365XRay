@@ -22,7 +22,7 @@ def ids(check_id, rows, t=DEFAULTS, ctx=None):
 
 def test_catalogue_is_complete_and_consistent():
     keys = {s.key for s in EDITABLE}
-    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 21
+    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 22
     cats = {c for c, _ in C.CATEGORIES}
     for check in C.CHECKS:
         assert check.category in cats and check.severity in C.SEVERITIES
