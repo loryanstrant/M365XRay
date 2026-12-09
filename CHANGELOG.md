@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.2.0 — 2026-12-09
+
+Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,
+`entra.guests`, `entra.groups`, `entra.devices` and `bookings.businesses` collectors, and the
+Overview, Users, User, Guests, Groups, Group, Devices, Licences, Bookings and Users by manager
+pages. Checked live against the test tenant by the maintainer.
+
 - Fix `entra.users` losing managers, job titles, departments and licences in a full sync (found in
   the phase 1 live check, #22). Graph splits one user across several delta items and leaves out
   null properties: `manager@delta` comes only on the first, so later items reset the manager to

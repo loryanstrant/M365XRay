@@ -120,6 +120,11 @@ the server; the front end only hides what the server already refuses.
 - British/Australian spelling, sentence case, "you". Buttons that trigger collection say **Run**
   (`Run now`, `Run <collector>`); history is **Run history**.
 - Every object page links to its related objects. Status is shape + word, never colour alone.
+- **Every table** is sorted alphabetically by default (by its name / display-name column, or the
+  first text column when there is no name), and offers sorting on its columns and filtering
+  (at least a text search; plus a filter for each low-cardinality column such as type or state).
+  Server-paged tables sort and filter on the server. This applies to every list, including small
+  tables inside 360 pages and Settings.
 - Demo data is opt-in (`scripts/seed_demo.py`, `POST /admin/seed-demo`, Settings buttons) and
   never seeded or wiped automatically.
 
