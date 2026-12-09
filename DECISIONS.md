@@ -938,3 +938,16 @@ Power BI; activity and personal views (1.0.0); later features.
 
 **Suite heading renamed** to "Part of a suite of Microsoft 365 reporting tools" so a non-Copilot
 tool belongs; sibling repos follow in their own issues.
+
+## 2026-12-09 — Licence health is one monotonic scale (issue #91)
+
+Live, Windows 365 (5 of 5) read "Nearly exhausted" and Teams (98 of 112) and Copilot (22 of 25)
+read "Healthy". The old rule had only "more than 90 %" and let a warning outrank a full SKU.
+The scale is now **Exhausted** (assigned >= enabled, over-assigned included) > **Nearly
+exhausted** (>= 90 %, or <= 2 seats left) > **At risk** (>= 75 %, or <= 5 seats left, or
+warning / suspended / locked-out units) > **Healthy**. The worse of the usage and subscription
+states wins. The seats-left rules apply only from 50 % assigned, so a barely used five-seat SKU
+is not flagged. Exhausted is shown as ■ with the word. The thresholds are constants in
+`shared/thresholds.py`; the plan does not mark them editable, so they are not in Settings yet.
+*Lesson: a percentage alone fails small SKUs; a state scale needs an explicit order, and a test
+that proves more usage never gives a better state.*
