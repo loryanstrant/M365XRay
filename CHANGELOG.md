@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible
+  sections and, for teams, adds Team settings (with archived state), Channels (membership type, files
+  site), Shared channels and external members, and (admins) Installed apps and RSC grants linking to
+  App 360; it shows the group activity state when the API provides it. New read endpoints
+  `/inventory/groups/overview`, `/inventory/teams/overview` and `/inventory/shared-channels/team/{id}`;
+  `/inventory/teams-apps/teams/{id}` also returns the App 360 id. New pages Groups overview and
+  Teams overview under Workloads. No migration.
+
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

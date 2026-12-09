@@ -1243,3 +1243,17 @@ read the same value, or the filtered list and the count disagree.*
   them.
 - **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
   section follows the Group page's own audience.
+
+## Group / Team 360 and overviews (#40)
+
+- **Overviews are separate pages**, `/groups-overview` and `/teams-overview` (Workloads in the nav), not
+  a block on top of the Groups list. The list page is already a dense filter-and-table page with a row
+  of KPI cards; the overviews are chart pages (KpiCard + ChartCard donuts + a DataTable) in the style
+  of the other Overview pages, and each reads one small tenant-wide endpoint
+  (`/inventory/groups/overview`, `/inventory/teams/overview`, adoption role).
+- **Team 360 reuses existing read APIs** (`/inventory/teams/{id}`, `/inventory/teams-apps/teams/{id}`,
+  `/inventory/planner/group/{id}`). The only new per-team endpoint is
+  `/inventory/shared-channels/team/{id}` so the page doesn't download every shared channel. The apps
+  and RSC sections are admin-only like their API and are left out for other roles.
+- The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
+  present (shape plus word) and is absent otherwise; the derivation belongs to #39.

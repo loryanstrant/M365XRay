@@ -236,6 +236,48 @@ async def list_groups(
     }
 
 
+@router.get("/overview")
+async def groups_overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """Tenant-wide figures for the Groups overview page (declared before ``/{group_id}``)."""
+    live = Group.deleted_at.is_(None)
+
+    def n(cond: Any) -> Any:
+        return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+
+    own = Group.owner_count
+    ow = (await session.execute(
+        select(n(and_(Group.owners_supported.is_(True), own == 0)),
+               n(and_(Group.owners_supported.is_(True), own == 1)),
+               n(and_(Group.owners_supported.is_(True), own == 2)),
+               n(and_(Group.owners_supported.is_(True), own >= 3)),
+               n(Group.owners_supported.is_(False)),
+               n(and_(Group.owners_supported.is_(True), own.is_(None))))
+        .where(live))).one()
+    guests = (await session.execute(
+        select(n(Group.guest_count > 0), func.coalesce(func.sum(Group.guest_count), 0),
+               n(and_(Group.group_type == "m365", Group.guest_count > 0)))
+        .where(live))).one()
+    vis_rows = (await session.execute(
+        select(Group.visibility, func.count()).where(live, Group.group_type == "m365").group_by(Group.visibility))).all()
+    visibility = sorted((v or "Not set", c) for v, c in vis_rows)
+    top = (await session.execute(
+        select(Group).where(live, Group.guest_count > 0)
+        .order_by(Group.guest_count.desc(), func.lower(Group.display_name), Group.id).limit(25))
+    ).scalars().all()
+    return {
+        "summary": await _summary(session),
+        "ownership": {
+            "none": int(ow[0]), "one": int(ow[1]), "two": int(ow[2]), "three_or_more": int(ow[3]),
+            "not_supported": int(ow[4]), "not_collected": int(ow[5]),
+        },
+        "guests": {"groups_with_guests": int(guests[0]), "guest_memberships": int(guests[1]),
+                   "m365_groups_with_guests": int(guests[2])},
+        "m365_visibility": [{"visibility": v, "count": int(c)} for v, c in visibility],
+        "top_guest_groups": [group_summary(g) for g in top],
+        "freshness": await freshness(session),
+    }
+
+
 @router.get("/{group_id}")
 async def get_group(group_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """One group with its properties, owners and counts (Group 360, first cut)."""

@@ -9,6 +9,8 @@ import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
+import GroupsOverviewPage from "./pages/GroupsOverviewPage";
+import TeamsOverviewPage from "./pages/TeamsOverviewPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
 import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
@@ -76,6 +78,8 @@ export default function App() {
         <Route path="/devices" element={admin(<DevicesPage />)} />
         <Route path="/permissions" element={admin(<PermissionsPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
+        <Route path="/groups-overview" element={adoption(<GroupsOverviewPage />)} />
+        <Route path="/teams-overview" element={adoption(<TeamsOverviewPage />)} />
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         {/* Planner (issue #36); its API is /inventory/planner. */}
