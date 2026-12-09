@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
 import BookingsNamingCard from "../components/BookingsNamingCard";
@@ -25,7 +25,38 @@ function bannerClass(kind: Banner["kind"]): string {
   }[kind];
 }
 
+// Settings is split into tabs, each a group of related cards, instead of one long
+// scroll. Panels stay mounted but hidden, so switching tab never loses an unsaved edit.
+const TABS = [
+  { id: "connection", title: "Connection", description: "Link Microsoft 365 and check that it works." },
+  { id: "access", title: "Sign-in and access", description: "Who can sign in and what each group can see." },
+  { id: "schedule", title: "Schedule and data", description: "Time zone, collection schedule, retention and licence rules." },
+  { id: "appearance", title: "Appearance and demo", description: "Branding, and demo data for trying the app out." },
+];
+const ActiveTab = createContext("connection");
+
+function Panel({ id, description, children }: { id: string; description: string; children: ReactNode }) {
+  const active = useContext(ActiveTab);
+  return (
+    <section
+      id={`settings-panel-${id}`}
+      role="tabpanel"
+      aria-labelledby={`settings-tab-${id}`}
+      hidden={active !== id}
+      className="space-y-4"
+    >
+      <p className="text-sm text-slate-500 dark:text-slate-400">{description}</p>
+      <div className="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">{children}</div>
+    </section>
+  );
+}
+
 export default function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "connection";
+  const choose = (id: string) => setParams({ tab: id }, { replace: true });
+  // Once configured the first-time setup is tucked away; this brings it back.
+  const [showSetup, setShowSetup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -154,14 +185,38 @@ export default function SettingsPage() {
 
   if (loading) return <div className="text-slate-500 dark:text-slate-400">Loading settings…</div>;
 
+  const configured = Boolean(status?.configured);
+  const setupVisible = !configured || showSetup;
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Connect Microsoft 365 and choose who can see what. The client secret is stored
-          encrypted and never shown again.
-        </p>
+    <ActiveTab.Provider value={tab}>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Settings</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Connect Microsoft 365 and choose who can see what. The client secret is stored
+            encrypted and never shown again.
+          </p>
+        </div>
+        <div className="flex gap-3 text-sm">
+          <Link to="/help" className="text-brand-700 hover:underline dark:text-brand-300">
+            Setup guide
+          </Link>
+          {configured && (
+            <button
+              type="button"
+              className="text-brand-700 hover:underline dark:text-brand-300"
+              onClick={() => {
+                setShowSetup((v) => !v);
+                choose("connection");
+              }}
+              aria-expanded={showSetup}
+            >
+              {showSetup ? "Hide first-time setup" : "Show first-time setup"}
+            </button>
+          )}
+        </div>
       </div>
 
       {banner && (
@@ -170,33 +225,72 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="card p-6">
-        <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">
-          Setup guide
-        </h3>
-        <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">
-          The app registration and its permissions, plus what to check when something looks
-          wrong.
-        </p>
-        <Link
-          to="/help"
-          className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
-        >
-          Open setup guide →
-        </Link>
+      <div className="border-b border-slate-200 dark:border-slate-700">
+        <div role="tablist" aria-label="Settings sections" className="-mb-px flex flex-wrap gap-x-1">
+          {TABS.map((t, i) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`settings-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls={`settings-panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => choose(t.id)}
+              onKeyDown={(e) => {
+                const next =
+                  e.key === "Home" ? 0
+                  : e.key === "End" ? TABS.length - 1
+                  : e.key === "ArrowRight" ? (i + 1) % TABS.length
+                  : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length
+                  : -1;
+                if (next >= 0) {
+                  e.preventDefault();
+                  choose(TABS[next].id);
+                  document.getElementById(`settings-tab-${TABS[next].id}`)?.focus();
+                }
+              }}
+              className={`border-b-2 px-3 py-2 text-sm font-medium ${
+                tab === t.id
+                  ? "border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+              }`}
+            >
+              {t.title}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <SetupWizard
-        defaultOpen={!status?.configured}
-        onSaved={(cfg) => {
-          applyConfig(cfg);
-          void refreshStatus();
-        }}
-      />
-
-      <form onSubmit={onSave} className="space-y-8">
-        <div className="grid gap-8 lg:grid-cols-3">
-          <div className="card space-y-5 p-6 lg:col-span-2">
+      <Panel id="connection" description={TABS[0].description}>
+        {setupVisible && (
+          <div className="space-y-6 lg:col-span-2">
+          <div className="card p-6">
+            <h3 className="mb-1 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              Setup guide
+            </h3>
+            <p className="mb-4 text-xs text-slate-400 dark:text-slate-500">
+              The app registration and its permissions, plus what to check when something looks
+              wrong.
+            </p>
+            <Link
+              to="/help"
+              className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/20 dark:text-brand-400"
+            >
+              Open setup guide →
+            </Link>
+          </div>
+            <SetupWizard
+              defaultOpen={!configured}
+              onSaved={(cfg) => {
+                applyConfig(cfg);
+                void refreshStatus();
+              }}
+            />
+          </div>
+        )}
+        <form onSubmit={onSave} className="contents">
+          <div className="card space-y-5 p-6">
             <h2 className="text-lg font-semibold">Microsoft 365 connection</h2>
 
             <Field label="Tenant ID">
@@ -250,59 +344,7 @@ export default function SettingsPage() {
             <p className="text-xs text-slate-400 dark:text-slate-500">
               Save first — the test uses the stored settings, not what is typed above.
             </p>
-
-            <div className="border-t border-slate-200 pt-5 dark:border-slate-700">
-              <h2 className="text-lg font-semibold">Sign-in and access groups</h2>
-              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Lets colleagues sign in with their work account. It reuses the app
-                registration above, so there is nothing extra to create — you only need to
-                register the redirect URI below. Everyone who signs in sees their own
-                footprint, and managers see their reporting line from the manager set in
-                Entra ID, with no group needed. The groups below add the wider views. Anyone
-                who can manage these groups in Entra ID can add themselves to them. The local
-                admin password keeps working either way, as the break-glass account.
-              </p>
-            </div>
-
-            <Field label="Redirect URI — add this to your app registration under Authentication → Web">
-              <input
-                value={redirectUri}
-                readOnly
-                onFocus={(e) => e.currentTarget.select()}
-                className="input font-mono text-xs"
-              />
-            </Field>
-
-            <Field
-              label="Report access group ID (optional)"
-              hint="Only members may sign in with Microsoft. Leave blank to let anyone in your tenant sign in and see their own footprint."
-            >
-              <input value={groupId} onChange={(e) => setGroupId(e.target.value)} className="input" />
-            </Field>
-
-            <Field
-              label="Adoption group ID"
-              hint="Members see organisation-wide adoption and inventory views, with people named where the page is about adoption. Leave blank and only admins see them."
-            >
-              <input
-                value={adoptionGroupId}
-                onChange={(e) => setAdoptionGroupId(e.target.value)}
-                className="input"
-              />
-            </Field>
-
-            <Field
-              label="Admin group ID"
-              hint="Members see everything, including concerns, security pages, Settings and Run history. Use dedicated admin accounts, not everyday ones. Leave blank and only the local admin account can administer."
-            >
-              <input
-                value={adminGroupId}
-                onChange={(e) => setAdminGroupId(e.target.value)}
-                className="input"
-              />
-            </Field>
           </div>
-
           <div className="space-y-6">
             {test && (
               <div className="card p-6">
@@ -365,8 +407,79 @@ export default function SettingsPage() {
               </dl>
             </div>
           </div>
-        </div>
+        </form>
+      </Panel>
 
+      <Panel id="access" description={TABS[1].description}>
+        <form onSubmit={onSave} className="contents">
+          <div className="card space-y-5 p-6 lg:col-span-2">
+            <div className="">
+              <h2 className="text-lg font-semibold">Sign-in and access groups</h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Lets colleagues sign in with their work account. It reuses the app
+                registration above, so there is nothing extra to create — you only need to
+                register the redirect URI below. Everyone who signs in sees their own
+                footprint, and managers see their reporting line from the manager set in
+                Entra ID, with no group needed. The groups below add the wider views. Anyone
+                who can manage these groups in Entra ID can add themselves to them. The local
+                admin password keeps working either way, as the break-glass account.
+              </p>
+            </div>
+
+            <Field label="Redirect URI — add this to your app registration under Authentication → Web">
+              <input
+                value={redirectUri}
+                readOnly
+                onFocus={(e) => e.currentTarget.select()}
+                className="input font-mono text-xs"
+              />
+            </Field>
+
+            <Field
+              label="Report access group ID (optional)"
+              hint="Only members may sign in with Microsoft. Leave blank to let anyone in your tenant sign in and see their own footprint."
+            >
+              <input value={groupId} onChange={(e) => setGroupId(e.target.value)} className="input" />
+            </Field>
+
+            <Field
+              label="Adoption group ID"
+              hint="Members see organisation-wide adoption and inventory views, with people named where the page is about adoption. Leave blank and only admins see them."
+            >
+              <input
+                value={adoptionGroupId}
+                onChange={(e) => setAdoptionGroupId(e.target.value)}
+                className="input"
+              />
+            </Field>
+
+            <Field
+              label="Admin group ID"
+              hint="Members see everything, including concerns, security pages, Settings and Run history. Use dedicated admin accounts, not everyday ones. Leave blank and only the local admin account can administer."
+            >
+              <input
+                value={adminGroupId}
+                onChange={(e) => setAdminGroupId(e.target.value)}
+                className="input"
+              />
+            </Field>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={saving} className="btn-primary">
+                {saving ? "Saving…" : "Save"}
+              </button>
+            </div>
+            {saveNote && (
+              <div role="status" className={`rounded-lg px-4 py-3 text-sm ${bannerClass(saveNote.kind)}`}>
+                {saveNote.text}
+              </div>
+            )}
+          </div>
+        </form>
+      </Panel>
+
+      <Panel id="schedule" description={TABS[2].description}>
+        <form onSubmit={onSave} className="contents">
         <div className="card space-y-5 p-6">
           <div>
             <h2 className="text-lg font-semibold">Your organisation</h2>
@@ -409,19 +522,22 @@ export default function SettingsPage() {
             </div>
           )}
         </div>
-      </form>
+        </form>
+        <div className="lg:col-span-2">
+          <ScheduleSettings />
+        </div>
+        <RetentionCard />
+        {/* Licences ignore list (issue #13). */}
+        <LicenceIgnoreCard />
+        <BookingsNamingCard />
+      </Panel>
 
-      <RetentionCard />
-      <ScheduleSettings />
-      {/* Licences ignore list (issue #13). */}
-      <LicenceIgnoreCard />
-      <BookingsNamingCard />
-
-      {/* Branding last: the connection settings are what an admin must do,
-          this is what they want to do. */}
-      <BrandingCard />
-      <DemoDataCard />
+      <Panel id="appearance" description={TABS[3].description}>
+        <BrandingCard />
+        <DemoDataCard />
+      </Panel>
     </div>
+    </ActiveTab.Provider>
   );
 }
 
