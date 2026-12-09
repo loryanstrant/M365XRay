@@ -39,6 +39,7 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.entra_service_principals",  # issue #26
     "worker.collectors.groups_details",  # issue #32
     "worker.collectors.groups_planner",  # issue #36
+    "worker.collectors.groups_mailbox_activity",  # issue #38
 ]
 
 

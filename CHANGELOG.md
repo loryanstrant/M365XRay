@@ -20,6 +20,14 @@
   task created and empty plans. The Group page gains a **Planner plans** section. API:
   `GET /inventory/planner`, `GET /inventory/planner/group/{id}`. Migration 0027 and demo data.
   No new Graph permission (`Tasks.Read.All` was already in the phase 3 list).
+- Add the `groups.mailbox_activity` collector (#38): per-group last activity, mailbox, SharePoint file
+  and Viva Engage activity from the Microsoft 365 groups activity report (one call for the tenant,
+  names concealed or not). The Group page gains an **Activity** section. Migration 0028
+  (`group_report_activity`) and demo data. New permissions: `Reports.Read.All` (now phase 3) and
+  `ReportSettings.Read.All`; `Group-Conversation.Read.All` is no longer requested.
+- Drop OneNote (#37): Graph's OneNote API no longer supports app-only access and the groups activity
+  report has no OneNote signal. Recorded in `DECISIONS.md` and the plan.
+
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.

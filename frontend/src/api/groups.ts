@@ -111,11 +111,32 @@ export interface GroupSettings {
   site_collected_at: string | null;
 }
 
+/** Activity from the Microsoft 365 groups activity report (collector groups.mailbox_activity). */
+export interface GroupActivity {
+  last_activity_date: string | null;
+  report_refresh_date: string | null;
+  period_days: number | null;
+  mailbox_active: boolean;
+  mailbox_received_count: number | null;
+  mailbox_item_count: number | null;
+  mailbox_storage_bytes: number | null;
+  sharepoint_active: boolean;
+  sharepoint_active_file_count: number | null;
+  sharepoint_total_file_count: number | null;
+  sharepoint_storage_bytes: number | null;
+  engage_active: boolean;
+  engage_posted_count: number | null;
+  engage_read_count: number | null;
+  engage_liked_count: number | null;
+  collected_at: string | null;
+}
+
 export interface GroupDetailResponse {
   group: GroupDetail;
   details: GroupSettings | null;
   owners: GroupOwner[];
   owners_supported: boolean;
+  activity?: GroupActivity | null;
   freshness: GroupFreshness;
 }
 

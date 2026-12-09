@@ -21,6 +21,8 @@ from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.group_details_models import GroupDetail
+from shared.group_activity_models import GroupReportActivity
+from shared.group_activity_report import activity_payload
 from shared.group_models import Group, GroupOwner
 from shared.models import CollectorRun, CollectorState
 
@@ -261,5 +263,6 @@ async def get_group(group_id: str, session: AsyncSession = Depends(get_session))
             for o in owners
         ],
         "owners_supported": bool(g.owners_supported),
+        "activity": activity_payload(await session.get(GroupReportActivity, g.id)),
         "freshness": await freshness(session),
     }

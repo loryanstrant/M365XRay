@@ -9,6 +9,7 @@ import {
 } from "../api/groups";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
+import GroupActivityCard from "../components/GroupActivityCard";
 import KpiCard from "../components/KpiCard";
 import type { GroupPlansResponse, PlannerPlanItem } from "../api/planner";
 import { LastTaskCell, TasksCell } from "./PlannerPage";
@@ -415,6 +416,7 @@ export default function GroupPage() {
           )}
         </section>
       )}
+      {g.group_type === "m365" && <GroupActivityCard activity={data.activity} />}
     </div>
   );
 }

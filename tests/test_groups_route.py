@@ -218,3 +218,19 @@ async def test_group_360_has_settings_and_site_link_for_m365_groups(client):
     assert d["hide_from_address_lists"] is True and d["settings_status"] == "collected"
     assert d["site_status"] == "found" and d["site_web_url"].startswith("https://")
     assert (await client.get(f"{URL}/{dl}", headers=ADOPTION)).json()["details"] is None
+
+
+async def test_group_360_has_activity_for_m365_groups_only(client):
+    await _config(seed=True)
+    async with SessionLocal() as s:
+        m365 = await s.scalar(select(Group.id).where(Group.display_name == "Finance team"))
+        dist = await s.scalar(select(Group.id).where(Group.group_type == "distribution").limit(1))
+    a = (await client.get(f"{URL}/{m365}", headers=ADOPTION)).json()["activity"]
+    assert a["period_days"] == 180 and isinstance(a["mailbox_active"], bool)
+    assert a["mailbox_received_count"] is not None and "last_activity_date" in a
+    assert (await client.get(f"{URL}/{dist}", headers=ADOPTION)).json()["activity"] is None
+    async with SessionLocal() as s:
+        await clear_demo(s)
+        await s.commit()
+        from shared.group_activity_models import GroupReportActivity
+        assert await s.scalar(select(func.count()).select_from(GroupReportActivity)) == 0
