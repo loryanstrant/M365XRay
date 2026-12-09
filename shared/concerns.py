@@ -41,7 +41,10 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("devices", "Devices"),
     ("licences", "Licences"),
     ("bookings", "Bookings"),
+    ("sharepoint", "SharePoint"),
 )
+#: A list with this many items or more is large (item counts stop at 100,000: "100,000+").
+LARGE_LIST_ITEMS = 100_000
 CATEGORY_LABELS = dict(CATEGORIES)
 
 #: Run metric names (``run_metrics``), dimension = check ID / severity.
@@ -391,6 +394,20 @@ def eval_licence_at_risk(row, t, now, ctx):
 # ---------------------------------------------------------------------------
 # Bookings
 # ---------------------------------------------------------------------------
+def list_key(site_id: str, list_id: str) -> str:
+    return f"{site_id}|{list_id}"
+
+
+def eval_large_list(row, t, now, ctx):
+    count = row.get("item_count")
+    capped = bool(row.get("item_count_capped"))
+    if not capped and (count is None or count < LARGE_LIST_ITEMS):
+        return None
+    return Finding(list_key(row["site_id"], row["id"]), row.get("display_name"),
+                   {"item_count": count, "capped": capped, "site": row.get("site_name"),
+                    "site_id": row["site_id"]})
+
+
 def eval_bookings_named_after_org(row, t, now, ctx):
     result = check_name(row.get("display_name"), ctx.get("organisation_name"),
                         ctx.get("acronyms") or ())
@@ -577,6 +594,12 @@ CHECKS: tuple[Check, ...] = (
           lambda t: "The calendar's name contains the organisation's name or a configured acronym.",
           "Rename the calendar after the service it offers, so people can tell calendars apart.",
           eval_bookings_named_after_org),
+    Check("large_list", "Large list", "sharepoint", LOW, "site_list", "SharePoint lists", "site_lists",
+          ("sharepoint.lists",), "/sharepoint-lists", "SharePoint lists",
+          lambda t: f"A list or library holds {LARGE_LIST_ITEMS:,} items or more (counting stops there).",
+          "Check the list's views filter on indexed columns, and archive or split old items "
+          "before it hits SharePoint's list view threshold and sync limits.",
+          eval_large_list, phase=4),
 )
 CHECKS_BY_ID = {c.id: c for c in CHECKS}
 

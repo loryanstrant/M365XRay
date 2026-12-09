@@ -33,6 +33,7 @@ from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.role_models import RoleAssignment, RoleDefinition
+from shared.site_models import Site, SiteList
 from shared.team_models import Channel, SharedChannelMember, Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
@@ -216,7 +217,22 @@ async def _source_teams_apps(session, ctx) -> AsyncIterator[list[dict[str, Any]]
     yield C.teams_app_rows(apps, sideloaded, grants)
 
 
+async def _source_site_lists(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    # Only the large lists are read: they are few, and the check needs nothing else.
+    rows = (await session.execute(
+        select(SiteList.site_id, SiteList.id, SiteList.display_name, SiteList.item_count,
+               SiteList.item_count_capped, Site.display_name)
+        .outerjoin(Site, Site.id == SiteList.site_id)
+        .where(SiteList.deleted_at.is_(None),
+               (SiteList.item_count_capped.is_(True)) | (SiteList.item_count >= C.LARGE_LIST_ITEMS))
+        .order_by(SiteList.site_id, SiteList.id).limit(CONCERNS_MAX_PER_CHECK)
+    )).all()
+    yield [{"site_id": r[0], "id": r[1], "display_name": r[2], "item_count": r[3],
+            "item_count_capped": r[4], "site_name": r[5]} for r in rows]
+
+
 SOURCES = {
+    "site_lists": _source_site_lists,
     "applications": _source_applications,
     "service_principals": _source_service_principals,
     "role_assignments": _source_role_assignments,
@@ -245,6 +261,7 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "role_assignments": RoleAssignment, "admins": RoleAssignment, "guests": Guest,
         "groups": Group, "devices": Device, "licence_skus": LicenceSku,
         "bookings": BookingBusiness, "shared_channels": Channel, "teams_apps": TeamInstalledApp,
+        "site_lists": SiteList,
     }[source]
     return await session.scalar(select(func.count()).select_from(
         select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0

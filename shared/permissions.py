@@ -300,8 +300,16 @@ PERMISSIONS: list[Permission] = [
         "Reads Microsoft 365 usage reports: group activity, storage, activity and file counts.",
     ),
     Permission(
-        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", *_USAGE],
+        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", "sharepoint.sites", *_USAGE],
         "Checks whether usage reports conceal names, so joins can be explained.",
+    ),
+    Permission(
+        "SharePointTenantSettings.Read.All", 4, ["sharepoint.sites"],
+        "Reads the tenant's SharePoint sharing settings (sharing level, domain lists).",
+        optional=True,
+        notes="Optional. Graph's admin/sharepoint/settings answers 403 without it, and the "
+        "collector then skips the tenant settings and says why; everything else still runs. "
+        "Checked 10 Dec 2026.",
     ),
     # --- Phase 4 ------------------------------------------------------------
     Permission(
@@ -315,7 +323,8 @@ PERMISSIONS: list[Permission] = [
         "SharePoint admin API, only if hub and sharing settings per site are needed.",
         resource="sharepoint", optional=True,
         notes="A SharePoint (not Graph) permission that needs certificate sign-in. "
-        "Not added by the setup script.",
+        "Not added by the setup script. It belongs to the SharePoint resource, not Microsoft "
+        "Graph. Hub, per-site sharing capability and sensitivity label are blank until then.",
     ),
     # --- Phase 7 ------------------------------------------------------------
     Permission(

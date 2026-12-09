@@ -13,6 +13,8 @@ import CrossTenantPage from "./pages/CrossTenantPage";
 import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
 import PlannerPage from "./pages/PlannerPage";
+import SharePointSitesPage from "./pages/SharePointSitesPage";
+import SharePointListsPage from "./pages/SharePointListsPage";
 import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
@@ -81,6 +83,9 @@ export default function App() {
         {/* Planner (issue #36); its API is /inventory/planner. */}
         <Route path="/planner" element={adoption(<PlannerPage />)} />
         <Route path="/shared-channels" element={adoption(<SharedChannelsPage />)} />
+        {/* SharePoint (issues #42, #43); the APIs are /inventory/sharepoint/sites and /lists. */}
+        <Route path="/sharepoint-sites" element={adoption(<SharePointSitesPage />)} />
+        <Route path="/sharepoint-lists" element={adoption(<SharePointListsPage />)} />
         {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
         <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
         <Route path="/apps/:id" element={admin(<AppPage />)} />

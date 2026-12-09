@@ -84,7 +84,7 @@ activity, credential state, unused apps, licence health), so a page and a concer
 | Team without description / with a single owner | — | 3 |
 | Site allows anyone links | sharing capability `ExternalUserAndGuestSharing` | 4 |
 | Site with anonymous links | anonymous link count > 0 (usage report) | 4→6 |
-| Large list | item count ≥ 100,000 | 4 |
+| Large list | item count ≥ 100,000 (or a capped count). Built in #43 as concern `large_list`, SharePoint category | 4 |
 | Stale site | no activity in 180 days | 4 |
 | Calendar shared externally | calendar permission to a non-tenant domain | 4 |
 | Power BI item published to web | widely shared item of type published to web | 5 |

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- SharePoint sites and lists (#42, #43): collectors `sharepoint.sites` and `sharepoint.lists`. Sites come
+  from `getAllSites` (`$select`, `$top=999`, checkpointed by nextLink), with owner, storage, files and page
+  views from the site usage report joined on Site Id (the site-collection GUID) and the group behind each
+  site. Hub, sharing capability and label are not in Graph v1.0 and show "Not collected". The tenant
+  SharePoint settings are optional (`SharePointTenantSettings.Read.All`) and skipped with a reason when
+  not granted. Lists are the visible lists of non-personal sites, with item counts (paged, counted to
+  100,000, shown "100,000+") and the newest item's modified time; recounted only when a list changes.
+  New concern **Large list**. Read APIs `/inventory/sharepoint/sites` and `/lists`, two list pages under
+  Workloads, demo data, migration 0030.
+
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

@@ -1243,3 +1243,33 @@ read the same value, or the filtered list and the count disagree.*
   them.
 - **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
   section follows the Group page's own audience.
+
+
+## SharePoint sites and lists (#42, #43, 10 Dec 2026)
+
+- **Sites from `getAllSites`** with `$select` and `$top=999` (undocumented but honoured on the live
+  tenant), `Sites.Read.All` only. It includes OneDrive personal sites. One request in flight; the
+  nextLink is checkpointed. Soft delete only after the last page of a complete run. `sites/delta` is
+  not used in v1 (returns a deltaLink; kept for later, never to soft-delete from).
+- **Usage report joined on Site Id**, which is the site-collection GUID (the middle part of the
+  composite id; 231 of 239 rows matched live), never on the URL, because names can be concealed. Stored
+  in `site_usage`, shared with `usage.sharepoint_site`. `ReportSettings.Read.All` detects concealment.
+- **Not collected from Graph v1.0:** hub, per-site sharing capability, sensitivity label (SharePoint admin
+  REST needs a certificate and the SharePoint-resource `Sites.FullControl.All`, which is not a Graph
+  permission: the catalogue row says so). Beta `lockState`, `template`, `shareByEmailEnabled` are not
+  returned app-only: dropped. Archive status stays null unless `archivalDetails` is returned.
+- **Tenant SharePoint settings are optional.** `admin/sharepoint/settings` needs
+  `SharePointTenantSettings.Read.All`, not granted on the test tenant (403). The collector skips it with a
+  reason in the run detail.
+- **`sharepoint.sharing` can't use usage-report link counts**: the site usage report has no sharing or
+  link columns. Deferred to phase 7.
+- **Lists:** `$filter` on `list/hidden` is a 400, so hidden lists are dropped on the client. `$batch` of 20
+  sites, skipping personal and archived sites; a site is re-read when changed or after 30 days. Graph
+  has no item count property, so **items are counted by paging** `lists/{id}/items?$select=id,lastModifiedDateTime&$top=5000`,
+  tracking the newest modified time on the client (`$orderby` needs an indexed column). Counting stops at
+  100,000 (stored 100000 with `item_count_capped`, shown "100,000+"); only the aggregates are stored, never
+  items. A list is recounted only when its own `lastModifiedDateTime` is newer than its last count. The
+  pass is separate and checkpointed, with 8 lists in flight; pages fetched are recorded. Unverified live:
+  whether `$top=5000` is honoured (the client follows nextLink whatever the page size) and the cost
+  at 100k sites.
+- **Concern `large_list`** (low): item count of 100,000 or more, or a capped count.

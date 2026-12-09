@@ -47,7 +47,10 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     defs = _rows(ctx, "role_definitions")
     assignments = _rows(ctx, "role_assignments")
     org = next((o.get("display_name") for o in _rows(ctx, "organisation")), None)
+    site_names = {s["id"]: s.get("display_name") for s in _rows(ctx, "sites")}
     sources: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
+        "site_lists": ([{**r, "site_name": site_names.get(r["site_id"])}
+                        for r in _current(_rows(ctx, "site_lists"))], {}),
         "applications": (_current(_rows(ctx, "applications")), {}),
         "service_principals": (
             C.sp_rows(_rows(ctx, "service_principals"), _rows(ctx, "service_principal_app_roles"),

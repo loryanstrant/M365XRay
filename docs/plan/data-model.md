@@ -107,7 +107,7 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | Table | Key columns |
 |---|---|
 | `sites` | ID, URL, title, template, created, `group_id`, hub site ID, is hub, sharing capability, sensitivity label, storage used / quota, file count, page views, last activity, archive status, locked state |
-| `lists` | ID, `site_id`, title, template, item count, last item modified, hidden |
+| `site_lists` | `site_id`, ID, name, display name, template, system flag, content types enabled, created, modified, `item_count` (capped at 100,000), `item_count_capped`, `last_item_modified_at`, `item_count_collected_at`, `item_pages`; visible lists only. `sites` also carries `list_count`; `site_usage` holds the site usage report (shared with `usage.sharepoint_site`) |
 | `onedrive_accounts` | `user_id`, site URL, storage used / allocated, file count, active file count, last activity |
 | `drive_files` | ID, drive / site ID, name, kind (loop / whiteboard / list / video …), size, created by `user_id`, created, modified — only the kinds the plan collects |
 | `calendar_permissions` | `user_id`, shared with (email, `user_id` if internal, domain), role |
