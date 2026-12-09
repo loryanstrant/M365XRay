@@ -67,7 +67,7 @@ export default function PermissionsPage() {
   const [sort, setSort] = useState<SortKey>("value");
   const [order, setOrder] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
-  const demoLoaded = useDemoStatus();
+  const { demoLoaded } = useDemoStatus();
 
   useEffect(() => {
     const t = setTimeout(() => {
