@@ -53,6 +53,7 @@ class FakeGraph:
         self.requests: list[httpx.Request] = []
         self.batch_urls: list[str] = []
         self.throttle_once: set[str] = set()
+        self.overrides: dict[str, dict] = {}
 
     def _item(self, req: dict) -> dict:
         url = unquote(req["url"])
@@ -94,7 +95,8 @@ class FakeGraph:
         if url.path == "/v1.0/applications":
             if "skiptoken" not in q:
                 assert "$select=" in q and "passwordCredentials" in q and "keyCredentials" in q
-            return json_response(200, load("applications_page2" if "skiptoken=page2" in q else "applications_page1"))
+            name = "applications_page2" if "skiptoken=page2" in q else "applications_page1"
+            return json_response(200, self.overrides.get(name) or load(name))
         if url.path == f"/v1.0/applications/{APP2}/owners":
             return json_response(200, load("owners_paged_2"))
         if url.path == "/v1.0/servicePrincipals":
@@ -179,14 +181,8 @@ async def test_applications_second_run_retires_removed_credentials_and_apps():
     page["value"][0]["passwordCredentials"] = page["value"][0]["passwordCredentials"][:1]
     page["value"] = page["value"][:1]
     page.pop("@odata.nextLink")
-    original = load
-
-    import tests.test_entra_apps_collectors as me
-    me.load = lambda name: page if name == "applications_page1" else original(name)
-    try:
-        row = (await _run(fake, ["entra.applications"]))["entra.applications"]
-    finally:
-        me.load = original
+    fake.overrides["applications_page1"] = page
+    row = (await _run(fake, ["entra.applications"]))["entra.applications"]
     assert row.status == "succeeded", row.error
     assert {a.id for a in await _all(Application)} == {APP1}
     assert len(await _all(ApplicationCredential)) == 2
