@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Group activity (#39): the `groups.activity` derive step rebuilds `group_activity` after every run,
+  giving each Microsoft 365 group an **Active / Dormant / Inactive / Stale** state from the newest of
+  the groups activity report's last activity date (mail, files, Viva Engage), the newest Planner task,
+  the newest channel created, the group's renewal and creation dates. New **Group activity** page
+  (Workloads), a **Stale group** concern, three editable thresholds (Settings, Concern thresholds:
+  90 / 180 / 365 days) and `activity_state` on `GET /inventory/groups` and `/inventory/groups/{id}`.
+  API `/inventory/group-activity`. Migration 0029, demo data. No new Graph permission.
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 
