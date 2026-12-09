@@ -29,7 +29,7 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `run_metrics` | `(run_id, metric, dimension, value)` aggregates for trends |
 | `object_changes` | `(run_id, object_type, object_id, change, field, old, new)` change log |
 | `principals` | Identifier → object ID resolution (UPN, SMTP, proxy addresses, OneDrive URL) |
-| `concerns` | `(check_id, object_type, object_id, severity, evidence jsonb, run_id)` — rebuilt by derive |
+| `concerns` | `(check_id, object_type, object_id, object_name, severity, evidence jsonb, run_id, created_at)`, unique `(check_id, object_id)` — rebuilt wholesale by the `concerns.build` derive step (migration 0022). `app_config.thresholds` (jsonb, same migration) holds the edited thresholds that differ from the defaults |
 | `reference_products` | Microsoft licensing CSV, one row per product (migration 0008): `sku_id` (lower-case GUID, key), `string_id` (= Graph `skuPartNumber`), display name, `service_plan_ids` (jsonb list). Retired products are soft-deleted but still name SKUs |
 | `reference_service_plans` | Same CSV, one row per service plan (migration 0008): `service_plan_id` (key), `service_plan_name`, friendly name (the most common spelling across products) |
 | `reference_permissions` | Graph (and other first-party API) permission catalogue: resource app, ID, value, type, description |

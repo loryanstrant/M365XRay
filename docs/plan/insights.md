@@ -44,10 +44,25 @@ One check = one function over current-state tables returning failing objects, a 
 evidence. The Concerns page groups by check with counts, trend and a link to the filtered list.
 Clicking a concern **filters** the destination (the original could not).
 
+Built in issue #29: `shared/concerns.py` (catalogue and pure checks), `shared/concerns_store.py`
+(the `concerns.build` derive step, order 800, and the `?concern=` filter), `GET /admin/concerns`
+(+ `/{check}`, `/{check}/objects`) and the **Concerns** page (`/concerns`, admin). Every phase 1–2
+row below is built, 19 checks; "Group without owners / single owner" are two checks. Destination
+lists (App registrations, Service principals, Admin roles, Guests, Groups, Devices, Licences,
+Bookings) take `?concern=<check>` and show only the failing objects. Service-principal checks skip
+Microsoft first-party apps; "write" also counts delegated grants with admin consent for everyone;
+"Unused" only judges Application-type, enabled service principals and only when the sign-in
+report was read. A privileged-role check counts roles whose privilege Graph didn't report. A check
+whose collectors have never succeeded (and whose table is empty) is **Not collected**, not passing.
+Concerns per check go to `run_metrics` (`concerns.check`, dimension = check ID) for the trend.
+Editable thresholds (Settings → Concern thresholds, `app_config.thresholds`, `GET/PUT
+/admin/thresholds`) also drive the page states built on them (guest activity, device state, admin
+activity, credential state, unused apps, licence health), so a page and a concern agree.
+
 | Check | Rule (default threshold) | Phase |
 |---|---|---|
-| App credential expiring | soonest credential end < 90 days | 2 |
-| App credential expired | any credential end < today with no newer credential | 2 |
+| App credential expiring | newest credential end < 30 days (built: judged on the newest end, so a rotated secret is not flagged) | 2 |
+| App credential expired | newest credential end < today (so no newer credential) | 2 |
 | App without owners | registration with no owners | 2 |
 | Service principal with tenant-wide permission | granted application permission value ends `.All` | 2 |
 | Service principal with write permission | granted permission contains `Write`, `ReadWrite` or `FullControl` | 2 |
