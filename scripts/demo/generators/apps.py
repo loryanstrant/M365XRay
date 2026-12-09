@@ -45,10 +45,11 @@ from shared.app_models import (
 from shared.app_risk import permission_risk, publisher_kind, scopes_risk
 
 # The Microsoft resource apps get demo client IDs too, so every demo row is marked.
-GRAPH_APP_ID = demo_guid("app", 5001)
-EXCHANGE_APP_ID = demo_guid("app", 5002)
-SHAREPOINT_APP_ID = demo_guid("app", 5003)
-TEAMS_APP_ID = demo_guid("app", 5004)
+# 59xx keeps them clear of the registrations (5000 + i) and other apps (51xx, 52xx).
+GRAPH_APP_ID = demo_guid("app", 5901)
+EXCHANGE_APP_ID = demo_guid("app", 5902)
+SHAREPOINT_APP_ID = demo_guid("app", 5903)
+TEAMS_APP_ID = demo_guid("app", 5904)
 MICROSOFT_TENANT = "f8cdef31-a31e-4b4a-93e4-5f571e91255a"
 
 # (name, kind) -> numbered so each demo permission has a stable demo ID.
