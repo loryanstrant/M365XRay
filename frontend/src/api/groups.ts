@@ -85,7 +85,7 @@ export interface GroupDetail extends GroupListItem {
   counts_collected_at: string | null;
   /** Derived by the group activity state (issue #39); absent until that ships. */
   activity_state?: string | null;
-  activity_state_reason?: string | null;
+  activity_reason?: string | null;
 }
 
 export type OwnerPrincipalType = "user" | "service_principal" | "group" | "other";

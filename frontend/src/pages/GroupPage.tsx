@@ -301,15 +301,15 @@ export default function GroupPage() {
           {g.is_viva_engage && <Chip mark="✓">Viva Engage</Chip>}
           {g.is_dynamic && <Chip mark="⟳">Dynamic</Chip>}
           {g.activity_state && (
-            <span title={g.activity_state_reason ?? undefined}>
+            <span title={g.activity_reason ?? undefined}>
               <Chip mark={activityMark(g.activity_state)}>{activityLabel(g.activity_state)}</Chip>
             </span>
           )}
           {g.visibility && <Chip mark={g.visibility === "Public" ? "○" : "●"}>{visibilityLabel(g.visibility)}</Chip>}
         </div>
-        {g.activity_state && g.activity_state_reason && (
+        {g.activity_state && g.activity_reason && (
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Activity: {activityLabel(g.activity_state)}. {g.activity_state_reason}
+            Activity: {activityLabel(g.activity_state)}. {g.activity_reason}
           </p>
         )}
         {g.mail && <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{g.mail}</p>}
