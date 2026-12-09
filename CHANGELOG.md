@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
+  remember their state and open on the active route, single-page groups shown as plain links,
+  off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.
 - Fix: `python -m worker.run <collector>` now runs the derive step afterwards, as the run queue
   does, so concerns and other derived data no longer go stale after a command-line run.
 
