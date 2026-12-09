@@ -85,7 +85,8 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
     return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
   }
   const value = Math.min(1, sku.utilisation);
-  const over = sku.utilisation * 100 > threshold;
+  const full = sku.health === "exhausted";
+  const over = sku.health === "nearly_exhausted" || sku.utilisation * 100 >= threshold;
   return (
     <div className="flex items-center gap-2">
       <div
@@ -94,7 +95,7 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
         aria-label={`${pct(sku.utilisation)} assigned`}
       >
         <div
-          className={`h-full rounded-full ${over ? "bg-amber-500 dark:bg-amber-400" : "bg-brand-500 dark:bg-brand-400"}`}
+          className={`h-full rounded-full ${full ? "bg-red-500 dark:bg-red-400" : over ? "bg-amber-500 dark:bg-amber-400" : "bg-brand-500 dark:bg-brand-400"}`}
           style={{ width: `${value * 100}%` }}
         />
       </div>
