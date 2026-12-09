@@ -138,8 +138,9 @@ export default function AboutPage() {
             changed&rdquo; come from real history rather than snapshots.
           </li>
           <li>
-            Governance concerns and their thresholds arrive in phase 2; they are described here
-            as they land.
+            Governance concerns are checks over the collected data (expiring app credentials,
+            ownerless groups, inactive admins and guests, stale devices, licences running out
+            and more), rebuilt after every run. Their thresholds can be changed in Settings.
           </li>
         </ul>
       </div>

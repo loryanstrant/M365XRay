@@ -1,0 +1,312 @@
+"""The database side of the concerns engine (issue #29).
+
+* :func:`rebuild` — what the ``concerns.build`` derive step runs: reads every
+  source once (keyset-batched, only the columns a check needs), runs the checks
+  in :mod:`shared.concerns` and rewrites ``concerns`` wholesale.
+* :func:`collected` — whether each check's source has been collected.
+* :func:`object_ids` — the failing object IDs of one check, for the
+  ``?concern=`` filter on the destination lists.
+"""
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Iterable, Mapping
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Select, delete, func, insert, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from shared import concerns as C
+from shared.app_models import (
+    Application,
+    AppSignInActivity,
+    DelegatedGrant,
+    ServicePrincipal,
+    ServicePrincipalAppRole,
+)
+from shared.bookings_models import BookingBusiness
+from shared.bookings_naming import parse_acronyms
+from shared.concern_models import Concern
+from shared.device_models import Device
+from shared.group_models import Group
+from shared.guest_models import Guest
+from shared.licence_models import LicenceSku, LicenceSkuIgnore
+from shared.models import AppConfig, CollectorRun, Organisation
+from shared.role_models import RoleAssignment, RoleDefinition
+from shared.threshold_settings import Thresholds
+from shared.thresholds import CONCERNS_MAX_PER_CHECK
+from shared.user_models import User
+
+BATCH = 5000
+INSERT_BATCH = 2000
+
+
+def _cols(model, names: Iterable[str]) -> list[Any]:
+    return [getattr(model, n) for n in names]
+
+
+async def _batched(session: AsyncSession, model, names: tuple[str, ...], *where: Any,
+                   key: str = "id") -> AsyncIterator[list[dict[str, Any]]]:
+    """Current rows of ``model`` as dicts, ``BATCH`` at a time, by keyset on ``key``."""
+    key_col = getattr(model, key)
+    cols = _cols(model, names)
+    last: Any = None
+    while True:
+        q = select(*cols).where(model.deleted_at.is_(None), *where)
+        if last is not None:
+            q = q.where(key_col > last)
+        rows = (await session.execute(q.order_by(key_col).limit(BATCH))).all()
+        if not rows:
+            return
+        batch = [dict(zip(names, r)) for r in rows]
+        yield batch
+        last = batch[-1][key]
+        if len(rows) < BATCH:
+            return
+
+
+async def _all(session: AsyncSession, model, names: tuple[str, ...], *where: Any,
+               key: str = "id") -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    async for b in _batched(session, model, names, *where, key=key):
+        out.extend(b)
+    return out
+
+
+# --- Sources ----------------------------------------------------------------
+_APP_COLS = ("id", "app_id", "display_name", "credentials_latest_expiry", "owner_count",
+             "password_credential_count", "key_credential_count", "sign_in_audience")
+_SP_COLS = ("id", "app_id", "display_name", "publisher_kind", "service_principal_type",
+            "account_enabled", "created_date_time")
+_USER_SIGN_IN = ("id", "display_name", "user_principal_name", "mail", "user_type",
+                 "account_enabled", "created_date_time", "external_user_state",
+                 "last_successful_sign_in_date_time", "last_sign_in_date_time",
+                 "last_non_interactive_sign_in_date_time", "sign_in_collected_at")
+_RA_COLS = ("id", "kind", "role_definition_id", "principal_id", "principal_type",
+            "principal_display_name", "permanent", "start_at", "end_at")
+_GROUP_COLS = ("id", "display_name", "group_type", "owners_supported", "owner_count",
+               "member_count", "guest_count", "is_team", "visibility")
+_DEVICE_COLS = ("id", "display_name", "approximate_last_sign_in_date_time",
+                "registration_date_time", "operating_system", "account_enabled")
+_SKU_COLS = ("sku_id", "display_name", "sku_part_number", "capability_status", "consumed_units",
+             "enabled_units", "suspended_units", "warning_units", "locked_out_units")
+
+
+async def _source_applications(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    async for b in _batched(session, Application, _APP_COLS):
+        yield b
+
+
+async def _source_service_principals(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    # Only non-Microsoft service principals are checked, which bounds the joins.
+    third = ServicePrincipal.publisher_kind != "microsoft"
+    async for sps in _batched(session, ServicePrincipal, _SP_COLS, third):
+        ids = [s["id"] for s in sps]
+        roles = (await session.execute(
+            select(ServicePrincipalAppRole.principal_id, ServicePrincipalAppRole.permission_name,
+                   ServicePrincipalAppRole.app_role_id, ServicePrincipalAppRole.is_all,
+                   ServicePrincipalAppRole.is_write)
+            .where(ServicePrincipalAppRole.deleted_at.is_(None),
+                   ServicePrincipalAppRole.principal_id.in_(ids),
+                   (ServicePrincipalAppRole.is_all | ServicePrincipalAppRole.is_write)))).all()
+        grants = (await session.execute(
+            select(DelegatedGrant.client_id, DelegatedGrant.scope, DelegatedGrant.consent_type)
+            .where(DelegatedGrant.deleted_at.is_(None), DelegatedGrant.client_id.in_(ids),
+                   DelegatedGrant.is_write.is_(True)))).all()
+        app_ids = [s["app_id"] for s in sps if s["app_id"]]
+        sign_ins = dict((await session.execute(
+            select(AppSignInActivity.app_id, AppSignInActivity.last_sign_in_date_time)
+            .where(AppSignInActivity.deleted_at.is_(None), AppSignInActivity.app_id.in_(app_ids))
+        )).all()) if app_ids else {}
+        yield C.sp_rows(
+            sps,
+            [dict(principal_id=r[0], permission_name=r[1], app_role_id=r[2], is_all=r[3],
+                  is_write=r[4]) for r in roles],
+            [dict(client_id=g[0], scope=g[1], consent_type=g[2]) for g in grants],
+            sign_ins,
+        )
+
+
+async def _definitions(session) -> list[dict[str, Any]]:
+    return await _all(session, RoleDefinition, ("id", "display_name", "is_privileged"))
+
+
+async def _source_role_assignments(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    defs = await _definitions(session)
+    async for b in _batched(session, RoleAssignment, _RA_COLS):
+        yield C.assignment_rows(b, defs)
+
+
+async def _source_admins(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    defs = await _definitions(session)
+    assignments = await _all(session, RoleAssignment, _RA_COLS,
+                             RoleAssignment.principal_type == "user")
+    ids = sorted({a["principal_id"] for a in assignments})
+    users: dict[str, dict[str, Any]] = {}
+    for i in range(0, len(ids), BATCH):
+        rows = (await session.execute(
+            select(*_cols(User, _USER_SIGN_IN))
+            .where(User.deleted_at.is_(None), User.id.in_(ids[i:i + BATCH])))).all()
+        users.update({r[0]: dict(zip(_USER_SIGN_IN, r)) for r in rows})
+    yield C.admin_rows(assignments, defs, users)
+
+
+async def _source_guests(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    async for users in _batched(session, User, _USER_SIGN_IN, User.user_type == "Guest"):
+        ids = [u["id"] for u in users]
+        g = {r[0]: {"domain": r[1], "sponsor_count": r[2]} for r in (await session.execute(
+            select(Guest.id, Guest.domain, Guest.sponsor_count)
+            .where(Guest.deleted_at.is_(None), Guest.id.in_(ids)))).all()}
+        yield C.guest_rows(users, g)
+
+
+async def _source_groups(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    async for b in _batched(session, Group, _GROUP_COLS):
+        yield b
+
+
+async def _source_devices(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    async for b in _batched(session, Device, _DEVICE_COLS):
+        yield b
+
+
+async def _source_licence_skus(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    ctx["ignored_skus"] = set((await session.scalars(select(LicenceSkuIgnore.sku_id))).all())
+    yield await _all(session, LicenceSku, _SKU_COLS, key="sku_id")
+
+
+async def _source_bookings(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    ctx["organisation_name"] = await session.scalar(
+        select(Organisation.display_name).where(Organisation.deleted_at.is_(None))
+        .order_by(Organisation.last_seen_run_id.desc().nulls_last(), Organisation.id).limit(1))
+    cfg = await session.get(AppConfig, 1)
+    ctx["acronyms"] = parse_acronyms(cfg.bookings_name_acronyms if cfg else None)
+    yield await _all(session, BookingBusiness, ("id", "display_name", "is_published"))
+
+
+SOURCES = {
+    "applications": _source_applications,
+    "service_principals": _source_service_principals,
+    "role_assignments": _source_role_assignments,
+    "admins": _source_admins,
+    "guests": _source_guests,
+    "groups": _source_groups,
+    "devices": _source_devices,
+    "licence_skus": _source_licence_skus,
+    "bookings": _source_bookings,
+}
+
+
+# --- Collected? -----------------------------------------------------------------
+async def succeeded_collectors(session: AsyncSession) -> set[str]:
+    """Collectors with at least one succeeded or partial run on record."""
+    return set((await session.scalars(
+        select(CollectorRun.collector_id).where(CollectorRun.status.in_(("succeeded", "partial")))
+        .distinct())).all())
+
+
+async def _source_has_rows(session: AsyncSession, source: str) -> bool:
+    model = {
+        "applications": Application, "service_principals": ServicePrincipal,
+        "role_assignments": RoleAssignment, "admins": RoleAssignment, "guests": Guest,
+        "groups": Group, "devices": Device, "licence_skus": LicenceSku,
+        "bookings": BookingBusiness,
+    }[source]
+    return await session.scalar(select(func.count()).select_from(
+        select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0
+
+
+async def collected(session: AsyncSession) -> dict[str, bool]:
+    """Check ID → whether its source has been collected.
+
+    Collected when every collector it needs has succeeded at least once, or its
+    source table holds current rows (demo data, or a run whose record has been
+    pruned). A check that isn't collected is shown as such, never as passing.
+    """
+    done = await succeeded_collectors(session)
+    has_rows: dict[str, bool] = {}
+    out: dict[str, bool] = {}
+    for check in C.CHECKS:
+        if all(c in done for c in check.collectors):
+            out[check.id] = True
+            continue
+        if check.source not in has_rows:
+            has_rows[check.source] = await _source_has_rows(session, check.source)
+        out[check.id] = has_rows[check.source]
+    return out
+
+
+# --- Rebuild --------------------------------------------------------------------
+def finding_row(check: C.Check, f: C.Finding, run_id: int | None) -> dict[str, Any]:
+    evidence = dict(f.evidence)
+    if f.link:
+        evidence["link"] = f.link
+    return {"check_id": check.id, "object_type": check.object_type, "object_id": f.object_id,
+            "object_name": f.object_name, "severity": C.severity_of(check, f),
+            "evidence": evidence, "run_id": run_id}
+
+
+async def rebuild(
+    session: AsyncSession, *, run_id: int | None, thresholds: Thresholds, now: datetime,
+) -> dict[str, Any]:
+    """Rewrite ``concerns``; returns ``{"counts": {check: n}, "severity": {...}, "collected": {...}}``.
+
+    The caller commits. Counts are the full figures even if a check produced
+    more than :data:`CONCERNS_MAX_PER_CHECK` rows (only that many are stored).
+    """
+    is_collected = await collected(session)
+    await session.execute(delete(Concern))
+    by_source: dict[str, list[C.Check]] = {}
+    for check in C.CHECKS:
+        by_source.setdefault(check.source, []).append(check)
+    counts = {c.id: 0 for c in C.CHECKS}
+    severity = {s: 0 for s in C.SEVERITIES}
+    pending: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    async def flush() -> None:
+        if pending:
+            await session.execute(insert(Concern), pending)
+            pending.clear()
+
+    for source, checks in by_source.items():
+        ctx: dict[str, Any] = {}
+        if source == "service_principals":
+            ctx["sign_in_available"] = (await session.scalar(
+                select(AppSignInActivity.app_id).limit(1))) is not None
+        async for rows in SOURCES[source](session, ctx):
+            for check in checks:
+                for f in C.run_check(check, rows, thresholds, now, ctx):
+                    if (check.id, f.object_id) in seen:
+                        continue
+                    seen.add((check.id, f.object_id))
+                    counts[check.id] += 1
+                    severity[C.severity_of(check, f)] += 1
+                    if counts[check.id] <= CONCERNS_MAX_PER_CHECK:
+                        pending.append(finding_row(check, f, run_id))
+                if len(pending) >= INSERT_BATCH:
+                    await flush()
+    await flush()
+    return {"counts": counts, "severity": severity, "collected": is_collected}
+
+
+def metrics(result: Mapping[str, Any]) -> list[tuple[str, float, str]]:
+    """``(metric, value, dimension)`` for ``run_metrics``: per collected check, per severity, total."""
+    out: list[tuple[str, float, str]] = []
+    for check_id, n in result["counts"].items():
+        if result["collected"].get(check_id):
+            out.append((C.METRIC_CHECK, n, check_id))
+    for sev, n in result["severity"].items():
+        out.append((C.METRIC_SEVERITY, n, sev))
+    out.append((C.METRIC_TOTAL, sum(result["counts"].values()), ""))
+    return out
+
+
+# --- The ?concern= filter -------------------------------------------------------
+def object_ids(check_id: str) -> Select:
+    """``SELECT object_id FROM concerns WHERE check_id = …`` for an ``IN`` filter."""
+    return select(Concern.object_id).where(Concern.check_id == check_id)
+
+
+async def object_id_set(session: AsyncSession, check_id: str) -> set[str]:
+    return set((await session.scalars(object_ids(check_id))).all())

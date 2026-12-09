@@ -36,6 +36,8 @@ interface Props<T> {
   /** A filter to apply from outside (a KPI card), as key/value pairs. */
   external?: Record<string, string>;
   onClear?: () => void;
+  /** Concerns check id: the list returns only the objects failing it. */
+  concern?: string | null;
 }
 
 export default function ServerList<T>({
@@ -51,6 +53,7 @@ export default function ServerList<T>({
   onData,
   external,
   onClear,
+  concern,
 }: Props<T>) {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
@@ -73,13 +76,14 @@ export default function ServerList<T>({
     if (external) setValues((v) => ({ ...v, ...external }));
   }, [external]);
 
-  useEffect(() => setPage(1), [q, values, sort]);
+  useEffect(() => setPage(1), [q, values, sort, concern]);
 
   useEffect(() => {
     let live = true;
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     for (const [k, v] of Object.entries(values)) if (v) params.set(k, v);
+    if (concern) params.set("concern", concern);
     params.set("sort", sort.key);
     params.set("order", sort.dir);
     params.set("page", String(page));
@@ -96,7 +100,7 @@ export default function ServerList<T>({
     return () => {
       live = false;
     };
-  }, [endpoint, q, values, sort, page, pageSize, refreshKey]);
+  }, [endpoint, q, values, sort, page, pageSize, refreshKey, concern]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const active = q !== "" || Object.values(values).some(Boolean);

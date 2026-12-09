@@ -23,7 +23,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import CurrentUser, require_admin, require_adoption
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_id_set
 from shared.db import get_session
+from shared.threshold_settings import DEFAULTS, Thresholds, load_thresholds
 from shared.licence_health import HEALTH_STATES, sku_health
 from shared.models import (
     CollectionRun,
@@ -33,12 +36,6 @@ from shared.models import (
     LicenceSkuIgnore,
     ReferenceProduct,
     RunMetric,
-)
-from shared.thresholds import (
-    LICENCE_AT_RISK_RATIO,
-    LICENCE_AT_RISK_SEATS_LEFT,
-    LICENCE_NEARLY_EXHAUSTED_RATIO,
-    LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
 )
 
 COLLECTOR_ID = "licences.skus"
@@ -75,8 +72,8 @@ async def _freshness(session: AsyncSession, collector_id: str) -> dict[str, Any]
     }
 
 
-def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None) -> dict[str, Any]:
-    health = sku_health(row)
+def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None, t: Thresholds = DEFAULTS) -> dict[str, Any]:
+    health = sku_health(row, thresholds=t)
     return {
         "sku_id": row.sku_id,
         "sku_part_number": row.sku_part_number,
@@ -112,7 +109,8 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
     ignores = {
         i.sku_id: i for i in (await session.execute(select(LicenceSkuIgnore))).scalars().all()
     }
-    skus = [_sku(r, ignores.get(r.sku_id)) for r in rows]
+    t = await load_thresholds(session)
+    skus = [_sku(r, ignores.get(r.sku_id), t) for r in rows]
     # Ignored last; then the ones that need attention; then the biggest.
     skus.sort(key=lambda s: (
         s["ignored"], _HEALTH_ORDER.get(s["health"], 9), -s["enabled"],
@@ -143,10 +141,10 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
             "utilisation": round(assigned / enabled, 4) if enabled else None,
             "health": health,
         },
-        "nearly_exhausted_percent": round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100),
-        "at_risk_percent": round(LICENCE_AT_RISK_RATIO * 100),
-        "nearly_exhausted_seats_left": LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
-        "at_risk_seats_left": LICENCE_AT_RISK_SEATS_LEFT,
+        "nearly_exhausted_percent": t.licence_nearly_exhausted_percent,
+        "at_risk_percent": t.licence_at_risk_percent,
+        "nearly_exhausted_seats_left": t.licence_nearly_exhausted_seats_left,
+        "at_risk_seats_left": t.licence_at_risk_seats_left,
         "catalogue": {
             "products": int(catalogue_count or 0),
             "updated_at": _iso(catalogue_at),
@@ -160,9 +158,19 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
 
 
 @router.get("")
-async def get_licences(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
-    """Every current SKU with utilisation and health, plus totals."""
-    return await licences_view(session)
+async def get_licences(
+    concern: str | None = Depends(concern_filter),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Every current SKU with utilisation and health, plus totals.
+
+    ``?concern=`` (admin) keeps only the SKUs failing that check; totals stay tenant-wide.
+    """
+    view = await licences_view(session)
+    if concern:
+        ids = await object_id_set(session, concern)
+        view["skus"] = [s for s in view["skus"] if s["sku_id"] in ids]
+    return view
 
 
 @router.get("/{sku_id}/trend")

@@ -185,6 +185,9 @@ def _register_routers() -> None:
     from api.routers import apps as apps_routes
 
     app.include_router(apps_routes.router)
+    from api.routers import concerns as concerns_routes  # issue #29: /admin/concerns, /admin/thresholds
+
+    app.include_router(concerns_routes.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

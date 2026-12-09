@@ -47,8 +47,11 @@ from shared.app_risk import (
     risk_level,
     split_scopes,
 )
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
+from shared.threshold_settings import load_thresholds
 from shared.thresholds import APP_CREDENTIAL_WARN_DAYS, APP_UNUSED_DAYS
 from shared.user_models import User
 
@@ -118,9 +121,9 @@ def _like(q: str) -> str:
 # ---------------------------------------------------------------------------
 # App registrations
 # ---------------------------------------------------------------------------
-def _cred_state_cond(state: str, now: datetime):
+def _cred_state_cond(state: str, now: datetime, warn_days: int = APP_CREDENTIAL_WARN_DAYS):
     latest = Application.credentials_latest_expiry
-    warn = now + timedelta(days=APP_CREDENTIAL_WARN_DAYS)
+    warn = now + timedelta(days=warn_days)
     return {
         "none": latest.is_(None),
         "expired": latest < now,
@@ -135,7 +138,10 @@ def _reg_base(query: Select) -> Select:
             .where(Application.deleted_at.is_(None)))
 
 
-def _reg_filters(query: Select, *, q, credential_state, owners, audience, risk, now: datetime) -> Select:
+def _reg_filters(query: Select, *, q, credential_state, owners, audience, risk, now: datetime,
+                 concern: str | None = None, warn_days: int = APP_CREDENTIAL_WARN_DAYS) -> Select:
+    if concern:
+        query = query.where(Application.id.in_(concern_ids(concern)))
     if q:
         like = _like(q)
         query = query.where(or_(
@@ -144,7 +150,7 @@ def _reg_filters(query: Select, *, q, credential_state, owners, audience, risk, 
             func.lower(Application.publisher_domain).like(like),
         ))
     if credential_state:
-        query = query.where(_cred_state_cond(credential_state, now))
+        query = query.where(_cred_state_cond(credential_state, now, warn_days))
     if owners == "none":
         query = query.where(Application.owner_count == 0)
     elif owners == "has":
@@ -197,7 +203,7 @@ async def _owner_names(
 
 
 def _reg_item(a: Application, last_sign_in: datetime | None, owners: list[dict[str, Any]],
-              has_sp: bool, now: datetime) -> dict[str, Any]:
+              has_sp: bool, now: datetime, warn_days: int = APP_CREDENTIAL_WARN_DAYS) -> dict[str, Any]:
     return {
         "id": a.id,
         "app_id": a.app_id,
@@ -210,7 +216,8 @@ def _reg_item(a: Application, last_sign_in: datetime | None, owners: list[dict[s
         "key_credential_count": a.key_credential_count,
         "credentials_latest_expiry": _iso(a.credentials_latest_expiry),
         "credentials_next_expiry": _iso(a.credentials_next_expiry),
-        "credential_state": credential_status(_aware(a.credentials_latest_expiry), now=now),
+        "credential_state": credential_status(_aware(a.credentials_latest_expiry), now=now,
+                                              warn_days=warn_days),
         "owner_count": a.owner_count,
         "owners": owners,
         "last_sign_in_date_time": _iso(last_sign_in),
@@ -229,6 +236,7 @@ async def list_registrations(
     owners: Literal["none", "has"] | None = None,
     audience: str | None = None,
     risk: Literal["all", "write", "any"] | None = None,
+    concern: str | None = Depends(concern_filter),
     sort: RegSort = "display_name",
     order: Order = "asc",
     page: int = Query(1, ge=1),
@@ -236,7 +244,9 @@ async def list_registrations(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     now = _now()
-    f = dict(q=q, credential_state=credential_state, owners=owners, audience=audience, risk=risk, now=now)
+    t = await load_thresholds(session)
+    f = dict(q=q, credential_state=credential_state, owners=owners, audience=audience, risk=risk, now=now,
+             concern=concern, warn_days=t.app_credential_warn_days)
     total = await session.scalar(_reg_filters(_reg_base(select(func.count())), **f)) or 0
     rows = (await session.execute(
         _reg_filters(_reg_base(select(Application, AppSignInActivity.last_sign_in_date_time)), **f)
@@ -248,7 +258,8 @@ async def list_registrations(
             ServicePrincipal.app_id.in_([a.app_id for a, _ in rows if a.app_id]),
             ServicePrincipal.deleted_at.is_(None)))).all()) if rows else set()
     return {
-        "items": [_reg_item(a, ls, owners_by.get(a.id, []), a.app_id in with_sp, now) for a, ls in rows],
+        "items": [_reg_item(a, ls, owners_by.get(a.id, []), a.app_id in with_sp, now,
+                            t.app_credential_warn_days) for a, ls in rows],
         "total": total, "page": page, "page_size": page_size,
         "sign_in_activity": await _sign_in_status(session),
         "freshness": await _status(session, APPS_ID),
@@ -259,7 +270,8 @@ async def list_registrations(
 async def registrations_summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     now = _now()
     base = _reg_base(select(func.count()))
-    states = {s: await session.scalar(base.where(_cred_state_cond(s, now))) or 0
+    t = await load_thresholds(session)
+    states = {s: await session.scalar(base.where(_cred_state_cond(s, now, t.app_credential_warn_days))) or 0
               for s in ("none", "expired", "expiring", "valid")}
     audiences = (await session.execute(
         _reg_base(select(Application.sign_in_audience, func.count()))
@@ -274,7 +286,7 @@ async def registrations_summary(session: AsyncSession = Depends(get_session)) ->
         },
         "credential_states": states,
         "audiences": [{"audience": a, "count": n} for a, n in audiences],
-        "thresholds": {"warn_days": APP_CREDENTIAL_WARN_DAYS},
+        "thresholds": {"warn_days": t.app_credential_warn_days},
         "sign_in_activity": await _sign_in_status(session),
         "freshness": await _status(session, APPS_ID),
     }
@@ -310,7 +322,10 @@ def _sp_base(query: Select) -> Select:
             .where(ServicePrincipal.deleted_at.is_(None)))
 
 
-def _sp_filters(query: Select, *, q, publisher, sp_type, risk, activity, enabled, now: datetime) -> Select:
+def _sp_filters(query: Select, *, q, publisher, sp_type, risk, activity, enabled, now: datetime,
+                concern: str | None = None, unused_days: int = APP_UNUSED_DAYS) -> Select:
+    if concern:
+        query = query.where(ServicePrincipal.id.in_(concern_ids(concern)))
     if q:
         like = _like(q)
         query = query.where(or_(
@@ -334,7 +349,7 @@ def _sp_filters(query: Select, *, q, publisher, sp_type, risk, activity, enabled
         query = query.where(ServicePrincipal.has_all_scope.is_(False),
                             ServicePrincipal.has_write_scope.is_(False))
     last = AppSignInActivity.last_sign_in_date_time
-    cutoff = now - timedelta(days=APP_UNUSED_DAYS)
+    cutoff = now - timedelta(days=unused_days)
     if activity == "active":
         query = query.where(last >= cutoff)
     elif activity == "unused":
@@ -346,14 +361,16 @@ def _sp_filters(query: Select, *, q, publisher, sp_type, risk, activity, enabled
     return query
 
 
-def _activity(last: datetime | None, available: bool, now: datetime) -> str:
+def _activity(last: datetime | None, available: bool, now: datetime,
+              unused_days: int = APP_UNUSED_DAYS) -> str:
     if last is None:
         return "never" if available else "unknown"
-    return "active" if _aware(last) >= now - timedelta(days=APP_UNUSED_DAYS) else "unused"
+    return "active" if _aware(last) >= now - timedelta(days=unused_days) else "unused"
 
 
 def _sp_item(s: ServicePrincipal, last: datetime | None, owners: list[dict[str, Any]],
-             has_app: bool, available: bool, now: datetime) -> dict[str, Any]:
+             has_app: bool, available: bool, now: datetime,
+             unused_days: int = APP_UNUSED_DAYS) -> dict[str, Any]:
     return {
         "id": s.id,
         "app_id": s.app_id,
@@ -375,7 +392,7 @@ def _sp_item(s: ServicePrincipal, last: datetime | None, owners: list[dict[str, 
         "credential_count": s.credential_count,
         "credentials_latest_expiry": _iso(s.credentials_latest_expiry),
         "last_sign_in_date_time": _iso(last),
-        "activity": _activity(last, available, now),
+        "activity": _activity(last, available, now, unused_days),
         "has_registration": has_app,
         "demo": s.id.startswith(_DEMO_GUID_PREFIX),
     }
@@ -389,6 +406,7 @@ async def list_service_principals(
     risk: Literal["all", "write", "high", "none"] | None = None,
     activity: Literal["active", "unused", "never"] | None = None,
     enabled: bool | None = None,
+    concern: str | None = Depends(concern_filter),
     sort: SpSort = "display_name",
     order: Order = "asc",
     page: int = Query(1, ge=1),
@@ -396,8 +414,9 @@ async def list_service_principals(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     now = _now()
+    t = await load_thresholds(session)
     f = dict(q=q, publisher=publisher, sp_type=type, risk=risk, activity=activity,
-             enabled=enabled, now=now)
+             enabled=enabled, now=now, concern=concern, unused_days=t.app_unused_days)
     total = await session.scalar(_sp_filters(_sp_base(select(func.count())), **f)) or 0
     rows = (await session.execute(
         _sp_filters(_sp_base(select(ServicePrincipal, AppSignInActivity.last_sign_in_date_time)), **f)
@@ -412,7 +431,7 @@ async def list_service_principals(
     sign_in = await _sign_in_status(session)
     return {
         "items": [_sp_item(s, ls, owners_by.get(s.id, []), s.app_id in with_app,
-                           sign_in["available"], now) for s, ls in rows],
+                           sign_in["available"], now, t.app_unused_days) for s, ls in rows],
         "total": total, "page": page, "page_size": page_size,
         "sign_in_activity": sign_in,
         "freshness": await _status(session, SPS_ID),
@@ -431,7 +450,8 @@ async def service_principals_summary(session: AsyncSession = Depends(get_session
         .group_by(ServicePrincipal.service_principal_type)
         .order_by(ServicePrincipal.service_principal_type))).all()
     third_party = ServicePrincipal.publisher_kind != "microsoft"
-    cutoff = now - timedelta(days=APP_UNUSED_DAYS)
+    t = await load_thresholds(session)
+    cutoff = now - timedelta(days=t.app_unused_days)
     return {
         "totals": {
             "service_principals": await session.scalar(base) or 0,
@@ -452,7 +472,7 @@ async def service_principals_summary(session: AsyncSession = Depends(get_session
         "publishers": [{"kind": k, "count": int(kinds.get(k, 0))}
                        for k in ("microsoft", "this_tenant", "other_tenant", "unknown")],
         "types": [{"type": t, "count": n} for t, n in types],
-        "thresholds": {"unused_days": APP_UNUSED_DAYS},
+        "thresholds": {"unused_days": t.app_unused_days},
         "sign_in_activity": await _sign_in_status(session),
         "freshness": await _status(session, SPS_ID),
     }
@@ -470,7 +490,8 @@ def _portal_links(app_id: str, reg_id: str | None, sp_id: str | None) -> dict[st
     }
 
 
-def _credentials(rows, used, now: datetime) -> list[dict[str, Any]]:
+def _credentials(rows, used, now: datetime,
+                 warn_days: int = APP_CREDENTIAL_WARN_DAYS) -> list[dict[str, Any]]:
     out = []
     for c in rows:
         end = _aware(c.end_date_time)
@@ -479,7 +500,7 @@ def _credentials(rows, used, now: datetime) -> list[dict[str, Any]]:
             "key_id": c.key_id, "kind": c.kind, "display_name": c.display_name,
             "start_date_time": _iso(c.start_date_time), "end_date_time": _iso(c.end_date_time),
             "state": "expired" if end and end < now else
-                     "expiring" if end and end < now + timedelta(days=APP_CREDENTIAL_WARN_DAYS) else "valid",
+                     "expiring" if end and end < now + timedelta(days=warn_days) else "valid",
             "last_sign_in_date_time": _iso(u.last_sign_in_date_time) if u else None,
         })
     return out
@@ -492,6 +513,7 @@ async def app_360(app_id: str, session: AsyncSession = Depends(get_session)) -> 
     if not aid or len(aid) != 36:
         raise HTTPException(404, "App not found")
     now = _now()
+    t = await load_thresholds(session)
     reg = await session.scalar(
         select(Application).where(Application.app_id == aid, Application.deleted_at.is_(None)))
     sp = await session.scalar(
@@ -508,7 +530,8 @@ async def app_360(app_id: str, session: AsyncSession = Depends(get_session)) -> 
     credentials = _credentials((await session.scalars(
         select(ApplicationCredential)
         .where(ApplicationCredential.application_id == reg.id, ApplicationCredential.deleted_at.is_(None))
-        .order_by(ApplicationCredential.end_date_time.desc().nulls_last()))).all(), used, now) if reg else []
+        .order_by(ApplicationCredential.end_date_time.desc().nulls_last()))).all(), used, now,
+        t.app_credential_warn_days) if reg else []
 
     owners = {
         "registration": (await _owner_names(session, ApplicationOwner, "application_id", [reg.id])
@@ -597,12 +620,13 @@ async def app_360(app_id: str, session: AsyncSession = Depends(get_session)) -> 
     sp_item = None
     if sp is not None:
         sp_item = _sp_item(sp, last, owners["service_principal"], reg is not None,
-                           sign_in_status["available"], now)
+                           sign_in_status["available"], now, t.app_unused_days)
         sp_item.update({"app_owner_organization_id": sp.app_owner_organization_id,
                         "homepage": sp.homepage,
                         "app_role_assignment_required": sp.app_role_assignment_required,
                         "sign_in_audience": sp.sign_in_audience, "tags": sp.tags or []})
-    reg_item = _reg_item(reg, last, owners["registration"], sp is not None, now) if reg else None
+    reg_item = (_reg_item(reg, last, owners["registration"], sp is not None, now,
+                          t.app_credential_warn_days) if reg else None)
     risk = (risk_level(bool(sp.has_all_scope), bool(sp.has_write_scope)) if sp else
             risk_level(bool(reg and reg.required_has_all), bool(reg and reg.required_has_write)))
     return {
@@ -621,7 +645,7 @@ async def app_360(app_id: str, session: AsyncSession = Depends(get_session)) -> 
             "delegated_resource": _iso(activity.delegated_resource_last_sign_in) if activity else None,
             "app_client": _iso(activity.app_client_last_sign_in) if activity else None,
             "app_resource": _iso(activity.app_resource_last_sign_in) if activity else None,
-            "unused_days": APP_UNUSED_DAYS,
+            "unused_days": t.app_unused_days,
         },
         "risk": risk,
         "portal": _portal_links(aid, reg.id if reg else None, sp.id if sp else None),

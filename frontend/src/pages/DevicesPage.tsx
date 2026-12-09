@@ -13,6 +13,7 @@ import ChartCard from "../components/ChartCard";
 import { Donut, topSlices } from "../components/Charts";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -186,6 +187,7 @@ const PAGE_SIZE = 50;
 
 export default function DevicesPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const [summary, setSummary] = useState<DeviceSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -220,13 +222,14 @@ export default function DevicesPage() {
     return () => clearTimeout(t);
   }, [query]);
 
-  useEffect(() => setPage(1), [filters, sort]);
+  useEffect(() => setPage(1), [filters, sort, concern]);
 
   useEffect(() => {
     if (!summary || summary.total === 0) return;
     let live = true;
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => v && params.set(k, v));
+    if (concern) params.set("concern", concern);
     params.set("sort", sort.key);
     params.set("direction", sort.dir);
     params.set("page", String(page));
@@ -241,7 +244,7 @@ export default function DevicesPage() {
     return () => {
       live = false;
     };
-  }, [summary, filters, sort, page]);
+  }, [summary, filters, sort, page, concern]);
 
   const set = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: f[k] === v ? "" : v }));
   const fresh = summary?.freshness;
@@ -291,6 +294,8 @@ export default function DevicesPage() {
           and compliant, when it last signed in, and who owns it.
         </p>
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -180,6 +181,7 @@ function num(value: number | null): string {
 export default function BookingsPage() {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const isAdmin = Boolean(user?.is_admin);
 
   const [data, setData] = useState<BookingsView | null>(null);
@@ -191,7 +193,7 @@ export default function BookingsPage() {
 
   useEffect(() => {
     let live = true;
-    api<BookingsView>("/inventory/bookings")
+    api<BookingsView>(`/inventory/bookings${concern ? `?concern=${encodeURIComponent(concern)}` : ""}`)
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -205,7 +207,7 @@ export default function BookingsPage() {
     return () => {
       live = false;
     };
-  }, [demoLoaded]);
+  }, [demoLoaded, concern]);
 
   useEffect(() => {
     if (!selected) {
@@ -336,6 +338,8 @@ export default function BookingsPage() {
           </p>
         )}
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

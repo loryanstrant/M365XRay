@@ -307,8 +307,12 @@ async def derive_guest_activity(session, ctx: DeriveContext) -> None:
     Adds a ``guests.*`` row to ``run_metrics`` per state for trends.
     """
     now = datetime.now(timezone.utc)
+    from shared.threshold_settings import load_thresholds
+
+    t = await load_thresholds(session)
     users = [dict(r) for r in (await session.execute(_current_guests())).mappings().all()]
-    rows = [guest_row(u, now=now) for u in users]
+    rows = [guest_row(u, now=now, active_days=t.guest_active_days, stale_days=t.guest_stale_days)
+            for u in users]
     for start in range(0, len(rows), _DERIVE_CHUNK):
         await upsert_objects(session, Guest, rows[start:start + _DERIVE_CHUNK],
                              key=["id"], run_id=ctx.run_id)

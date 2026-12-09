@@ -38,7 +38,7 @@ type NavEntry = NavLinkEntry | NavGroupEntry;
 // Primary pages, in the plan's order.
 const PRIMARY_NAV: NavEntry[] = [
   { label: "Overview", to: "/overview", audience: "adoption" },
-  { label: "Concerns", to: "/concerns", audience: "admin", ready: false },
+  { label: "Concerns", to: "/concerns", audience: "admin" },
   {
     label: "People",
     items: [
@@ -48,7 +48,7 @@ const PRIMARY_NAV: NavEntry[] = [
     ],
   },
   { label: "Groups & Teams", to: "/groups", audience: "adoption" },
-  { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
+  { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
   { label: "Devices", to: "/devices", audience: "admin" },
   { label: "Licences", to: "/licences", audience: "adoption" },
   {
@@ -66,11 +66,11 @@ const PRIMARY_NAV: NavEntry[] = [
     ],
   },
   { label: "Bookings", to: "/bookings", audience: "adoption" },
-  { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
-  { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
-  { label: "Activity", to: "/activity", audience: "adoption", ready: false },
-  { label: "My footprint", to: "/me", audience: "person", ready: false },
-  { label: "My team", to: "/my-team", audience: "manager", ready: false },
+  { label: "Power Platform", to: "/power-platform", audience: "adoption" },
+  { label: "Power BI", to: "/power-bi", audience: "adoption" },
+  { label: "Activity", to: "/activity", audience: "adoption" },
+  { label: "My footprint", to: "/me", audience: "person" },
+  { label: "My team", to: "/my-team", audience: "manager" },
 ];
 
 // Admin-only pages, then Setup guide, then About (UI standard §4).

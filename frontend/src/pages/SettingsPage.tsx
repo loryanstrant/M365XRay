@@ -6,6 +6,7 @@ import BookingsNamingCard from "../components/BookingsNamingCard";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
 import LicenceIgnoreCard from "../components/LicenceIgnoreCard";
+import ThresholdsCard from "../components/ThresholdsCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import RetentionCard from "../components/RetentionCard";
@@ -530,6 +531,10 @@ export default function SettingsPage() {
         {/* Licences ignore list (issue #13). */}
         <LicenceIgnoreCard />
         <BookingsNamingCard />
+        {/* Concern thresholds (issue #29). */}
+        <div className="lg:col-span-2">
+          <ThresholdsCard />
+        </div>
       </Panel>
 
       <Panel id="appearance" description={TABS[3].description}>

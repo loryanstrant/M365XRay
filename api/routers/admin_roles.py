@@ -20,10 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_admin
 from api.routers.users import collection_status as users_status
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
 from shared.role_activity import admin_activity, is_inactive
 from shared.role_models import PRINCIPAL_TYPES, RoleAssignment, RoleDefinition
+from shared.threshold_settings import load_thresholds
 from shared.thresholds import ADMIN_INACTIVE_DAYS
 from shared.user_models import User
 
@@ -64,8 +67,13 @@ async def _holder_users(session: AsyncSession) -> dict[str, dict[str, Any]]:
     return {r["id"]: dict(r) for r in rows}
 
 
-def _activity_by_user(users: dict[str, dict[str, Any]], now: datetime) -> dict[str, tuple[str, datetime | None]]:
-    return {uid: admin_activity(u, now=now) for uid, u in users.items()}
+def _activity_by_user(users: dict[str, dict[str, Any]], now: datetime,
+                      days: int = ADMIN_INACTIVE_DAYS) -> dict[str, tuple[str, datetime | None]]:
+    return {uid: admin_activity(u, now=now, inactive_days=days) for uid, u in users.items()}
+
+
+async def _inactive_days(session: AsyncSession) -> int:
+    return (await load_thresholds(session)).admin_inactive_days
 
 
 def _inactive_ids(activity: dict[str, tuple[str, datetime | None]]) -> list[str]:
@@ -90,6 +98,7 @@ def apply_filters(
     principal_type: str | None = None,
     privileged: bool | None = None,
     inactive_ids: list[str] | None = None,
+    concern: str | None = None,
 ) -> Select:
     if q:
         like = f"%{q.strip().lower()}%"
@@ -114,6 +123,17 @@ def apply_filters(
     if inactive_ids is not None:
         query = query.where(RoleAssignment.principal_type == "user",
                             RoleAssignment.principal_id.in_(inactive_ids or [""]))
+    if concern:
+        from shared.concerns import CHECKS_BY_ID
+
+        if CHECKS_BY_ID[concern].object_type == "user":
+            # Inactive admins: their assignments to roles that count as privileged.
+            query = query.where(RoleAssignment.principal_type == "user",
+                                RoleAssignment.principal_id.in_(concern_ids(concern)),
+                                or_(RoleDefinition.is_privileged.is_(None),
+                                    RoleDefinition.is_privileged.is_(True)))
+        else:
+            query = query.where(RoleAssignment.id.in_(concern_ids(concern)))
     return query
 
 
@@ -170,7 +190,7 @@ async def roles_status(session: AsyncSession) -> dict[str, Any]:
     users = await users_status(session)
     return {
         "sign_in_activity": users["sign_in_activity"],
-        "inactive_days": ADMIN_INACTIVE_DAYS,
+        "inactive_days": await _inactive_days(session),
         "pim": det.get("pim"),
         "is_privileged_available": det.get("is_privileged_available"),
         "notes": det.get("notes") or [],
@@ -189,7 +209,7 @@ async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any
     """Headline counts and the per-role breakdown."""
     now = datetime.now(timezone.utc)
     count = _base(select(func.count()))
-    inactive = _inactive_ids(_activity_by_user(await _holder_users(session), now))
+    inactive = _inactive_ids(_activity_by_user(await _holder_users(session), now, await _inactive_days(session)))
     priv_perm_active = and_(RoleDefinition.is_privileged.is_(True),
                             RoleAssignment.permanent.is_(True), RoleAssignment.kind == "active")
     totals = {
@@ -251,6 +271,7 @@ async def list_assignments(
     principal_type: PrincipalType | None = None,
     privileged: bool | None = None,
     inactive: bool | None = Query(None, description="Only users inactive beyond the threshold"),
+    concern: str | None = Depends(concern_filter),
     sort: SortKey = "principal",
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
@@ -260,10 +281,11 @@ async def list_assignments(
     now = datetime.now(timezone.utc)
     inactive_ids = None
     if inactive:
-        inactive_ids = _inactive_ids(_activity_by_user(await _holder_users(session), now))
+        inactive_ids = _inactive_ids(_activity_by_user(await _holder_users(session), now, await _inactive_days(session)))
+    days = await _inactive_days(session)
     filters = dict(q=q, role_id=role_id, kind=kind, permanence=permanence,
                    principal_type=principal_type, privileged=privileged,
-                   inactive_ids=inactive_ids)
+                   inactive_ids=inactive_ids, concern=concern)
     total = await session.scalar(apply_filters(_base(select(func.count())), **filters)) or 0
     col = _SORTS[sort]
     ordered = col.desc() if order == "desc" else col.asc()
@@ -278,7 +300,8 @@ async def list_assignments(
         u = None
         if a.principal_type == "user" and r[2] is not None:
             u = dict(zip((c.key for c in _USER_COLS), r[2:]))
-        act = admin_activity(u, now=now) if a.principal_type == "user" else ("unknown", None)
+        act = (admin_activity(u, now=now, inactive_days=days) if a.principal_type == "user"
+               else ("unknown", None))
         items.append(_item(a, d, u, act))
     return {"items": items, "total": total, "page": page, "page_size": page_size,
             **await roles_status(session)}
@@ -289,7 +312,7 @@ async def inactive_admins(session: AsyncSession = Depends(get_session)) -> dict[
     """Users holding a role who haven't signed in for more than the threshold (or never)."""
     now = datetime.now(timezone.utc)
     users = await _holder_users(session)
-    activity = _activity_by_user(users, now)
+    activity = _activity_by_user(users, now, await _inactive_days(session))
     ids = _inactive_ids(activity)
     held: dict[str, list[dict[str, Any]]] = {}
     if ids:

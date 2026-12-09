@@ -17,9 +17,12 @@ from sqlalchemy import and_, case, distinct, func, inspect, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_admin
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.device_models import REGISTERED_OWNER, Device, DeviceOwner
 from shared.models import CollectorRun, CollectorState
+from shared.threshold_settings import DEFAULTS, Thresholds, load_thresholds
 from shared.thresholds import DEVICE_ACTIVE_DAYS, DEVICE_STALE_DAYS
 
 COLLECTOR_ID = "entra.devices"
@@ -45,26 +48,27 @@ def mdm_name(app_id: str | None) -> str:
     return MDM_NAMES.get(app_id.lower(), app_id)
 
 
-def device_state(last_sign_in: datetime | None, now: datetime) -> str:
+def device_state(last_sign_in: datetime | None, now: datetime, *,
+                 active_days: int = DEVICE_ACTIVE_DAYS, stale_days: int = DEVICE_STALE_DAYS) -> str:
     """Active < 90 days, Stale < 365, Dormant ≥ 365, or Never signed in."""
     if last_sign_in is None:
         return "never"
     if last_sign_in.tzinfo is None:
         last_sign_in = last_sign_in.replace(tzinfo=timezone.utc)
     age = now - last_sign_in
-    if age < timedelta(days=DEVICE_ACTIVE_DAYS):
+    if age < timedelta(days=active_days):
         return "active"
-    if age < timedelta(days=DEVICE_STALE_DAYS):
+    if age < timedelta(days=stale_days):
         return "stale"
     return "dormant"
 
 
-def _state_expr(now: datetime):
+def _state_expr(now: datetime, t: Thresholds = DEFAULTS):
     col = Device.approximate_last_sign_in_date_time
     return case(
         (col.is_(None), "never"),
-        (col >= now - timedelta(days=DEVICE_ACTIVE_DAYS), "active"),
-        (col >= now - timedelta(days=DEVICE_STALE_DAYS), "stale"),
+        (col >= now - timedelta(days=t.device_active_days), "active"),
+        (col >= now - timedelta(days=t.device_stale_days), "stale"),
         else_="dormant",
     )
 
@@ -140,7 +144,8 @@ async def summary_view(session: AsyncSession, now: datetime | None = None) -> di
         .where(_current(), Device.id.startswith(_DEMO_GUID_PREFIX))
     ))
 
-    state = _state_expr(now)
+    t = await load_thresholds(session)
+    state = _state_expr(now, t)
     by_state = {r["name"]: r["value"] for r in await _counts(session, state)}
     os_rows = (await session.execute(
         select(Device.operating_system, Device.operating_system_version, func.count())
@@ -217,7 +222,7 @@ async def summary_view(session: AsyncSession, now: datetime | None = None) -> di
         "in_mdm": int(flags[4]),
         "without_owner": int(without_owner),
         "demo": demo,
-        "thresholds": {"active_days": DEVICE_ACTIVE_DAYS, "stale_days": DEVICE_STALE_DAYS},
+        "thresholds": {"active_days": t.device_active_days, "stale_days": t.device_stale_days},
         "by_state": [{"name": s, "value": int(by_state.get(s, 0))} for s in STATES],
         "by_os": sorted(({"name": k, "value": v} for k, v in by_os.items()),
                         key=lambda r: (-r["value"], r["name"])),
@@ -266,6 +271,7 @@ async def list_devices(
     state: str | None = Query(None, pattern="^(active|stale|dormant|never)$"),
     mdm: str | None = Query(None, pattern="^(none|intune|other)$", description="MDM authority"),
     user_id: str | None = Query(None, max_length=64, description="Owned or used by"),
+    concern: str | None = Depends(concern_filter),
     sort: str = Query("name", pattern="^(name|os|last_sign_in|registered|trust_type|managed|compliant|mdm)$"),
     direction: str = Query("asc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
@@ -274,6 +280,7 @@ async def list_devices(
 ) -> dict[str, Any]:
     """One page of devices with their owners and users, filtered server-side."""
     now = datetime.now(timezone.utc)
+    t = await load_thresholds(session)
     conds = [_current()]
     if q:
         conds.append(func.lower(Device.display_name).contains(q.lower()))
@@ -290,7 +297,7 @@ async def list_devices(
         conds.append(Device.is_compliant.is_(c) if c else or_(
             Device.is_compliant.is_(False), Device.is_compliant.is_(None)))
     if state:
-        conds.append(_state_expr(now) == state)
+        conds.append(_state_expr(now, t) == state)
     if mdm == "none":
         conds.append(Device.mdm_app_id.is_(None))
     elif mdm == "intune":
@@ -301,6 +308,8 @@ async def list_devices(
         conds.append(select(DeviceOwner.device_id).where(
             DeviceOwner.device_id == Device.id, DeviceOwner.user_id == user_id.lower(),
             DeviceOwner.deleted_at.is_(None)).exists())
+    if concern:
+        conds.append(Device.id.in_(concern_ids(concern)))
     where = and_(*conds)
     total = await session.scalar(select(func.count()).select_from(Device).where(where)) or 0
     col = _SORTS[sort]
@@ -348,7 +357,8 @@ async def list_devices(
             "model": d.model,
             "approximate_last_sign_in_date_time": _iso(d.approximate_last_sign_in_date_time),
             "registration_date_time": _iso(d.registration_date_time),
-            "state": device_state(d.approximate_last_sign_in_date_time, now),
+            "state": device_state(d.approximate_last_sign_in_date_time, now,
+                                  active_days=t.device_active_days, stale_days=t.device_stale_days),
             "owners": [person(x) for x in ls if x.relationship == REGISTERED_OWNER],
             "users": [person(x) for x in ls if x.relationship != REGISTERED_OWNER],
         })

@@ -76,6 +76,8 @@ def licence_health(
     locked_out: Any = 0,
     threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO,
     at_risk_threshold: float = LICENCE_AT_RISK_RATIO,
+    nearly_seats_left: int = LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
+    at_risk_seats_left: int = LICENCE_AT_RISK_SEATS_LEFT,
 ) -> Health:
     """The health of one SKU from its Graph units and status."""
     consumed_n, enabled_n = _n(consumed), _n(enabled)
@@ -105,9 +107,9 @@ def licence_health(
     elif consumed_n:
         pct = f"{utilisation:.0%} of {enabled_n:,} enabled units are assigned ({left})."
         few = utilisation >= LICENCE_SEATS_RULE_MIN_RATIO
-        if utilisation >= threshold or (few and available <= LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT):
+        if utilisation >= threshold or (few and available <= nearly_seats_left):
             usage, why = NEARLY_EXHAUSTED, pct
-        elif utilisation >= at_risk_threshold or (few and available <= LICENCE_AT_RISK_SEATS_LEFT):
+        elif utilisation >= at_risk_threshold or (few and available <= at_risk_seats_left):
             usage, why = AT_RISK, pct
 
     if not risk and capability_status == "Deleted" and not enabled_n and not consumed_n:
@@ -119,8 +121,19 @@ def licence_health(
     return Health(state, tuple(reasons), utilisation, available)
 
 
-def sku_health(row: Any, *, threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO) -> Health:
-    """:func:`licence_health` for a ``licence_skus`` row (object or dict)."""
+def sku_health(row: Any, *, threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO,
+               thresholds: Any = None) -> Health:
+    """:func:`licence_health` for a ``licence_skus`` row (object or dict).
+
+    ``thresholds``: a :class:`shared.threshold_settings.Thresholds` with the
+    effective (possibly edited) values; the defaults when omitted.
+    """
+    extra: dict[str, Any] = {}
+    if thresholds is not None:
+        threshold = thresholds.licence_nearly_exhausted_ratio
+        extra = {"at_risk_threshold": thresholds.licence_at_risk_ratio,
+                 "nearly_seats_left": thresholds.licence_nearly_exhausted_seats_left,
+                 "at_risk_seats_left": thresholds.licence_at_risk_seats_left}
     get = row.get if isinstance(row, dict) else lambda k: getattr(row, k, None)
     return licence_health(
         capability_status=get("capability_status"),
@@ -130,4 +143,5 @@ def sku_health(row: Any, *, threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO) -
         warning=get("warning_units"),
         locked_out=get("locked_out_units"),
         threshold=threshold,
+        **extra,
     )

@@ -1059,3 +1059,31 @@ are the exceptions). Server-paged lists (Users, Guests, Groups, Devices, Users b
 team) send `sort`/`order` and filter parameters to the API, validated against an allow-list, and
 apply the same role checks as before. *Lesson: a rule that needs each page to re-implement it
 gets forgotten; the default has to be the compliant behaviour.*
+
+## 2026-12-09 — Concerns engine (#29)
+
+- **Row-wise checks, one pass per source.** Each check is a pure function over one row (plus a
+  small context: ignored SKUs, organisation name, whether the sign-in report was read). The derive
+  step reads each source once, keyset-batched 5,000 rows at a time with only the columns needed,
+  runs every check on that source and bulk-inserts findings, so a 330,000-user tenant never holds a
+  whole table in memory. At most 100,000 rows are stored per check; the run metric keeps the full
+  count.
+- **Credential expiry is judged on the newest end date** (as the App registrations page already
+  did, 30 days), not the plan's "soonest end < 90 days": an app that has rotated its secret is not
+  a concern. The window is editable.
+- **Editable thresholds drive the pages too.** `shared/threshold_settings.py` merges
+  `app_config.thresholds` over the defaults; the derive steps and the routes that show guest,
+  device, admin, credential, app and licence states read it, so the Guests page never calls a guest
+  Active while Concerns calls them inactive. Only differences from the defaults are stored;
+  ordered pairs (active < stale, at risk < nearly exhausted) are validated.
+- **Not collected is not passing.** A check whose collectors have never succeeded, and whose
+  source table is empty, shows "Not collected" with the collectors to run.
+- **Unknown privilege counts as privileged** for the inactive-admin and permanent-assignment
+  checks, because `isPrivileged` is beta-only and missing a privileged admin is worse than an extra
+  row.
+- **The `?concern=` filter is admin only** even on lists adoption users can open, because which
+  objects fail a check is part of the admin-only Concerns view.
+
+*Lesson: when a threshold becomes editable, every place that shows a state built on it has to
+read the same value, or the filtered list and the count disagree.*
+

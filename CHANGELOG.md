@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Add the concerns engine and the **Concerns** page (#29, admin only). 19 checks over the phase 1–2
+  data (app credentials expired / expiring, apps without owners, service principals with
+  tenant-wide or write permissions, unused service principals, inactive admins, permanent
+  privileged assignments, guests never signed in / inactive / without sponsor, groups without
+  owners / with one owner / with guests, stale devices, licences exhausted / nearly exhausted / at
+  risk, Bookings calendars named after the organisation), rebuilt wholesale by the
+  `concerns.build` derive step after every run, with severity, evidence and a suggestion, and
+  per-check counts in `run_metrics` for the trend. Clicking a check opens its destination list
+  filtered to the failing objects (`?concern=` on the App registrations, Service principals, Admin
+  roles, Guests, Groups, Devices, Licences and Bookings lists). Settings gains **Concern
+  thresholds** (12 editable values, also used by the page states). API: `GET /admin/concerns`,
+  `/admin/concerns/{check}`, `/admin/concerns/{check}/objects`, `GET/PUT /admin/thresholds`.
+  Migration 0022 and demo data. No new Graph permission.
 - User page (#89): sections are collapsible cards (long lists start collapsed), sign-in activity and
   manager get their own cards, and every table (licences, direct reports, devices, groups owned,
   recent changes) sorts, filters and defaults to A to Z. New **Devices** section lists the devices the

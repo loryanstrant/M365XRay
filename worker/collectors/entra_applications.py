@@ -293,11 +293,14 @@ async def derive_applications(session, ctx: DeriveContext) -> None:
         ).execution_options(synchronize_session=False)
     )
     now = datetime.now(timezone.utc)
+    from shared.threshold_settings import load_thresholds
+
+    warn_days = (await load_thresholds(session)).app_credential_warn_days
     cur = select(A.credentials_latest_expiry, A.owner_count).where(A.deleted_at.is_(None))
     rows = (await session.execute(cur)).all()
     states: dict[str, int] = {}
     for latest, _ in rows:
-        s = credential_status(latest, now=now)
+        s = credential_status(latest, now=now, warn_days=warn_days)
         states[s] = states.get(s, 0) + 1
     ctx.add_metric("apps.applications", len(rows))
     for s, n in states.items():

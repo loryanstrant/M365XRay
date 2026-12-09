@@ -1,0 +1,619 @@
+"""The concerns catalogue and its checks (issue #29, ``docs/plan/insights.md`` → Concerns).
+
+One check = one pure function over one current-state row (plus a small context
+where a check needs one), returning a :class:`Finding` for a failing object or
+``None``. The ``concerns.build`` derive step (``worker/concerns.py``) streams the
+rows from the database, runs every check whose source has been collected and
+rewrites ``concerns`` wholesale; the demo data feeds the same functions.
+
+Every check names the collectors it needs (``collectors``): a check whose
+source has never been collected is **not collected**, not passing. Thresholds
+come from :class:`shared.threshold_settings.Thresholds` (defaults in
+``shared/thresholds.py``, editable in Settings).
+
+Nothing here touches the database or the network.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from shared.app_risk import credential_status
+from shared.bookings_naming import check_name
+from shared.guest_activity import activity_basis
+from shared.licence_health import AT_RISK, EXHAUSTED, INACTIVE, NEARLY_EXHAUSTED, sku_health
+from shared.role_activity import admin_activity, is_inactive
+from shared.threshold_settings import Thresholds
+
+HIGH, MEDIUM, LOW = "high", "medium", "low"
+SEVERITIES = (HIGH, MEDIUM, LOW)
+SEVERITY_RANK = {HIGH: 0, MEDIUM: 1, LOW: 2}
+
+#: Display order of the Concerns page sections.
+CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("apps", "Apps & access"),
+    ("admin_roles", "Admin roles"),
+    ("guests", "Guests"),
+    ("groups", "Groups"),
+    ("devices", "Devices"),
+    ("licences", "Licences"),
+    ("bookings", "Bookings"),
+)
+CATEGORY_LABELS = dict(CATEGORIES)
+
+#: Run metric names (``run_metrics``), dimension = check ID / severity.
+METRIC_CHECK = "concerns.check"
+METRIC_SEVERITY = "concerns.severity"
+METRIC_TOTAL = "concerns.total"
+
+
+@dataclass(frozen=True)
+class Finding:
+    object_id: str
+    object_name: str | None
+    evidence: dict[str, Any] = field(default_factory=dict)
+    #: Overrides the check's severity for this object.
+    severity: str | None = None
+    #: The object's own page in the app, when it has one.
+    link: str | None = None
+
+
+Evaluate = Callable[[Mapping[str, Any], Thresholds, datetime, Mapping[str, Any]], "Finding | None"]
+
+
+@dataclass(frozen=True)
+class Check:
+    id: str
+    title: str
+    category: str
+    severity: str
+    #: The ``concerns.object_type`` of its findings.
+    object_type: str
+    #: Plural noun for counts: "3 app registrations".
+    object_label: str
+    #: Which rows it reads (``worker/concerns.py`` has one loader per source).
+    source: str
+    #: Collectors that must have succeeded at least once.
+    collectors: tuple[str, ...]
+    #: SPA path of the list it filters (``?concern=<id>``) and that page's name.
+    destination: str
+    destination_label: str
+    rule: Callable[[Thresholds], str]
+    suggestion: str
+    evaluate: Evaluate
+    #: Editable threshold keys the rule uses.
+    thresholds: tuple[str, ...] = ()
+    phase: int = 2
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+def aware(value: Any) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def iso(value: Any) -> str | None:
+    d = aware(value)
+    return d.isoformat() if d else None
+
+
+def days_since(value: Any, now: datetime) -> int | None:
+    d = aware(value)
+    return None if d is None else int((aware(now) - d).total_seconds() // 86400)
+
+
+def _older_than(value: Any, now: datetime, days: int) -> bool:
+    d = aware(value)
+    return d is not None and d < aware(now) - timedelta(days=days)
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+# ---------------------------------------------------------------------------
+# Apps & access
+# ---------------------------------------------------------------------------
+def _app_link(row: Mapping[str, Any]) -> str | None:
+    return f"/apps/{row['app_id']}" if row.get("app_id") else None
+
+
+def _cred(row, t: Thresholds, now: datetime, want: str) -> Finding | None:
+    latest = aware(row.get("credentials_latest_expiry"))
+    if credential_status(latest, now=now, warn_days=t.app_credential_warn_days) != want:
+        return None
+    n = days_since(latest, now)
+    ev = {"newest_credential_end": iso(latest),
+          "credentials": int(row.get("password_credential_count") or 0)
+          + int(row.get("key_credential_count") or 0)}
+    if want == "expired":
+        ev["days_since_end"] = n
+    else:
+        ev["days_left"] = -n if n is not None else None
+    return Finding(row["id"], row.get("display_name"), ev, link=_app_link(row))
+
+
+def eval_app_credential_expired(row, t, now, ctx):
+    return _cred(row, t, now, "expired")
+
+
+def eval_app_credential_expiring(row, t, now, ctx):
+    return _cred(row, t, now, "expiring")
+
+
+def eval_app_without_owners(row, t, now, ctx):
+    if row.get("owner_count") != 0:  # None = owners not read: no evidence either way
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"sign_in_audience": row.get("sign_in_audience")}, link=_app_link(row))
+
+
+def _third_party(row) -> bool:
+    return row.get("publisher_kind") != "microsoft"
+
+
+def _names(perms: Iterable[str], limit: int = 10) -> list[str]:
+    return sorted(set(perms), key=str.lower)[:limit]
+
+
+def eval_sp_tenant_wide(row, t, now, ctx):
+    if not _third_party(row):
+        return None
+    perms = [p for p, is_all, _w in row.get("app_roles") or () if is_all]
+    if not perms:
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"permissions": _names(perms), "count": len(set(perms)),
+                    "publisher": row.get("publisher_kind")}, link=_app_link(row))
+
+
+def eval_sp_write(row, t, now, ctx):
+    if not _third_party(row):
+        return None
+    perms = [p for p, _a, is_write in row.get("app_roles") or () if is_write]
+    perms += [p for p in row.get("delegated_write") or ()]
+    if not perms:
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"permissions": _names(perms), "count": len(set(perms)),
+                    "publisher": row.get("publisher_kind")}, link=_app_link(row))
+
+
+def eval_sp_unused(row, t, now, ctx):
+    if not _third_party(row) or not ctx.get("sign_in_available"):
+        return None
+    if (row.get("service_principal_type") or "Application") != "Application":
+        return None
+    if row.get("account_enabled") is False:
+        return None
+    last = aware(row.get("last_sign_in_date_time"))
+    days = t.app_unused_days
+    if last is not None:
+        if not _older_than(last, now, days):
+            return None
+    elif not _older_than(row.get("created_date_time"), now, days):
+        return None  # never signed in, but too new to judge (or created date unknown)
+    return Finding(row["id"], row.get("display_name"),
+                   {"last_sign_in": iso(last), "days_since_sign_in": days_since(last, now),
+                    "created": iso(row.get("created_date_time"))}, link=_app_link(row))
+
+
+# ---------------------------------------------------------------------------
+# Admin roles
+# ---------------------------------------------------------------------------
+def _privileged(flag: Any) -> bool:
+    # None: Graph didn't say (v1.0 fallback). A role whose privilege is unknown
+    # counts, because missing a privileged admin is worse than one extra row.
+    return flag is not False
+
+
+def eval_inactive_admin(row, t, now, ctx):
+    """``row``: a user with ``roles`` = [(role name, kind, privileged)] they hold."""
+    roles = [r for r in row.get("roles") or () if _privileged(r[2])]
+    if not roles:
+        return None
+    state, basis = admin_activity(row, now=now, inactive_days=t.admin_inactive_days)
+    if not is_inactive(state):
+        return None
+    names = sorted({r[0] or "Unnamed role" for r in roles}, key=str.lower)
+    return Finding(row["id"], row.get("display_name") or row.get("user_principal_name"),
+                   {"state": state, "last_sign_in": iso(basis),
+                    "days_since_sign_in": days_since(basis, now), "roles": names[:10],
+                    "eligible_only": all(r[1] == "eligible" for r in roles)},
+                   link=f"/users/{row['id']}")
+
+
+def eval_permanent_privileged(row, t, now, ctx):
+    if row.get("kind") != "active" or not row.get("permanent"):
+        return None
+    if not _privileged(row.get("is_privileged")):
+        return None
+    who = row.get("principal_display_name") or row.get("principal_id")
+    role = row.get("role_name") or "Unnamed role"
+    link = f"/users/{row['principal_id']}" if row.get("principal_type") == "user" else None
+    return Finding(row["id"], f"{who} — {role}",
+                   {"role": role, "principal_type": row.get("principal_type"),
+                    "privileged": row.get("is_privileged"), "since": iso(row.get("start_at"))},
+                   link=link)
+
+
+# ---------------------------------------------------------------------------
+# Guests
+# ---------------------------------------------------------------------------
+def _guest_basis(row) -> datetime | None:
+    return activity_basis(row.get("last_successful_sign_in_date_time"),
+                          row.get("last_sign_in_date_time"),
+                          row.get("last_non_interactive_sign_in_date_time"))
+
+
+def _guest_name(row) -> str | None:
+    return row.get("display_name") or row.get("mail") or row.get("user_principal_name")
+
+
+def eval_guest_never_signed_in(row, t, now, ctx):
+    if row.get("sign_in_collected_at") is None or _guest_basis(row) is not None:
+        return None
+    invited = row.get("created_date_time")
+    if not _older_than(invited, now, t.guest_never_signed_in_grace_days):
+        return None
+    return Finding(row["id"], _guest_name(row),
+                   {"invited": iso(invited), "days_since_invited": days_since(invited, now),
+                    "external_user_state": row.get("external_user_state"),
+                    "domain": row.get("domain")}, link=f"/users/{row['id']}")
+
+
+def eval_guest_inactive(row, t, now, ctx):
+    if row.get("sign_in_collected_at") is None:
+        return None
+    basis = _guest_basis(row)
+    if basis is None or (aware(now) - basis).total_seconds() / 86400 < t.guest_stale_days:
+        return None
+    return Finding(row["id"], _guest_name(row),
+                   {"last_sign_in": iso(basis), "days_since_sign_in": days_since(basis, now),
+                    "domain": row.get("domain")}, link=f"/users/{row['id']}")
+
+
+def eval_guest_without_sponsor(row, t, now, ctx):
+    if row.get("sponsor_count") != 0:  # None = sponsors not read
+        return None
+    return Finding(row["id"], _guest_name(row),
+                   {"invited": iso(row.get("created_date_time")), "domain": row.get("domain")},
+                   link=f"/users/{row['id']}")
+
+
+# ---------------------------------------------------------------------------
+# Devices
+# ---------------------------------------------------------------------------
+def eval_device_stale(row, t, now, ctx):
+    last = aware(row.get("approximate_last_sign_in_date_time"))
+    days = t.device_active_days
+    if last is not None:
+        if days_since(last, now) < days:
+            return None
+    elif not _older_than(row.get("registration_date_time"), now, days):
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"last_sign_in": iso(last), "days_since_sign_in": days_since(last, now),
+                    "operating_system": row.get("operating_system"),
+                    "account_enabled": row.get("account_enabled")})
+
+
+# ---------------------------------------------------------------------------
+# Groups
+# ---------------------------------------------------------------------------
+_OWNED_TYPES = ("m365", "security")
+
+
+def _owner_check(row, want: int) -> Finding | None:
+    if row.get("group_type") not in _OWNED_TYPES or row.get("owners_supported") is False:
+        return None
+    if row.get("owner_count") != want:
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"group_type": row.get("group_type"), "members": row.get("member_count"),
+                    "is_team": bool(row.get("is_team"))}, link=f"/groups/{row['id']}")
+
+
+def eval_group_without_owners(row, t, now, ctx):
+    return _owner_check(row, 0)
+
+
+def eval_group_single_owner(row, t, now, ctx):
+    return _owner_check(row, 1)
+
+
+def eval_group_with_guests(row, t, now, ctx):
+    n = row.get("guest_count")
+    if not n or n <= 0:
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"guests": n, "members": row.get("member_count"),
+                    "group_type": row.get("group_type"), "visibility": row.get("visibility")},
+                   link=f"/groups/{row['id']}")
+
+
+# ---------------------------------------------------------------------------
+# Licences
+# ---------------------------------------------------------------------------
+def sku_state(row, t: Thresholds):
+    """Licence health with the effective thresholds (shared with the Licences page)."""
+    return sku_health(row, thresholds=t)
+
+
+def _licence(row, t, ctx, want: str) -> Finding | None:
+    if row["sku_id"] in (ctx.get("ignored_skus") or ()):
+        return None
+    h = sku_state(row, t)
+    if h.state != want or h.state == INACTIVE:
+        return None
+    return Finding(row["sku_id"], row.get("display_name") or row.get("sku_part_number"),
+                   {"assigned": int(row.get("consumed_units") or 0),
+                    "enabled": int(row.get("enabled_units") or 0), "available": h.available,
+                    "utilisation": round(h.utilisation, 4) if h.utilisation is not None else None,
+                    "reasons": list(h.reasons)})
+
+
+def eval_licence_exhausted(row, t, now, ctx):
+    return _licence(row, t, ctx, EXHAUSTED)
+
+
+def eval_licence_nearly_exhausted(row, t, now, ctx):
+    return _licence(row, t, ctx, NEARLY_EXHAUSTED)
+
+
+def eval_licence_at_risk(row, t, now, ctx):
+    return _licence(row, t, ctx, AT_RISK)
+
+
+# ---------------------------------------------------------------------------
+# Bookings
+# ---------------------------------------------------------------------------
+def eval_bookings_named_after_org(row, t, now, ctx):
+    result = check_name(row.get("display_name"), ctx.get("organisation_name"),
+                        ctx.get("acronyms") or ())
+    if not result.named_after_organisation:
+        return None
+    return Finding(row["id"], row.get("display_name"),
+                   {"matched": result.matched, "is_published": row.get("is_published")})
+
+
+# ---------------------------------------------------------------------------
+# The catalogue
+# ---------------------------------------------------------------------------
+APPS, SPS = "entra.applications", "entra.service_principals"
+ROLES, USERS, GUESTS = "entra.role_assignments", "entra.users", "entra.guests"
+
+CHECKS: tuple[Check, ...] = (
+    Check("app_credential_expired", "App credential expired", "apps", HIGH, "application",
+          "app registrations", "applications", (APPS,), "/apps", "App registrations",
+          lambda t: "Every secret and certificate of the registration has ended.",
+          "Add a new secret or certificate and update the app, or delete the registration if nothing uses it.",
+          eval_app_credential_expired),
+    Check("app_credential_expiring", "App credential expiring", "apps", MEDIUM, "application",
+          "app registrations", "applications", (APPS,), "/apps", "App registrations",
+          lambda t: f"The newest secret or certificate ends within {t.app_credential_warn_days} days.",
+          "Rotate the credential before it ends, then remove the old one.",
+          eval_app_credential_expiring, ("app_credential_warn_days",)),
+    Check("app_without_owners", "App without owners", "apps", MEDIUM, "application",
+          "app registrations", "applications", (APPS,), "/apps", "App registrations",
+          lambda t: "The app registration has no owners.",
+          "Add at least two owners who are accountable for the app.",
+          eval_app_without_owners),
+    Check("sp_tenant_wide_permission", "Service principal with tenant-wide permission", "apps", HIGH,
+          "service_principal", "service principals", "service_principals", (SPS,),
+          "/service-principals", "Service principals",
+          lambda t: "A non-Microsoft service principal holds an application permission ending in .All.",
+          "Check the app needs access to every object; prefer a narrower permission or resource-specific consent.",
+          eval_sp_tenant_wide),
+    Check("sp_write_permission", "Service principal with write permission", "apps", MEDIUM,
+          "service_principal", "service principals", "service_principals", (SPS,),
+          "/service-principals", "Service principals",
+          lambda t: "A non-Microsoft service principal holds a Write, ReadWrite or FullControl permission "
+                    "(application permission, or delegated with admin consent for everyone).",
+          "Confirm the app needs to change data; remove write permissions it doesn't use.",
+          eval_sp_write),
+    Check("sp_unused", "Unused service principal", "apps", LOW, "service_principal",
+          "service principals", "service_principals", (SPS,), "/service-principals",
+          "Service principals",
+          lambda t: f"A non-Microsoft application has not signed in for {t.app_unused_days} days.",
+          "Disable it, check nobody misses it, then delete it.",
+          eval_sp_unused, ("app_unused_days",)),
+    Check("inactive_admin", "Inactive admin", "admin_roles", HIGH, "user", "admins",
+          "admins", (ROLES, USERS), "/admin-roles", "Admin roles",
+          lambda t: f"A user holding a privileged role (active or eligible) has not signed in for "
+                    f"{t.admin_inactive_days} days, or never has.",
+          "Remove the role, or make it eligible through Privileged Identity Management.",
+          eval_inactive_admin, ("admin_inactive_days",)),
+    Check("permanent_privileged_assignment", "Permanent privileged assignment", "admin_roles", MEDIUM,
+          "role_assignment", "role assignments", "role_assignments", (ROLES,), "/admin-roles",
+          "Admin roles",
+          lambda t: "An active assignment to a privileged role has no end date.",
+          "Make the assignment eligible (just-in-time) or give it an end date.",
+          eval_permanent_privileged),
+    Check("guest_never_signed_in", "Guest never signed in", "guests", LOW, "user", "guests",
+          "guests", (USERS, GUESTS), "/guests", "Guests",
+          lambda t: f"A guest invited more than {t.guest_never_signed_in_grace_days} days ago has never "
+                    "signed in successfully.",
+          "Resend the invitation if they still need access; otherwise remove the guest.",
+          eval_guest_never_signed_in, ("guest_never_signed_in_grace_days",)),
+    Check("guest_inactive", "Inactive guest", "guests", MEDIUM, "user", "guests", "guests",
+          (USERS, GUESTS), "/guests", "Guests",
+          lambda t: f"A guest's last successful sign-in was {t.guest_stale_days} days ago or more.",
+          "Ask the sponsor whether access is still needed, or remove the guest (an access review can do this).",
+          eval_guest_inactive, ("guest_stale_days",)),
+    Check("guest_without_sponsor", "Guest without sponsor", "guests", LOW, "user", "guests",
+          "guests", (GUESTS,), "/guests", "Guests",
+          lambda t: "A guest has no sponsor.",
+          "Add a sponsor who is accountable for the guest's access.",
+          eval_guest_without_sponsor),
+    Check("group_without_owners", "Group without owners", "groups", HIGH, "group", "groups",
+          "groups", ("entra.groups",), "/groups", "Groups",
+          lambda t: "A Microsoft 365 or security group has no owners.",
+          "Add at least two owners.",
+          eval_group_without_owners),
+    Check("group_single_owner", "Group with a single owner", "groups", LOW, "group", "groups",
+          "groups", ("entra.groups",), "/groups", "Groups",
+          lambda t: "A Microsoft 365 or security group has exactly one owner.",
+          "Add a second owner so the group isn't orphaned when that person leaves.",
+          eval_group_single_owner),
+    Check("group_with_guests", "Group with guests", "groups", LOW, "group", "groups", "groups",
+          ("entra.groups",), "/groups", "Groups",
+          lambda t: "A group has one or more guest members.",
+          "Check the guests still need to be members and that the group holds nothing they shouldn't see.",
+          eval_group_with_guests),
+    Check("device_stale", "Stale device", "devices", LOW, "device", "devices", "devices",
+          ("entra.devices",), "/devices", "Devices",
+          lambda t: f"A device has not signed in for {t.device_active_days} days.",
+          "Disable the device object, then delete it after a grace period.",
+          eval_device_stale, ("device_active_days",)),
+    Check("licence_exhausted", "Licence exhausted", "licences", HIGH, "licence_sku", "licences",
+          "licence_skus", ("licences.skus",), "/licences", "Licences",
+          lambda t: "Every enabled unit is assigned (or more are assigned than enabled).",
+          "Buy more licences or reclaim unused ones before the next joiner needs one.",
+          eval_licence_exhausted),
+    Check("licence_nearly_exhausted", "Licence nearly exhausted", "licences", MEDIUM, "licence_sku",
+          "licences", "licence_skus", ("licences.skus",), "/licences", "Licences",
+          lambda t: f"{t.licence_nearly_exhausted_percent}% or more of the enabled units are assigned, or "
+                    f"{t.licence_nearly_exhausted_seats_left} or fewer are left (once half are assigned).",
+          "Plan a purchase or reclaim licences from leavers and inactive users.",
+          eval_licence_nearly_exhausted,
+          ("licence_nearly_exhausted_percent", "licence_nearly_exhausted_seats_left")),
+    Check("licence_at_risk", "Licence at risk", "licences", LOW, "licence_sku", "licences",
+          "licence_skus", ("licences.skus",), "/licences", "Licences",
+          lambda t: f"{t.licence_at_risk_percent}% or more of the enabled units are assigned, "
+                    f"{t.licence_at_risk_seats_left} or fewer are left, or units are suspended, "
+                    "in warning or locked out.",
+          "Check the subscription's renewal and the seats left.",
+          eval_licence_at_risk, ("licence_at_risk_percent", "licence_at_risk_seats_left")),
+    Check("bookings_named_after_organisation", "Bookings calendar named after the organisation",
+          "bookings", LOW, "bookings_business", "Bookings calendars", "bookings",
+          ("bookings.businesses",), "/bookings", "Bookings",
+          lambda t: "The calendar's name contains the organisation's name or a configured acronym.",
+          "Rename the calendar after the service it offers, so people can tell calendars apart.",
+          eval_bookings_named_after_org),
+)
+CHECKS_BY_ID = {c.id: c for c in CHECKS}
+
+
+def run_check(
+    check: Check, rows: Iterable[Mapping[str, Any]], t: Thresholds, now: datetime,
+    ctx: Mapping[str, Any] | None = None,
+) -> list[Finding]:
+    """Every finding of one check over ``rows`` (sorted by name, then ID)."""
+    ctx = ctx or {}
+    out = [f for f in (check.evaluate(r, t, now, ctx) for r in rows) if f is not None]
+    out.sort(key=lambda f: ((f.object_name or "").lower(), f.object_id))
+    return out
+
+
+def severity_of(check: Check, finding: Finding) -> str:
+    return finding.severity or check.severity
+
+
+def check_view(check: Check, t: Thresholds) -> dict[str, Any]:
+    """The catalogue part of a check, as the API returns it."""
+    return {
+        "id": check.id, "title": check.title, "category": check.category,
+        "category_label": CATEGORY_LABELS[check.category], "severity": check.severity,
+        "object_type": check.object_type, "object_label": check.object_label,
+        "rule": check.rule(t), "suggestion": check.suggestion,
+        "destination": {"path": check.destination, "label": check.destination_label},
+        "thresholds": list(check.thresholds), "collectors": list(check.collectors),
+        "phase": check.phase,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Row builders: joined rows for the checks that need more than one table.
+# Pure, so the derive step and the demo data build them the same way.
+# ---------------------------------------------------------------------------
+def sp_rows(
+    sps: Iterable[Mapping[str, Any]],
+    app_roles: Iterable[Mapping[str, Any]],
+    delegated_grants: Iterable[Mapping[str, Any]],
+    last_sign_ins: Mapping[str, Any],
+) -> list[dict[str, Any]]:
+    """Service principals with ``app_roles`` = [(name, is_all, is_write)], the
+    write scopes of their tenant-wide delegated grants and their last sign-in
+    (``last_sign_ins``: appId → datetime)."""
+    roles: dict[str, list[tuple[str, bool, bool]]] = {}
+    for r in app_roles:
+        if r.get("deleted_at") is not None:
+            continue
+        name = r.get("permission_name") or r.get("app_role_id") or "Unnamed permission"
+        roles.setdefault(r["principal_id"], []).append(
+            (name, bool(r.get("is_all")), bool(r.get("is_write"))))
+    writes: dict[str, list[str]] = {}
+    from shared.app_risk import permission_risk, split_scopes
+
+    for g in delegated_grants:
+        if g.get("deleted_at") is not None or g.get("consent_type") != "AllPrincipals":
+            continue
+        names = [s for s in split_scopes(g.get("scope")) if permission_risk(s)[1]]
+        if names:
+            writes.setdefault(g["client_id"], []).extend(names)
+    out = []
+    for sp in sps:
+        if sp.get("deleted_at") is not None:
+            continue
+        out.append({**sp, "app_roles": roles.get(sp["id"], []),
+                    "delegated_write": writes.get(sp["id"], []),
+                    "last_sign_in_date_time": last_sign_ins.get(sp.get("app_id"))})
+    return out
+
+
+def assignment_rows(
+    assignments: Iterable[Mapping[str, Any]], definitions: Iterable[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Current role assignments with their role's name and privilege flag."""
+    defs = {d["id"]: d for d in definitions if d.get("deleted_at") is None}
+    out = []
+    for a in assignments:
+        if a.get("deleted_at") is not None:
+            continue
+        d = defs.get(a.get("role_definition_id")) or {}
+        out.append({**a, "role_name": d.get("display_name"), "is_privileged": d.get("is_privileged")})
+    return out
+
+
+def admin_rows(
+    assignments: Iterable[Mapping[str, Any]],
+    definitions: Iterable[Mapping[str, Any]],
+    users: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Users holding a role (directly), each with ``roles`` = [(role name, kind, privileged)].
+
+    A holder missing from ``users`` gets no sign-in data, so ``admin_activity``
+    calls them ``unknown`` and they are not flagged.
+    """
+    held: dict[str, list[tuple[str | None, str, Any]]] = {}
+    for a in assignment_rows(assignments, definitions):
+        if a.get("principal_type") != "user":
+            continue
+        held.setdefault(a["principal_id"], []).append(
+            (a.get("role_name"), a.get("kind"), a.get("is_privileged")))
+    out = []
+    for uid, roles in held.items():
+        u = users.get(uid)
+        if u is None or u.get("deleted_at") is not None:
+            continue
+        out.append({**u, "id": uid, "roles": roles})
+    return out
+
+
+def guest_rows(
+    users: Iterable[Mapping[str, Any]], guests: Mapping[str, Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Current guests (``users.user_type = Guest``) with their ``guests`` columns."""
+    out = []
+    for u in users:
+        if u.get("user_type") != "Guest" or u.get("deleted_at") is not None:
+            continue
+        g = guests.get(u["id"]) or {}
+        out.append({**u, "domain": g.get("domain"), "sponsor_count": g.get("sponsor_count")})
+    return out

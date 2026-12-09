@@ -17,6 +17,8 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption as require_audience
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.group_models import Group, GroupOwner
 from shared.models import CollectorRun, CollectorState
@@ -165,6 +167,7 @@ async def list_groups(
     visibility: str | None = Query(None, max_length=40),
     no_owners: bool = False,
     has_guests: bool = False,
+    concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
     dir: Literal["asc", "desc"] = "asc",  # noqa: A002
     page: int = Query(1, ge=1),
@@ -189,6 +192,8 @@ async def list_groups(
         conds.append(_no_owners())
     if has_guests:
         conds.append(Group.guest_count > 0)
+    if concern:
+        conds.append(Group.id.in_(concern_ids(concern)))
 
     total = int(await session.scalar(select(func.count()).select_from(Group).where(*conds)) or 0)
     col = _SORT_COLUMNS[sort]

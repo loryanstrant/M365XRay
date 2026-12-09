@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import ChartCard from "../components/ChartCard";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -164,6 +165,7 @@ const PAGE_SIZE = 50;
 
 export default function AdminRolesPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -196,13 +198,14 @@ export default function AdminRolesPage() {
     const t = setTimeout(() => setFilters((f) => (f.q === query ? f : { ...f, q: query })), 300);
     return () => clearTimeout(t);
   }, [query]);
-  useEffect(() => setPage(1), [filters, sort]);
+  useEffect(() => setPage(1), [filters, sort, concern]);
 
   useEffect(() => {
     if (!summary || summary.totals.assignments === 0) return;
     let live = true;
     const params = new URLSearchParams();
     (Object.keys(filters) as (keyof Filters)[]).forEach((k) => filters[k] && params.set(k, filters[k]));
+    if (concern) params.set("concern", concern);
     params.set("sort", sort.key);
     params.set("order", sort.dir);
     params.set("page", String(page));
@@ -217,7 +220,7 @@ export default function AdminRolesPage() {
     return () => {
       live = false;
     };
-  }, [summary, filters, sort, page]);
+  }, [summary, filters, sort, page, concern]);
 
   const total = summary?.totals.assignments ?? 0;
   const fresh = summary?.freshness;
@@ -306,6 +309,8 @@ export default function AdminRolesPage() {
           users, groups and service principals.
         </p>
       </div>
+
+      <ConcernFilterBanner />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>
