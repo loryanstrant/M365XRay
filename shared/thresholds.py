@@ -17,3 +17,8 @@ DEVICE_STALE_DAYS = 365
 GUEST_ACTIVE_DAYS = 90
 #: Older than ``GUEST_ACTIVE_DAYS`` but newer than this is **Inactive**; older is **Stale**.
 GUEST_STALE_DAYS = 365
+
+# --- Admin roles (entra.role_assignments, issue #24) -----------------------
+#: An admin (a user holding a role) whose last sign-in is older than this, or who has
+#: never signed in, is listed as **inactive**.
+ADMIN_INACTIVE_DAYS = 90

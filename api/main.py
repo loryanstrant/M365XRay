@@ -171,6 +171,9 @@ def _register_routers() -> None:
     # The adoption list routes first, so /summary is never read as a path parameter.
     app.include_router(guests.router)
     app.include_router(guests.person_router)
+    from api.routers import admin_roles  # issue #24: /admin/roles (the page is /admin-roles)
+
+    app.include_router(admin_roles.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except
