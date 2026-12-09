@@ -185,7 +185,7 @@ async def _owner_names(
         .order_by(model.display_name.asc().nulls_last(), model.owner_id))).all()
     known = set((await session.scalars(
         select(User.id).where(User.id.in_({r.owner_id for r in rows}), User.deleted_at.is_(None))
-    ).all())) if rows else set()
+    )).all()) if rows else set()
     out: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         out.setdefault(getattr(r, key), []).append({
