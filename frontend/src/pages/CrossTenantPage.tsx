@@ -184,12 +184,11 @@ export default function CrossTenantPage() {
               {partnerName(r)}
             </span>
             <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-              {r.default_domain_name ?? r.tenant_id}
+              {[r.default_domain_name ?? r.tenant_id, partnerType(r) !== "Partner" ? partnerType(r) : null].filter(Boolean).join(" · ")}
             </span>
           </span>
         ),
       },
-      { key: "type", header: "Type", accessor: (r) => partnerType(r), filter: "select" },
       {
         key: "status",
         header: "Status",

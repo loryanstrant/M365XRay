@@ -919,3 +919,24 @@ Power BI; activity and personal views (1.0.0); later features.
 
 **Suite heading renamed** to "Part of a suite of Microsoft 365 reporting tools" so a non-Copilot
 tool belongs; sibling repos follow in their own issues.
+
+## 2026-12-09 - `entra.cross_tenant` (#28)
+
+**Verified on Microsoft Learn.** List partners (`GET /policies/crossTenantAccessPolicy/partners`,
+v1.0): application permission `Policy.Read.All` (least privileged), `$select`/`$expand` supported.
+`findTenantInformationByTenantId`: `CrossTenantInformation.ReadBasic.All`, no Entra role, returns
+`displayName`, `defaultDomainName`, `federationBrandName`. The default policy is read from
+`/policies/crossTenantAccessPolicy/default` (added to the plan's endpoint list). Partner properties
+that are `null` inherit the default, so the page shows three states: inherits, matches, differs.
+
+**Live probe (read-only) could not confirm response shapes.** The test tenant's app registration
+has neither `Policy.Read.All` nor `CrossTenantInformation.ReadBasic.All` granted yet: all three
+policy calls returned 403. Shapes follow Learn and synthetic payloads; the maintainer must grant
+both permissions and re-run before the page is trusted. Both were already in the catalogue.
+
+**Names are cached.** A partner is looked up again only if never resolved, errored, or older than
+30 days; a tenant Graph cannot find (404) is kept as `not_found`. *Lesson: a steady-state run
+should make two policy calls and no per-tenant calls.*
+
+**Demo default row is `demo-default`** (the real one is `default`), so demo data can be cleared
+without touching a collected policy; the API prefers the real row.

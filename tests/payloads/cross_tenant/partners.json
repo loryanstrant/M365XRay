@@ -1,0 +1,13 @@
+{
+  "value": [
+    {"tenantId": "AAAAAAAA-0000-0000-0000-000000000001", "isInMultiTenantOrganization": false,
+     "inboundTrust": {"isMfaAccepted": true, "isCompliantDeviceAccepted": false, "isHybridAzureADJoinedDeviceAccepted": null},
+     "automaticUserConsentSettings": {"inboundAllowed": true, "outboundAllowed": null},
+     "b2bCollaborationInbound": null, "b2bCollaborationOutbound": null, "b2bDirectConnectOutbound": null,
+     "b2bDirectConnectInbound": {"usersAndGroups": {"accessType": "allowed", "targets": [{"target": "AllUsers", "targetType": "user"}]}, "applications": {"accessType": "allowed", "targets": [{"target": "Office365", "targetType": "application"}]}}},
+    {"tenantId": "aaaaaaaa-0000-0000-0000-000000000002", "isInMultiTenantOrganization": true, "isServiceProvider": false,
+     "inboundTrust": null, "automaticUserConsentSettings": null,
+     "b2bCollaborationInbound": null, "b2bCollaborationOutbound": null, "b2bDirectConnectOutbound": null, "b2bDirectConnectInbound": null},
+    {"tenantId": "aaaaaaaa-0000-0000-0000-000000000003"}
+  ]
+}

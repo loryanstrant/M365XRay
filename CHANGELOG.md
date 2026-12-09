@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the `entra.cross_tenant` collector and the **Cross-tenant** page (#28, admin only). It reads
+  the default cross-tenant access policy and every partner configuration, resolves partner tenant
+  names with `findTenantInformationByTenantId` (batched, cached 30 days), and stores the B2B
+  collaboration and direct connect settings, inbound trust (MFA, compliant and hybrid-joined
+  devices) and automatic redemption. The page compares each partner with the default
+  (inherits, matches, differs) as shape plus word. Needs `Policy.Read.All` and
+  `CrossTenantInformation.ReadBasic.All` (already in the permissions catalogue, setup script and
+  setup guide). API: `GET /inventory/cross-tenant` (admin). Migration 0019.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,
