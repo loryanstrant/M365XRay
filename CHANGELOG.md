@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-10
+
 - Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible
   sections and, for teams, adds Team settings (with archived state), Channels (membership type, files
   site), Shared channels and external members, and (admins) Installed apps and RSC grants linking to
