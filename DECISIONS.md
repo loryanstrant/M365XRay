@@ -1119,3 +1119,22 @@ read the same value, or the filtered list and the count disagree.*
   `Group.Read.All` granted.
 - **Not collected:** `isSubscribedByMail`, `unseenCount` (per signed-in user, meaningless app-only) and
   `accessType`.
+## Planner plans and task counting (#36, 9 Dec 2026)
+
+- **Application permission `Tasks.Read.All`** covers list plans, list buckets and list tasks (Learn,
+  v1.0) and a live probe confirmed the tenant's app holds it and all three return 200 app-only.
+  Already in the phase 3 permission list, so no setup change.
+- **Task counts by reading the list.** Learn documents no `$count`, `$top` or `$orderby` for Planner
+  tasks, and the probe showed `@odata.count` is only the size of the returned page, so a total or a
+  newest-task date can't be had cheaper. The cost is bounded instead: plan lists for Microsoft 365
+  groups only, through `$batch`, 100 groups per checkpointed page; buckets and tasks only for the
+  minority of groups that have plans (6 of 100 sampled had any); `$select` keeps a task to about
+  100 bytes; a task list is followed at most 50 pages, beyond which the plan is flagged
+  `tasks_truncated` and its count is a lower bound (Planner caps a plan at 11,000 tasks, so this is
+  rare). Weekly default schedule.
+- **Open task** = `percentComplete` below 100 (or missing). "Quiet" plan = newest task older than 90
+  days, matching the Active threshold in the group activity state.
+- **Removed plans** are swept after a complete run like any tracked table; an incomplete run keeps
+  them.
+- **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
+  section follows the Group page's own audience.

@@ -1,0 +1,11 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#planner/plans",
+  "value": [
+    {"@odata.etag": "W/\"JzEtUGxhbkBAQEBAQEBAQEBAQEBAQEAn\"", "id": "plan-0000000000000000000000001",
+     "title": "Launch checklist", "createdDateTime": "2026-01-10T09:00:00Z",
+     "owner": "aaaaaaaa-0000-4000-8000-000000000001",
+     "container": {"type": "group", "containerId": "aaaaaaaa-0000-4000-8000-000000000001"}},
+    {"id": "plan-0000000000000000000000002", "title": "Backlog", "createdDateTime": "2026-02-01T09:00:00.123Z",
+     "owner": "aaaaaaaa-0000-4000-8000-000000000001"}
+  ]
+}
