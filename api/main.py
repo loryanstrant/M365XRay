@@ -177,6 +177,10 @@ def _register_routers() -> None:
     from api.routers import planner  # issue #36: /inventory/planner (never /planner, a SPA route)
 
     app.include_router(planner.router)
+    from api.routers import teams as teams_routes  # issues #33, #34: /inventory/teams, /inventory/shared-channels
+
+    app.include_router(teams_routes.router)
+    app.include_router(teams_routes.shared_router)
     from api.routers import cross_tenant  # issue #28: /inventory/cross-tenant (admin)
 
     app.include_router(cross_tenant.router)
@@ -191,6 +195,9 @@ def _register_routers() -> None:
     from api.routers import concerns as concerns_routes  # issue #29: /admin/concerns, /admin/thresholds
 
     app.include_router(concerns_routes.router)
+    from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
+
+    app.include_router(teams_apps_routes.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

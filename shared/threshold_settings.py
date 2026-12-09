@@ -28,6 +28,7 @@ class Thresholds:
     guest_stale_days: int
     device_active_days: int
     device_stale_days: int
+    shared_channel_external_members: int
     licence_at_risk_percent: int
     licence_nearly_exhausted_percent: int
     licence_at_risk_seats_left: int

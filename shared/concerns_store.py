@@ -33,6 +33,8 @@ from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.role_models import RoleAssignment, RoleDefinition
+from shared.team_models import Channel, SharedChannelMember, Team
+from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
 from shared.thresholds import CONCERNS_MAX_PER_CHECK
 from shared.user_models import User
@@ -165,6 +167,23 @@ async def _source_groups(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
         yield b
 
 
+async def _source_shared_channels(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    hosted = (Channel.membership_type == "shared", Channel.is_incoming.is_(False))
+    async for chans in _batched(session, Channel, ("team_id", "id", "display_name", "membership_type",
+                                                   "is_incoming"), *hosted, key="id"):
+        # Channel IDs repeat only across teams; a batch is keyed on id, members on (team, channel).
+        ids = [c["id"] for c in chans]
+        members = (await session.execute(
+            select(SharedChannelMember.team_id, SharedChannelMember.channel_id,
+                   SharedChannelMember.tenant_id, SharedChannelMember.is_external)
+            .where(SharedChannelMember.deleted_at.is_(None), SharedChannelMember.channel_id.in_(ids)))).all()
+        names = dict((await session.execute(
+            select(Team.id, Team.display_name).where(Team.id.in_({c["team_id"] for c in chans})))).all())
+        yield C.shared_channel_rows(
+            chans, [dict(team_id=m[0], channel_id=m[1], tenant_id=m[2], is_external=m[3]) for m in members],
+            names)
+
+
 async def _source_devices(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
     async for b in _batched(session, Device, _DEVICE_COLS):
         yield b
@@ -184,6 +203,19 @@ async def _source_bookings(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
     yield await _all(session, BookingBusiness, ("id", "display_name", "is_published"))
 
 
+async def _source_teams_apps(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    apps = await _all(session, TeamsApp, ("id", "display_name", "distribution_method", "azure_ad_app_id"))
+    catalogue = {a["id"] for a in apps}
+    installs = await _all(session, TeamInstalledApp,
+                          ("team_id", "installation_id", "teams_app_id", "display_name", "azure_ad_app_id"),
+                          TeamInstalledApp.distribution_method == "sideloaded", key="installation_id")
+    sideloaded = [i for i in installs if i["teams_app_id"] not in catalogue]
+    grants = await _all(session, TeamPermissionGrant,
+                        ("id", "team_id", "client_app_id", "permission", "is_write"),
+                        TeamPermissionGrant.is_write.is_(True))
+    yield C.teams_app_rows(apps, sideloaded, grants)
+
+
 SOURCES = {
     "applications": _source_applications,
     "service_principals": _source_service_principals,
@@ -191,9 +223,11 @@ SOURCES = {
     "admins": _source_admins,
     "guests": _source_guests,
     "groups": _source_groups,
+    "shared_channels": _source_shared_channels,
     "devices": _source_devices,
     "licence_skus": _source_licence_skus,
     "bookings": _source_bookings,
+    "teams_apps": _source_teams_apps,
 }
 
 
@@ -210,7 +244,7 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "applications": Application, "service_principals": ServicePrincipal,
         "role_assignments": RoleAssignment, "admins": RoleAssignment, "guests": Guest,
         "groups": Group, "devices": Device, "licence_skus": LicenceSku,
-        "bookings": BookingBusiness,
+        "bookings": BookingBusiness, "shared_channels": Channel, "teams_apps": TeamInstalledApp,
     }[source]
     return await session.scalar(select(func.count()).select_from(
         select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0

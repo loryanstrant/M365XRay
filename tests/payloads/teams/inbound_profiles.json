@@ -1,0 +1,16 @@
+{
+  "value": [
+    {
+      "userId": "bbbbbbbb-0000-0000-0000-000000000001",
+      "userPrincipalName": "bob@fabrikam.example",
+      "displayName": "Bob",
+      "homeTenantId": "99999999-aaaa-bbbb-cccc-000000000001"
+    },
+    {
+      "userId": "bbbbbbbb-0000-0000-0000-000000000002",
+      "userPrincipalName": "al@northwind.example",
+      "displayName": "Al",
+      "homeTenantId": "99999999-aaaa-bbbb-cccc-000000000002"
+    }
+  ]
+}

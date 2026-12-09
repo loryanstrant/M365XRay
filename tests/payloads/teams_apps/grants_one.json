@@ -1,0 +1,29 @@
+{
+  "value": [
+    {
+      "id": "g1",
+      "clientAppId": "aaaa0000-0000-4000-8000-000000000001",
+      "resourceAppId": "00000003-0000-0000-c000-000000000000",
+      "clientId": "bbbb0000-0000-4000-8000-000000000001",
+      "permissionType": "Application",
+      "permission": "ChannelMessage.Send.Group"
+    },
+    {
+      "id": "g2",
+      "clientAppId": "aaaa0000-0000-4000-8000-000000000001",
+      "resourceAppId": "00000003-0000-0000-c000-000000000000",
+      "clientId": "bbbb0000-0000-4000-8000-000000000001",
+      "permissionType": "Application",
+      "permission": "TeamMember.Read.Group"
+    },
+    {
+      "id": "g2",
+      "clientAppId": "aaaa0000-0000-4000-8000-000000000001",
+      "permissionType": "Application",
+      "permission": "TeamMember.Read.Group"
+    },
+    {
+      "permission": "No id"
+    }
+  ]
+}

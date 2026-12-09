@@ -1,0 +1,32 @@
+{
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.aadUserConversationMember",
+      "id": "m1",
+      "roles": [
+        "owner"
+      ],
+      "displayName": "Adele Vance",
+      "userId": "aaaaaaaa-0000-0000-0000-000000000001",
+      "email": "adele@contoso.com",
+      "tenantId": "11111111-2222-3333-4444-555555555555"
+    },
+    {
+      "@odata.type": "#microsoft.graph.aadUserConversationMember",
+      "id": "m2",
+      "roles": [],
+      "displayName": "Pat Partner",
+      "userId": "aaaaaaaa-0000-0000-0000-000000000002",
+      "email": "pat@fabrikam.example",
+      "tenantId": "99999999-aaaa-bbbb-cccc-000000000001"
+    },
+    {
+      "@odata.type": "#microsoft.graph.aadUserConversationMember",
+      "id": "m3",
+      "roles": [],
+      "displayName": "Sam Same",
+      "userId": "aaaaaaaa-0000-0000-0000-000000000003",
+      "email": "sam@contoso.com"
+    }
+  ]
+}

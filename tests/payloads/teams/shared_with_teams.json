@@ -1,0 +1,18 @@
+{
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.sharedWithChannelTeamInfo",
+      "id": "11111111-0000-0000-0000-0000000000a1",
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "displayName": "Contoso Marketing",
+      "isHostTeam": true
+    },
+    {
+      "@odata.type": "#microsoft.graph.sharedWithChannelTeamInfo",
+      "id": "11111111-0000-0000-0000-0000000000a2",
+      "tenantId": "99999999-aaaa-bbbb-cccc-000000000001",
+      "displayName": "Fabrikam team",
+      "isHostTeam": false
+    }
+  ]
+}

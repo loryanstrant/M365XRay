@@ -65,6 +65,8 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Groups & Teams", to: "/groups", audience: "adoption" },
       { label: "Planner", to: "/planner", audience: "adoption" },
+      { label: "Shared channels", to: "/shared-channels", audience: "adoption" },
+      { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin" },
       { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
       { label: "Bookings", to: "/bookings", audience: "adoption" },
       { label: "Power Platform", to: "/power-platform", audience: "adoption" },

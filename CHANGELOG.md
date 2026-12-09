@@ -10,6 +10,19 @@
   (`groups/{id}/sites/root`), through `$batch`, incremental and checkpointed. The Group page gets a
   **Settings** card with a link to the site. The settings need `Group.Read.All` itself (the live probe
   refused `Directory.Read.All`). Migration 0023 and demo data. No new Graph permission.
+- Teams and channels (#33): collectors `teams.teams` and `teams.channels` read every team's settings
+  and archived state and every channel (standard, private, shared, and channels other tenants share
+  with you), with the SharePoint folder of private and shared channels. Read API under
+  `/inventory/teams` (list, and one team with its channels and sharing). Migration 0024, demo data.
+- Shared channels (#34): collectors `teams.shared_channels` and `teams.external_tenants`, the
+  **Shared channels** page (channels, partner tenants, internal against external members, B2B
+  direct connect profile sharing) and the concern **Shared channel with external members** (editable
+  threshold, Settings). API `/inventory/shared-channels`. Migration 0025, demo data. New Graph
+  permission requirement: none beyond the catalogue (`Team.ReadBasic.All`, `TeamSettings.Read.All`,
+  `Channel.ReadBasic.All`, `Files.Read.All`, `ChannelMember.Read.All`,
+  `CrossTenantUserProfileSharing.Read.All`); `Directory.Read.All` now also satisfies the two Team
+  permissions.
+
 
 - Settings, Schedule and data: each card now collapses, with a summary line beside the title (for
   example "12 thresholds, 2 changed"). Collection schedule starts open; History retention, Licences
@@ -31,6 +44,16 @@
 - Drop OneNote (#37): Graph's OneNote API no longer supports app-only access and the groups activity
   report has no OneNote signal. Recorded in `DECISIONS.md` and the plan.
 
+- Add the Teams app collectors and the **Teams apps and permissions** page (#35, admin only):
+  `teams.apps_catalogue` (the Teams app catalogue: publisher, version, the Entra app behind each
+  app, the resource-specific consent (RSC) it asks for) and `teams.installed_apps` (per-team installs
+  via `$batch`, install counts for every app, and the RSC each app holds in each team). The page
+  lists apps (store, your organisation, sideloaded) with install counts and RSC asked / granted, links
+  to App 360 when an Entra app matches, and lists RSC grants per app and permission. New concern
+  **Teams app that can change team content** (high for organisation and sideloaded apps). API under
+  `/inventory/teams-apps`. Per-user installed apps are not collected (see DECISIONS). Migration 0026,
+  demo data. No new Graph permission (`TeamsAppInstallation.Read.All` is accepted for
+  `ReadForTeam.All`).
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.

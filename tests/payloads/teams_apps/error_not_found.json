@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "NotFound",
+    "message": "Team not found."
+  }
+}

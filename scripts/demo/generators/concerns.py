@@ -57,11 +57,21 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
         "admins": (C.admin_rows(assignments, defs, {u["id"]: u for u in users}), {}),
         "guests": (C.guest_rows(users, guests), {}),
         "groups": (_current(_rows(ctx, "groups")), {}),
+        "shared_channels": (C.shared_channel_rows(
+            _current(_rows(ctx, "channels")), _current(_rows(ctx, "shared_channel_members")),
+            {t["id"]: t.get("display_name") for t in _rows(ctx, "teams")}), {}),
         "devices": (_current(_rows(ctx, "devices")), {}),
         "licence_skus": (_current(_rows(ctx, "licence_skus")),
                          {"ignored_skus": {i["sku_id"] for i in _rows(ctx, "licence_sku_ignores")}}),
         "bookings": (_current(_rows(ctx, "bookings_businesses")),
                      {"organisation_name": org, "acronyms": []}),
+        "teams_apps": (
+            C.teams_app_rows(
+                _rows(ctx, "teams_apps"),
+                [i for i in _current(_rows(ctx, "team_installed_apps"))
+                 if i.get("distribution_method") == "sideloaded"
+                 and i["teams_app_id"] not in {a["id"] for a in _rows(ctx, "teams_apps")}],
+                _current(_rows(ctx, "team_permission_grants"))), {}),
     }
     out: list[tuple[C.Check, C.Finding]] = []
     for check in C.CHECKS:
