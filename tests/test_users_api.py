@@ -311,6 +311,48 @@ async def test_user_detail_lists_owned_groups(client):
     assert r.json()["owned_groups"] == []
 
 
+async def test_user_devices_are_admin_only_and_scoped(client):
+    """Issue #89: devices on the User page. Admin-only like the Devices page, even for
+    the user's own page and for adoption; soft-deleted devices and links are hidden."""
+    from shared.device_models import Device, DeviceOwner
+    from shared.models import AppUser
+    from shared.security import hash_password
+
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(AppUser(username="admin", password_hash=hash_password("pw"), role="admin"))
+        for n, name in ((1, "LT-B"), (2, "LT-A"), (3, "LT-GONE")):
+            s.add(Device(id=f"dddddddd-0000-4000-8000-{n:012d}", display_name=name,
+                         operating_system="Windows", is_managed=True,
+                         approximate_last_sign_in_date_time=NOW - timedelta(days=2),
+                         deleted_at=NOW if n == 3 else None,
+                         first_seen_run_id=1, last_seen_run_id=1))
+        await s.flush()
+        for n, rel in ((1, "owner"), (1, "user"), (2, "user"), (3, "owner")):
+            s.add(DeviceOwner(device_id=f"dddddddd-0000-4000-8000-{n:012d}", user_id=STAFF,
+                              relationship=rel, principal_type="user",
+                              first_seen_run_id=1, last_seen_run_id=1))
+        await s.commit()
+    r = await client.post("/auth/login", json={"username": "admin", "password": "pw"})
+    admin = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    path = f"/inventory/users/{STAFF}/devices"
+    assert (await client.get(path)).status_code == 401
+    assert (await client.get(path, headers=ADOPTION)).status_code == 403
+    assert (await client.get(path, headers=_as(STAFF))).status_code == 403
+    r = await client.get(path, headers=admin)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["total"] == 2
+    assert [d["display_name"] for d in body["items"]] == ["LT-A", "LT-B"]
+    assert body["items"][1]["relationships"] == ["owner", "user"]
+    assert body["items"][0]["state"] == "active"
+    assert (await client.get(f"/inventory/users/{CEO}/devices", headers=admin)).json()["items"] == []
+    assert (await client.get("/inventory/users/nope/devices", headers=admin)).status_code == 404
+    # The detail response doesn't carry devices for the adoption role.
+    assert "devices" not in (await client.get(f"/inventory/users/{STAFF}", headers=ADOPTION)).json()
+
+
 async def test_list_default_order_and_sort_keys(client):
     await _seed()
 

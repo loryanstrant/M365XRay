@@ -991,6 +991,16 @@ Power BI; activity and personal views (1.0.0); later features.
 **Suite heading renamed** to "Part of a suite of Microsoft 365 reporting tools" so a non-Copilot
 tool belongs; sibling repos follow in their own issues.
 
+## 2026-12-09 — Devices on the User page are admin-only (#89)
+
+The Devices page is admin-only and the User page is open to adoption, so devices on the User page
+come from a separate route, `GET /inventory/users/{id}/devices`, gated by `require_admin` on the
+server (plus the usual person-scope check). The user detail response carries no device data, and
+the front end only asks, and shows the section, for admins. Adoption and the person themselves get
+403. Device inventory is therefore no more visible through a user than through the Devices page.
+Device links go to `/devices?q=<name>` because the Devices page has no device detail view yet.
+The Recent changes table defaults to newest first rather than A to Z: a change log is read by time.
+*Lesson: a related-object section must inherit the access of the page it links to.*
 ## 2026-12-09 - `entra.cross_tenant` (#28)
 
 **Verified on Microsoft Learn.** List partners (`GET /policies/crossTenantAccessPolicy/partners`,

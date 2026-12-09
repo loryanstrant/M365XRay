@@ -29,10 +29,12 @@ from api.auth import (
     Roles,
     get_roles,
     require_adoption,
+    require_admin,
     get_current_user,
     require_person_in_scope,
 )
 from shared.db import Base, SessionLocal, get_session
+from shared.device_models import Device, DeviceOwner
 from shared.group_models import Group, GroupOwner
 from shared.history import changes_for_object
 from shared.models import CollectorRun, CollectorState
@@ -607,6 +609,58 @@ async def get_user(
 def _change(c) -> dict[str, Any]:
     return {"run_id": c.run_id, "change": c.change, "field": c.field, "old": c.old,
             "new": c.new, "recorded_at": _iso(c.recorded_at)}
+
+
+async def devices_for(session: AsyncSession, user_id: str) -> list[dict[str, Any]]:
+    """Current devices this user is a registered owner and/or registered user of, by name."""
+    from api.routers.devices import device_state
+
+    now = datetime.now(timezone.utc)
+    links = (await session.execute(
+        select(Device, DeviceOwner.relationship)
+        .join(DeviceOwner, DeviceOwner.device_id == Device.id)
+        .where(DeviceOwner.user_id == user_id, DeviceOwner.deleted_at.is_(None),
+               Device.deleted_at.is_(None))
+        .order_by(Device.display_name.asc().nulls_last(), Device.id)
+        .limit(1000)
+    )).all()
+    out: dict[str, dict[str, Any]] = {}
+    for d, rel in links:
+        row = out.get(d.id)
+        if row is None:
+            row = out[d.id] = {
+                "id": d.id,
+                "display_name": d.display_name,
+                "operating_system": d.operating_system,
+                "operating_system_version": d.operating_system_version,
+                "trust_type": d.trust_type,
+                "is_managed": d.is_managed,
+                "is_compliant": d.is_compliant,
+                "last_sign_in": _iso(d.approximate_last_sign_in_date_time),
+                "state": device_state(d.approximate_last_sign_in_date_time, now),
+                "relationships": [],
+            }
+        if rel not in row["relationships"]:
+            row["relationships"].append(rel)
+    for row in out.values():
+        row["relationships"].sort(key=lambda r: r != "owner")  # owner first
+    return list(out.values())
+
+
+@person_router.get("/{user_id}/devices")
+async def get_user_devices(
+    user_id: str,
+    user: CurrentUser = Depends(get_current_user),
+    roles: Roles = Depends(get_roles),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Devices the user is registered owner or user of. **Admin only**, like the Devices
+    page the rows link to (``docs/plan/insights.md`` -> Page access): the adoption role can
+    open a User page but doesn't get device inventory through it."""
+    await require_admin(user, roles)
+    u = await _scoped_user(user_id, user, roles, session)
+    items = await devices_for(session, u.id)
+    return {"items": items, "total": len(items)}
 
 
 @person_router.get("/{user_id}/manager")

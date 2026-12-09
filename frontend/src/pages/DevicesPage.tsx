@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type {
   DevicePage,
@@ -47,11 +47,11 @@ const TRUST: Record<string, string> = {
 /** Graph's operatingSystem values, where they read oddly. */
 const OS_LABEL: Record<string, string> = { MacMDM: "macOS" };
 
-const osLabel = (os: string | null) => (os ? OS_LABEL[os] ?? os : "Unknown");
-const trustLabel = (t: string | null) => (t ? TRUST[t] ?? t : "Unknown");
+export const osLabel = (os: string | null) => (os ? OS_LABEL[os] ?? os : "Unknown");
+export const trustLabel = (t: string | null) => (t ? TRUST[t] ?? t : "Unknown");
 const pct = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
 
-function StateBadge({ state }: { state: DeviceState }) {
+export function StateBadge({ state }: { state: DeviceState }) {
   const s = STATE[state];
   return (
     <span className={`inline-flex items-center gap-1 whitespace-nowrap text-sm ${s.tone}`}>
@@ -61,7 +61,7 @@ function StateBadge({ state }: { state: DeviceState }) {
 }
 
 /** Yes / No / Not reported, as a shape and a word. */
-function YesNo({ value }: { value: boolean | null }) {
+export function YesNo({ value }: { value: boolean | null }) {
   if (value === null)
     return <span className="text-sm text-slate-400 dark:text-slate-500">— Not reported</span>;
   return value ? (
@@ -190,8 +190,11 @@ export default function DevicesPage() {
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
 
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [query, setQuery] = useState("");
+  // `?q=` pre-fills the name search, so the User page can link to a device by name.
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get("q") ?? "";
+  const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, q: initialQuery });
+  const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
   const [page, setPage] = useState(1);
   const [list, setList] = useState<DevicePage | null>(null);

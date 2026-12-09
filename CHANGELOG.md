@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- User page (#89): sections are collapsible cards (long lists start collapsed), sign-in activity and
+  manager get their own cards, and every table (licences, direct reports, devices, groups owned,
+  recent changes) sorts, filters and defaults to A to Z. New **Devices** section lists the devices the
+  user is a registered owner or user of, each linking to the Devices page (`/devices?q=` now
+  pre-fills the name search). New admin-only `GET /inventory/users/{id}/devices`.
 - Add the `entra.cross_tenant` collector and the **Cross-tenant** page (#28, admin only). It reads
   the default cross-tenant access policy and every partner configuration, resolves partner tenant
   names with `findTenantInformationByTenantId` (batched, cached 30 days), and stores the B2B
