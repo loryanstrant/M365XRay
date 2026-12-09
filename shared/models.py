@@ -276,3 +276,7 @@ from shared.user_models import User, UserLicence  # noqa: E402,F401  (issue #14)
 from shared.group_models import Group, GroupOwner  # noqa: E402,F401  (issue #17)
 from shared.bookings_models import BookingBusiness, BookingStaffMember  # noqa: E402,F401  (issue #20)
 from shared.guest_models import Guest, UserSponsor  # noqa: E402,F401  (issue #16)
+from shared.app_models import (  # noqa: E402,F401  (issues #25, #26)
+    AppCredentialSignIn, Application, ApplicationCredential, ApplicationOwner, ApplicationPermission,
+    AppSignInActivity, DelegatedGrant, ServicePrincipal, ServicePrincipalAppRole, ServicePrincipalOwner,
+)

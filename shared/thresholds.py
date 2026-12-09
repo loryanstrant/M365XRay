@@ -17,3 +17,10 @@ DEVICE_STALE_DAYS = 365
 GUEST_ACTIVE_DAYS = 90
 #: Older than ``GUEST_ACTIVE_DAYS`` but newer than this is **Inactive**; older is **Stale**.
 GUEST_STALE_DAYS = 365
+
+# --- Apps (entra.applications / entra.service_principals, issues #25 / #26) --
+#: An app registration whose newest credential ends within this many days is
+#: **Expiring**; one whose newest credential has already ended is **Expired**.
+APP_CREDENTIAL_WARN_DAYS = 30
+#: A service principal or app with no sign-in for this many days is **Unused**.
+APP_UNUSED_DAYS = 90
