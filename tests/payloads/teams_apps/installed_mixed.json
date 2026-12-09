@@ -1,0 +1,85 @@
+{
+  "value": [
+    {
+      "id": "inst-t-10000000-0000-4000-8000-0000000000c1",
+      "teamsApp": {
+        "id": "10000000-0000-4000-8000-0000000000c1",
+        "externalId": null,
+        "displayName": "Contoso Polls",
+        "distributionMethod": "store"
+      },
+      "teamsAppDefinition": {
+        "id": "def-10000000-0000-4000-8000-0000000000c1",
+        "teamsAppId": "10000000-0000-4000-8000-0000000000c1",
+        "displayName": "Contoso Polls",
+        "version": "1.0.0",
+        "publishingState": "published",
+        "authorization": {
+          "clientAppId": "aaaa0000-0000-4000-8000-000000000001",
+          "requiredPermissionSet": {
+            "resourceSpecificPermissions": [
+              {
+                "permissionValue": "ChannelMessage.Send.Group",
+                "permissionType": "application"
+              }
+            ]
+          }
+        }
+      },
+      "consentedPermissionSet": {
+        "resourceSpecificPermissions": [
+          {
+            "permissionValue": "ChannelMessage.Send.Group",
+            "permissionType": "application"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inst-t-side-1",
+      "teamsApp": {
+        "id": "side-1",
+        "externalId": null,
+        "displayName": "Quick tool",
+        "distributionMethod": "sideloaded"
+      },
+      "teamsAppDefinition": {
+        "id": "def-side-1",
+        "teamsAppId": "side-1",
+        "displayName": "Quick tool",
+        "version": "1.0.0",
+        "publishingState": "published",
+        "authorization": {
+          "clientAppId": "aaaa0000-0000-4000-8000-000000000002",
+          "requiredPermissionSet": {
+            "resourceSpecificPermissions": []
+          }
+        }
+      },
+      "consentedPermissionSet": null
+    },
+    {
+      "id": "inst-t-store-1",
+      "teamsApp": {
+        "id": "store-1",
+        "externalId": null,
+        "displayName": "Planner",
+        "distributionMethod": "store"
+      },
+      "teamsAppDefinition": {
+        "id": "def-store-1",
+        "teamsAppId": "store-1",
+        "displayName": "Planner",
+        "version": "1.0.0",
+        "publishingState": "published",
+        "authorization": {
+          "clientAppId": null,
+          "requiredPermissionSet": {
+            "resourceSpecificPermissions": []
+          }
+        }
+      },
+      "consentedPermissionSet": null
+    }
+  ]
+}

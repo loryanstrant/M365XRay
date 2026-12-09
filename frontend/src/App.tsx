@@ -18,6 +18,7 @@ import PermissionsPage from "./pages/PermissionsPage";
 import AppPage from "./pages/AppPage";
 import AppRegistrationsPage from "./pages/AppRegistrationsPage";
 import ServicePrincipalsPage from "./pages/ServicePrincipalsPage";
+import TeamsAppsPage from "./pages/TeamsAppsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -79,6 +80,8 @@ export default function App() {
         <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
         <Route path="/apps/:id" element={admin(<AppPage />)} />
         <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
+        {/* Teams apps and permissions (issue #35); its API is /inventory/teams-apps. Admin only. */}
+        <Route path="/teams-apps" element={admin(<TeamsAppsPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route

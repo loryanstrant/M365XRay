@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add the Teams app collectors and the **Teams apps and permissions** page (#35, admin only):
+  `teams.apps_catalogue` (the Teams app catalogue: publisher, version, the Entra app behind each
+  app, the resource-specific consent (RSC) it asks for) and `teams.installed_apps` (per-team installs
+  via `$batch`, install counts for every app, and the RSC each app holds in each team). The page
+  lists apps (store, your organisation, sideloaded) with install counts and RSC asked / granted, links
+  to App 360 when an Entra app matches, and lists RSC grants per app and permission. New concern
+  **Teams app that can change team content** (high for organisation and sideloaded apps). API under
+  `/inventory/teams-apps`. Per-user installed apps are not collected (see DECISIONS). Migration 0026,
+  demo data. No new Graph permission (`TeamsAppInstallation.Read.All` is accepted for
+  `ReadForTeam.All`).
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.

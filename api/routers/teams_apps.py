@@ -284,20 +284,26 @@ async def list_grants(
         select(func.min(ServicePrincipal.display_name)).where(
             ServicePrincipal.app_id == G.client_app_id).correlate(G).scalar_subquery(),
     )
-    grouped = (
-        select(G.client_app_id.label("client_app_id"), G.permission.label("permission"),
-               func.lower(func.coalesce(G.permission_type, "")).label("type"),
-               func.max(case((G.is_write.is_(True), 1), else_=0)).label("is_write"),
-               func.count(distinct(G.team_id)).label("teams"),
-               func.min(app_name).label("app_name"))
-        .where(G.deleted_at.is_(None))
-        .group_by(G.client_app_id, G.permission, func.lower(func.coalesce(G.permission_type, "")))
-    )
+    # Two stages: the type and name are worked out per grant first, so the grouping
+    # below is on plain columns (PostgreSQL won't group on a re-built expression).
+    per_grant = select(
+        G.client_app_id.label("client_app_id"), G.permission.label("permission"),
+        func.lower(func.coalesce(G.permission_type, "")).label("type"),
+        case((G.is_write.is_(True), 1), else_=0).label("is_write"),
+        G.team_id.label("team_id"), app_name.label("app_name"),
+    ).where(G.deleted_at.is_(None))
     if q:
         like = _like(q)
-        grouped = grouped.where(or_(func.lower(G.permission).like(like),
-                                    func.lower(G.client_app_id).like(like),
-                                    func.lower(app_name).like(like)))
+        per_grant = per_grant.where(or_(func.lower(G.permission).like(like),
+                                        func.lower(G.client_app_id).like(like),
+                                        func.lower(app_name).like(like)))
+    pg = per_grant.subquery("pg")
+    grouped = select(
+        pg.c.client_app_id, pg.c.permission, pg.c.type,
+        func.max(pg.c.is_write).label("is_write"),
+        func.count(distinct(pg.c.team_id)).label("teams"),
+        func.min(pg.c.app_name).label("app_name"),
+    ).group_by(pg.c.client_app_id, pg.c.permission, pg.c.type)
     sub = grouped.subquery("x")
     flt = []
     if write:

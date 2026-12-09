@@ -95,7 +95,7 @@ def rsc_list(authorization_or_set: Any, key: str) -> list[dict[str, str]]:
         if not name:
             continue
         ptype = (text(p.get("permissionType")) or "").lower() or "application"
-        out[(name.lower(), ptype)] = {"name": name, "type": ptype}
+        out.setdefault((name.lower(), ptype), {"name": name, "type": ptype})
     return sorted(out.values(), key=lambda r: (r["name"].lower(), r["type"]))
 
 
