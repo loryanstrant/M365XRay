@@ -28,11 +28,10 @@ per 20 service principals; 2,100 service principals took 105 batches in the live
 **Permissions are named from the tenant's own resource service principals.** The collectors read
 `appRoles` and `oauth2PermissionScopes` of each resource API that is actually referenced (a handful),
 through `$batch`, and store the name, `is_all` and `is_write` on each row. The permission catalogue
-(`reference.permissions`, #23, built in parallel) is only a fallback behind
-`shared.app_risk.permission_name(resource_app_id, permission_id, kind)`, which returns None until a
-lookup is registered with `set_permission_lookup`. **Integrator:** after merging #23, call
-`set_permission_lookup(...)` with its pure lookup (for example at worker start-up), and add
-`reference.permissions` to `depends_on` of `entra.applications` if wanted. An unnamed permission
+(`reference.permissions`, #23, now merged) is the fallback: the collectors call
+`install_catalogue_lookup()` (feeds `shared.app_risk.set_permission_lookup` from `load_catalogue`), both
+register their resource app IDs with `register_resource_source`, and the App 360 API fills any name the
+collectors could not from `catalogue.resolve`. An unnamed permission
 shows as its ID and is never risk-flagged (we don't guess).
 *Lesson: write against a one-function interface so two parallel builds can meet later.*
 

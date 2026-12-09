@@ -51,12 +51,14 @@ from worker.collectors.app_common import (
     credential_summary,
     transform_owners,
     fetch_definitions,
+    install_catalogue_lookup,
     owner_request,
     read_owners,
     text,
     transform_credentials,
 )
 from worker.collectors.base import CollectorContext, CollectorResult
+from worker.collectors.reference_permissions import register_resource_source
 from worker.collectors.registry import collector
 from worker.collectors.tenant_organisation import parse_graph_datetime
 from worker.derive import DeriveContext, derive_step
@@ -178,6 +180,7 @@ async def collect_applications(ctx: CollectorContext) -> CollectorResult:
     ctx.track(ApplicationOwner)
     ctx.track(ApplicationPermission)
     now = datetime.now(timezone.utc)
+    await install_catalogue_lookup()
 
     items = [i async for i in ctx.graph.paged("/applications", params={"$select": SELECT, "$top": "999"})
              if isinstance(i, dict)]
@@ -300,3 +303,11 @@ async def derive_applications(session, ctx: DeriveContext) -> None:
     for s, n in states.items():
         ctx.add_metric("apps.credential_state", n, s)
     ctx.add_metric("apps.without_owner", sum(1 for _, o in rows if o == 0))
+
+
+@register_resource_source
+async def _requested_resources(session):
+    """Resource APIs the app registrations ask for, so ``reference.permissions`` names them."""
+    rows = await session.scalars(select(ApplicationPermission.resource_app_id)
+                                 .where(ApplicationPermission.deleted_at.is_(None)).distinct())
+    return list(rows.all())

@@ -186,3 +186,28 @@ async def fetch_definitions(graph: GraphClient, urls: Mapping[str, str]) -> Defi
             if app_id:
                 out.app_ids[req.id] = app_id
     return out
+
+
+async def install_catalogue_lookup() -> bool:
+    """Feed the permission catalogue (``reference.permissions``, #23) to ``shared.app_risk``.
+
+    Used for resources whose own definitions could not be read; the tenant's
+    definitions still win. Never raises: with no catalogue the lookup stays empty
+    and an unnamed permission shows as its ID.
+    """
+    try:
+        from shared.app_risk import set_permission_lookup
+        from shared.db import SessionLocal
+        from shared.permission_catalogue import load_catalogue
+
+        async with SessionLocal() as session:
+            catalogue = await load_catalogue(session)
+
+        def lookup(resource_app_id: str, permission_id: str, kind: str) -> str | None:
+            info = catalogue.resolve(resource_app_id, permission_id, kind)
+            return info.value if info.known and info.value else None
+
+        set_permission_lookup(lookup)
+        return True
+    except Exception:  # noqa: BLE001 - the catalogue is a fallback, never a dependency
+        return False

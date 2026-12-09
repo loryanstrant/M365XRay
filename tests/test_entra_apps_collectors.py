@@ -122,7 +122,7 @@ async def _seed() -> None:
 
 async def _run(fake: FakeGraph, ids: list[str], *, roles=ROLES) -> dict[str, CollectorRun]:
     run_id = await runner.run_collection(
-        SessionLocal, trigger="single", collector_ids=ids,
+        SessionLocal, trigger="single" if len(ids) == 1 else "manual", collector_ids=ids,
         graph_factory=lambda config: make_client(fake, roles=list(roles)),
     )
     async with SessionLocal() as s:

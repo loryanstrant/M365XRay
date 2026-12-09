@@ -65,11 +65,13 @@ from worker.collectors.app_common import (
     OWNER_SELECT,
     credential_summary,
     fetch_definitions,
+    install_catalogue_lookup,
     read_owners,
     text,
     transform_owners,
 )
 from worker.collectors.base import CollectorContext, CollectorResult
+from worker.collectors.reference_permissions import register_resource_source
 from worker.collectors.registry import collector
 from worker.collectors.tenant_organisation import parse_graph_datetime
 from worker.derive import DeriveContext, derive_step
@@ -442,6 +444,7 @@ async def collect_service_principals(ctx: CollectorContext) -> CollectorResult:
     for model in (ServicePrincipal, ServicePrincipalOwner, ServicePrincipalAppRole, DelegatedGrant):
         ctx.track(model)
     own_tenant = getattr(ctx.config, "tenant_id", None)
+    await install_catalogue_lookup()
     stats: dict[str, Any] = {"service_principals": 0, "assignments": 0, "owners": 0, "grants": 0,
                              "named": 0, "unnamed": 0, "batch_errors": 0, "sign_in_rows": 0,
                              "error_sample": []}
@@ -533,3 +536,17 @@ async def derive_service_principals(session, ctx: DeriveContext) -> None:
         ctx.add_metric("apps.third_party_with_risk", n, flag)
     ctx.add_metric("apps.delegated_grants", await session.scalar(
         select(func.count()).select_from(G).where(G.deleted_at.is_(None))) or 0)
+
+
+@register_resource_source
+async def _granted_resources(session):
+    """Resource APIs holding grants or role assignments, so ``reference.permissions`` names them."""
+    ids = (await session.scalars(select(DelegatedGrant.resource_id)
+                                 .where(DelegatedGrant.deleted_at.is_(None)).distinct())).all()
+    ids += (await session.scalars(select(ServicePrincipalAppRole.resource_id)
+                                  .where(ServicePrincipalAppRole.deleted_at.is_(None)).distinct())).all()
+    if not ids:
+        return []
+    rows = await session.scalars(select(ServicePrincipal.app_id).where(
+        ServicePrincipal.id.in_(set(ids)), ServicePrincipal.deleted_at.is_(None)))
+    return [r for r in rows.all() if r]

@@ -27,6 +27,7 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_admin
+from shared.permission_catalogue import load_catalogue
 from shared.app_models import (
     AppCredentialSignIn,
     Application,
@@ -542,11 +543,21 @@ async def app_360(app_id: str, session: AsyncSession = Depends(get_session)) -> 
             "name": name, "kind": kind, "requested": False, "granted": False,
             "is_all": False, "is_write": False})
 
+    # The permission catalogue (reference.permissions, #23) names what the tenant's own
+    # resource service principals could not; the stored name always wins.
+    catalogue = await load_catalogue(session)
+
     for p in requested:
         res = app_to_sp.get(p.resource_app_id)
-        e = entry(p.resource_app_id, res.display_name if res else None, p.permission_name,
-                  p.permission_id, p.kind)
-        e.update(requested=True, is_all=p.is_all, is_write=p.is_write)
+        name, is_all, is_write = p.permission_name, p.is_all, p.is_write
+        if not name:
+            info = catalogue.resolve(p.resource_app_id, p.permission_id, p.kind)
+            if info.known and info.value:
+                name, is_all, is_write = info.value, info.is_broad_scope, info.is_write
+        e = entry(p.resource_app_id,
+                  (res.display_name if res else None) or catalogue.resource_name(p.resource_app_id),
+                  name, p.permission_id, p.kind)
+        e.update(requested=True, is_all=is_all, is_write=is_write)
     for r in roles:
         res = res_sps.get(r.resource_id)
         e = entry(res.app_id if res else None,
