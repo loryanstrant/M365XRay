@@ -9,8 +9,8 @@ up), so no demo row can collide with Microsoft's real catalogue. Product names
 are Microsoft's public names, which is reference data, not tenant data; the one
 SKU with no catalogue entry is plainly a demo (``DEMO_ADDON_LEGACY``).
 
-The SKUs show every health state: healthy, nearly exhausted (over 90 % used),
-at risk (warning and suspended units), inactive (a deleted subscription), one
+The SKUs show every health state: healthy, at risk (75 % used, or warning units),
+nearly exhausted (90 % used or 2 seats left), exhausted (none left), inactive (a deleted subscription), one
 with no friendly name, and one on the ignore list.
 """
 from __future__ import annotations

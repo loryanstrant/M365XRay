@@ -1,0 +1,43 @@
+{
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/servicePrincipals?$skiptoken=p2",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "51110000-0000-4000-8000-000000000001",
+      "appId": "c0000001-0000-4000-8000-000000000001",
+      "displayName": "Contoso HR sync",
+      "appDisplayName": "Contoso HR sync",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "22220000-0000-4000-8000-000000000000",
+      "appRoleAssignmentRequired": false,
+      "createdDateTime": "2024-02-01T00:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "tags": [
+        "WindowsAzureActiveDirectoryIntegratedApp"
+      ],
+      "verifiedPublisher": {},
+      "passwordCredentials": [],
+      "keyCredentials": []
+    },
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "90000000-0000-4000-8000-000000000001",
+      "appId": "00000003-0000-0000-c000-000000000000",
+      "displayName": "Microsoft Graph",
+      "appDisplayName": "Microsoft Graph",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "f8cdef31-a31e-4b4a-93e4-5f571e91255a",
+      "appRoleAssignmentRequired": false,
+      "createdDateTime": "2024-02-01T00:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "tags": [
+        "WindowsAzureActiveDirectoryIntegratedApp"
+      ],
+      "verifiedPublisher": {},
+      "passwordCredentials": [],
+      "keyCredentials": []
+    }
+  ]
+}

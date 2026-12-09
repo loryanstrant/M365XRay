@@ -1,0 +1,19 @@
+{
+  "@odata.nextLink": "https://graph.microsoft.com/beta/reports/servicePrincipalSignInActivities?$skiptoken=s2",
+  "value": [
+    {
+      "id": "QUJD",
+      "appId": "c0000001-0000-4000-8000-000000000001",
+      "lastSignInActivity": {
+        "lastSignInDateTime": "2026-12-01T10:00:00Z",
+        "lastSignInRequestId": "r1"
+      },
+      "delegatedClientSignInActivity": {
+        "lastSignInDateTime": "2026-11-01T10:00:00Z"
+      },
+      "applicationAuthenticationClientSignInActivity": {
+        "lastSignInDateTime": "2026-12-01T10:00:00Z"
+      }
+    }
+  ]
+}

@@ -100,12 +100,14 @@ async def test_adoption_sees_skus_health_and_totals(client):
     assert skus[SKU_A]["available"] == 5
     assert skus[SKU_B]["health"] == "at_risk"
     assert skus[SKU_B]["name_source"] == "part_number"
-    # At risk sorts first.
-    assert data["skus"][0]["sku_id"] == SKU_B
+    # Most severe first: nearly exhausted before at risk.
+    assert data["skus"][0]["sku_id"] == SKU_A
     assert data["totals"]["skus"] == 2
     assert data["totals"]["enabled"] == 10100
     assert data["totals"]["health"]["at_risk"] == 1
     assert data["nearly_exhausted_percent"] == 90
+    assert data["at_risk_percent"] == 75
+    assert data["totals"]["health"]["exhausted"] == 0
     assert data["catalogue"]["products"] == 0
 
 
@@ -207,7 +209,7 @@ async def test_demo_data_fills_the_page(client):
         await seed_demo(s, now=NOW)
     data = (await client.get("/inventory/licences", headers=ADOPTION)).json()
     states = {s["health"] for s in data["skus"]}
-    assert states == {"healthy", "nearly_exhausted", "at_risk", "inactive"}
+    assert states == {"healthy", "nearly_exhausted", "exhausted", "at_risk", "inactive"}
     assert any(s["ignored"] for s in data["skus"])
     assert any(s["name_source"] == "part_number" for s in data["skus"])
     assert all(s["demo"] for s in data["skus"])

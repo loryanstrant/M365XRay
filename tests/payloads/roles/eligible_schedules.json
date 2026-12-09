@@ -1,0 +1,5 @@
+{"value": [
+ {"id": "e-group", "principalId": "cccccccc-0000-4000-8000-000000000001", "roleDefinitionId": "11111111-0000-4000-8000-0000000000a1", "directoryScopeId": "/", "status": "Provisioned", "memberType": "Direct",
+  "scheduleInfo": {"startDateTime": "2026-06-01T00:00:00Z", "expiration": {"type": "afterDateTime", "endDateTime": "2027-06-01T00:00:00Z"}},
+  "principal": {"@odata.type": "#microsoft.graph.group", "id": "cccccccc-0000-4000-8000-000000000001", "displayName": "Admins"}}
+]}

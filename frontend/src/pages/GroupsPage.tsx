@@ -42,6 +42,8 @@ const DEFAULT_DIR: Record<GroupSortKey, "asc" | "desc"> = {
   owners: "desc",
   members: "desc",
   guests: "desc",
+  visibility: "asc",
+  features: "desc",
 };
 
 const TYPE_TONE: Record<GroupType, string> = {
@@ -279,6 +281,7 @@ export default function GroupsPage() {
       // mostly-empty columns made the table wider than the page.
       key: "features",
       header: "Team · Engage · Dynamic",
+      sort: "features",
       render: (g) =>
         g.is_team || g.is_viva_engage || g.is_dynamic ? (
           <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -293,6 +296,7 @@ export default function GroupsPage() {
     {
       key: "visibility",
       header: "Visibility",
+      sort: "visibility",
       render: (g) => <span className="whitespace-nowrap">{visibilityLabel(g.visibility)}</span>,
     },
     {

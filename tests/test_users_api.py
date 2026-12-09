@@ -351,3 +351,29 @@ async def test_user_devices_are_admin_only_and_scoped(client):
     assert (await client.get("/inventory/users/nope/devices", headers=admin)).status_code == 404
     # The detail response doesn't carry devices for the adoption role.
     assert "devices" not in (await client.get(f"/inventory/users/{STAFF}", headers=ADOPTION)).json()
+
+
+async def test_list_default_order_and_sort_keys(client):
+    await _seed()
+
+    async def names(**params):
+        r = await client.get("/inventory/users", headers=ADOPTION, params=params)
+        assert r.status_code == 200, r.text
+        return [u["display_name"] for u in r.json()["items"]]
+
+    assert await names() == ["Adele Vance", "Ben Walters", "Chloe Smith", "Dan Other", "Gary Guest"]
+    assert (await names(sort="display_name", order="desc"))[0] == "Gary Guest"
+    # Disabled accounts first ascending, last descending.
+    assert (await names(sort="account_enabled"))[0] == "Chloe Smith"
+    assert (await names(sort="account_enabled", order="desc"))[-1] == "Chloe Smith"
+    # Nulls last in both directions (Gary has no department).
+    assert (await names(sort="department"))[-1] == "Gary Guest"
+    assert (await names(sort="department", order="desc"))[-1] == "Gary Guest"
+    assert (await names(sort="user_type"))[0] == "Gary Guest"
+    assert (await names(sort="user_type", order="desc"))[-1] == "Gary Guest"
+    r = await client.get("/inventory/users", headers=ADOPTION, params={"sort": "assigned_sku_ids"})
+    assert r.status_code == 422
+    r = await client.get("/inventory/users", headers=ADOPTION, params={"order": "sideways"})
+    assert r.status_code == 422
+    r = await client.get("/inventory/users", headers=_as(MGR), params={"sort": "account_enabled"})
+    assert r.status_code == 403

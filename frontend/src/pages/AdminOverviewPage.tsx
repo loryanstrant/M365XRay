@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { AdminOverview } from "../api/types";
+import DataTable, { type Column } from "../components/DataTable";
 import KpiCard from "../components/KpiCard";
 import { buildStamp } from "../lib/buildStamp";
 
@@ -22,6 +23,39 @@ function fmtWhen(iso: string | null): string {
     minute: "2-digit",
   });
 }
+
+type JobRow = AdminOverview["jobs"][number];
+
+const RUN_COLUMNS: Column<JobRow>[] = [
+  { key: "job", header: "Job", accessor: (j) => j.label },
+  {
+    key: "result",
+    header: "Result",
+    filter: "select",
+    accessor: (j) => (j.status ? (STATE[j.status]?.word ?? j.status) : "Not in the last 30 days"),
+    render: (j) => {
+      const st = j.status ? STATE[j.status] : null;
+      return (
+        <span className={st ? st.tone : "text-slate-400 dark:text-slate-500"}>
+          {st ? (
+            <>
+              <span aria-hidden>{st.mark}</span> {st.word}
+            </>
+          ) : (
+            "Not in the last 30 days"
+          )}
+        </span>
+      );
+    },
+  },
+  {
+    key: "started",
+    header: "Started",
+    type: "date",
+    accessor: (j) => j.started_at,
+    render: (j) => <span className="tabular-nums">{fmtWhen(j.started_at)}</span>,
+  },
+];
 
 function Check({ ok, label, detail, optional }: { ok: boolean; label: string; detail: string; optional?: boolean }) {
   return (
@@ -104,35 +138,14 @@ export default function AdminOverviewPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="card p-6">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Latest runs</h3>
-              <table className="mt-3 w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
-                    <th className="pb-2 font-medium">Job</th>
-                    <th className="pb-2 font-medium">Result</th>
-                    <th className="pb-2 font-medium">Started</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.jobs.map((j) => {
-                    const st = j.status ? STATE[j.status] : null;
-                    return (
-                      <tr key={j.key} className="border-t border-slate-100 dark:border-slate-700">
-                        <td className="py-2 text-slate-800 dark:text-slate-100">{j.label}</td>
-                        <td className={`py-2 ${st ? st.tone : "text-slate-400 dark:text-slate-500"}`}>
-                          {st ? (
-                            <>
-                              <span aria-hidden>{st.mark}</span> {st.word}
-                            </>
-                          ) : (
-                            "Not in the last 30 days"
-                          )}
-                        </td>
-                        <td className="py-2 tabular-nums text-slate-600 dark:text-slate-300">{fmtWhen(j.started_at)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="-mx-6 mt-3">
+                <DataTable
+                  columns={RUN_COLUMNS}
+                  rows={data.jobs}
+                  getRowKey={(j) => j.key}
+                  searchPlaceholder="Search jobs"
+                />
+              </div>
               <Link to="/run-history" className="mt-3 inline-block text-sm text-brand-600 hover:underline dark:text-brand-400">
                 Run history
               </Link>

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CartesianGrid,
@@ -17,6 +17,7 @@ import ChartCard from "../components/ChartCard";
 import ChartTooltip from "../components/ChartTooltip";
 import { CHART_COLORS } from "../components/chartTheme";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -42,12 +43,17 @@ export const HEALTH: Record<LicenceHealth, { mark: string; word: string; tone: s
   at_risk: {
     mark: "▲",
     word: "At risk",
-    tone: "bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+    tone: "bg-yellow-50 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
   },
   nearly_exhausted: {
     mark: "◆",
     word: "Nearly exhausted",
-    tone: "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+    tone: "bg-orange-50 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+  },
+  exhausted: {
+    mark: "■",
+    word: "Exhausted",
+    tone: "bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   },
   inactive: {
     mark: "○",
@@ -80,7 +86,8 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
     return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
   }
   const value = Math.min(1, sku.utilisation);
-  const over = sku.utilisation * 100 > threshold;
+  const full = sku.health === "exhausted";
+  const over = sku.health === "nearly_exhausted" || sku.utilisation * 100 >= threshold;
   return (
     <div className="flex items-center gap-2">
       <div
@@ -89,7 +96,7 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
         aria-label={`${pct(sku.utilisation)} assigned`}
       >
         <div
-          className={`h-full rounded-full ${over ? "bg-amber-500 dark:bg-amber-400" : "bg-brand-500 dark:bg-brand-400"}`}
+          className={`h-full rounded-full ${full ? "bg-red-500 dark:bg-red-400" : over ? "bg-amber-500 dark:bg-amber-400" : "bg-brand-500 dark:bg-brand-400"}`}
           style={{ width: `${value * 100}%` }}
         />
       </div>
@@ -98,6 +105,46 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
       </span>
     </div>
   );
+}
+
+const skuName = (sku: LicenceSku) => sku.display_name || sku.sku_part_number || sku.sku_id;
+
+function skuColumns(threshold: number): Column<LicenceSku>[] {
+  return [
+    {
+      key: "licence",
+      header: "Licence",
+      accessor: skuName,
+      render: (sku) => <SkuName sku={sku} />,
+    },
+    {
+      key: "health",
+      header: "Health",
+      filter: "select",
+      accessor: (sku) => (HEALTH[sku.health] ?? HEALTH.healthy).word,
+      render: (sku) => <HealthBadge health={sku.health} />,
+    },
+    { key: "assigned", header: "Assigned", type: "number", align: "right", accessor: (s) => s.assigned,
+      render: (s) => s.assigned.toLocaleString() },
+    { key: "enabled", header: "Enabled", type: "number", align: "right", accessor: (s) => s.enabled,
+      render: (s) => s.enabled.toLocaleString() },
+    { key: "available", header: "Available", type: "number", align: "right", accessor: (s) => s.available,
+      render: (s) => s.available.toLocaleString() },
+    {
+      key: "utilisation",
+      header: "Utilisation",
+      type: "number",
+      accessor: (s) => s.utilisation,
+      render: (s) => <UtilisationBar sku={s} threshold={threshold} />,
+    },
+    {
+      key: "status",
+      header: "Status",
+      filter: "select",
+      accessor: (s) => CAPABILITY[s.capability_status ?? ""] ?? s.capability_status ?? "",
+      className: "whitespace-nowrap",
+    },
+  ];
 }
 
 function SkuName({ sku }: { sku: LicenceSku }) {
@@ -276,6 +323,9 @@ export default function LicencesPage() {
   const catNotOk = cat && (cat.last_run_status === "failed" || cat.last_run_status === "partial");
   const totals = data?.totals;
   const threshold = data?.nearly_exhausted_percent ?? 90;
+  const riskThreshold = data?.at_risk_percent ?? 75;
+  const nearlySeats = data?.nearly_exhausted_seats_left ?? 2;
+  const riskSeats = data?.at_risk_seats_left ?? 5;
 
   return (
     <div className="space-y-6">
@@ -378,9 +428,11 @@ export default function LicencesPage() {
             />
             <KpiCard
               label="Need attention"
-              value={totals.health.at_risk + totals.health.nearly_exhausted}
-              hint={`▲ ${totals.health.at_risk} at risk · ◆ ${totals.health.nearly_exhausted} nearly exhausted`}
-              info={`At risk: units in warning, suspended or locked out. Nearly exhausted: more than ${threshold}% of enabled units assigned.`}
+              value={
+                totals.health.at_risk + totals.health.nearly_exhausted + totals.health.exhausted
+              }
+              hint={`■ ${totals.health.exhausted} exhausted · ◆ ${totals.health.nearly_exhausted} nearly exhausted · ▲ ${totals.health.at_risk} at risk`}
+              info={`Exhausted: nothing left to assign. Nearly exhausted: ${threshold}% or more assigned, or ${nearlySeats} or fewer seats left. At risk: ${riskThreshold}% or more assigned, ${riskSeats} or fewer seats left, or units in warning, suspended or locked out.`}
             />
           </div>
 
@@ -390,74 +442,34 @@ export default function LicencesPage() {
             size="section"
             flush
           >
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-                  <tr>
-                    <th className="px-5 py-2 font-medium">Licence</th>
-                    <th className="px-5 py-2 font-medium">Health</th>
-                    <th className="px-5 py-2 text-right font-medium">Assigned</th>
-                    <th className="px-5 py-2 text-right font-medium">Enabled</th>
-                    <th className="px-5 py-2 text-right font-medium">Available</th>
-                    <th className="px-5 py-2 font-medium">Utilisation</th>
-                    <th className="px-5 py-2 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {data.skus.map((sku) => {
-                    const isOpen = open === sku.sku_id;
-                    return (
-                      <Fragment key={sku.sku_id}>
-                        <tr
-                          className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${sku.ignored ? "opacity-60" : ""}`}
-                          onClick={() => setOpen(isOpen ? null : sku.sku_id)}
-                          aria-expanded={isOpen}
-                        >
-                          <td className="px-5 py-2.5">
-                            <div className="flex items-start gap-2">
-                              <span aria-hidden className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                                {isOpen ? "▾" : "▸"}
-                              </span>
-                              <SkuName sku={sku} />
-                            </div>
-                          </td>
-                          <td className="px-5 py-2.5">
-                            <HealthBadge health={sku.health} />
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.assigned.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.enabled.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.available.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5">
-                            <UtilisationBar sku={sku} threshold={threshold} />
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                            {CAPABILITY[sku.capability_status ?? ""] ?? sku.capability_status ?? "—"}
-                          </td>
-                        </tr>
-                        {isOpen && (
-                          <tr className="bg-slate-50/60 dark:bg-slate-900/30">
-                            <td colSpan={7} className="px-5 py-4">
-                              <SkuDetail sku={sku} />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              columns={skuColumns(threshold)}
+              rows={data.skus}
+              getRowKey={(sku) => sku.sku_id}
+              onRowClick={(sku) => setOpen(open === sku.sku_id ? null : sku.sku_id)}
+              rowClassName={(sku) =>
+                `cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${sku.ignored ? "opacity-60" : ""} ${open === sku.sku_id ? "bg-slate-50 dark:bg-slate-800/60" : ""}`
+              }
+              searchPlaceholder="Search licences"
+            />
+            {data.skus.map(
+              (sku) =>
+                open === sku.sku_id && (
+                  <div
+                    key={sku.sku_id}
+                    className="border-t border-slate-200 bg-slate-50/60 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/30"
+                  >
+                    <SkuDetail sku={sku} />
+                  </div>
+                ),
+            )}
           </ChartCard>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — units in
-            warning, suspended or locked out · <span aria-hidden>◆</span> Nearly exhausted — more
-            than {threshold}% assigned · <span aria-hidden>○</span> Inactive — subscription deleted.
+            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — {riskThreshold}%
+            or more assigned, {riskSeats} or fewer seats left, or units in warning, suspended or
+            locked out · <span aria-hidden>◆</span> Nearly exhausted — {threshold}% or more assigned
+            or {nearlySeats} or fewer seats left · <span aria-hidden>■</span> Exhausted — none left
+            to assign · <span aria-hidden>○</span> Inactive — subscription deleted.
             {isAdmin && (
               <>
                 {" "}

@@ -29,7 +29,7 @@ router = APIRouter(
 )
 
 GroupType = Literal["m365", "security", "mail_security", "distribution"]
-SortKey = Literal["display_name", "group_type", "created", "owners", "members", "guests"]
+SortKey = Literal["display_name", "group_type", "created", "owners", "members", "guests", "visibility", "features"]
 
 _SORT_COLUMNS = {
     "display_name": func.lower(Group.display_name),
@@ -38,6 +38,11 @@ _SORT_COLUMNS = {
     "owners": Group.owner_count,
     "members": Group.member_count,
     "guests": Group.guest_count,
+    "visibility": Group.visibility,
+    # The "Team · Engage · Dynamic" column: Team outranks Engage outranks Dynamic.
+    "features": (case((Group.is_team.is_(True), 4), else_=0)
+                 + case((Group.is_viva_engage.is_(True), 2), else_=0)
+                 + case((Group.is_dynamic.is_(True), 1), else_=0)),
 }
 
 

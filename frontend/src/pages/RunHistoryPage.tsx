@@ -171,7 +171,7 @@ export default function RunHistoryPage() {
           </button>
         ),
       },
-      { key: "kind", header: "Kind", accessor: kindLabel, className: "whitespace-nowrap" },
+      { key: "kind", header: "Kind", filter: "select", accessor: kindLabel, className: "whitespace-nowrap" },
       {
         key: "state",
         header: "Status",
@@ -228,6 +228,7 @@ export default function RunHistoryPage() {
       {
         key: "state",
         header: "Status",
+        filter: "select",
         accessor: (c) => stateLook(c.state).word,
         render: (c) => <State state={c.state} />,
       },
@@ -418,7 +419,6 @@ export default function RunHistoryPage() {
               columns={columns}
               rows={runs}
               getRowKey={(r) => r.id}
-              initialSort={{ key: "started_at", dir: "desc" }}
               onRowClick={(r) => setSelectedId(r.id)}
               rowClassName={(r) =>
                 `cursor-pointer ${
@@ -428,6 +428,7 @@ export default function RunHistoryPage() {
                 }`
               }
               filterable
+              searchPlaceholder="Search runs"
               maxBodyHeight="max(280px, 45vh)"
             />
           </ChartCard>
@@ -442,6 +443,7 @@ export default function RunHistoryPage() {
                 columns={collectorColumns}
                 rows={selected.collectors ?? []}
                 getRowKey={(c) => c.id}
+                searchPlaceholder="Search collectors"
                 emptyMessage={
                   selected.state === "running"
                     ? "Starting — collectors appear here as they run."

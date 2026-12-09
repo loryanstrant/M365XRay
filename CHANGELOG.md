@@ -7,6 +7,51 @@
   recent changes) sorts, filters and defaults to A to Z. New **Devices** section lists the devices the
   user is a registered owner or user of, each linking to the Devices page (`/devices?q=` now
   pre-fills the name search). New admin-only `GET /inventory/users/{id}/devices`.
+- Add the `entra.cross_tenant` collector and the **Cross-tenant** page (#28, admin only). It reads
+  the default cross-tenant access policy and every partner configuration, resolves partner tenant
+  names with `findTenantInformationByTenantId` (batched, cached 30 days), and stores the B2B
+  collaboration and direct connect settings, inbound trust (MFA, compliant and hybrid-joined
+  devices) and automatic redemption. The page compares each partner with the default
+  (inherits, matches, differs) as shape plus word. Needs `Policy.Read.All` and
+  `CrossTenantInformation.ReadBasic.All` (already in the permissions catalogue, setup script and
+  setup guide). API: `GET /inventory/cross-tenant` (admin). Migration 0019.
+- Add the `reference.permissions` collector and the **Permission catalogue** page (#23). It reads
+  the app roles (application permissions) and delegated scopes of Microsoft Graph, the well-known
+  first-party resources and every resource other collectors register, monthly, into
+  `reference_permissions` (migration 0015). `shared/permission_catalogue.py` is the lookup API
+  other pages use to name a permission ID, with admin-consent and risk flags (broad `.All`, write),
+  and a built-in Graph seed so common permissions are named before the first run. New read API
+  `GET /inventory/permissions` (admin) and demo data. No new permission: `Application.Read.All`
+  was already asked for.
+- Add the `entra.role_assignments` collector and the **Admin roles** page (#24, admin only).
+  Reads role definitions (beta, for the `isPrivileged` flag; v1.0 doesn't return it), active
+  assignments and eligible assignments from the PIM schedules for users, groups and service
+  principals, and falls back to `roleAssignments` (permanent active only) when the schedules aren't
+  permitted or licensed. New tables `role_definitions` and `role_assignments` (migration 0016). The
+  page shows assignments by role, status, duration and principal type, admins inactive for more
+  than 90 days (joined to Users' sign-in data) and permanent privileged assignments. New admin APIs
+  under `/admin/roles`. New optional permissions `RoleAssignmentSchedule.Read.Directory` and
+  `RoleEligibilitySchedule.Read.Directory`; `Directory.Read.All` now also covers
+  `RoleManagement.Read.Directory`.
+- Settings page (#93): the cards are grouped into tabs (Connection, Sign-in and access, Schedule and data, Appearance and demo; kept mounted so edits survive switching, `?tab=` links, keyboard arrows). The setup guide card and first-time setup are hidden once the app is configured, with a Setup guide link and a Show first-time setup toggle. The per-collector schedule table is now sortable, filterable and sorted by collector name.
+- Fix the licence health scale (#91). Added **Exhausted** ■ (nothing left to assign, including
+  over-assigned), and made the scale monotonic: Exhausted > Nearly exhausted (90 % or more, or 2
+  or fewer seats left) > At risk (75 % or more, 5 or fewer seats left, or warning / suspended /
+  locked-out units) > Healthy. Small SKUs such as 25 seats with 1 left no longer show Healthy.
+- Apply the **Every table** rule to every existing table: alphabetical by default, sortable
+  columns and filters. `DataTable` now sorts A-Z and shows a search and drop-down filters by
+  default; Overview, Admin overview, Licences, Bookings, Run history, Group 360 and Devices
+  summary tables use it. Users, Guests, Groups, Devices and Users by manager gain server-side
+  sort keys and filters (Users by manager is now paged).
+- Add **App registrations**, **Service principals** and the **App** 360 page (#25, #26, #27), admin
+  only. New collectors `entra.applications` and `entra.service_principals` read app registrations
+  (secrets and certificates with their expiry, owners, requested permissions), service principals
+  (owners, application permissions, tenant-wide delegated grants) and the beta sign-in reports.
+  Microsoft first-party apps are recognised by their owning tenant; every permission is flagged for
+  scope risk (`.All`) and write risk (Write, ReadWrite, FullControl). Secret values are never
+  collected. Tenant-wide delegated grants need `Directory.Read.All`, now in the permission list and
+  the setup script. Migrations 0020 and 0021; APIs under `/admin/apps`.
+- Settings page (#93): the cards are grouped into tabs (Connection, Sign-in and access, Schedule and data, Appearance and demo; kept mounted so edits survive switching, `?tab=` links, keyboard arrows). The setup guide card and first-time setup are hidden once the app is configured, with a Setup guide link and a Show first-time setup toggle. The per-collector schedule table is now sortable, filterable and sorted by collector name.
 
 ## 0.2.0 — 2026-12-09
 

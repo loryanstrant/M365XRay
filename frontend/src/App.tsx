@@ -9,8 +9,14 @@ import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
+import CrossTenantPage from "./pages/CrossTenantPage";
 import GuestsPage from "./pages/GuestsPage";
+import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
+import PermissionsPage from "./pages/PermissionsPage";
+import AppPage from "./pages/AppPage";
+import AppRegistrationsPage from "./pages/AppRegistrationsPage";
+import ServicePrincipalsPage from "./pages/ServicePrincipalsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -63,9 +69,14 @@ export default function App() {
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
         <Route path="/devices" element={admin(<DevicesPage />)} />
+        <Route path="/permissions" element={admin(<PermissionsPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
+        {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
+        <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
+        <Route path="/apps/:id" element={admin(<AppPage />)} />
+        <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route
@@ -74,6 +85,10 @@ export default function App() {
         />
         {/* Guests (issue #16); its API is /inventory/guests. */}
         <Route path="/guests" element={adoption(<GuestsPage />)} />
+        {/* Cross-tenant (issue #28); its API is /inventory/cross-tenant. Admin only. */}
+        <Route path="/cross-tenant" element={admin(<CrossTenantPage />)} />
+        {/* Admin roles (issue #24); its API is /admin/roles. */}
+        <Route path="/admin-roles" element={admin(<AdminRolesPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />

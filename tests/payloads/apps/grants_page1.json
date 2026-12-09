@@ -1,0 +1,13 @@
+{
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/oauth2PermissionGrants?$skiptoken=g2",
+  "value": [
+    {
+      "id": "gr000001",
+      "clientId": "51110000-0000-4000-8000-000000000002",
+      "consentType": "AllPrincipals",
+      "principalId": null,
+      "resourceId": "90000000-0000-4000-8000-000000000001",
+      "scope": "User.Read Files.ReadWrite.All  Mail.Read"
+    }
+  ]
+}

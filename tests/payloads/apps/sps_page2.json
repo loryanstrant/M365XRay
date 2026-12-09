@@ -1,0 +1,49 @@
+{
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "51110000-0000-4000-8000-000000000002",
+      "appId": "c0000009-0000-4000-8000-000000000009",
+      "displayName": "Fabrikam CRM",
+      "appDisplayName": "Fabrikam CRM",
+      "servicePrincipalType": "Application",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "33330000-0000-4000-8000-000000000000",
+      "appRoleAssignmentRequired": false,
+      "createdDateTime": "2024-02-01T00:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "tags": [
+        "WindowsAzureActiveDirectoryIntegratedApp"
+      ],
+      "verifiedPublisher": {
+        "displayName": "Fabrikam"
+      },
+      "passwordCredentials": [
+        {
+          "keyId": "d0000009-0000-4000-8000-000000000001",
+          "endDateTime": "2027-01-01T00:00:00Z"
+        }
+      ],
+      "keyCredentials": []
+    },
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "51110000-0000-4000-8000-000000000003",
+      "appId": "",
+      "displayName": "Build pipeline identity",
+      "appDisplayName": "Build pipeline identity",
+      "servicePrincipalType": "ManagedIdentity",
+      "accountEnabled": true,
+      "appOwnerOrganizationId": "22220000-0000-4000-8000-000000000000",
+      "appRoleAssignmentRequired": false,
+      "createdDateTime": "2024-02-01T00:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "tags": [
+        "WindowsAzureActiveDirectoryIntegratedApp"
+      ],
+      "verifiedPublisher": {},
+      "passwordCredentials": [],
+      "keyCredentials": []
+    }
+  ]
+}

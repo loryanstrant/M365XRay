@@ -1,3 +1,4 @@
+import DataTable from "./DataTable";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -215,78 +216,93 @@ export default function ScheduleSettings() {
               tenant.organisation; each appears here once it&rsquo;s built.
             </div>
           ) : (
-            <div className="-mx-6 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                    <th className="px-3 py-2 font-medium first:pl-6">Collector</th>
-                    <th className="px-3 py-2 font-medium">Default</th>
-                    <th className="px-3 py-2 font-medium">Schedule</th>
-                    <th className="px-3 py-2 font-medium">Last run</th>
-                    <th className="px-3 py-2 pr-6" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {schedule.collectors.map((c) => {
+            <DataTable
+              filterable
+              rows={schedule.collectors}
+              getRowKey={(c) => c.id}
+              initialSort={{ key: "collector", dir: "asc" }}
+              columns={[
+                {
+                  key: "collector",
+                  header: "Collector",
+                  accessor: (c) => c.title,
+                  render: (c) => (
+                    <>
+                      <div className="font-medium text-slate-800 dark:text-slate-100">{c.title}</div>
+                      <code className="text-xs text-slate-400 dark:text-slate-500">{c.id}</code>
+                    </>
+                  ),
+                },
+                {
+                  key: "default",
+                  header: "Default",
+                  filter: "select",
+                  accessor: (c) => SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule,
+                },
+                {
+                  key: "schedule",
+                  header: "Schedule",
+                  filter: "select",
+                  accessor: (c) => (c.override ? SCHEDULE_LABEL[c.override] ?? c.override : "Use default"),
+                  render: (c) => (
+                    <select
+                      value={c.override ?? ""}
+                      onChange={(e) => setOverride(c, e.target.value)}
+                      aria-label={`Schedule for ${c.title}`}
+                      className="input w-auto py-1.5"
+                    >
+                      <option value="">
+                        Use default ({(SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule).toLowerCase()})
+                      </option>
+                      {schedule.choices.map((v) => (
+                        <option key={v} value={v}>
+                          {SCHEDULE_LABEL[v] ?? v}
+                        </option>
+                      ))}
+                    </select>
+                  ),
+                },
+                {
+                  key: "last",
+                  header: "Last run",
+                  filter: "select",
+                  accessor: (c) => (c.last_status ? stateLook(c.last_status).word : "Not run yet"),
+                  render: (c) => {
                     const last = stateLook(c.last_status);
-                    return (
-                      <tr key={c.id} className="border-t border-slate-100 dark:border-slate-700">
-                        <td className="px-3 py-2.5 pl-6">
-                          <div className="font-medium text-slate-800 dark:text-slate-100">{c.title}</div>
-                          <code className="text-xs text-slate-400 dark:text-slate-500">{c.id}</code>
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">
-                          {SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <select
-                            value={c.override ?? ""}
-                            onChange={(e) => setOverride(c, e.target.value)}
-                            aria-label={`Schedule for ${c.title}`}
-                            className="input w-auto py-1.5"
-                          >
-                            <option value="">
-                              Use default ({(SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule).toLowerCase()})
-                            </option>
-                            {schedule.choices.map((v) => (
-                              <option key={v} value={v}>
-                                {SCHEDULE_LABEL[v] ?? v}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {c.last_status ? (
-                            <span className="whitespace-nowrap">
-                              <span className={last.tone}>
-                                <span aria-hidden>{last.mark} </span>
-                                {last.word}
-                              </span>
-                              <span className="text-xs text-slate-400 dark:text-slate-500">
-                                {" "}
-                                · {fmtWhen(c.last_run_at, schedule.time_zone)}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 dark:text-slate-500">Not run yet</span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2.5 pr-6 text-right">
-                          <button
-                            type="button"
-                            onClick={() => run(c)}
-                            disabled={busy !== null}
-                            className="whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
-                          >
-                            {busy === c.id ? "Queuing…" : `Run ${c.title}`}
-                          </button>
-                        </td>
-                      </tr>
+                    return c.last_status ? (
+                      <span className="whitespace-nowrap">
+                        <span className={last.tone}>
+                          <span aria-hidden>{last.mark} </span>
+                          {last.word}
+                        </span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">
+                          {" "}
+                          · {fmtWhen(c.last_run_at, schedule.time_zone)}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500">Not run yet</span>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  key: "run",
+                  header: "",
+                  filterable: false,
+                  align: "right",
+                  render: (c) => (
+                    <button
+                      type="button"
+                      onClick={() => run(c)}
+                      disabled={busy !== null}
+                      className="whitespace-nowrap rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+                    >
+                      {busy === c.id ? "Queuing…" : `Run ${c.title}`}
+                    </button>
+                  ),
+                },
+              ]}
+            />
           )}
         </>
       )}
