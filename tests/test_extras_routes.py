@@ -12,7 +12,7 @@ from scripts.demo import seed_demo
 from shared.db import SessionLocal
 from shared.models import AppConfig
 
-ORG_GROUP = "org-group"
+ORG_GROUP, ADMIN_GROUP = "org-group", "admin-group"
 NOW = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
 PE = "/inventory/profile-extras"
 SS = "/inventory/secure-score"
@@ -24,7 +24,8 @@ async def client(monkeypatch):
     from api.main import app
 
     async def _member(principal, group_id, session):
-        return group_id == ORG_GROUP and principal.object_id == "adoption-oid"
+        return ((group_id == ORG_GROUP and principal.object_id == "adoption-oid")
+                or (group_id == ADMIN_GROUP and principal.object_id == "admin-oid"))
 
     monkeypatch.setattr(oidc, "is_group_member", _member)
     async with LifespanManager(app):
@@ -33,18 +34,18 @@ async def client(monkeypatch):
             yield c
 
 
-def _as(oid: str, role: str = "viewer") -> dict[str, str]:
-    token = create_access_token(f"{oid}@contoso.com", role, oid=oid, upn=f"{oid}@contoso.com")
+def _as(oid: str) -> dict[str, str]:
+    token = create_access_token(f"{oid}@contoso.com", "viewer", oid=oid, upn=f"{oid}@contoso.com")
     return {"Authorization": f"Bearer {token}"}
 
 
 ADOPTION = _as("adoption-oid")
-ADMIN = _as("admin-oid", "admin")
+ADMIN = _as("admin-oid")
 
 
 async def _seed() -> None:
     async with SessionLocal() as s:
-        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP))
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, admin_group_id=ADMIN_GROUP))
         await s.commit()
     async with SessionLocal() as s:
         await seed_demo(s, now=NOW)
@@ -53,7 +54,7 @@ async def _seed() -> None:
 
 async def test_roles(client):
     async with SessionLocal() as s:
-        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP))
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, admin_group_id=ADMIN_GROUP))
         await s.commit()
     for url in (PE, SS, f"{SS}/controls"):
         assert (await client.get(url)).status_code == 401
@@ -66,7 +67,7 @@ async def test_roles(client):
 
 async def test_empty_before_collection(client):
     async with SessionLocal() as s:
-        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP))
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, admin_group_id=ADMIN_GROUP))
         await s.commit()
     assert (await client.get(PE, headers=ADOPTION)).json()["total"] == 0
     body = (await client.get(SS, headers=ADMIN)).json()

@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import select
 
 from shared.db import SessionLocal
-from shared.models import AppConfig, CollectorRun
+from shared.models import AppConfig, CollectorRun, CollectorState
 from shared.profile_extras_models import UserProfileExtras
 from shared.user_models import User, UserLicence
 from tests.payloads.framework.fakes import json_response, make_client
@@ -79,6 +79,8 @@ async def _seed(*, thresholds: dict | None = None) -> None:
         for i, uid in enumerate(U):
             if i != 4:
                 s.add(UserLicence(user_id=uid, sku_id="sku-1"))
+        s.add(CollectorState(collector_id="entra.users", enabled=True,
+                             last_success_at=datetime.now(timezone.utc)))
         await s.commit()
 
 

@@ -47,7 +47,7 @@ def _scores(ctx: DemoContext) -> list[dict[str, Any]]:
         ]
         current = round(sum(c["score"] for c in control_scores) + rng.uniform(-0.5, 0.5), 1) + 120
         rows.append({
-            "id": f"{demo_guid('tenant', 1)}_{day.isoformat()}",
+            "id": f"{DEMO_TENANT_ID}_{day.isoformat()}",
             "score_date": day,
             "created_date_time": created,
             "azure_tenant_id": DEMO_TENANT_ID,
