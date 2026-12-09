@@ -287,3 +287,6 @@ from shared.app_models import (  # noqa: E402,F401  (issues #25, #26)
     AppSignInActivity, DelegatedGrant, ServicePrincipal, ServicePrincipalAppRole, ServicePrincipalOwner,
 )
 from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)
+from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)
+    Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, SharedChannelTeam, Team,
+)
