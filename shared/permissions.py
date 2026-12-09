@@ -435,6 +435,16 @@ _ROLE_BROADER = (
 ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
     "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
     "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
+    # installedApps lists these as higher-privileged application permissions (Learn,
+    # checked 2026-12-09); a live token holding only TeamsAppInstallation.Read.All read
+    # installedApps and permissionGrants for every team.
+    "TeamsAppInstallation.ReadForTeam.All": (
+        "TeamsAppInstallation.Read.All", "TeamsAppInstallation.ReadWriteForTeam.All",
+        "TeamsAppInstallation.ReadWriteSelfForTeam.All",
+        "TeamsAppInstallation.ReadWriteAndConsentForTeam.All",
+        "TeamsAppInstallation.ReadWriteAndConsentSelfForTeam.All",
+        "TeamsAppInstallation.ManageSelectedForTeam.All",
+    ),
 }
 
 _DIRECTORY_ROLES = ("Directory.Read.All", "Directory.ReadWrite.All")
