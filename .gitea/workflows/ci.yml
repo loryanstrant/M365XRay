@@ -49,10 +49,13 @@ jobs:
       - name: Install
         run: |
           pip install --require-hashes --no-deps -r requirements.lock
-          pip install "pytest>=8.2" "pytest-asyncio>=0.23" "aiosqlite>=0.20" "asgi-lifespan>=2.1"
+          pip install "pytest>=8.2" "pytest-asyncio>=0.23" "aiosqlite>=0.20" "asgi-lifespan>=2.1" "pytest-xdist>=3.6"
 
+      # Spread the tests over every core the runner has (the suite is about
+      # 1,200 tests and ran ~30 minutes on one core). --durations lists the
+      # slowest tests so they can be trimmed.
       - name: pytest
-        run: pytest -q -m "not postgres"
+        run: pytest -q -m "not postgres" -n auto --durations=15
 
   migrations:
     name: migrations (postgres 16)
