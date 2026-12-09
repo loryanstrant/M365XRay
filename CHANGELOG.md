@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-09
+
+Phase 2: apps, access and admin roles, plus the concerns engine. The scale simulator (#30) is
+deferred to a later release.
 
 - Add the concerns engine and the **Concerns** page (#29, admin only). 19 checks over the phase 1–2
   data (app credentials expired / expiring, apps without owners, service principals with
