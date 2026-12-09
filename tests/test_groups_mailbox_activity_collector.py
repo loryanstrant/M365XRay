@@ -11,7 +11,9 @@ from sqlalchemy import select
 from shared.db import SessionLocal
 from shared.group_activity_models import GroupReportActivity
 from shared.group_models import Group
-from shared.models import AppConfig, CollectorRun
+from datetime import datetime, timezone
+
+from shared.models import AppConfig, CollectorRun, CollectorState
 from tests.payloads.framework.fakes import json_response, make_client
 from worker.collectors import groups_mailbox_activity as gma
 from worker.collectors import load_collectors, runner
@@ -29,6 +31,8 @@ async def _seed(ids=(G1, G2, G3)):
                         client_secret_encrypted="encrypted"))
         for i, gid in enumerate(ids):
             s.add(Group(id=gid, display_name=f"Group {i}", group_type="m365"))
+        s.add(CollectorState(collector_id="entra.groups", enabled=True,
+                             last_success_at=datetime(2026, 12, 9, tzinfo=timezone.utc)))
         await s.commit()
 
 

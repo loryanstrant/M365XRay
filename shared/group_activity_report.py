@@ -100,7 +100,7 @@ def _col(row: Mapping[str, str], name: str) -> str | None:
 
 def _period_days(value: str | None) -> int | None:
     v = (value or "").strip().upper()
-    return _int(v[1:]) if v.startswith("D") else None
+    return _int(v[1:] if v.startswith("D") else v)
 
 
 def transform_row(row: Mapping[str, str]) -> dict[str, Any]:
@@ -190,6 +190,7 @@ def resolve_rows(
             continue
         seen.add(gid)
         t["group_id"] = gid
+        t.pop("is_deleted")
         t["resolved_by"] = "group_id" if normalise_object_id(raw.get("Group Id")) else "name"
         if concealed:
             # Hashes are no use to a reader; the group's own name is shown instead.
