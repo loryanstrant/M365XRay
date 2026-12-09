@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix the licence health scale (#91). Added **Exhausted** ■ (nothing left to assign, including
+  over-assigned), and made the scale monotonic: Exhausted > Nearly exhausted (90 % or more, or 2
+  or fewer seats left) > At risk (75 % or more, 5 or fewer seats left, or warning / suspended /
+  locked-out units) > Healthy. Small SKUs such as 25 seats with 1 left no longer show Healthy.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,

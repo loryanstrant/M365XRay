@@ -64,14 +64,21 @@ is shown and the page marks it "No friendly name". Run history lists the unnamed
 
 **Health** (`shared/licence_health.py`):
 
-- **At risk** ▲ — warning, suspended or locked-out units, or a subscription in `Warning`,
-  `Suspended` or `LockedOut`.
-- **Nearly exhausted** ◆ — more than 90 % of enabled units assigned (or assigned with none
-  enabled).
-- **Healthy** ● — neither.
+- **Exhausted** ■ — nothing left to assign: assigned is at or above enabled (over-assigned
+  counts), or units are assigned with none enabled.
+- **Nearly exhausted** ◆ — 90 % or more assigned, or 2 or fewer seats left.
+- **At risk** ▲ — 75 % or more assigned, or 5 or fewer seats left; or warning, suspended or
+  locked-out units; or a subscription in `Warning`, `Suspended` or `LockedOut`.
+- **Healthy** ● — none of these.
 - **Inactive** ○ — a `Deleted` subscription with no units left; not counted either way.
 
-At risk wins when both apply. Totals on the page count only user-assignable SKUs that are not
+The seats-left rules apply only once half the seats are assigned, so a barely used five-seat SKU
+is Healthy but 25 seats with 1 left is Nearly exhausted. The scale is monotonic: more assigned
+never gives a better state. The worse of the usage state and the subscription state wins, and
+both reasons are shown. Free and trial SKUs nobody manages go on the ignore list. Thresholds are
+in `shared/thresholds.py`.
+
+Totals on the page count only user-assignable SKUs that are not
 inactive or ignored.
 
 **Trends.** The derive step `licences.metrics` writes `licences.assigned`, `licences.enabled` and

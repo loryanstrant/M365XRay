@@ -314,7 +314,7 @@ export interface TenantOrganisationView {
 }
 
 // --- Licences (issues #12, #13; api/routers/licences.py) -------------------
-export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "inactive";
+export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "exhausted" | "inactive";
 export type RunStatus = "succeeded" | "partial" | "failed" | "skipped" | "running";
 
 export interface LicenceServicePlan {
@@ -369,6 +369,9 @@ export interface LicencesView {
     health: Record<LicenceHealth, number>;
   };
   nearly_exhausted_percent: number;
+  at_risk_percent: number;
+  nearly_exhausted_seats_left: number;
+  at_risk_seats_left: number;
   catalogue: LicenceFreshness & { products: number; updated_at: string | null };
   freshness: LicenceFreshness & { collected_at: string | null };
 }

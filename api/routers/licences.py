@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import CurrentUser, require_admin, require_adoption
 from shared.db import get_session
-from shared.licence_health import HEALTH_STATES, NEARLY_EXHAUSTED_RATIO, sku_health
+from shared.licence_health import HEALTH_STATES, sku_health
 from shared.models import (
     CollectionRun,
     CollectorRun,
@@ -33,6 +33,12 @@ from shared.models import (
     LicenceSkuIgnore,
     ReferenceProduct,
     RunMetric,
+)
+from shared.thresholds import (
+    LICENCE_AT_RISK_RATIO,
+    LICENCE_AT_RISK_SEATS_LEFT,
+    LICENCE_NEARLY_EXHAUSTED_RATIO,
+    LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
 )
 
 COLLECTOR_ID = "licences.skus"
@@ -96,7 +102,7 @@ def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None) -> dict[str, Any]:
     }
 
 
-_HEALTH_ORDER = {"at_risk": 0, "nearly_exhausted": 1, "healthy": 2, "inactive": 3}
+_HEALTH_ORDER = {"exhausted": 0, "nearly_exhausted": 1, "at_risk": 2, "healthy": 3, "inactive": 4}
 
 
 async def licences_view(session: AsyncSession) -> dict[str, Any]:
@@ -137,7 +143,10 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
             "utilisation": round(assigned / enabled, 4) if enabled else None,
             "health": health,
         },
-        "nearly_exhausted_percent": round(NEARLY_EXHAUSTED_RATIO * 100),
+        "nearly_exhausted_percent": round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100),
+        "at_risk_percent": round(LICENCE_AT_RISK_RATIO * 100),
+        "nearly_exhausted_seats_left": LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
+        "at_risk_seats_left": LICENCE_AT_RISK_SEATS_LEFT,
         "catalogue": {
             "products": int(catalogue_count or 0),
             "updated_at": _iso(catalogue_at),

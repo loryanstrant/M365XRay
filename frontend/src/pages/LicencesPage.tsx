@@ -42,12 +42,17 @@ export const HEALTH: Record<LicenceHealth, { mark: string; word: string; tone: s
   at_risk: {
     mark: "▲",
     word: "At risk",
-    tone: "bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+    tone: "bg-yellow-50 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
   },
   nearly_exhausted: {
     mark: "◆",
     word: "Nearly exhausted",
-    tone: "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+    tone: "bg-orange-50 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+  },
+  exhausted: {
+    mark: "■",
+    word: "Exhausted",
+    tone: "bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   },
   inactive: {
     mark: "○",
@@ -276,6 +281,9 @@ export default function LicencesPage() {
   const catNotOk = cat && (cat.last_run_status === "failed" || cat.last_run_status === "partial");
   const totals = data?.totals;
   const threshold = data?.nearly_exhausted_percent ?? 90;
+  const riskThreshold = data?.at_risk_percent ?? 75;
+  const nearlySeats = data?.nearly_exhausted_seats_left ?? 2;
+  const riskSeats = data?.at_risk_seats_left ?? 5;
 
   return (
     <div className="space-y-6">
@@ -378,9 +386,11 @@ export default function LicencesPage() {
             />
             <KpiCard
               label="Need attention"
-              value={totals.health.at_risk + totals.health.nearly_exhausted}
-              hint={`▲ ${totals.health.at_risk} at risk · ◆ ${totals.health.nearly_exhausted} nearly exhausted`}
-              info={`At risk: units in warning, suspended or locked out. Nearly exhausted: more than ${threshold}% of enabled units assigned.`}
+              value={
+                totals.health.at_risk + totals.health.nearly_exhausted + totals.health.exhausted
+              }
+              hint={`■ ${totals.health.exhausted} exhausted · ◆ ${totals.health.nearly_exhausted} nearly exhausted · ▲ ${totals.health.at_risk} at risk`}
+              info={`Exhausted: nothing left to assign. Nearly exhausted: ${threshold}% or more assigned, or ${nearlySeats} or fewer seats left. At risk: ${riskThreshold}% or more assigned, ${riskSeats} or fewer seats left, or units in warning, suspended or locked out.`}
             />
           </div>
 
@@ -455,9 +465,11 @@ export default function LicencesPage() {
             </div>
           </ChartCard>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — units in
-            warning, suspended or locked out · <span aria-hidden>◆</span> Nearly exhausted — more
-            than {threshold}% assigned · <span aria-hidden>○</span> Inactive — subscription deleted.
+            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — {riskThreshold}%
+            or more assigned, {riskSeats} or fewer seats left, or units in warning, suspended or
+            locked out · <span aria-hidden>◆</span> Nearly exhausted — {threshold}% or more assigned
+            or {nearlySeats} or fewer seats left · <span aria-hidden>■</span> Exhausted — none left
+            to assign · <span aria-hidden>○</span> Inactive — subscription deleted.
             {isAdmin && (
               <>
                 {" "}
