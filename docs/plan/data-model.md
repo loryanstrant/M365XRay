@@ -117,6 +117,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `onedrive_files` | `<drive>:<item>` ID (key), kind (loop / fluid / whiteboard), name, owner, site URL, drive ID, created, modified, URL, location. Up to 1,000 per kind, latest sample |
 | `onedrive_file_counts` | per run: region, kind (loop / fluid / whiteboard / list), hit count, private content seen, truncated (approximate) |
 | `calendar_permissions` | `user_id`, shared with (email, `user_id` if internal, domain), role |
+| `calendar_permissions` | `user_id`, `permission_key` (Graph ID), shared with (address, name, `user_id` if internal, domain), role, `is_inside_organization`, `is_removable`, `is_default_entry` (the "My Organization" entry), `is_external` (not inside the organisation and not a verified domain) |
+| `calendar_sharing_checks` | `user_id`, `collected_at`, status (collected, no_mailbox, out_of_scope, error), permission and external counts, default role. Drives the weekly refresh |
 
 ## Power Platform and Power BI (phase 5)
 

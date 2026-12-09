@@ -62,6 +62,9 @@ GROUP_DORMANT_DAYS = 180
 #: Older than ``GROUP_DORMANT_DAYS`` but newer than this is **Inactive**; older is **Stale**
 #: (and a stale-group concern).
 GROUP_INACTIVE_DAYS = 365
+# --- Exchange (exchange.calendar_permissions, issue #46) ---------------------
+#: Mailboxes whose calendar sharing one run reads (a weekly run resumes where it stopped).
+CALENDAR_MAILBOXES_PER_RUN = 50_000
 
 
 # ---------------------------------------------------------------------------
@@ -101,6 +104,7 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("group_active_days", "Group active within", "A Microsoft 365 group with activity within this many days is Active; older is Dormant.", "days", "Groups", GROUP_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("group_dormant_days", "Group dormant until", "A group whose latest activity is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Groups", GROUP_DORMANT_DAYS, 14, 1095),
     ThresholdSpec("group_inactive_days", "Group stale after", "A group with no activity for this many days is Stale, and a stale-group concern.", "days", "Groups", GROUP_INACTIVE_DAYS, 30, 1825),
+    ThresholdSpec("calendar_mailboxes_per_run", "Calendar sharing: mailboxes per run", "The most mailboxes one run of Calendar sharing reads. Each mailbox is refreshed weekly, and a run that stops at this number carries on at the next one.", "mailboxes", "Exchange", CALENDAR_MAILBOXES_PER_RUN, 100, 400000),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
     ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),

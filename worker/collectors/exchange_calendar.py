@@ -1,0 +1,293 @@
+"""Collector ``exchange.calendar_permissions``: who each person's calendar is shared with (issue #46).
+
+Endpoint (checked against Microsoft Learn and a live tenant on 2026-12-10, see ``DECISIONS.md``):
+
+* ``GET /v1.0/users/{id}/calendar/calendarPermissions`` — the primary calendar's
+  permissions. Items: ``id``, ``emailAddress {name, address}``, ``role``, ``allowedRoles[]``,
+  ``isInsideOrganization``, ``isRemovable``. The "My Organization" entry (no address, not
+  removable) is the calendar's default role and is kept as a default entry. Least privileged
+  application permission ``Calendars.ReadBasic``; ``Calendars.Read`` and ``ReadWrite`` also
+  work (the live token holds ``Calendars.Read``). Group calendars can't be read with
+  app-only access, and published ICS/HTML links are not in Graph, so neither is collected.
+
+Scale (330k users): licensed, enabled member users only; one call per mailbox through
+``$batch`` (20 per call, 400 mailboxes a page), keyset-paged on the user ID with a checkpoint
+after every page. A mailbox is read again after ``REFRESH_DAYS``; one with no mailbox (404,
+``MailboxNotEnabledForRESTAPI``) is re-checked after ``NO_MAILBOX_RECHECK_DAYS``. One run reads
+at most ``calendar_mailboxes_per_run`` mailboxes (Settings) and carries on at the next run.
+A 403 on one mailbox (an Application Access Policy or RBAC scope) marks that mailbox
+``out_of_scope``; if every call on the first page is refused the permission is missing and
+the collector skips with a reason.
+
+Run on its own::
+
+    python -m worker.run exchange.calendar_permissions
+"""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy.orm import aliased
+
+from shared.calendar_models import CalendarPermission, CalendarSharingCheck
+from shared.models import VerifiedDomain
+from shared.threshold_settings import load_thresholds
+from shared.user_models import User
+from worker.collectors.base import CollectorContext, CollectorResult
+from worker.collectors.registry import collector
+from worker.graph import BatchRequest, BatchResponse, GraphError, GraphPermissionError
+
+COLLECTOR_ID = "exchange.calendar_permissions"
+#: Users per page: 20 batches of 20.
+PAGE = 400
+REFRESH_DAYS = 7
+NO_MAILBOX_RECHECK_DAYS = 30
+#: A page that comes back full this often may have more (the endpoint isn't documented to page).
+TOP = 200
+
+
+# ---------------------------------------------------------------------------
+# Pure transforms
+# ---------------------------------------------------------------------------
+def address_domain(address: str | None) -> str | None:
+    if not address or "@" not in address:
+        return None
+    return address.rsplit("@", 1)[1].strip().lower() or None
+
+
+def transform_permission(
+    user_id: str, item: Any, verified_domains: set[str]
+) -> dict[str, Any] | None:
+    """One calendarPermission item -> a ``calendar_permissions`` row (``None`` if unusable)."""
+    if not isinstance(item, dict) or not item.get("id"):
+        return None
+    email = item.get("emailAddress") if isinstance(item.get("emailAddress"), dict) else {}
+    address = (email.get("address") or "").strip().lower() or None
+    inside = item.get("isInsideOrganization")
+    removable = item.get("isRemovable")
+    default = address is None and removable is False
+    domain = address_domain(address)
+    external = (
+        inside is False and not default
+        and not (domain is not None and domain in verified_domains)
+    )
+    return {
+        "user_id": user_id,
+        "permission_key": str(item["id"]),
+        "shared_with_address": address,
+        "shared_with_name": email.get("name") or None,
+        "shared_with_user_id": None,
+        "shared_with_domain": domain,
+        "role": item.get("role") or None,
+        "is_inside_organization": inside if isinstance(inside, bool) else None,
+        "is_removable": removable if isinstance(removable, bool) else None,
+        "is_default_entry": default,
+        "is_external": external,
+    }
+
+
+def read_mailbox(
+    user_id: str, response: BatchResponse | None, verified_domains: set[str], now: datetime
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
+    """One mailbox's batch response -> (check row or None, permission rows, truncated).
+
+    ``None`` for the check row means "try again next run" (throttled or failed): no row is
+    written, so the mailbox stays due.
+    """
+    if response is None:
+        return None, [], False
+    base = {"user_id": user_id, "collected_at": now, "permission_count": 0,
+            "external_count": 0, "default_role": None}
+    if response.ok:
+        body = response.body if isinstance(response.body, dict) else {}
+        rows = [r for r in (transform_permission(user_id, i, verified_domains)
+                            for i in body.get("value") or []) if r]
+        default = next((r for r in rows if r["is_default_entry"]), None)
+        check = {**base, "status": "collected", "permission_count": len(rows),
+                 "external_count": sum(1 for r in rows if r["is_external"]),
+                 "default_role": default["role"] if default else None}
+        return check, rows, bool(body.get("@odata.nextLink"))
+    if response.status == 404:  # MailboxNotEnabledForRESTAPI, ResourceNotFound: no mailbox
+        return {**base, "status": "no_mailbox"}, [], False
+    if response.status == 403:
+        return {**base, "status": "out_of_scope"}, [], False
+    return None, [], False
+
+
+def request_for(user_id: str) -> BatchRequest:
+    return BatchRequest(id=user_id, url=f"/users/{user_id}/calendar/calendarPermissions?$top={TOP}")
+
+
+# ---------------------------------------------------------------------------
+# Collector
+# ---------------------------------------------------------------------------
+async def _next_page(ctx: CollectorContext, after_id: str, now: datetime) -> tuple[list[str], str | None]:
+    """The next page of due mailboxes and the last user ID scanned (None: no more users)."""
+    c = aliased(CalendarSharingCheck)
+    week = now - timedelta(days=REFRESH_DAYS)
+    month = now - timedelta(days=NO_MAILBOX_RECHECK_DAYS)
+    due = or_(
+        c.user_id.is_(None), c.collected_at.is_(None),
+        and_(c.status == "no_mailbox", c.collected_at < month),
+        and_(c.status != "no_mailbox", c.collected_at < week),
+    )
+    async with ctx.session_factory() as session:
+        rows = (await session.execute(
+            select(User.id, User.assigned_sku_ids)
+            .outerjoin(c, c.user_id == User.id)
+            .where(User.deleted_at.is_(None), User.user_type == "Member",
+                   User.account_enabled.is_(True), User.assigned_sku_ids.is_not(None),
+                   User.id > after_id, due)
+            .order_by(User.id).limit(PAGE)
+        )).all()
+    if not rows:
+        return [], None
+    return [r[0] for r in rows if r[1]], rows[-1][0]
+
+
+async def _resolve_people(ctx: CollectorContext, addresses: set[str]) -> dict[str, str]:
+    """Address -> user ID for the people in this tenant the calendars are shared with."""
+    out: dict[str, str] = {}
+    wanted = sorted(addresses)
+    async with ctx.session_factory() as session:
+        for i in range(0, len(wanted), 500):
+            chunk = wanted[i:i + 500]
+            for col in (User.mail, User.user_principal_name):
+                for uid, value in (await session.execute(
+                    select(User.id, col).where(User.deleted_at.is_(None), col.is_not(None),
+                                               func.lower(col).in_(chunk)))).all():
+                    out.setdefault(value.lower(), uid)
+    return out
+
+
+async def _verified_domains(ctx: CollectorContext) -> set[str]:
+    async with ctx.session_factory() as session:
+        return {d.lower() for d in (await session.scalars(select(VerifiedDomain.name))).all()}
+
+
+async def _sweep(ctx: CollectorContext, user_ids: list[str]) -> None:
+    """Soft-delete grants of these users that this run did not see (removed since last read)."""
+    if not user_ids:
+        return
+    now = datetime.now(timezone.utc)
+    async with ctx.session_factory() as session:
+        for i in range(0, len(user_ids), 500):
+            await session.execute(
+                update(CalendarPermission)
+                .where(CalendarPermission.user_id.in_(user_ids[i:i + 500]),
+                       CalendarPermission.deleted_at.is_(None),
+                       or_(CalendarPermission.last_seen_run_id.is_(None),
+                           CalendarPermission.last_seen_run_id != ctx.run_id))
+                .values(deleted_at=now)
+                .execution_options(synchronize_session=False))
+        await session.commit()
+
+
+@collector(
+    id=COLLECTOR_ID,
+    title="Calendar sharing",
+    source="graph",
+    depends_on=["entra.users"],
+    permissions=["Calendars.ReadBasic"],
+    default_schedule="weekly",
+    phase=4,
+    description=(
+        "Who each licensed person's primary calendar is shared with and at what level, "
+        "including people outside the organisation."
+    ),
+)
+async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult:
+    result = ctx.result
+    result.complete = False  # incremental: mailboxes not due are left as they are
+    cp = ctx.checkpoint if isinstance(ctx.checkpoint, dict) else {}
+    after = str(cp.get("after_id") or "")
+    now = datetime.now(timezone.utc)
+    async with ctx.session_factory() as session:
+        cap = (await load_thresholds(session)).calendar_mailboxes_per_run
+    domains = await _verified_domains(ctx)
+    stats = {"mailboxes": 0, "collected": 0, "no_mailbox": 0, "out_of_scope": 0, "retry": 0,
+             "permissions": 0, "external": 0, "truncated": 0}
+    finished = False
+    first_page = True
+    try:
+        while stats["mailboxes"] < cap:
+            ids, last = await _next_page(ctx, after, now)
+            if last is None:
+                finished = True
+                break
+            room = cap - stats["mailboxes"]
+            if len(ids) > room:  # the cap ends inside this page: resume after the last one read
+                ids = ids[:room]
+                last = ids[-1]
+            if ids:
+                reqs = [request_for(u) for u in ids]
+                parts = await asyncio.gather(
+                    *(ctx.graph.batch(reqs[i:i + 20]) for i in range(0, len(reqs), 20)))
+                responses = {k: v for part in parts for k, v in part.items()}
+                if first_page and all(responses.get(u) is not None and responses[u].status == 403
+                                      for u in ids):
+                    ctx.skip(
+                        "Calendar permissions were refused for every mailbox. Grant the app "
+                        "Calendars.ReadBasic (or Calendars.Read), and check no Application Access "
+                        "Policy or RBAC scope excludes these mailboxes.",
+                        setup_anchor="permissions")
+                first_page = False
+                checks: list[dict[str, Any]] = []
+                perms: list[dict[str, Any]] = []
+                swept: list[str] = []
+                for uid in ids:
+                    check, rows, truncated = read_mailbox(uid, responses.get(uid), domains, now)
+                    if check is None:
+                        stats["retry"] += 1
+                        continue
+                    stats[check["status"]] = stats.get(check["status"], 0) + 1
+                    stats["truncated"] += int(truncated)
+                    checks.append(check)
+                    perms.extend(rows)
+                    swept.append(uid)
+                people = await _resolve_people(ctx, {r["shared_with_address"] for r in perms
+                                                     if r["shared_with_address"]})
+                for r in perms:
+                    r["shared_with_user_id"] = people.get(r["shared_with_address"] or "")
+                if perms:
+                    await ctx.upsert(CalendarPermission, perms, key=["user_id", "permission_key"],
+                                     compare=[c for c in perms[0] if c not in ("user_id", "permission_key")])
+                await _sweep(ctx, swept)
+                if checks:
+                    await ctx.upsert(CalendarSharingCheck, checks, key=["user_id"],
+                                     compare=[c for c in checks[0] if c not in ("user_id", "collected_at")],
+                                     track=False)
+                stats["mailboxes"] += len(ids)
+                stats["permissions"] += len(perms)
+                stats["external"] += sum(1 for r in perms if r["is_external"])
+                ctx.add_items(len(ids))
+            after = last
+            await ctx.save_checkpoint({"after_id": after})
+    except GraphPermissionError:
+        raise
+    except GraphError as exc:
+        result.status = "partial"
+        result.error = f"Calendar sharing was not all read: {exc}"
+    if finished:
+        await ctx.save_checkpoint({"after_id": ""})  # next run starts a fresh pass
+    if stats["retry"] and result.status == "succeeded":
+        result.status = "partial"
+        result.error = f"{stats['retry']} mailbox(es) could not be read (throttled or failed) and will be tried again."
+    result.detail.update({
+        "mailboxes_read": stats["mailboxes"],
+        "mailboxes_collected": stats["collected"],
+        "no_mailbox": stats["no_mailbox"],
+        "out_of_scope": stats["out_of_scope"],
+        "to_retry": stats["retry"],
+        "permissions": stats["permissions"],
+        "external_grants": stats["external"],
+        "calendars_with_more_than_one_page": stats["truncated"],
+        "per_run_cap": cap,
+        "pass_complete": finished,
+        "note": "Published calendar links and group calendars are not collected (not available "
+                "to app-only Graph).",
+    })
+    return result

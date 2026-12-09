@@ -46,6 +46,7 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.sharepoint_sites",  # issues #42, #43 (sharepoint.sites, sharepoint.lists)
     "worker.collectors.sharepoint_media_files",  # issue #44
     "worker.collectors.onedrive",  # issue #45 (onedrive.accounts, onedrive.files)
+    "worker.collectors.exchange_calendar",  # issue #46
 ]
 
 

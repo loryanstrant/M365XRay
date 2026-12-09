@@ -7,7 +7,7 @@ interface Note {
   text: string;
 }
 
-const UNIT: Record<Threshold["unit"], string> = { days: "days", percent: "%", seats: "seats" };
+const UNIT: Record<Threshold["unit"], string> = { days: "days", percent: "%", seats: "seats", mailboxes: "mailboxes" };
 
 /**
  * Concern thresholds (issue #29). Admin only; the server checks the role and

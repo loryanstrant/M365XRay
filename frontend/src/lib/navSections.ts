@@ -76,6 +76,7 @@ export const NAV: NavSection[] = [
       { label: "Media files", to: "/media-files", audience: "admin" },
       { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption" },
       { label: "Loop and Whiteboard files", to: "/onedrive-files", audience: "admin" },
+      { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin" },
       { label: "Bookings", to: "/bookings", audience: "adoption" },
       { label: "Power Platform", to: "/power-platform", audience: "adoption" },
       { label: "Power BI", to: "/power-bi", audience: "adoption" },

@@ -1338,3 +1338,22 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
+## 2026-12-10 — Calendar sharing (#46)
+
+- **Permission:** catalogued as `Calendars.ReadBasic`, the least privileged for
+  `calendarPermissions` (the plan said `Calendars.Read`). `Calendars.Read` and `ReadWrite` are accepted
+  as covering it: the test tenant's token holds `Calendars.Read` and read every mailbox. RBAC for
+  Applications has no ReadBasic role, so a tenant scoping the app grants Application `Calendars.Read`.
+  The Graph app role may be named `Calendars.ReadBasic.All` in the permissions reference; both names
+  are accepted when checking a token. The permission catalogue seed was not changed.
+- **Scope:** licensed, enabled members only (404 `MailboxNotEnabledForRESTAPI` means no mailbox and is
+  not an error), primary calendar only. Group calendars (app-only unsupported) and published ICS
+  links (not in Graph) are out of scope. Service plans are not checked; the 404 is the test.
+- **Cost:** one call per mailbox, so 330,000 for a large tenant. Weekly refresh per mailbox, a per-run
+  cap (Settings, default 50,000) and a checkpoint keep a run bounded. Batching saves round trips, not
+  throttle budget.
+- **External:** `isInsideOrganization = false` and the address domain is not a verified domain of the
+  tenant. The "My Organization" default entry is kept (its role is a column) but is never a concern.
+- **No concern for a broad default role** in this round: the live default is free/busy for everyone,
+  which is Exchange's own default. The default role is stored for a later page.
+- **Page access:** admin only (who can see whose calendar is security data).
