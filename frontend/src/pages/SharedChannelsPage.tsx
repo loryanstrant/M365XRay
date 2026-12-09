@@ -125,8 +125,7 @@ const CHANNEL_COLUMNS: Column<ChannelRow>[] = [
     key: "tenants",
     header: "Partner tenants",
     accessor: (r) => r.partner_tenants.join(", "),
-    fill: true,
-    render: (r) => <span className="block truncate">{r.partner_tenants.join(", ") || "—"}</span>,
+    render: (r) => r.partner_tenants.join(", ") || "—",
   },
   {
     key: "internal",
