@@ -589,7 +589,7 @@ export default function GroupsPage() {
 export function visibilityLabel(v: string | null | undefined): string {
   if (!v) return "—";
   if (v === "HiddenMembership") return "Hidden membership";
-  return v;
+  return v.charAt(0).toUpperCase() + v.slice(1);
 }
 
 function SortIcon({ state }: { state: "asc" | "desc" | "none" }) {

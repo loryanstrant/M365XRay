@@ -80,7 +80,7 @@ activity, credential state, unused apps, licence health), so a page and a concer
 | Licence exhausted | assigned ≥ enabled | 1→2 |
 | Bookings calendar named after the organisation | name contains the organisation name or a configured acronym | 1→2 |
 | Users in external shared channels | internal user belongs to a shared channel in another tenant | 3 |
-| Stale M365 group | no activity in any workload for 365 days | 3 |
+| Stale M365 group | no activity in any workload for 365 days (`group_stale`, threshold `group_inactive_days`; built, #39) | 3 |
 | Team without description / with a single owner | — | 3 |
 | Site allows anyone links | sharing capability `ExternalUserAndGuestSharing` | 4 |
 | Site with anonymous links | anonymous link count > 0 (usage report) | 4→6 |
@@ -95,7 +95,7 @@ activity, credential state, unused apps, licence health), so a page and a concer
 
 | State | Rule (defaults) |
 |---|---|
-| Group activity state | Latest activity across mail, Teams, site, files, Planner, Engage (no OneNote: dropped, #37; the groups activity report gives one date across mail, files and Engage): **Active** < 90 days, **Dormant** < 180, **Inactive** < 365, **Stale** ≥ 365 |
+| Group activity state | Latest activity across mail, Teams, site, files, Planner, Engage (no OneNote: dropped, #37; the groups activity report gives one date across mail, files and Engage): **Active** < 90 days, **Dormant** < 180, **Inactive** < 365, **Stale** ≥ 365 (editable; judged on the newest of report date, Planner task, channel created, renewal and creation; **Unknown** when the report was never collected and nothing recent shows; M365 groups only; DECISIONS 2026-12-10) |
 | Site activity | **Active** if activity in 180 days, else **Stale**; zero page-view and "test"-named sites flagged |
 | Guest activity | **Never signed in**, **Active** < 90, **Inactive** < 365, **Stale** ≥ 365 |
 | Device state | **Active** < 90, **Stale** < 365, **Dormant** ≥ 365 |

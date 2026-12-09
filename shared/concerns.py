@@ -400,6 +400,19 @@ def eval_bookings_named_after_org(row, t, now, ctx):
                    {"matched": result.matched, "is_published": row.get("is_published")})
 
 
+def eval_group_stale(row, t, now, ctx):
+    """A Microsoft 365 group whose derived activity state is Stale (issue #39)."""
+    if row.get("activity_state") != "stale":
+        return None
+    return Finding(
+        row["group_id"], row.get("display_name"),
+        {"last_activity_at": iso(row.get("last_activity_at")),
+         "last_activity_source": row.get("last_activity_source"),
+         "days_since_activity": days_since(row.get("last_activity_at"), now),
+         "reason": row.get("activity_reason")},
+        link=f"/groups/{row['group_id']}")
+
+
 # ---------------------------------------------------------------------------
 # Teams
 # ---------------------------------------------------------------------------
@@ -530,6 +543,13 @@ CHECKS: tuple[Check, ...] = (
           lambda t: "A group has one or more guest members.",
           "Check the guests still need to be members and that the group holds nothing they shouldn't see.",
           eval_group_with_guests),
+    Check("group_stale", "Stale group", "groups", LOW, "group", "groups", "group_activity",
+          ("entra.groups", "groups.mailbox_activity"), "/group-activity", "Group activity",
+          lambda t: f"A Microsoft 365 group has had no activity (mail, files, Viva Engage, Planner, "
+                    f"channels) for {t.group_inactive_days} days.",
+          "Ask the owners whether the group is still needed, then archive it, set an expiration "
+          "policy or delete it.",
+          eval_group_stale, ("group_inactive_days",), 3),
     Check("shared_channel_external_members", "Shared channel with external members", "teams", MEDIUM,
           "channel", "shared channels", "shared_channels", ("teams.shared_channels",),
           "/shared-channels", "Shared channels",

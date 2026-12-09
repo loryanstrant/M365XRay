@@ -28,6 +28,7 @@ from shared.bookings_models import BookingBusiness
 from shared.bookings_naming import parse_acronyms
 from shared.concern_models import Concern
 from shared.device_models import Device
+from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group
 from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
@@ -54,7 +55,9 @@ async def _batched(session: AsyncSession, model, names: tuple[str, ...], *where:
     cols = _cols(model, names)
     last: Any = None
     while True:
-        q = select(*cols).where(model.deleted_at.is_(None), *where)
+        q = select(*cols).where(*where)
+        if hasattr(model, "deleted_at"):  # derived tables (group_activity) have no soft delete
+            q = q.where(model.deleted_at.is_(None))
         if last is not None:
             q = q.where(key_col > last)
         rows = (await session.execute(q.order_by(key_col).limit(BATCH))).all()
@@ -88,6 +91,8 @@ _RA_COLS = ("id", "kind", "role_definition_id", "principal_id", "principal_type"
             "principal_display_name", "permanent", "start_at", "end_at")
 _GROUP_COLS = ("id", "display_name", "group_type", "owners_supported", "owner_count",
                "member_count", "guest_count", "is_team", "visibility")
+_GROUP_ACTIVITY_COLS = ("group_id", "activity_state", "activity_reason", "last_activity_at",
+                        "last_activity_source")
 _DEVICE_COLS = ("id", "display_name", "approximate_last_sign_in_date_time",
                 "registration_date_time", "operating_system", "account_enabled")
 _SKU_COLS = ("sku_id", "display_name", "sku_part_number", "capability_status", "consumed_units",
@@ -167,6 +172,15 @@ async def _source_groups(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
         yield b
 
 
+async def _source_group_activity(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    async for b in _batched(session, GroupActivity, _GROUP_ACTIVITY_COLS,
+                            GroupActivity.activity_state == "stale", key="group_id"):
+        names = dict((await session.execute(
+            select(Group.id, Group.display_name)
+            .where(Group.id.in_([r["group_id"] for r in b])))).all())
+        yield [{**r, "display_name": names.get(r["group_id"])} for r in b]
+
+
 async def _source_shared_channels(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
     hosted = (Channel.membership_type == "shared", Channel.is_incoming.is_(False))
     async for chans in _batched(session, Channel, ("team_id", "id", "display_name", "membership_type",
@@ -223,6 +237,7 @@ SOURCES = {
     "admins": _source_admins,
     "guests": _source_guests,
     "groups": _source_groups,
+    "group_activity": _source_group_activity,
     "shared_channels": _source_shared_channels,
     "devices": _source_devices,
     "licence_skus": _source_licence_skus,
@@ -245,7 +260,13 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "role_assignments": RoleAssignment, "admins": RoleAssignment, "guests": Guest,
         "groups": Group, "devices": Device, "licence_skus": LicenceSku,
         "bookings": BookingBusiness, "shared_channels": Channel, "teams_apps": TeamInstalledApp,
+        "group_activity": GroupActivity,
     }[source]
+    if model is GroupActivity:
+        # Rows that are all "unknown" mean the sources weren't collected, not that nothing is stale.
+        return await session.scalar(select(func.count()).select_from(
+            select(GroupActivity.group_id).where(GroupActivity.activity_state != "unknown")
+            .limit(1).subquery())) > 0
     return await session.scalar(select(func.count()).select_from(
         select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0
 

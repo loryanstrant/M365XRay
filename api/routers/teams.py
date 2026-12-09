@@ -203,6 +203,37 @@ async def list_teams(
     }
 
 
+@router.get("/overview")
+async def teams_overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """Tenant-wide figures for the Teams overview page (declared before ``/{team_id}``)."""
+    from shared.teams_app_models import TeamInstalledApp
+
+    by_kind = (await session.execute(
+        select(Channel.membership_type, func.count()).where(Channel.deleted_at.is_(None))
+        .group_by(Channel.membership_type).order_by(Channel.membership_type))).all()
+    incoming = int(await session.scalar(select(func.count()).select_from(Channel).where(
+        Channel.deleted_at.is_(None), Channel.is_incoming.is_(True))) or 0)
+    vis_rows = (await session.execute(
+        select(Team.visibility, func.count()).where(Team.deleted_at.is_(None)).group_by(Team.visibility))).all()
+    visibility = sorted((v or "Not set", c) for v, c in vis_rows)
+    I = TeamInstalledApp
+    inst = (await session.execute(
+        select(func.count(), func.count(func.distinct(I.teams_app_id)), func.count(func.distinct(I.team_id)))
+        .where(I.deleted_at.is_(None)))).one()
+    top = (await session.execute(
+        select(func.max(I.display_name), func.count()).where(I.deleted_at.is_(None), I.teams_app_id.is_not(None))
+        .group_by(I.teams_app_id).order_by(func.count().desc(), func.max(I.display_name)).limit(10))).all()
+    return {
+        "summary": await _team_summary_counts(session),
+        "channels_by_type": [{"type": k, "count": int(c)} for k, c in by_kind],
+        "incoming_channels": incoming,
+        "visibility": [{"visibility": v, "count": int(c)} for v, c in visibility],
+        "apps": {"installs": int(inst[0]), "distinct_apps": int(inst[1]), "teams_with_apps": int(inst[2]),
+                 "top": [{"name": nme, "installs": int(c)} for nme, c in top]},
+        "freshness": await freshness(session, "teams.teams", Team),
+    }
+
+
 @router.get("/{team_id}")
 async def get_team(team_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """One team with its settings, channels and the teams its shared channels are shared with."""
@@ -229,6 +260,41 @@ async def get_team(team_id: str, session: AsyncSession = Depends(get_session)) -
 # ---------------------------------------------------------------------------
 # Shared channels
 # ---------------------------------------------------------------------------
+@shared_router.get("/team/{team_id}")
+async def team_shared_channels(team_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """One team's shared channels and who is in them (for the Team 360)."""
+    tid = team_id.strip().lower()
+    chans = (await session.execute(
+        select(Channel).where(Channel.team_id == tid, Channel.deleted_at.is_(None),
+                              Channel.membership_type == "shared")
+        .order_by(func.lower(Channel.display_name).nulls_last(), Channel.id))).scalars().all()
+    members = (await session.execute(
+        select(SharedChannelMember).where(SharedChannelMember.team_id == tid,
+                                          SharedChannelMember.deleted_at.is_(None))
+        .order_by(func.lower(SharedChannelMember.display_name).nulls_last(),
+                  SharedChannelMember.user_id))).scalars().all()
+    tenants = dict((await session.execute(
+        select(ExternalTenant.tenant_id, ExternalTenant.display_name)
+        .where(ExternalTenant.deleted_at.is_(None)))).all())
+    names = {c.id: c.display_name for c in chans}
+    return {
+        "team_id": tid,
+        "channels": [{
+            "id": c.id, "display_name": c.display_name, "direction": "incoming" if c.is_incoming else "hosted",
+            "host_tenant_name": tenants.get(c.tenant_id), "is_archived": c.is_archived,
+            "files_site_url": c.files_site_url, "web_url": c.web_url,
+            "members_readable": not c.is_incoming,
+        } for c in chans],
+        "members": [{
+            "user_id": m.user_id, "display_name": m.display_name, "email": m.email,
+            "roles": list(m.roles or []), "is_external": bool(m.is_external),
+            "tenant_id": m.tenant_id, "tenant_name": tenants.get(m.tenant_id),
+            "channel_id": m.channel_id, "channel_name": names.get(m.channel_id),
+        } for m in members if m.channel_id in names],
+        "freshness": await freshness(session, "teams.shared_channels", SharedChannelMember),
+    }
+
+
 @shared_router.get("")
 async def shared_channels_view(
     concern: str | None = Depends(concern_filter),

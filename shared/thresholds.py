@@ -54,6 +54,15 @@ CONCERNS_MAX_PER_CHECK = 100_000
 #: A shared channel hosted here with at least this many people from other tenants is a concern.
 SHARED_CHANNEL_EXTERNAL_MEMBERS = 1
 
+# --- Group activity (derive step ``groups.activity``, issue #39) -------------
+#: A Microsoft 365 group whose latest activity is newer than this is **Active**.
+GROUP_ACTIVE_DAYS = 90
+#: Older than ``GROUP_ACTIVE_DAYS`` but newer than this is **Dormant**.
+GROUP_DORMANT_DAYS = 180
+#: Older than ``GROUP_DORMANT_DAYS`` but newer than this is **Inactive**; older is **Stale**
+#: (and a stale-group concern).
+GROUP_INACTIVE_DAYS = 365
+
 
 # ---------------------------------------------------------------------------
 # Editable thresholds (Settings → Concern thresholds, issue #29)
@@ -89,6 +98,9 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("device_active_days", "Device stale after", "A device with no sign-in for this many days is no longer Active, and a stale-device concern.", "days", "Devices", DEVICE_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("device_stale_days", "Device dormant after", "A device with no sign-in for this many days is Dormant.", "days", "Devices", DEVICE_STALE_DAYS, 30, 1825),
     ThresholdSpec("shared_channel_external_members", "Shared channel with external members from", "A shared channel hosted here with at least this many members from other tenants is a concern.", "people", "Teams", SHARED_CHANNEL_EXTERNAL_MEMBERS, 1, 1000),
+    ThresholdSpec("group_active_days", "Group active within", "A Microsoft 365 group with activity within this many days is Active; older is Dormant.", "days", "Groups", GROUP_ACTIVE_DAYS, 7, 730),
+    ThresholdSpec("group_dormant_days", "Group dormant until", "A group whose latest activity is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Groups", GROUP_DORMANT_DAYS, 14, 1095),
+    ThresholdSpec("group_inactive_days", "Group stale after", "A group with no activity for this many days is Stale, and a stale-group concern.", "days", "Groups", GROUP_INACTIVE_DAYS, 30, 1825),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
     ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),
@@ -100,6 +112,8 @@ EDITABLE_BY_KEY = {s.key: s for s in EDITABLE}
 ORDERED_PAIRS = (
     ("guest_active_days", "guest_stale_days", "Guest stale days must be more than guest active days."),
     ("device_active_days", "device_stale_days", "Device dormant days must be more than device stale days."),
+    ("group_active_days", "group_dormant_days", "Group dormant days must be more than group active days."),
+    ("group_dormant_days", "group_inactive_days", "Group stale days must be more than group dormant days."),
     ("licence_at_risk_percent", "licence_nearly_exhausted_percent", "Nearly exhausted must be a higher share than at risk."),
     ("licence_nearly_exhausted_seats_left", "licence_at_risk_seats_left", "At-risk seats left must be at least the nearly-exhausted seats left."),
 )

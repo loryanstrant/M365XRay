@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement
 
+from scripts.demo.generators.group_report_activity import group_kinds
 from scripts.demo.generators.groups import _all_rows as demo_group_rows
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from scripts.demo.tenant import DEMO_GUID_PREFIX, demo_id
@@ -30,6 +31,7 @@ def _plans(ctx: DemoContext) -> list[dict[str, Any]]:
     seen = _seen_at(ctx)
     rows: list[dict[str, Any]] = []
     n = 0
+    kinds = group_kinds(ctx)
     for g in demo_group_rows(ctx):
         if g["group_type"] != "m365" or g["is_viva_engage"]:
             continue
@@ -43,6 +45,8 @@ def _plans(ctx: DemoContext) -> list[dict[str, Any]]:
                 tasks = rng.randint(3, 140)
                 open_ = rng.randint(0, tasks)
                 age = rng.randint(1, 30) if kind < 0.6 else rng.randint(100, 500)
+                if kinds.get(g["id"]) == "silent":  # a silent group has no recent work either
+                    age = rng.randint(100, 500)
                 last = max(created, ctx.now - timedelta(days=age))
             title = f"{g['display_name'].removesuffix(' team')} {_PLAN_NAMES[(n + k) % len(_PLAN_NAMES)].lower()}"
             rows.append({
