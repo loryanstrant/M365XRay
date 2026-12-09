@@ -34,6 +34,25 @@ Dated entries, newest first. Each records the decision, why, and a one-line reus
 - **Not built:** per-run `run_metrics` for these tables (the run detail holds the figures); per-site and
   per-author aggregates (they would be approximate and the page doesn't need them yet).
 *Lesson: search gives index counts, not truth; say "approximate" and what it can't see.*
+## 2026-12-10 — Group activity state: sources, limits and the Unknown state (issue #39)
+
+**Built only on what is already collected; no new Graph calls.** A group's state is judged on the
+newest of: the groups activity report's `last_activity_date` (one date across mail, SharePoint files
+and Viva Engage; counts are over 180 days but the date itself reaches further back: 70 of 145 live
+report dates are over a year old, 45 are blank; DECISIONS 2026-12-09), the newest Planner task created, the newest
+channel created in its team (channels shared in from other tenants excluded; the team's own creation
+counts), `renewedDateTime`, and the group's `createdDateTime`. Creation is a signal so a new group is
+not stale before anyone used it. OneNote is not a source (#37). Only Microsoft 365 groups are classified
+(the report covers nothing else); security and distribution groups carry no state.
+**Limits, stated on the page:** the report cannot say *which* of mail, files or Engage was last, and chat and channel *messages* are not visible, so a team that only chats
+can look quieter than it is. Site (SharePoint) activity beyond the report waits for the phase 4 sites collector.
+**Unknown state:** if the report has never been collected, a date older than the Active window proves
+nothing (recent mail may be unseen), so the group is **Unknown**, not Dormant or Stale; a recent date is
+always conclusive (Active). The stale-group concern requires `groups.mailbox_activity` for the same reason.
+**Thresholds** `group_active_days` 90, `group_dormant_days` 180, `group_inactive_days` 365 (Stale at or
+above), editable under Settings, Concern thresholds, ordered pairs enforced. Derived wholesale each run
+into `group_activity` (no history; per-state counts in `run_metrics` as `groups.activity`).
+*Lesson: when the strongest source has a window, say what "no activity" means outside it, and prefer Unknown to a guess.*
 
 ## 2026-12-09 — OneNote dropped; group mailbox activity from the groups activity report (issues #37, #38)
 
@@ -1276,3 +1295,17 @@ read the same value, or the filtered list and the count disagree.*
   them.
 - **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
   section follows the Group page's own audience.
+
+## Group / Team 360 and overviews (#40)
+
+- **Overviews are separate pages**, `/groups-overview` and `/teams-overview` (Workloads in the nav), not
+  a block on top of the Groups list. The list page is already a dense filter-and-table page with a row
+  of KPI cards; the overviews are chart pages (KpiCard + ChartCard donuts + a DataTable) in the style
+  of the other Overview pages, and each reads one small tenant-wide endpoint
+  (`/inventory/groups/overview`, `/inventory/teams/overview`, adoption role).
+- **Team 360 reuses existing read APIs** (`/inventory/teams/{id}`, `/inventory/teams-apps/teams/{id}`,
+  `/inventory/planner/group/{id}`). The only new per-team endpoint is
+  `/inventory/shared-channels/team/{id}` so the page doesn't download every shared channel. The apps
+  and RSC sections are admin-only like their API and are left out for other roles.
+- The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
+  present (shape plus word) and is absent otherwise; the derivation belongs to #39.

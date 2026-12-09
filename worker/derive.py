@@ -123,6 +123,19 @@ async def _overview_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
     ctx.add_metrics(await overview_counts(session))
 
 
+@derive_step("groups.activity", order=700)
+async def _group_activity(session: AsyncSession, ctx: DeriveContext) -> None:
+    """Rebuild ``group_activity`` wholesale (issue #39), before the concerns that read it."""
+    from shared import group_activity_store
+    from shared.threshold_settings import load_thresholds
+
+    counts = await group_activity_store.rebuild(
+        session, run_id=ctx.run_id, thresholds=await load_thresholds(session),
+        now=datetime.now(timezone.utc))
+    for state, n in counts.items():
+        ctx.add_metric("groups.activity", n, state)
+
+
 @derive_step("concerns.build", order=800)
 async def _concerns(session: AsyncSession, ctx: DeriveContext) -> None:
     """Rebuild ``concerns`` wholesale (issue #29), after the other derived states."""

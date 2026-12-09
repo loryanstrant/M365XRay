@@ -9,9 +9,12 @@ import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
+import GroupsOverviewPage from "./pages/GroupsOverviewPage";
+import TeamsOverviewPage from "./pages/TeamsOverviewPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
 import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
+import GroupActivityPage from "./pages/GroupActivityPage";
 import PlannerPage from "./pages/PlannerPage";
 import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
@@ -79,9 +82,13 @@ export default function App() {
         <Route path="/devices" element={admin(<DevicesPage />)} />
         <Route path="/permissions" element={admin(<PermissionsPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
+        <Route path="/groups-overview" element={adoption(<GroupsOverviewPage />)} />
+        <Route path="/teams-overview" element={adoption(<TeamsOverviewPage />)} />
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
         {/* Planner (issue #36); its API is /inventory/planner. */}
+        {/* Group activity (issue #39); its API is /inventory/group-activity. */}
+        <Route path="/group-activity" element={adoption(<GroupActivityPage />)} />
         <Route path="/planner" element={adoption(<PlannerPage />)} />
         <Route path="/shared-channels" element={adoption(<SharedChannelsPage />)} />
         {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
