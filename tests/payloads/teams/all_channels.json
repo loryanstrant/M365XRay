@@ -1,0 +1,35 @@
+{
+  "value": [
+    {
+      "id": "19:gen@thread.tacv2",
+      "displayName": "General",
+      "membershipType": "standard",
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "isArchived": false,
+      "createdDateTime": "2021-03-04T05:06:08Z",
+      "webUrl": "https://teams.example/l/channel/gen"
+    },
+    {
+      "id": "19:priv@thread.tacv2",
+      "displayName": "Leadership",
+      "membershipType": "private",
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "isArchived": false,
+      "createdDateTime": "2022-01-01T00:00:00Z"
+    },
+    {
+      "id": "19:shared@thread.tacv2",
+      "displayName": "Joint delivery",
+      "membershipType": "shared",
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "isArchived": false
+    },
+    {
+      "id": "19:in@thread.tacv2",
+      "displayName": "Partner forum",
+      "membershipType": "shared",
+      "tenantId": "99999999-aaaa-bbbb-cccc-000000000001",
+      "isArchived": false
+    }
+  ]
+}

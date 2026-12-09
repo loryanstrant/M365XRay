@@ -7,6 +7,19 @@
   (`groups/{id}/sites/root`), through `$batch`, incremental and checkpointed. The Group page gets a
   **Settings** card with a link to the site. The settings need `Group.Read.All` itself (the live probe
   refused `Directory.Read.All`). Migration 0023 and demo data. No new Graph permission.
+- Teams and channels (#33): collectors `teams.teams` and `teams.channels` read every team's settings
+  and archived state and every channel (standard, private, shared, and channels other tenants share
+  with you), with the SharePoint folder of private and shared channels. Read API under
+  `/inventory/teams` (list, and one team with its channels and sharing). Migration 0024, demo data.
+- Shared channels (#34): collectors `teams.shared_channels` and `teams.external_tenants`, the
+  **Shared channels** page (channels, partner tenants, internal against external members, B2B
+  direct connect profile sharing) and the concern **Shared channel with external members** (editable
+  threshold, Settings). API `/inventory/shared-channels`. Migration 0025, demo data. New Graph
+  permission requirement: none beyond the catalogue (`Team.ReadBasic.All`, `TeamSettings.Read.All`,
+  `Channel.ReadBasic.All`, `Files.Read.All`, `ChannelMember.Read.All`,
+  `CrossTenantUserProfileSharing.Read.All`); `Directory.Read.All` now also satisfies the two Team
+  permissions.
+
 
 - Settings, Schedule and data: each card now collapses, with a summary line beside the title (for
   example "12 thresholds, 2 changed"). Collection schedule starts open; History retention, Licences

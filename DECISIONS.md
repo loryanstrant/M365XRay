@@ -29,6 +29,35 @@ Learn's example header says `Guest Count`; the live file says `External Member C
 302 without the bearer token (the pre-authenticated URL wants none). If `ReportSettings.Read.All`
 is missing the run still works and detects concealment from the 32-hex-digit names.
 *Lesson: check the actual file header, not just the Learn schema, and say what a report can't tell you.*
+## 2026-12-09 — Teams, channels, shared channels and external tenants (issues #33, #34)
+
+**Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**
+- **No tenant-wide list of teams for an app:** `GET /teams` answers 403 app-only, and v1.0 has no
+  such call anyway. `teams.teams` reads the team-enabled groups already in `groups` (`is_team`) and
+  calls `GET /teams/{id}?$select=…` through `$batch`. `$select` works, `summary` included.
+  Application permission: `TeamSettings.Read.Group` is resource-specific consent, so the tenant-wide
+  ones are `Team.ReadBasic.All` / `TeamSettings.Read.All`; `Directory.Read.All` is also documented
+  and worked on the test tenant, so it now satisfies both in `DIRECTORY_READ_COVERS`.
+- **`membershipType` of a shared channel is `unknownFutureValue` on v1.0** unless the request sends
+  `Prefer: include-unknown-enum-members` (beta returns `shared`). The collector always sends it
+  (it works inside `$batch` items too); an unrecognised value is stored as `unknown`, never guessed.
+- `allChannels` includes channels hosted by other tenants and shared with the team (`tenantId` ≠
+  ours): stored as incoming (`channels.is_incoming`). `filesFolder` is asked only for private and
+  shared channels hosted here (they own a SharePoint site); a refused folder is recorded on the
+  channel and does not make the run partial.
+- **Shared channel members:** `members` (not `allowedMembers`, which lists who could access through
+  a shared team) with each member's `tenantId`; external = a different home tenant. Members of
+  channels another tenant hosts can't be listed by us, so the page shows "Not readable" there.
+  `ChannelMember.Read.Group` is RSC-only; the tenant-wide `ChannelMember.Read.All` is used.
+- **Beta profile sharing works app-only** (`CrossTenantUserProfileSharing.Read.All`):
+  `inboundSharedUserProfiles` = people from other tenants who shared their profile with us,
+  `outboundSharedUserProfiles` (+ `/{userId}/tenants`) = our people sharing theirs. A refused list is
+  skipped with a reason and nothing is swept.
+- Concern **Shared channel with external members** (medium): one finding per shared channel hosted
+  here with at least `shared_channel_external_members` (default 1, editable) people from other
+  tenants. The object is the channel (`team_id/channel_id`), not the person: the page lists the people.
+*Lessons: a v1.0 evolvable enum needs the `Prefer: include-unknown-enum-members` header; when Graph
+has no tenant-wide list, enumerate from a table you already trust.*
 
 ## 2026-12-09 — Sidebar restyled to the Copilot Insights pattern (collapsible groups)
 

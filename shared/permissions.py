@@ -240,7 +240,7 @@ PERMISSIONS: list[Permission] = [
         "Reads cross-tenant access settings for partner organisations.",
     ),
     Permission(
-        "CrossTenantInformation.ReadBasic.All", 2, ["entra.cross_tenant"],
+        "CrossTenantInformation.ReadBasic.All", 2, ["entra.cross_tenant", "teams.external_tenants"],
         "Looks up the names of partner tenants.",
     ),
     # --- Phase 3 ------------------------------------------------------------
@@ -251,7 +251,10 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "Team.ReadBasic.All", 3, ["teams.teams"],
-        "Lists Teams and their basic properties.",
+        "Reads each team's properties and member, guest and messaging settings.",
+        notes="Least privileged tenant-wide application permission for GET /teams/{id} "
+        "(TeamSettings.Read.Group is resource-specific consent). Directory.Read.All also "
+        "works, so tenants that granted it need nothing more. Checked 9 Dec 2026.",
     ),
     Permission(
         "TeamSettings.Read.All", 3, ["teams.teams"],
@@ -259,7 +262,7 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "Channel.ReadBasic.All", 3, ["teams.channels"],
-        "Lists every channel in every team.",
+        "Lists every channel in every team, including channels other tenants share with it.",
     ),
     Permission(
         "Files.Read.All", 3,
@@ -270,10 +273,14 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "ChannelMember.Read.All", 3, ["teams.shared_channels"],
         "Reads members of shared channels, including people from other organisations.",
+        notes="Also covers sharedWithTeams. The narrower ChannelMember.Read.Group is "
+        "resource-specific consent, so it can't be used tenant-wide. Checked 9 Dec 2026.",
     ),
     Permission(
         "CrossTenantUserProfileSharing.Read.All", 3, ["teams.external_tenants"],
         "Reads which external tenants users share channel profiles with.",
+        notes="Beta API (directory/inboundSharedUserProfiles and outboundSharedUserProfiles); "
+        "works with an app-only token (checked 9 Dec 2026).",
     ),
     Permission(
         "AppCatalog.Read.All", 3, ["teams.apps_catalogue"],
@@ -413,6 +420,10 @@ DIRECTORY_READ_COVERS = frozenset(
         "User.Read.All",
         "Group.Read.All",
         "GroupMember.Read.All",
+        # GET /teams/{id} lists Directory.Read.All as a higher-privileged application
+        # permission (Learn, checked 2026-12-09; confirmed against a live tenant).
+        "Team.ReadBasic.All",
+        "TeamSettings.Read.All",
         "Device.Read.All",
         "Organization.Read.All",
         "Application.Read.All",
