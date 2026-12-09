@@ -1,0 +1,4 @@
+Report Refresh Date,User Principal Name,Display Name,Is Deleted,Deleted Date,Created Date,Last Activity Date,Item Count,Storage Used (Byte),Issue Warning Quota (Byte),Prohibit Send Quota (Byte),Prohibit Send/Receive Quota (Byte),Deleted Item Count,Deleted Item Size (Byte),Deleted Item Quota (Byte),Has Archive,Report Period
+2026-12-08,adele@contoso.test,Adele Vance,False,,2024-01-02,2026-12-07,1200,52428800,99857989632,100931731456,102005473280,12,1048576,31457280,True,30
+2026-12-08,BOB@contoso.test,Bob Test,False,,2024-03-02,,10,1024,99857989632,100931731456,102005473280,0,0,31457280,False,30
+2026-12-08,stranger@fabrikam.test,Stranger,False,,2025-03-02,2026-12-02,5,2048,99857989632,100931731456,102005473280,0,0,31457280,False,30

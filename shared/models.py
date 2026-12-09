@@ -291,6 +291,7 @@ from shared.group_details_models import GroupDetail  # noqa: E402,F401  (issue #
 from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
 from shared.group_activity_models import GroupReportActivity  # noqa: E402,F401  (issue #38)
 from shared.group_activity_state_models import GroupActivity  # noqa: E402,F401  (issue #39)
+from shared.usage_models import UsageReportRow, UsageReportTotals  # noqa: E402,F401  (issues #54, #55)
 from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)
     Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, SharedChannelTeam, Team,
 )
