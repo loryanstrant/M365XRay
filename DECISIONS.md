@@ -1087,3 +1087,20 @@ gets forgotten; the default has to be the compliant behaviour.*
 *Lesson: when a threshold becomes editable, every place that shows a state built on it has to
 read the same value, or the filtered list and the count disagree.*
 
+## 2026-12-09 - `groups.details` (#32)
+
+- **Own table, not columns on `groups`.** `group_details` (migration 0023) is keyed on the group ID and
+  written only by this collector, so `entra.groups` upserts and the groups change log are untouched.
+  A `NULL` flag means "not collected"; `settings_status` (`collected`, `forbidden`, `error`) says why.
+- **Incremental by age, not by delta.** Exchange-backed settings are not in `groups/delta`, so a group
+  delta cannot say they changed. New groups (no row) are read at once; settings are re-read after 6
+  days (so a weekly run refreshes all), the site link after 30 days, failures every run. Never sweeps:
+  a group not asked about is not "missing". About 100k M365 groups is 100k settings calls a week plus
+  a monthly site pass, in `$batch` of 20, a checkpoint per 100 groups.
+- **The settings need `Group.Read.All` itself.** `Directory.Read.All` satisfies the permission check
+  for other group collectors, but the live probe showed 403 for these properties. The collector
+  declares both `Group.Read.All` and `Sites.Read.All`, treats 403 as `forbidden` (not a failure), stops
+  asking after a page of refusals and still collects the site link. Unverified: behaviour with
+  `Group.Read.All` granted.
+- **Not collected:** `isSubscribedByMail`, `unseenCount` (per signed-in user, meaningless app-only) and
+  `accessType`.

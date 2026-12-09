@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#groups(hideFromAddressLists,hideFromOutlookClients,allowExternalSenders,autoSubscribeNewMembers)/$entity",
+  "id": "11111111-0000-0000-0000-000000000001",
+  "hideFromAddressLists": true,
+  "hideFromOutlookClients": false,
+  "allowExternalSenders": true,
+  "autoSubscribeNewMembers": false
+}

@@ -20,6 +20,7 @@ from api.auth import require_adoption as require_audience
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
+from shared.group_details_models import GroupDetail
 from shared.group_models import Group, GroupOwner
 from shared.models import CollectorRun, CollectorState
 
@@ -99,6 +100,25 @@ def group_detail(g: Group) -> dict[str, Any]:
         "last_seen_run_id": g.last_seen_run_id,
         "deleted_at": _iso(g.deleted_at),
         "counts_collected_at": _iso(g.counts_collected_at),
+    }
+
+
+def settings_detail(d: GroupDetail | None) -> dict[str, Any] | None:
+    """Settings and site link of an M365 group (``groups.details``), or None if not collected."""
+    if d is None or d.deleted_at is not None:
+        return None
+    return {
+        "hide_from_address_lists": d.hide_from_address_lists,
+        "hide_from_outlook_clients": d.hide_from_outlook_clients,
+        "allow_external_senders": d.allow_external_senders,
+        "auto_subscribe_new_members": d.auto_subscribe_new_members,
+        "settings_status": d.settings_status,
+        "settings_collected_at": _iso(d.collected_at),
+        "site_id": d.site_id,
+        "site_web_url": d.site_web_url,
+        "site_display_name": d.site_display_name,
+        "site_status": d.site_status,
+        "site_collected_at": _iso(d.site_collected_at),
     }
 
 
@@ -227,8 +247,10 @@ async def get_group(group_id: str, session: AsyncSession = Depends(get_session))
             .order_by(func.lower(GroupOwner.display_name).nulls_last(), GroupOwner.principal_id)
         )
     ).scalars().all()
+    details = await session.get(GroupDetail, g.id)
     return {
         "group": group_detail(g),
+        "details": settings_detail(details),
         "owners": [
             {
                 "id": o.principal_id,

@@ -177,7 +177,9 @@ PERMISSIONS: list[Permission] = [
         "Group.Read.All", 1, ["entra.groups", "groups.details"],
         "Reads every group, its settings, owners and member counts.",
         notes="Covers groups/delta, owners and members/$count. GroupMember.Read.All "
-        "is not asked for as well: Group.Read.All already includes it.",
+        "is not asked for as well: Group.Read.All already includes it. The Exchange-backed "
+        "settings (hidden from address lists, external senders) need Group.Read.All "
+        "itself: Directory.Read.All was refused for them in a live check.",
     ),
     Permission(
         "Device.Read.All", 1, ["entra.devices"],

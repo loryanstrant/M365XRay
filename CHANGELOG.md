@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Add the `groups.details` collector (#32): per Microsoft 365 group, hidden from address lists / Outlook,
+  allows external senders, auto-subscribe new members, and the SharePoint site link
+  (`groups/{id}/sites/root`), through `$batch`, incremental and checkpointed. The Group page gets a
+  **Settings** card with a link to the site. The settings need `Group.Read.All` itself (the live probe
+  refused `Directory.Read.All`). Migration 0023 and demo data. No new Graph permission.
+
 ## 0.3.0 — 2026-12-09
 
 Phase 2: apps, access and admin roles, plus the concerns engine. The scale simulator (#30) is

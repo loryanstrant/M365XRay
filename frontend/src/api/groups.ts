@@ -94,8 +94,26 @@ export interface GroupOwner {
   principal_type: OwnerPrincipalType;
 }
 
+/** Settings and site link from the `groups.details` collector (Microsoft 365 groups only). */
+export interface GroupSettings {
+  hide_from_address_lists: boolean | null;
+  hide_from_outlook_clients: boolean | null;
+  allow_external_senders: boolean | null;
+  auto_subscribe_new_members: boolean | null;
+  /** collected | forbidden | error */
+  settings_status: string;
+  settings_collected_at: string | null;
+  site_id: string | null;
+  site_web_url: string | null;
+  site_display_name: string | null;
+  /** found | none | error */
+  site_status: string;
+  site_collected_at: string | null;
+}
+
 export interface GroupDetailResponse {
   group: GroupDetail;
+  details: GroupSettings | null;
   owners: GroupOwner[];
   owners_supported: boolean;
   freshness: GroupFreshness;
