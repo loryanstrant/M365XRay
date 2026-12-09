@@ -160,6 +160,9 @@ def _register_routers() -> None:
     from api.routers import bookings  # issue #20
 
     app.include_router(bookings.router)
+    from api.routers import permissions as permissions_router  # issue #23
+
+    app.include_router(permissions_router.router)
     # Overview and Users by manager (issue #21).
     from api.routers import managers, overview
 
