@@ -1,29 +1,44 @@
 """Licence health: the one place its rule and threshold live (``docs/plan/insights.md``).
 
-* **At risk** — the SKU has suspended, warning or locked-out units, or Microsoft
-  reports the subscription itself as ``Warning``, ``Suspended`` or ``LockedOut``.
-* **Nearly exhausted** — more than 90 % of the enabled units are assigned
-  (assigned above enabled counts too).
-* **Healthy** — neither.
+One scale, most severe first (issue #91):
 
-At risk wins when both apply: a subscription about to lapse matters more than
-one about to fill up. ``Deleted`` subscriptions with no units left are
-**Inactive**: nothing to assign and nothing at risk, so they don't count either
-way. Pure functions; the API and the derive step both call them.
+* **Exhausted** — nothing left to assign: assigned is at or above enabled (over-assigned
+  counts), or units are assigned with none enabled.
+* **Nearly exhausted** — utilisation at or above 90 %, or 2 or fewer seats left (once half are assigned).
+* **At risk** — utilisation at or above 75 %, or 5 or fewer seats left; or the SKU has
+  suspended, warning or locked-out units, or Microsoft reports the subscription as
+  ``Warning``, ``Suspended`` or ``LockedOut``.
+* **Healthy** — none of these.
+
+The seats-left rules only apply once half the seats are assigned, so a one-seat SKU nobody
+uses is Healthy while 25 seats with 1 left is not. The worse of the usage state and the subscription
+state wins and every reason is kept. ``Deleted`` subscriptions with no units left are
+**Inactive**: nothing to assign and nothing at risk. Thresholds are in ``shared/thresholds.py``.
+Pure functions; the API and the derive step both call them.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
 
-#: Utilisation above this share of enabled units is "nearly exhausted".
-NEARLY_EXHAUSTED_RATIO = 0.90
+from shared.thresholds import (
+    LICENCE_AT_RISK_RATIO,
+    LICENCE_AT_RISK_SEATS_LEFT,
+    LICENCE_NEARLY_EXHAUSTED_RATIO,
+    LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT,
+    LICENCE_SEATS_RULE_MIN_RATIO,
+)
+
+#: Kept for callers that import the old name.
+NEARLY_EXHAUSTED_RATIO = LICENCE_NEARLY_EXHAUSTED_RATIO
 
 HEALTHY = "healthy"
 AT_RISK = "at_risk"
 NEARLY_EXHAUSTED = "nearly_exhausted"
+EXHAUSTED = "exhausted"
 INACTIVE = "inactive"
-HEALTH_STATES = (HEALTHY, AT_RISK, NEARLY_EXHAUSTED, INACTIVE)
+HEALTH_STATES = (HEALTHY, AT_RISK, NEARLY_EXHAUSTED, EXHAUSTED, INACTIVE)
+_SEVERITY = {HEALTHY: 0, AT_RISK: 1, NEARLY_EXHAUSTED: 2, EXHAUSTED: 3}
 
 #: capabilityStatus values that put a subscription at risk.
 RISK_STATUSES = frozenset({"Warning", "Suspended", "LockedOut"})
@@ -59,7 +74,8 @@ def licence_health(
     suspended: Any = 0,
     warning: Any = 0,
     locked_out: Any = 0,
-    threshold: float = NEARLY_EXHAUSTED_RATIO,
+    threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO,
+    at_risk_threshold: float = LICENCE_AT_RISK_RATIO,
 ) -> Health:
     """The health of one SKU from its Graph units and status."""
     consumed_n, enabled_n = _n(consumed), _n(enabled)
@@ -78,22 +94,32 @@ def licence_health(
     if locked_n:
         risk.append(f"{_units('locked-out', locked_n)} (subscription cancelled).")
 
-    full: list[str] = []
-    if enabled_n and utilisation is not None and utilisation > threshold:
-        full.append(f"{utilisation:.0%} of {enabled_n:,} enabled units are assigned.")
-    elif not enabled_n and consumed_n:
-        full.append(f"{consumed_n:,} assigned with no enabled units.")
+    # Usage: the state and the reason that explains it.
+    usage, why = HEALTHY, ""
+    left = f"{available:,} left"
+    if consumed_n and consumed_n >= enabled_n:
+        usage = EXHAUSTED
+        why = (f"{consumed_n:,} assigned with no enabled units." if not enabled_n
+               else f"All {enabled_n:,} enabled units are assigned"
+               + (f" ({consumed_n:,} assigned)." if consumed_n > enabled_n else "."))
+    elif consumed_n:
+        pct = f"{utilisation:.0%} of {enabled_n:,} enabled units are assigned ({left})."
+        few = utilisation >= LICENCE_SEATS_RULE_MIN_RATIO
+        if utilisation >= threshold or (few and available <= LICENCE_NEARLY_EXHAUSTED_SEATS_LEFT):
+            usage, why = NEARLY_EXHAUSTED, pct
+        elif utilisation >= at_risk_threshold or (few and available <= LICENCE_AT_RISK_SEATS_LEFT):
+            usage, why = AT_RISK, pct
 
-    if risk:
-        return Health(AT_RISK, tuple(risk + full), utilisation, available)
-    if capability_status == "Deleted" and not enabled_n:
+    if not risk and capability_status == "Deleted" and not enabled_n and not consumed_n:
         return Health(INACTIVE, ("The subscription has been deleted.",), utilisation, available)
-    if full:
-        return Health(NEARLY_EXHAUSTED, tuple(full), utilisation, available)
-    return Health(HEALTHY, (), utilisation, available)
+    state = AT_RISK if risk else HEALTHY
+    if _SEVERITY[usage] > _SEVERITY[state]:
+        state = usage
+    reasons = ([why] if why else []) + risk if state == usage else risk + ([why] if why else [])
+    return Health(state, tuple(reasons), utilisation, available)
 
 
-def sku_health(row: Any, *, threshold: float = NEARLY_EXHAUSTED_RATIO) -> Health:
+def sku_health(row: Any, *, threshold: float = LICENCE_NEARLY_EXHAUSTED_RATIO) -> Health:
     """:func:`licence_health` for a ``licence_skus`` row (object or dict)."""
     get = row.get if isinstance(row, dict) else lambda k: getattr(row, k, None)
     return licence_health(
