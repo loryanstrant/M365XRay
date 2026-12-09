@@ -195,9 +195,8 @@ async def _read_definitions(ctx: CollectorContext) -> tuple[list[dict[str, Any]]
             f"{BASE}/beta/roleManagement/directory/roleDefinitions",
             params={"$select": DEFINITIONS_SELECT})]
         flagged = True
-    except (GraphPermissionError, GraphLicenceError):
-        raise
     except GraphError:
+        # Beta is a preview surface: any refusal falls back to v1.0 (which raises on its own).
         items = [i async for i in ctx.graph.paged(
             f"{BASE}/v1.0/roleManagement/directory/roleDefinitions",
             params={"$select": DEFINITIONS_V1_SELECT})]

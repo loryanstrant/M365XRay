@@ -10,6 +10,7 @@ import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import GuestsPage from "./pages/GuestsPage";
+import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
@@ -74,6 +75,8 @@ export default function App() {
         />
         {/* Guests (issue #16); its API is /inventory/guests. */}
         <Route path="/guests" element={adoption(<GuestsPage />)} />
+        {/* Admin roles (issue #24); its API is /admin/roles. */}
+        <Route path="/admin-roles" element={admin(<AdminRolesPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />

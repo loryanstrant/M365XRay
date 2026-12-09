@@ -2,6 +2,25 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Admin roles collector (issue #24)
+
+**Checked on Learn and against the live test tenant (read-only, counts only).**
+`roleDefinitions` and `roleAssignments` list `RoleManagement.Read.Directory` as least privileged and
+accept `Directory.Read.All`; the live app (which holds `Directory.Read.All` only) read both (150
+definitions, 85 assignments; `$expand=principal` returned users, groups and service principals).
+The PIM endpoints `roleAssignmentSchedules` / `roleEligibilitySchedules` (and the instances) list
+`RoleAssignmentSchedule.Read.Directory` / `RoleEligibilitySchedule.Read.Directory` as least
+privileged, with `RoleManagement.Read.Directory` as a higher one; they returned 403 on the live app,
+so they are separate **optional** permissions, and without them the collector falls back to
+`roleAssignments` (active, permanent) and skips eligible with a reason. **`isPrivileged` is
+beta-only:** v1.0 neither returns it by default nor accepts it in `$select`; beta returned it for all
+150 definitions (35 true). Definitions are read from beta first, v1.0 if beta fails (flag left
+blank, said on the page). Active and eligible rows share one table keyed `<kind>:<Graph id>` and are
+swept separately, so a skipped eligible read never retires stored eligible rows. "Inactive admin" =
+a user principal holding any role (active or eligible) with no successful sign-in for more than 90
+days or never, judged with the Guests date rule; groups' members aren't expanded.
+*Lesson: a permission that covers the list endpoint may not cover its sibling endpoints; probe each.*
+
 ## 2026-12-09 — Users delta: one user arrives in several items (issue #22 live check)
 
 **Live finding.** On the test tenant a full `users/delta` round returned 784 items for 432 IDs:

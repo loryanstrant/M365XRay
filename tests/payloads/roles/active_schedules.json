@@ -1,0 +1,8 @@
+{"value": [
+ {"id": "s-perm-user", "principalId": "AAAAAAAA-0000-4000-8000-000000000001", "roleDefinitionId": "11111111-0000-4000-8000-0000000000a1", "directoryScopeId": "/", "appScopeId": null, "status": "Provisioned", "assignmentType": "Assigned", "memberType": "Direct",
+  "scheduleInfo": {"startDateTime": "2026-01-02T03:04:05.1234567Z", "recurrence": null, "expiration": {"type": "noExpiration", "endDateTime": null, "duration": null}},
+  "principal": {"@odata.type": "#microsoft.graph.user", "id": "aaaaaaaa-0000-4000-8000-000000000001", "displayName": "Adele Vance"}},
+ {"id": "s-timed-sp", "principalId": "bbbbbbbb-0000-4000-8000-000000000001", "roleDefinitionId": "11111111-0000-4000-8000-0000000000a2", "directoryScopeId": "/", "status": "Provisioned", "assignmentType": "Activated", "memberType": "Direct",
+  "scheduleInfo": {"startDateTime": "2026-12-01T00:00:00Z", "expiration": {"type": "afterDuration", "endDateTime": null, "duration": "PT8H"}},
+  "principal": {"@odata.type": "#microsoft.graph.servicePrincipal", "id": "bbbbbbbb-0000-4000-8000-000000000001", "displayName": "Backup app"}}
+]}

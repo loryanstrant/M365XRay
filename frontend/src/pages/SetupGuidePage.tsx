@@ -110,6 +110,11 @@ export default function SetupGuidePage() {
                                   {p.optional ? ", optional" : ""}
                                 </div>
                               )}
+                              {p.resource === "graph" && p.optional && (
+                                <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                  ◐ Optional: the collector degrades without it
+                                </div>
+                              )}
                             </td>
                             <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
                               {p.reason}

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add the `entra.role_assignments` collector and the **Admin roles** page (#24, admin only).
+  Reads role definitions (beta, for the `isPrivileged` flag; v1.0 doesn't return it), active
+  assignments and eligible assignments from the PIM schedules for users, groups and service
+  principals, and falls back to `roleAssignments` (permanent active only) when the schedules aren't
+  permitted or licensed. New tables `role_definitions` and `role_assignments` (migration 0016). The
+  page shows assignments by role, status, duration and principal type, admins inactive for more
+  than 90 days (joined to Users' sign-in data) and permanent privileged assignments. New admin APIs
+  under `/admin/roles`. New optional permissions `RoleAssignmentSchedule.Read.Directory` and
+  `RoleEligibilitySchedule.Read.Directory`; `Directory.Read.All` now also covers
+  `RoleManagement.Read.Directory`.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,
