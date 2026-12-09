@@ -8,6 +8,11 @@
   per user in the browser, and a link to a card (such as `#thresholds`) opens it.
 - Concern thresholds: the input, unit and Reset button now sit in fixed columns, so every row lines
   up whatever the unit (days, %, seats).
+- Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
+  remember their state and open on the active route, single-page groups shown as plain links,
+  off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.
+- Fix: `python -m worker.run <collector>` now runs the derive step afterwards, as the run queue
+  does, so concerns and other derived data no longer go stale after a command-line run.
 
 ## 0.3.0 — 2026-12-09
 
