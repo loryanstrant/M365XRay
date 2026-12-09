@@ -63,6 +63,7 @@ const PRIMARY_NAV: NavEntry[] = [
       },
       { label: "Admin roles", to: "/admin-roles", audience: "admin", ready: false },
       { label: "Cross-tenant", to: "/cross-tenant", audience: "admin", ready: false },
+      { label: "Permission catalogue", to: "/permissions", audience: "admin" },
     ],
   },
   { label: "Bookings", to: "/bookings", audience: "adoption" },

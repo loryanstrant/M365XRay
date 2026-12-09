@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the `reference.permissions` collector and the **Permission catalogue** page (#23). It reads
+  the app roles (application permissions) and delegated scopes of Microsoft Graph, the well-known
+  first-party resources and every resource other collectors register, monthly, into
+  `reference_permissions` (migration 0015). `shared/permission_catalogue.py` is the lookup API
+  other pages use to name a permission ID, with admin-consent and risk flags (broad `.All`, write),
+  and a built-in Graph seed so common permissions are named before the first run. New read API
+  `GET /inventory/permissions` (admin) and demo data. No new permission: `Application.Read.All`
+  was already asked for.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,

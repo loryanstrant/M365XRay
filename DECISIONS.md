@@ -919,3 +919,22 @@ Power BI; activity and personal views (1.0.0); later features.
 
 **Suite heading renamed** to "Part of a suite of Microsoft 365 reporting tools" so a non-Copilot
 tool belongs; sibling repos follow in their own issues.
+
+## 9 Dec 2026 — `reference.permissions` (#23)
+
+**Endpoint and permission.** `GET /v1.0/servicePrincipals?$filter=appId eq '{id}'&$select=id,appId,displayName,appRoles,oauth2PermissionScopes`
+(Learn, List servicePrincipals, 9 Dec 2026): `Application.Read.All` is least privileged, `Directory.Read.All` higher. No change to
+the plan. A live probe showed Graph's service principal returns 790 roles and 878 scopes in one ~800 KB response with no paging, so
+resources are read one request each (4 at a time), not in `$batch`.
+
+**Key is (resource, type, ID).** One Graph permission ID is used by both an app role and a scope, so the ID alone is not unique.
+*Lesson: key permission rows on type as well as ID.*
+
+**Lookup lives in `shared/permission_catalogue.py`, seeded in code.** Pages call it rather than querying the table, and a
+built-in set of common Graph permissions (IDs checked against the live Graph service principal) names them before the collector has
+run. My first recalled ID for `Application.ReadWrite.All` was wrong by one digit; the seed was verified against Graph, not memory.
+*Lesson: never seed IDs from memory.*
+
+**Risk flags** are by value: `.All` suffix is broad; `Write` or `FullControl` anywhere is write. Roles whose `allowedMemberTypes` is
+only `User` (app assignment roles, as Microsoft Defender lists) are left out: they aren't API permissions.
+

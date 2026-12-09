@@ -11,6 +11,7 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import GuestsPage from "./pages/GuestsPage";
 import BookingsPage from "./pages/BookingsPage";
+import PermissionsPage from "./pages/PermissionsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
         <Route path="/devices" element={admin(<DevicesPage />)} />
+        <Route path="/permissions" element={admin(<PermissionsPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
