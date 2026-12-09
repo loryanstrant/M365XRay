@@ -160,3 +160,46 @@ def test_sign_in_transform():
 def test_group_by_columns():
     groups = group_by_columns([{"id": 1, "a": 1}, {"id": 2}, {"id": 3, "a": 2}])
     assert sorted(len(g) for g in groups) == [1, 2]
+
+
+# --- One user split across delta items (seen live: manager only on the first) ---
+def _split():
+    return load("delta_split_chunks")["value"]
+
+
+def test_full_round_keeps_manager_title_and_licences_from_the_first_chunk():
+    page = transform_page(_split(), full=True)
+    assert len(page.users) == 1  # the chunks of one user on a page are merged
+    ben = page.users[0]
+    assert ben["manager_id"] == ADELE
+    assert ben["job_title"] == "Analyst" and ben["department"] == "Finance"
+    assert ben["assigned_sku_ids"] == [E5]
+    assert [r["sku_id"] for r in page.licences[BEN]] == [E5]
+
+
+def test_full_round_chunks_on_later_pages_add_but_never_clear():
+    first, second, third = _split()
+    seen: set[str] = set()
+    p1 = transform_page([first], full=True, seen=seen)
+    assert p1.users[0]["manager_id"] == ADELE and seen == {BEN}
+    p2 = transform_page([second], full=True, seen=seen)
+    p3 = transform_page([third], full=True, seen=seen)
+    for later in (p2.users[0], p3.users[0]):
+        assert "manager_id" not in later and "job_title" not in later
+    assert BEN in p2.licences  # licences sent again: replaced with the same set
+    assert BEN not in p3.licences  # not sent: left alone, not retired
+
+
+def test_first_chunk_of_a_full_round_still_clears_absent_properties():
+    # A user with no manager or job title gets NULLs from their first item.
+    page = transform_page([_split()[2]], full=True)
+    row = page.users[0]
+    assert row["manager_id"] is None and row["job_title"] is None
+    assert page.licences[BEN] == []
+
+
+def test_resumed_full_round_writes_only_present_properties():
+    page = transform_page([_split()[2]], full=True, resumed=True)
+    row = page.users[0]
+    assert "manager_id" not in row and "job_title" not in row
+    assert BEN not in page.licences
