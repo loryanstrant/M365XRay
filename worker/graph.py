@@ -587,6 +587,54 @@ class GraphClient:
             return resp.json()
         raise GraphError("exhausted retries")  # pragma: no cover
 
+    async def download_report(self, url: str, *, params: dict[str, Any] | None = None) -> str:
+        """Fetch a Graph usage report (CSV) and return its text.
+
+        Report functions answer ``302 Found`` with a pre-authenticated download
+        URL in ``Location`` (valid for a few minutes, no ``Authorization``
+        header wanted). This sends the call with the usual retry on 429/503/504,
+        then follows the redirect once, without credentials. A ``200`` body is
+        returned as it is. The byte-order mark Microsoft puts on the file is
+        removed.
+        """
+        if not url.startswith("http"):
+            url = f"{GRAPH_BASE}{url if url.startswith('/') else '/' + url}"
+        gate = self._gate(url)
+        for attempt in range(self._max_retries + 1):
+            try:
+                resp = await self._send(
+                    "GET", url, params=params, json_body=None,
+                    headers={"Accept": "text/csv, application/octet-stream, */*"},
+                )
+            except httpx.TransportError as exc:
+                if attempt >= self._max_retries:
+                    raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
+                await self._sleep(backoff_delay(attempt))
+                continue
+            if resp.status_code in _RETRY_STATUSES:
+                if attempt >= self._max_retries:
+                    err = classify_error(resp.status_code, _json_or_text(resp), url=url)
+                    raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
+                delay = parse_retry_after(resp.headers.get("Retry-After"))
+                await self._wait(backoff_delay(attempt) if delay is None else delay, gate=gate)
+                continue
+            if resp.status_code in (301, 302, 303, 307, 308):
+                location = resp.headers.get("Location")
+                if not location:
+                    raise GraphError(f"report redirect without a Location from {_short(url)}")
+                self._count_call()
+                try:
+                    dl = await self._client.get(location)
+                except httpx.TransportError as exc:
+                    raise GraphError(f"network error downloading report: {exc}") from exc
+                if dl.status_code >= 400:
+                    raise classify_error(dl.status_code, _json_or_text(dl), url=location)
+                return dl.content.decode("utf-8-sig")
+            if resp.status_code >= 400:
+                raise classify_error(resp.status_code, _json_or_text(resp), url=url)
+            return resp.content.decode("utf-8-sig")
+        raise GraphError("exhausted retries")  # pragma: no cover
+
     # Back-compat name used by the scaffold.
     _request = request
 

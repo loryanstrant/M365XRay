@@ -8,6 +8,7 @@ import {
 } from "../api/groups";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
+import GroupActivityCard from "../components/GroupActivityCard";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
@@ -298,6 +299,8 @@ export default function GroupPage() {
           )}
         </section>
       </div>
+
+      {g.group_type === "m365" && <GroupActivityCard activity={data.activity} />}
     </div>
   );
 }

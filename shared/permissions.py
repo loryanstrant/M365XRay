@@ -286,15 +286,15 @@ PERMISSIONS: list[Permission] = [
         "Reads Planner plans, buckets and task counts.",
     ),
     Permission(
-        "Group-Conversation.Read.All", 3, ["groups.mailbox_activity"],
-        "Reads when each group mailbox last received mail.",
+        "Reports.Read.All", 3,
+        ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", "sharepoint.sharing", *_USAGE],
+        "Reads Microsoft 365 usage reports: group activity, storage, activity and file counts.",
+    ),
+    Permission(
+        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", *_USAGE],
+        "Checks whether usage reports conceal names, so joins can be explained.",
     ),
     # --- Phase 4 ------------------------------------------------------------
-    Permission(
-        "Reports.Read.All", 4,
-        ["sharepoint.sites", "onedrive.accounts", "sharepoint.sharing", *_USAGE],
-        "Reads Microsoft 365 usage reports: storage, activity and file counts.",
-    ),
     Permission(
         "Calendars.Read", 4, ["exchange.calendar_permissions"],
         "Reads who each mailbox calendar is shared with.",
@@ -307,11 +307,6 @@ PERMISSIONS: list[Permission] = [
         resource="sharepoint", optional=True,
         notes="A SharePoint (not Graph) permission that needs certificate sign-in. "
         "Not added by the setup script.",
-    ),
-    # --- Phase 6 ------------------------------------------------------------
-    Permission(
-        "ReportSettings.Read.All", 6, _USAGE,
-        "Checks whether usage reports conceal names, so joins can be explained.",
     ),
     # --- Phase 7 ------------------------------------------------------------
     Permission(

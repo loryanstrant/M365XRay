@@ -2,6 +2,34 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — OneNote dropped; group mailbox activity from the groups activity report (issues #37, #38)
+
+**Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**
+OneNote: the OneNote API overview says Graph "will no longer support app-only authentication
+effective March 31, 2025"; the List notebooks page still lists `Notes.Read.All` as an application
+permission, which is stale. **Decision: drop `groups.onenote`.** Delegated auth needs a signed-in
+user who can open each notebook, so nothing tenant-wide exists, and the groups activity report has
+no OneNote column (its signals are mail, SharePoint files and Viva Engage). No collector and no
+`onenote_notebooks` table; the catalogue keeps it as `unavailable`. Revisit only if Microsoft
+restores app-only access.
+*Lesson: a permission table on a Learn reference page can outlive the feature; the overview page's
+notes are the authority.*
+
+**Group mailbox activity uses `getOffice365GroupsActivityDetail(period='D180')`, not per-group
+`conversations`.** One CSV for the tenant (14 report calls per 10 minutes is the limit) against one
+call per group; `Reports.Read.All` only, so `Group-Conversation.Read.All` is dropped from the
+catalogue and the setup script. The live file has a `Group Id` column, so rows resolve by object ID
+with no name matching, even when names are concealed (a name match is only a fallback when names
+are readable and unique). The report is *not* a last-mail date: it has one `Last Activity Date`
+(any workload) and per-workload counts over the period, so the mailbox signal is `mailbox_active`
+(mail received in 180 days) plus counts; #39 can't tell "no mail in 100 days" from "no mail in 10".
+Learn's example header says `Guest Count`; the live file says `External Member Count` (both accepted).
+`$format=application/json` returns 400, so CSV only. `Reports.Read.All` and
+`ReportSettings.Read.All` move to phase 3 in the catalogue. `GraphClient.download_report` follows the
+302 without the bearer token (the pre-authenticated URL wants none). If `ReportSettings.Read.All`
+is missing the run still works and detects concealment from the 32-hex-digit names.
+*Lesson: check the actual file header, not just the Learn schema, and say what a report can't tell you.*
+
 ## 2026-12-09 — App registrations, service principals and the App page (issues #25, #26, #27)
 
 **Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**

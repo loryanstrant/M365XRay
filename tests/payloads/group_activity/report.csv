@@ -1,0 +1,6 @@
+﻿Report Refresh Date,Group Display Name,Is Deleted,Owner Principal Name,Last Activity Date,Group Type,Member Count,External Member Count,Exchange Received Email Count,SharePoint Active File Count,Yammer Posted Message Count,Yammer Read Message Count,Yammer Liked Message Count,Exchange Mailbox Total Item Count,Exchange Mailbox Storage Used (Byte),SharePoint Total File Count,SharePoint Site Storage Used (Byte),Group Id,Report Period
+2026-12-07,Contoso Marketing,False,ada@contoso.com,2026-12-05,Private,12,1,45,10,0,0,0,300,14400000,120,40000000,11111111-0000-0000-0000-000000000001,180
+2026-12-07,"Project Aurora, phase 2",False,,,Public,4,0,0,0,0,0,0,5,200000,3,100000,11111111-0000-0000-0000-000000000002,180
+2026-12-07,Photography community,False,bo@contoso.com,2026-11-20,Public,60,2,0,0,14,90,30,0,0,0,0,11111111-0000-0000-0000-000000000003,180
+2026-12-07,Old project,True,,2026-01-03,Private,3,0,1,0,0,0,0,2,10000,0,0,11111111-0000-0000-0000-0000000000ff,180
+2026-12-07,Not in the groups table,False,,2026-12-01,Private,3,0,1,0,0,0,0,2,10000,0,0,99999999-0000-0000-0000-000000000009,180

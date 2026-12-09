@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Add the `groups.mailbox_activity` collector (#38): per-group last activity, mailbox, SharePoint file
+  and Viva Engage activity from the Microsoft 365 groups activity report (one call for the tenant,
+  names concealed or not). The Group page gains an **Activity** section. Migration 0028
+  (`group_report_activity`) and demo data. New permissions: `Reports.Read.All` (now phase 3) and
+  `ReportSettings.Read.All`; `Group-Conversation.Read.All` is no longer requested.
+- Drop OneNote (#37): Graph's OneNote API no longer supports app-only access and the groups activity
+  report has no OneNote signal. Recorded in `DECISIONS.md` and the plan.
+
 ## 0.3.0 — 2026-12-09
 
 Phase 2: apps, access and admin roles, plus the concerns engine. The scale simulator (#30) is
