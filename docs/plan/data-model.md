@@ -95,8 +95,9 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `channel_shared_with` | channel ID, host team ID, shared-with team ID / tenant ID |
 | `channel_external_members` | channel ID, external user ID, tenant ID, display name |
 | `user_external_tenants` | `user_id`, external tenant ID (shared channels our users belong to) |
-| `teams_apps` | catalogue app ID, external ID, display name, distribution method, publisher, Entra app ID, permissions (RSC) |
-| `team_installed_apps` | `team_id`, app ID, version |
+| `teams_apps` | catalogue app ID, external ID, display name, distribution method (store / organization), version, publishing state, Entra app ID (`azureADAppId`), RSC asked for, install count |
+| `team_installed_apps` | `team_id`, installation ID, app ID, name, publisher, version, Entra app ID, RSC asked for / consented. Only sideloaded, organisation and consent-holding apps (the rest are counted in `teams_apps.install_count`) |
+| `team_permission_grants` | grant ID, `team_id`, client app ID, resource app ID, permission type, permission, write flag |
 | `planner_plans` | ID, `group_id`, title, created, bucket count, task count, open task count, last task created |
 | `onenote_notebooks` | ID, owner (group / user), display name, created, last modified, section count, page count |
 | `group_activity` | `group_id`, last activity per workload (mail, Teams, site, files, Planner, OneNote, Engage), derived state |

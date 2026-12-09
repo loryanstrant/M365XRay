@@ -58,6 +58,54 @@ is missing the run still works and detects concealment from the 32-hex-digit nam
   tenants. The object is the channel (`team_id/channel_id`), not the person: the page lists the people.
 *Lessons: a v1.0 evolvable enum needs the `Prefer: include-unknown-enum-members` header; when Graph
 has no tenant-wide list, enumerate from a table you already trust.*
+## 2026-12-09 — `teams.apps_catalogue` and `teams.installed_apps` (#35)
+
+Checked on Microsoft Learn and against the live test tenant (read-only, counts and shapes only):
+
+- **The catalogue works app-only.** Learn says `appCatalogs/teamsApps` is "only supported in the user
+  context and not in the admin view", and that results follow the admin's app management policies.
+  With `AppCatalog.Read.All` an app-only call returned the whole catalogue (about 4,300 apps, nearly all
+  Teams store apps, a handful from the organisation) in **one page**; `$top` is refused
+  ("Query option 'Top' is not allowed"), so the collector sends none and still follows `nextLink`.
+  The Entra application ID is `authorization.clientAppId` on the app definition (about 58% of apps
+  have one); v1.0 has no `azureADAppId` on an `appDefinition` (the Learn sample shows it, the live
+  response doesn't; beta has it). We stay on v1.0.
+- **Sideloaded apps are not in the catalogue.** Publisher is `store` / `organization` from
+  `distributionMethod`; `sideloaded` is only seen on installs. The page and the concern list
+  sideloaded apps from the installs table.
+- **Installs.** A team has about 60 installed apps, nearly all Microsoft store apps that hold no
+  consent. Storing them per team would be six million rows at 100,000 teams that say nothing, so
+  `team_installed_apps` holds only sideloaded and organisation apps and store apps that ask for RSC;
+  every app's install count (teams, not users) goes on `teams_apps.install_count`. The tally is
+  checkpointed with the keyset position so a restart resumes.
+- **RSC.** `consentedPermissionSet` was null on every sampled install, so
+  `teams/{id}/permissionGrants` (no query options) is the source of what is held; the catalogue's
+  `requiredPermissionSet.resourceSpecificPermissions` is what an app asks for. Permissions are named
+  through the permission catalogue where it knows them; write risk (`Write`, `Create`, `Delete`,
+  `Send`, `Update`, `Manage` …) is judged from the permission name.
+- **Permissions.** No new permission: `AppCatalog.Read.All` and
+  `TeamsAppInstallation.ReadForTeam.All` were already listed. The live token held
+  `TeamsAppInstallation.Read.All` instead, and it read `installedApps` and `permissionGrants` for every
+  team; Learn lists it (and the `ReadWrite…` ones) as higher privileged for `installedApps`, so
+  `shared.permissions.ALSO_GRANTED_BY` accepts them for `ReadForTeam.All`. `permissionGrants`'s own
+  Learn page does not list `Read.All`, so a stricter tenant may need `ReadForTeam.All` itself.
+- **Teams come from `groups`** (`is_team`), so the collector doesn't depend on `teams.teams` (built in
+  parallel); switching is one function (`_next_teams`). It depends on `entra.groups` only.
+  `teams.apps_catalogue` has no dependency: the link to Entra apps is made when a page is read, by
+  client ID against `applications.app_id` and `service_principals.app_id`, so it can't go stale.
+- **Per-user installed apps (`users/{id}/teamwork/installedApps`) are not collected.** At 330,000 users
+  that is 330,000 requests (16,500 `$batch` calls, each sub-request counted against throttling) every
+  run, for answers that are almost all the same Microsoft apps in personal scope; personal installs
+  carry no resource-specific consent, so they add no risk signal, and the app catalogue already says
+  which apps exist. The per-team installs and RSC are what an admin acts on. Revisit only if someone
+  needs "who has app X in their personal Teams", which is better answered by the Teams admin centre's
+  app usage report or an on-demand lookup for one user (not probed here).
+- **Concern `teams_app_rsc_write`** (category Teams): a Teams app holds a write-type RSC permission in
+  at least one team. Medium for store apps; **high** for organisation and sideloaded apps, which haven't
+  been through Microsoft's store review. Read-only RSC is not flagged.
+
+Lesson: for a "list every install" endpoint, count the boring majority and store only the rows someone
+could act on; and read a Learn "not supported app-only" note as a prompt to probe, not a fact.
 
 ## 2026-12-09 — Sidebar restyled to the Copilot Insights pattern (collapsible groups)
 

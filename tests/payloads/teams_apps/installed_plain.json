@@ -1,0 +1,50 @@
+{
+  "value": [
+    {
+      "id": "inst-t-store-1",
+      "teamsApp": {
+        "id": "store-1",
+        "externalId": null,
+        "displayName": "Planner",
+        "distributionMethod": "store"
+      },
+      "teamsAppDefinition": {
+        "id": "def-store-1",
+        "teamsAppId": "store-1",
+        "displayName": "Planner",
+        "version": "1.0.0",
+        "publishingState": "published",
+        "authorization": {
+          "clientAppId": null,
+          "requiredPermissionSet": {
+            "resourceSpecificPermissions": []
+          }
+        }
+      },
+      "consentedPermissionSet": null
+    },
+    {
+      "id": "inst-t-store-2",
+      "teamsApp": {
+        "id": "store-2",
+        "externalId": null,
+        "displayName": "Wiki",
+        "distributionMethod": "store"
+      },
+      "teamsAppDefinition": {
+        "id": "def-store-2",
+        "teamsAppId": "store-2",
+        "displayName": "Wiki",
+        "version": "1.0.0",
+        "publishingState": "published",
+        "authorization": {
+          "clientAppId": null,
+          "requiredPermissionSet": {
+            "resourceSpecificPermissions": []
+          }
+        }
+      },
+      "consentedPermissionSet": null
+    }
+  ]
+}

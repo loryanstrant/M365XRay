@@ -205,6 +205,23 @@ def eval_sp_unused(row, t, now, ctx):
 
 
 # ---------------------------------------------------------------------------
+# Teams (issue #35)
+# ---------------------------------------------------------------------------
+def eval_teams_app_rsc_write(row, t, now, ctx):
+    names = row.get("write_permissions") or []
+    if not names:
+        return None
+    method = row.get("publisher") or "store"
+    return Finding(
+        row["id"], row.get("display_name"),
+        {"permissions": _names(names), "count": len(set(names)), "teams": row.get("team_count") or 0,
+         "publisher": method},
+        # An app your organisation wrote or sideloaded hasn't been through Microsoft's store review.
+        severity=HIGH if method != "store" else None,
+        link=_app_link(row) or "/teams-apps")
+
+
+# ---------------------------------------------------------------------------
 # Admin roles
 # ---------------------------------------------------------------------------
 def _privileged(flag: Any) -> bool:
@@ -521,6 +538,15 @@ CHECKS: tuple[Check, ...] = (
           "Check the people from other tenants still need access to the channel, and that the "
           "partner tenants are ones you trust.",
           eval_shared_channel_external_members, ("shared_channel_external_members",), 3),
+    Check("teams_app_rsc_write", "Teams app that can change team content", "teams", MEDIUM,
+          "teams_app", "Teams apps", "teams_apps", ("teams.installed_apps",), "/teams-apps",
+          "Teams apps and permissions",
+          lambda t: "A Teams app holds a resource-specific consent permission that can create, "
+                    "change, send or delete content in at least one team. Apps from your own "
+                    "organisation or sideloaded are high severity.",
+          "Check the app is still needed in those teams and that the permissions match what it does; "
+          "uninstall it from teams that don't use it.",
+          eval_teams_app_rsc_write, phase=3),
     Check("device_stale", "Stale device", "devices", LOW, "device", "devices", "devices",
           ("entra.devices",), "/devices", "Devices",
           lambda t: f"A device has not signed in for {t.device_active_days} days.",
@@ -671,4 +697,50 @@ def guest_rows(
             continue
         g = guests.get(u["id"]) or {}
         out.append({**u, "domain": g.get("domain"), "sponsor_count": g.get("sponsor_count")})
+    return out
+
+
+def teams_app_rows(
+    apps: Iterable[Mapping[str, Any]],
+    sideloaded: Iterable[Mapping[str, Any]],
+    grants: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Teams apps with the write permissions they hold in teams.
+
+    ``apps`` are catalogue rows (``teams_apps``), ``sideloaded`` the installs whose app
+    is not in the catalogue (each with ``teams_app_id``, ``display_name``,
+    ``azure_ad_app_id``), and ``grants`` the resource-specific consent grants
+    (``client_app_id``, ``team_id``, ``permission``, ``is_write``). An app joins its
+    grants through its Entra application (client) ID; one without cannot be judged.
+    """
+    held: dict[str, dict[str, set[str]]] = {}
+    for g in grants:
+        if g.get("deleted_at") is not None or not g.get("is_write") or not g.get("client_app_id"):
+            continue
+        slot = held.setdefault(g["client_app_id"], {"names": set(), "teams": set()})
+        slot["names"].add(g.get("permission") or "Unnamed permission")
+        slot["teams"].add(g.get("team_id"))
+    from shared.teams_apps import publisher
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def add(app_id: str, name: str | None, method: Any, client: str | None) -> None:
+        if app_id in seen:
+            return
+        seen.add(app_id)
+        slot = held.get(client or "")
+        out.append({
+            "id": app_id, "display_name": name, "publisher": publisher(method),
+            "azure_ad_app_id": client, "app_id": client,
+            "write_permissions": sorted(slot["names"]) if slot else [],
+            "team_count": len(slot["teams"]) if slot else 0,
+        })
+
+    for a in apps:
+        if a.get("deleted_at") is None:
+            add(a["id"], a.get("display_name"), a.get("distribution_method"), a.get("azure_ad_app_id"))
+    for i in sideloaded:
+        if i.get("deleted_at") is None and i.get("teams_app_id"):
+            add(i["teams_app_id"], i.get("display_name"), "sideloaded", i.get("azure_ad_app_id"))
     return out

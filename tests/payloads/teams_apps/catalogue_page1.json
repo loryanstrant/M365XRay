@@ -1,0 +1,94 @@
+{
+  "value": [
+    {
+      "id": "10000000-0000-4000-8000-0000000000c1",
+      "externalId": null,
+      "displayName": "Contoso Polls",
+      "distributionMethod": "store",
+      "appDefinitions": [
+        {
+          "id": "def-10000000-0000-4000-8000-0000000000c1-1.0.0",
+          "teamsAppId": "10000000-0000-4000-8000-0000000000c1",
+          "displayName": "Contoso Polls",
+          "version": "1.0.0",
+          "publishingState": "published",
+          "shortDescription": "Synthetic Contoso Polls.",
+          "lastModifiedDateTime": "2025-01-01T00:00:00Z",
+          "authorization": {
+            "clientAppId": null,
+            "requiredPermissionSet": {
+              "resourceSpecificPermissions": []
+            }
+          }
+        },
+        {
+          "id": "def-10000000-0000-4000-8000-0000000000c1-2.0.0",
+          "teamsAppId": "10000000-0000-4000-8000-0000000000c1",
+          "displayName": "Contoso Polls",
+          "version": "2.0.0",
+          "publishingState": "published",
+          "shortDescription": "Synthetic Contoso Polls.",
+          "lastModifiedDateTime": "2026-01-10T00:00:00Z",
+          "authorization": {
+            "clientAppId": "aaaa0000-0000-4000-8000-000000000001",
+            "requiredPermissionSet": {
+              "resourceSpecificPermissions": [
+                {
+                  "permissionValue": "ChannelMessage.Send.Group",
+                  "permissionType": "application"
+                },
+                {
+                  "permissionValue": "ChannelMessage.Read.Group",
+                  "permissionType": "Application"
+                },
+                {
+                  "permissionValue": "channelmessage.read.group",
+                  "permissionType": "application"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "10000000-0000-4000-8000-0000000000c2",
+      "externalId": "20000000-0000-4000-8000-0000000000e2",
+      "displayName": "Intranet links",
+      "distributionMethod": "organization",
+      "appDefinitions": [
+        {
+          "id": "def-10000000-0000-4000-8000-0000000000c2-1.1.0",
+          "teamsAppId": "10000000-0000-4000-8000-0000000000c2",
+          "displayName": "Intranet links",
+          "version": "1.1.0",
+          "publishingState": "submitted",
+          "shortDescription": "Synthetic Intranet links.",
+          "lastModifiedDateTime": "2026-03-01T00:00:00Z",
+          "authorization": {
+            "clientAppId": null,
+            "requiredPermissionSet": {
+              "resourceSpecificPermissions": []
+            }
+          }
+        },
+        {
+          "id": "def-10000000-0000-4000-8000-0000000000c2-1.0.0",
+          "teamsAppId": "10000000-0000-4000-8000-0000000000c2",
+          "displayName": "Intranet links",
+          "version": "1.0.0",
+          "publishingState": "published",
+          "shortDescription": "Synthetic Intranet links.",
+          "lastModifiedDateTime": "2026-02-01T00:00:00Z",
+          "authorization": {
+            "clientAppId": null,
+            "requiredPermissionSet": {
+              "resourceSpecificPermissions": []
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/appCatalogs/teamsApps?$skiptoken=page2"
+}
