@@ -2,6 +2,21 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-09 — Sidebar restyled to the Copilot Insights pattern (collapsible groups)
+
+The maintainer asked for the left menu to use the same style as the Microsoft Copilot Insights
+repo, because it will grow quickly. Adopted that sidebar's behaviour: the menu is data
+(`frontend/src/lib/navSections.ts`), groups are folding headers (shaped triangle, not colour, shows
+open or shut), items are indented under them, a group with one visible page is shown as a plain
+link, the open state is remembered in `localStorage` (`mxr_nav_open`), the group holding the page
+on screen opens itself on arrival (a group you folded while standing in it stays folded on reload
+and shows a dot), and below 768 px the sidebar is an off-canvas drawer. The 240 px width and
+`dark:` counterparts are unchanged. Existing audience and `ready` gating moved into the data file
+unchanged, with every route kept. Entries are regrouped to scale: At a glance, People, Workloads
+(Groups & Teams, SharePoint & OneDrive, Bookings, Power Platform, Power BI, Activity), Devices &
+licences, Apps & access, You, Administration, Help. New pages go in one entry in `NAV`.
+*Lesson: describe a growing menu as data with folding groups, not as JSX.*
+
 ## 2026-12-09 — App registrations, service principals and the App page (issues #25, #26, #27)
 
 **Checked on Microsoft Learn and read-only against the test tenant (counts and shapes only).**

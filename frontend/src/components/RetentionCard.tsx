@@ -1,3 +1,4 @@
+import CollapsibleCard from "./CollapsibleCard";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 
@@ -83,8 +84,7 @@ export default function RetentionCard() {
   }
 
   return (
-    <div className="card p-6" data-testid="retention-card">
-      <h2 className="text-lg font-semibold">History retention</h2>
+    <CollapsibleCard id="retention" title="History retention" testId="retention-card" defaultOpen={false} summary={loading ? undefined : `Keeps ${presetLabel(saved)}`}>
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         How long M365 X-Ray keeps trend figures and the change log (what was added, removed or
         changed in each run). Older history is removed after each run. The current view of
@@ -175,6 +175,6 @@ export default function RetentionCard() {
           )}
         </div>
       )}
-    </div>
+    </CollapsibleCard>
   );
 }
