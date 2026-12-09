@@ -11,6 +11,7 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
 import GuestsPage from "./pages/GuestsPage";
+import PlannerPage from "./pages/PlannerPage";
 import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
@@ -75,6 +76,8 @@ export default function App() {
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
+        {/* Planner (issue #36); its API is /inventory/planner. */}
+        <Route path="/planner" element={adoption(<PlannerPage />)} />
         {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
         <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
         <Route path="/apps/:id" element={admin(<AppPage />)} />

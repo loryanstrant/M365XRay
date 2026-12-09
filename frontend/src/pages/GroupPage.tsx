@@ -9,6 +9,8 @@ import {
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import type { GroupPlansResponse, PlannerPlanItem } from "../api/planner";
+import { LastTaskCell, TasksCell } from "./PlannerPage";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { FreshnessLine, GroupTypeBadge, LastRunWarning, visibilityLabel } from "./GroupsPage";
@@ -102,6 +104,19 @@ const OWNER_COLUMNS: Column<GroupOwner>[] = [
   },
 ];
 
+const PLAN_COLUMNS: Column<PlannerPlanItem>[] = [
+  { key: "title", header: "Plan", accessor: (p) => p.title, render: (p) => <span className="font-medium">{p.title || "(No title)"}</span> },
+  { key: "buckets", header: "Buckets", type: "number", align: "right", accessor: (p) => p.bucket_count },
+  { key: "tasks", header: "Tasks", type: "number", align: "right", accessor: (p) => p.task_count, render: (p) => <TasksCell plan={p} /> },
+  { key: "open", header: "Open", type: "number", align: "right", accessor: (p) => p.open_task_count },
+  {
+    key: "last",
+    header: "Last task created",
+    type: "date",
+    accessor: (p) => p.last_task_created,
+    render: (p) => <LastTaskCell plan={p} recentDays={90} />,
+  },
+];
 
 export default function GroupPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -110,6 +125,18 @@ export default function GroupPage() {
   const [notFound, setNotFound] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [plans, setPlans] = useState<GroupPlansResponse | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setPlans(null);
+    api<GroupPlansResponse>(`/inventory/planner/group/${encodeURIComponent(id)}`)
+      .then((d) => live && setPlans(d))
+      .catch(() => live && setPlans(null));
+    return () => {
+      live = false;
+    };
+  }, [id, demoLoaded]);
 
   useEffect(() => {
     let live = true;
@@ -298,6 +325,33 @@ export default function GroupPage() {
           )}
         </section>
       </div>
+
+      {g.group_type === "m365" && plans && (
+        <section className="card">
+          <div className="p-5 pb-3">
+            <h2 className="text-lg font-semibold">Planner plans</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Basic plans only; <Link to="/planner" className="underline">all plans</Link>.
+            </p>
+          </div>
+          {plans.items.length === 0 ? (
+            <div className="px-5 pb-5">
+              <EmptyState title="No Planner plans">
+                {plans.freshness.collected_at || plans.freshness.last_success_at
+                  ? "This group has no basic Planner plans."
+                  : "Planner plans haven't been collected yet."}
+              </EmptyState>
+            </div>
+          ) : (
+            <DataTable
+              columns={PLAN_COLUMNS}
+              rows={plans.items}
+              getRowKey={(p) => p.id}
+              searchPlaceholder="Search plans"
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }
