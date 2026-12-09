@@ -41,6 +41,7 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("devices", "Devices"),
     ("licences", "Licences"),
     ("bookings", "Bookings"),
+    ("exchange", "Exchange"),
 )
 CATEGORY_LABELS = dict(CATEGORIES)
 
@@ -447,6 +448,52 @@ def shared_channel_rows(
 
 
 # ---------------------------------------------------------------------------
+# Exchange
+# ---------------------------------------------------------------------------
+#: calendarPermission roles by how much they let the other person see or do.
+CALENDAR_ROLE_SEVERITY = {
+    "freeBusyRead": LOW,
+    "limitedRead": MEDIUM,
+    "read": MEDIUM,
+    "write": HIGH,
+    "delegateWithoutPrivateEventAccess": HIGH,
+    "delegateWithPrivateEventAccess": HIGH,
+    "custom": MEDIUM,
+}
+CALENDAR_ROLE_LABELS = {
+    "none": "No access",
+    "freeBusyRead": "Free/busy only",
+    "limitedRead": "Free/busy, subject and location",
+    "read": "Read",
+    "write": "Edit",
+    "delegateWithoutPrivateEventAccess": "Delegate (no private items)",
+    "delegateWithPrivateEventAccess": "Delegate (with private items)",
+    "custom": "Custom",
+}
+
+
+def calendar_permission_key(user_id: str, permission_key: str) -> str:
+    """The concern object ID of a calendar grant (permission IDs repeat across calendars)."""
+    return f"{user_id}/{permission_key}"
+
+
+def eval_calendar_shared_externally(row, t, now, ctx):
+    if not row.get("is_external") or row.get("is_default_entry"):
+        return None
+    role = row.get("role")
+    if not role or role == "none":
+        return None
+    return Finding(
+        calendar_permission_key(row["user_id"], row["permission_key"]),
+        row.get("user_name") or row.get("user_principal_name"),
+        {"shared_with": row.get("shared_with_address"), "shared_with_name": row.get("shared_with_name"),
+         "domain": row.get("shared_with_domain"), "role": role,
+         "role_label": CALENDAR_ROLE_LABELS.get(role, role),
+         "calendar_owner": row.get("user_principal_name")},
+        severity=CALENDAR_ROLE_SEVERITY.get(role, MEDIUM), link="/calendar-sharing")
+
+
+# ---------------------------------------------------------------------------
 # The catalogue
 # ---------------------------------------------------------------------------
 APPS, SPS = "entra.applications", "entra.service_principals"
@@ -571,6 +618,15 @@ CHECKS: tuple[Check, ...] = (
                     "in warning or locked out.",
           "Check the subscription's renewal and the seats left.",
           eval_licence_at_risk, ("licence_at_risk_percent", "licence_at_risk_seats_left")),
+    Check("calendar_shared_externally", "Calendar shared outside the organisation", "exchange", MEDIUM,
+          "calendar_permission", "calendar grants", "calendar_sharing",
+          ("exchange.calendar_permissions",), "/calendar-sharing", "Calendar sharing",
+          lambda t: "A person's primary calendar is shared with someone outside the organisation "
+                    "(an address that isn't in the tenant or one of its verified domains). Free/busy "
+                    "only is low, subject and location or read is medium, edit or delegate is high.",
+          "Check the person outside still needs to see the calendar, and remove the permission "
+          "from Outlook (or Set-MailboxFolderPermission) if they don't.",
+          eval_calendar_shared_externally, (), 4),
     Check("bookings_named_after_organisation", "Bookings calendar named after the organisation",
           "bookings", LOW, "bookings_business", "Bookings calendars", "bookings",
           ("bookings.businesses",), "/bookings", "Bookings",

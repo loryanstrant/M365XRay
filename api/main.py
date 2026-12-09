@@ -198,6 +198,9 @@ def _register_routers() -> None:
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)
+    from api.routers import calendar_sharing as calendar_sharing_routes  # issue #46: /inventory/calendar-sharing (admin)
+
+    app.include_router(calendar_sharing_routes.router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

@@ -110,7 +110,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `lists` | ID, `site_id`, title, template, item count, last item modified, hidden |
 | `onedrive_accounts` | `user_id`, site URL, storage used / allocated, file count, active file count, last activity |
 | `drive_files` | ID, drive / site ID, name, kind (loop / whiteboard / list / video …), size, created by `user_id`, created, modified — only the kinds the plan collects |
-| `calendar_permissions` | `user_id`, shared with (email, `user_id` if internal, domain), role |
+| `calendar_permissions` | `user_id`, `permission_key` (Graph ID), shared with (address, name, `user_id` if internal, domain), role, `is_inside_organization`, `is_removable`, `is_default_entry` (the "My Organization" entry), `is_external` (not inside the organisation and not a verified domain) |
+| `calendar_sharing_checks` | `user_id`, `collected_at`, status (collected, no_mailbox, out_of_scope, error), permission and external counts, default role. Drives the weekly refresh |
 
 ## Power Platform and Power BI (phase 5)
 

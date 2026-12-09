@@ -21,6 +21,7 @@ import AppPage from "./pages/AppPage";
 import AppRegistrationsPage from "./pages/AppRegistrationsPage";
 import ServicePrincipalsPage from "./pages/ServicePrincipalsPage";
 import TeamsAppsPage from "./pages/TeamsAppsPage";
+import CalendarSharingPage from "./pages/CalendarSharingPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -87,6 +88,8 @@ export default function App() {
         <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
         {/* Teams apps and permissions (issue #35); its API is /inventory/teams-apps. Admin only. */}
         <Route path="/teams-apps" element={admin(<TeamsAppsPage />)} />
+        {/* Calendar sharing (issue #46); its API is /inventory/calendar-sharing. Admin only. */}
+        <Route path="/calendar-sharing" element={admin(<CalendarSharingPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route

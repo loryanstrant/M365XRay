@@ -39,6 +39,13 @@ def _latest_run(ctx: DemoContext) -> Any:
     return max(runs, key=lambda r: (r.started_at, r.id)) if runs else None
 
 
+def _calendar_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    users = {u["id"]: u for u in _current(_rows(ctx, "users"))}
+    return [{**p, "user_name": users.get(p["user_id"], {}).get("display_name"),
+             "user_principal_name": users.get(p["user_id"], {}).get("user_principal_name")}
+            for p in _current(_rows(ctx, "calendar_permissions"))]
+
+
 def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     users = _current(_rows(ctx, "users"))
     guests = {g["id"]: g for g in _current(_rows(ctx, "guests"))}
@@ -65,6 +72,7 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
                          {"ignored_skus": {i["sku_id"] for i in _rows(ctx, "licence_sku_ignores")}}),
         "bookings": (_current(_rows(ctx, "bookings_businesses")),
                      {"organisation_name": org, "acronyms": []}),
+        "calendar_sharing": (_calendar_rows(ctx), {}),
         "teams_apps": (
             C.teams_app_rows(
                 _rows(ctx, "teams_apps"),

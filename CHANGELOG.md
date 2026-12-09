@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Calendar sharing (#46): collector `exchange.calendar_permissions` reads who each licensed person's
+  primary calendar is shared with (`users/{id}/calendar/calendarPermissions`, `$batch` of 20, weekly
+  refresh per mailbox, checkpointed, per-run cap in Settings: "Calendar sharing: mailboxes per
+  run"), the minimal **Calendar sharing** page (Workloads, admin only; sortable, filterable) and the
+  concern **Calendar shared outside the organisation** (free/busy low, read medium, edit or delegate
+  high). API `/inventory/calendar-sharing`. Mailboxes that return 404 are recorded as having no
+  mailbox. Permission catalogued as `Calendars.ReadBasic`; `Calendars.Read` is accepted. Migration
+  0032, demo data. Group calendars and published ICS links are not collected.
+
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

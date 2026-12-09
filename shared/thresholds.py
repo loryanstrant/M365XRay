@@ -54,6 +54,10 @@ CONCERNS_MAX_PER_CHECK = 100_000
 #: A shared channel hosted here with at least this many people from other tenants is a concern.
 SHARED_CHANNEL_EXTERNAL_MEMBERS = 1
 
+# --- Exchange (exchange.calendar_permissions, issue #46) ---------------------
+#: Mailboxes whose calendar sharing one run reads (a weekly run resumes where it stopped).
+CALENDAR_MAILBOXES_PER_RUN = 50_000
+
 
 # ---------------------------------------------------------------------------
 # Editable thresholds (Settings → Concern thresholds, issue #29)
@@ -89,6 +93,7 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("device_active_days", "Device stale after", "A device with no sign-in for this many days is no longer Active, and a stale-device concern.", "days", "Devices", DEVICE_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("device_stale_days", "Device dormant after", "A device with no sign-in for this many days is Dormant.", "days", "Devices", DEVICE_STALE_DAYS, 30, 1825),
     ThresholdSpec("shared_channel_external_members", "Shared channel with external members from", "A shared channel hosted here with at least this many members from other tenants is a concern.", "people", "Teams", SHARED_CHANNEL_EXTERNAL_MEMBERS, 1, 1000),
+    ThresholdSpec("calendar_mailboxes_per_run", "Calendar sharing: mailboxes per run", "The most mailboxes one run of Calendar sharing reads. Each mailbox is refreshed weekly, and a run that stops at this number carries on at the next one.", "mailboxes", "Exchange", CALENDAR_MAILBOXES_PER_RUN, 100, 400000),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
     ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),
