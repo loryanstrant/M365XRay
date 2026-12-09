@@ -177,6 +177,9 @@ def _register_routers() -> None:
     from api.routers import planner  # issue #36: /inventory/planner (never /planner, a SPA route)
 
     app.include_router(planner.router)
+    from api.routers import powerplatform  # issue #50: /inventory/power-platform
+
+    app.include_router(powerplatform.router)
     from api.routers import teams as teams_routes  # issues #33, #34: /inventory/teams, /inventory/shared-channels
 
     app.include_router(teams_routes.router)

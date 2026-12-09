@@ -74,6 +74,11 @@ class AppConfig(Base):
     # ramps are derived from it on read (shared.branding) and never stored, so
     # there is one place a colour decision lives.
     brand_primary_hex: Mapped[str | None] = mapped_column(Text)
+    # Optional source (issue #50): Power Platform inventory. Off until the
+    # maintainer has given the app its Power Platform access (Setup guide).
+    powerplatform_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -289,6 +294,9 @@ from shared.app_models import (  # noqa: E402,F401  (issues #25, #26)
 from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)
 from shared.group_details_models import GroupDetail  # noqa: E402,F401  (issue #32)
 from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
+from shared.powerplatform_models import (  # noqa: E402,F401  (issue #50)
+    PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector,
+)
 from shared.group_activity_models import GroupReportActivity  # noqa: E402,F401  (issue #38)
 from shared.group_activity_state_models import GroupActivity  # noqa: E402,F401  (issue #39)
 from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)

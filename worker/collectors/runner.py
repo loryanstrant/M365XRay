@@ -210,12 +210,15 @@ async def _run_locked(
 
         roles: list[str] = []
         graph_error: str | None = None
-        if any(s.source == "graph" for s in order) and prereq._graph_configured(config):
+        # Optional sources (Power Platform) reuse the app registration, so they need the
+        # client too; only Graph collectors need the Graph token's roles.
+        if any(s.source in ("graph", "powerplatform") for s in order) and prereq._graph_configured(config):
             try:
                 graph = graph_factory(config)
                 from worker.connection import token_roles
 
-                roles = token_roles(await graph.acquire_token())
+                if any(s.source == "graph" for s in order):
+                    roles = token_roles(await graph.acquire_token())
             except Exception as exc:  # noqa: BLE001 - recorded per collector
                 graph_error = f"Couldn't sign in to Microsoft 365: {exc}"
                 logger.warning(graph_error)

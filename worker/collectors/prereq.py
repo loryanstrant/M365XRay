@@ -67,11 +67,17 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
         )
     if spec.source == "powerplatform":
         if getattr(config, "powerplatform_enabled", False):
-            return None
+            if _graph_configured(config):
+                return None
+            return Skip(
+                "The Microsoft 365 connection isn't set up yet. Power Platform uses the same app "
+                "registration: add the tenant ID, client ID and client secret in Settings.",
+                ANCHOR_CONNECTION,
+            )
         return Skip(
-            "Power Platform is an optional source and isn't set up. To include it, give "
-            "the app's service principal the Power Platform Reader role and turn Power "
-            "Platform on in Settings.",
+            "Power Platform is an optional source and isn't set up. To include it, register "
+            "the app as a Power Platform management app and turn Power Platform on in "
+            "Settings.",
             ANCHOR_POWER_PLATFORM,
         )
     return Skip(f"Unknown source {spec.source!r}.")  # pragma: no cover

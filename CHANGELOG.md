@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Power Platform inventory (#49, #50): optional-source collectors `powerplatform.environments`, `.apps`,
+  `.flows` and `.connections` read the Power Platform admin endpoints (environments found every run, then each
+  environment's apps, cloud flows and connections; the setup script gains a Power Platform section), with owners and creators resolved to Entra object IDs and
+  a connector join table ("which apps and flows use connector X"). Read APIs under
+  `/inventory/power-platform/...`, `POST /admin/powerplatform/test-connection`, setting
+  `powerplatform_enabled`, demo data, migration 0034. The access route is recorded in DECISIONS (admin endpoints,
+  verified live; management-app registration plus tenant-scope RBAC Reader). No pages yet.
+
 ## 0.4.0 — 2026-12-10
 
 - Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible

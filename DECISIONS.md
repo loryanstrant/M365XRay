@@ -1277,3 +1277,55 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
+
+## Power Platform access (#49 spike, #50 collectors)
+
+Researched on Microsoft Learn and **verified live on the test tenant, 10 Dec 2026** (app-only, after both
+setup steps). Live results override the docs. **No single documented route works app-only.**
+
+- **Primary data route: the admin endpoints** (the ones behind the Power Platform admin centre), same app
+  registration as Graph, client credentials. Live: 200 across all 46 environments (446 apps, 63 flows, 569
+  connections). BAP environments `https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity`;
+  PowerApps admin `https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps|connections?api-version=2016-11-01`
+  (`nextLink` paging), token scope `https://service.powerapps.com/.default` for both; Flow admin
+  `https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows?api-version=2016-11-01`,
+  token scope `https://service.flow.microsoft.com/.default`. Environments are listed on every run, so new
+  ones are picked up with nobody touching them.
+- **Not used (kept as an alternative in the swappable client, `ROUTE = "platform"`):** the Power Platform API
+  (`api.powerplatform.com`, scope `https://api.powerplatform.com/.default`, api-version `2024-10-01`). Live it
+  still answers 403 "Caller is not an authorized app" even after registration and a tenant RBAC Reader
+  assignment; its inventory (resource query) API is delegated only and returns 403 to a service principal.
+  Switch `ROUTE` in `worker/powerplatform_client.py` if it starts returning 200. Hosts, scopes, URLs and the
+  refusal text are all in that one module; the transforms read both routes' shapes.
+- **Admin setup, once (both steps, emitted by the generated setup script from phase 5, which needs a Power
+  Platform administrator or Global Administrator):** (1) register the app as a Power Platform management
+  app, `PUT https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/adminApplications/{clientId}?api-version=2020-10-01`
+  with a token for `https://service.powerapps.com/` and an empty body (or `pac admin application register
+  --application-id <clientId>`); it is tenant-wide, treated like the Power Platform Administrator role, so
+  it covers new environments, can't be done in the admin centre and a service principal can't register
+  itself. (2) A tenant-scope Power Platform RBAC **Reader** assignment, `POST
+  https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01` (role
+  `c886ad2e-27f7-4874-8381-5849b8d8a090`, the enterprise app's object ID, principalType `ApplicationUser`,
+  scope `/tenants/{tenantId}`; 409 means already assigned). Step 2 is not needed by the admin route today but
+  is kept so the Power Platform API route works the moment it answers. **No application permissions.**
+- **Test connection** (`POST /admin/powerplatform/test-connection`) checks the switch, a token, listing
+  environments, then apps, flows and connections in the first one, and says "not registered as a Power
+  Platform management app" on a 401/403.
+- **Connectors per app and flow** go in a join table (`pp_resource_connectors`), so "which apps and flows
+  use connector X" is one query. They come from an app's `connectionReferences`, a flow's
+  `definitionSummary` (the summary's connector key names are not documented, so `apiId`, `connectorId` and
+  `api` are tried; a flow's own `connectionReferences` are used when present) and a connection's `apiId`.
+  **Connections** (`pp_connections`): connector, creator, created date and status (`statuses[0].status`).
+  **`connectionParameters` are never read or stored.**
+- **Owners** are resolved to the Entra object ID through `principals` (apps: `properties.owner.id`; flows:
+  `properties.creator.objectId`; connections: `properties.createdBy.id`); the original value is kept and
+  unresolved rows are counted in the run detail.
+- **App type:** `properties.appType` (`ClassicCanvas`, `ModelDriven` ...); model-driven when it says so,
+  otherwise canvas.
+- **Capacity** is stored per environment (`pp_environments.capacity`, as returned).
+- **Copilot Studio agents** have no app-only tenant-wide list (the inventory API is delegated, Azure Resource
+  Graph is untested for a service principal, an application user per environment breaks the no-setup-per-
+  environment rule). Left to #63.
+- **Optional source:** `app_config.powerplatform_enabled` (default off, migration 0034, set through
+  `PUT /admin/config`). Off, or refused with 401/403, the collectors are skipped with a reason and a link to
+  the Setup guide.

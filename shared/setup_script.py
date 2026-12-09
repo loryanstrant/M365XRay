@@ -24,6 +24,43 @@ def _ps_single_quoted(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+#: Optional Power Platform access (issues #49, #50), emitted from phase 5. Both calls were
+#: verified live; see DECISIONS.md ("Power Platform access"). A plain string, not an f-string.
+POWER_PLATFORM_SECTION = r"""
+# --- Power Platform (optional source) -----------------------------------------------------
+# Two calls, once. Sign in below as a Power Platform administrator or a Global Administrator.
+# They register the app as a Power Platform management app (tenant-wide, so new environments
+# are covered) and give its service principal the Power Platform Reader role at tenant scope.
+# No application permission is added. Skip this section if you won't use Power Platform.
+Install-Module Az.Accounts -Scope CurrentUser -Force  # first time only
+$tenantId = (Get-MgContext).TenantId
+Connect-AzAccount -Tenant $tenantId -UseDeviceAuthentication | Out-Null
+
+function Invoke-PowerPlatformCall([string]$Method, [string]$Uri, [string]$ResourceUrl, $Body) {
+  $token = (Get-AzAccessToken -ResourceUrl $ResourceUrl -TenantId $tenantId).Token
+  if ($token -is [System.Security.SecureString]) { $token = [System.Net.NetworkCredential]::new('', $token).Password }
+  $request = @{ Method = $Method; Uri = $Uri; Headers = @{ Authorization = "Bearer $token" };
+             SkipHttpErrorCheck = $true; StatusCodeVariable = 'status' }
+  if ($Body) { $request.Body = ($Body | ConvertTo-Json); $request.ContentType = 'application/json' }
+  $null = Invoke-RestMethod @request
+  return $status
+}
+
+# 1. Management-app registration (empty body).
+$status = Invoke-PowerPlatformCall 'PUT' "https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/adminApplications/$($app.AppId)?api-version=2020-10-01" 'https://service.powerapps.com/' $null
+if ($status -lt 200 -or $status -ge 300) { Write-Warning "Power Platform management-app registration returned HTTP $status." }
+
+# 2. Power Platform RBAC Reader at tenant scope. 409 means it is already assigned.
+$status = Invoke-PowerPlatformCall 'POST' 'https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01' 'https://api.powerplatform.com' @{
+  roleDefinitionId  = 'c886ad2e-27f7-4874-8381-5849b8d8a090'
+  principalObjectId = $sp.Id
+  principalType     = 'ApplicationUser'
+  scope             = "/tenants/$tenantId"
+}
+if (($status -lt 200 -or $status -ge 300) -and $status -ne 409) { Write-Warning "Power Platform Reader role assignment returned HTTP $status." }
+"""
+
+
 def build_setup_script(phase: int = 1, redirect_uri: str | None = None) -> str:
     """The setup script granting every Graph permission up to ``phase``."""
     if not 0 <= phase <= MAX_PHASE:
@@ -42,6 +79,7 @@ def build_setup_script(phase: int = 1, redirect_uri: str | None = None) -> str:
     )
     phase_label = "phase 0" if phase == 0 else f"phases 0-{phase}"
     redirect = _ps_single_quoted((redirect_uri or "").strip())
+    power_platform = POWER_PLATFORM_SECTION if phase >= 5 else ""
 
     return f"""# M365 X-Ray: create the app registration ({phase_label} permissions).
 # Prerequisites: PowerShell 7 and the Microsoft Graph PowerShell SDK. Sign in as a
@@ -104,6 +142,7 @@ foreach ($r in $roles) {{
   }}
 }}
 
+{power_platform}
 $secret = Add-MgApplicationPassword -ApplicationId $app.Id `
   -PasswordCredential @{{ DisplayName = "M365 X-Ray $(Get-Date -Format 'yyyy-MM-dd')"; EndDateTime = (Get-Date).AddMonths(12) }}
 
