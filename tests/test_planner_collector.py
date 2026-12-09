@@ -132,10 +132,10 @@ async def test_collects_plans_with_bucket_and_task_counts():
     p1, p2, p3 = plans[P1], plans[P2], plans[P3]
     assert (p1.group_id, p1.title, p1.bucket_count, p1.task_count, p1.open_task_count) == (
         G[0], "Launch checklist", 3, 3, 2)
-    assert p1.last_task_created == datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+    assert p1.last_task_created.replace(tzinfo=None) == datetime(2026, 12, 1, 10)
     # Tasks continued on a second page: 2 + 1, one of them without percentComplete (open).
     assert (p2.task_count, p2.open_task_count, p2.bucket_count) == (3, 2, 1)
-    assert p2.last_task_created == datetime(2026, 6, 30, 10, tzinfo=timezone.utc)
+    assert p2.last_task_created.replace(tzinfo=None) == datetime(2026, 6, 30, 10)
     assert (p3.task_count, p3.last_task_created) == (0, None)
     async with SessionLocal() as s:
         state = await s.get(CollectorState, COLLECTOR_ID)

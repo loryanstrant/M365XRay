@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add the `groups.planner` collector and the **Planner** page (#36, adoption and admin): basic
+  Planner plans per Microsoft 365 group with bucket, task and open-task counts and when the newest
+  task was created, searchable and sortable on the server (A-Z by default), with filters for last
+  task created and empty plans. The Group page gains a **Planner plans** section. API:
+  `GET /inventory/planner`, `GET /inventory/planner/group/{id}`. Migration 0027 and demo data.
+  No new Graph permission (`Tasks.Read.All` was already in the phase 3 list).
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.
