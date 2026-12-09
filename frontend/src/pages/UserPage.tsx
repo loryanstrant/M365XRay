@@ -521,6 +521,7 @@ export default function UserPage() {
 
       {isAdmin && (
         <CollapsibleCard
+          key={devices ? "loaded" : "loading"}
           title="Devices"
           count={devices?.total}
           defaultOpen={(devices?.total ?? 0) < COLLAPSE_AT}
