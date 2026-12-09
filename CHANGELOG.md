@@ -12,6 +12,7 @@
   under `/admin/roles`. New optional permissions `RoleAssignmentSchedule.Read.Directory` and
   `RoleEligibilitySchedule.Read.Directory`; `Directory.Read.All` now also covers
   `RoleManagement.Read.Directory`.
+- Settings page (#93): the cards are grouped into tabs (Connection, Sign-in and access, Schedule and data, Appearance and demo; kept mounted so edits survive switching, `?tab=` links, keyboard arrows). The setup guide card and first-time setup are hidden once the app is configured, with a Setup guide link and a Show first-time setup toggle. The per-collector schedule table is now sortable, filterable and sorted by collector name.
 
 ## 0.2.0 — 2026-12-09
 
