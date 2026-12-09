@@ -63,6 +63,13 @@ GROUP_DORMANT_DAYS = 180
 #: (and a stale-group concern).
 GROUP_INACTIVE_DAYS = 365
 
+# --- Profile photo and To Do (users.profile_extras, issue #59) --------------
+#: A user's photo presence and To Do counts are read again after this many days.
+PROFILE_EXTRAS_REFRESH_DAYS = 7
+#: At most this many users are read per run (the rest wait for the next run), because each user costs
+#: two to four batched Graph calls; at 330,000 users a full pass is about a million calls.
+PROFILE_EXTRAS_PER_RUN = 20_000
+
 
 # ---------------------------------------------------------------------------
 # Editable thresholds (Settings → Concern thresholds, issue #29)
@@ -101,6 +108,8 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("group_active_days", "Group active within", "A Microsoft 365 group with activity within this many days is Active; older is Dormant.", "days", "Groups", GROUP_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("group_dormant_days", "Group dormant until", "A group whose latest activity is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Groups", GROUP_DORMANT_DAYS, 14, 1095),
     ThresholdSpec("group_inactive_days", "Group stale after", "A group with no activity for this many days is Stale, and a stale-group concern.", "days", "Groups", GROUP_INACTIVE_DAYS, 30, 1825),
+    ThresholdSpec("profile_extras_refresh_days", "Refresh profile photo and To Do after", "How long before a user's photo presence and To Do counts are read again.", "days", "Collection", PROFILE_EXTRAS_REFRESH_DAYS, 1, 90),
+    ThresholdSpec("profile_extras_per_run", "Profile photo and To Do users per run", "The most users read in one run. Each costs two to four batched Graph calls, so raise it for large tenants only.", "people", "Collection", PROFILE_EXTRAS_PER_RUN, 100, 500000),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
     ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),

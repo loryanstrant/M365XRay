@@ -43,6 +43,8 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.teams_teams",  # issues #33 (teams.teams, teams.channels)
     "worker.collectors.teams_sharing",  # issue #34 (teams.shared_channels, teams.external_tenants)
     "worker.collectors.teams_apps",  # issue #35
+    "worker.collectors.users_profile_extras",  # issue #59
+    "worker.collectors.security_secure_score",  # issue #61
 ]
 
 

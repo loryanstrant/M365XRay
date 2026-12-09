@@ -32,6 +32,8 @@ class Thresholds:
     group_active_days: int
     group_dormant_days: int
     group_inactive_days: int
+    profile_extras_refresh_days: int
+    profile_extras_per_run: int
     licence_at_risk_percent: int
     licence_nearly_exhausted_percent: int
     licence_at_risk_seats_left: int

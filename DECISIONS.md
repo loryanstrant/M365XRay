@@ -1277,3 +1277,34 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
+
+## Profile photo and To Do counts (#59) and Secure Score (#61), 10 Dec 2026
+
+- **Decision (closes the "decide" part of #59): build `users.profile_extras`, but bounded.** At 330,000
+  users one pass costs about three to four batch items per user (photo, To Do lists, tasks per list), so
+  about a million items and 55,000 `$batch` calls. That is acceptable only spread out, so: a user is read
+  again after `profile_extras_refresh_days` (default 7), and at most `profile_extras_per_run` users (default
+  20,000) are read per run. Both are settings (Settings, Collection). With the default daily schedule that
+  refreshes up to 140,000 users a week; a larger tenant raises the cap (the run still checkpoints by user
+  ID and a run that hits the cap says so in its detail, `more_users_waiting`). Only licensed member users
+  are read (guests and unlicensed accounts are skipped), which at most tenants is the bulk saving.
+- **Photo is metadata only.** `GET /users/{id}/photo` returns id, width and height; `/photo/$value` is never
+  called, so no image is downloaded or stored. A 404 or the documented 1x1 placeholder means no photo.
+- **Photo needs `ProfilePhoto.Read.All`.** Learn lists it as least privileged and `User.Read.All` as higher,
+  but the live probe returned 403 for every user with `User.Read.All`, so live wins: it is an optional
+  permission. Without it the photo is `skipped` (not "none", so a page can say "not collected") and To Do is
+  still read. If every photo call on a page is refused despite the permission, the rest of the run stops
+  asking. A skipped photo is read as soon as the permission is granted, without waiting for the refresh.
+- **Task counts come from one page per list, not `$count`.** Learn lists no query options for To Do tasks, and
+  Planner's `@odata.count` was only the page size (see the Planner decision), so `$count` / `$top=1` is not
+  relied on. Each list reads up to 100 tasks (`$select=id,status`); a `nextLink` sets `todo_tasks_capped`
+  and the count is a lower bound. At most 10 lists per user. Whether `$count=true` works live is **left open**
+  (it would cut a heavy user's cost to one item per list).
+- **Keyed on the object ID.** Both tables are keyed on the Entra user ID, so there is no UPN to resolve.
+- **Secure Score history is never swept.** Microsoft holds 90 days; the collector reads `$top=90` and
+  upserts by day, so older days stay. Control profiles are swept like any current-state table. Both calls are
+  tenant-wide and small, so no checkpoint. `SecurityEvents.Read.All` is least privileged for both calls
+  (Learn, v1.0, application). The control's tenant state (`controlStateUpdates`) is stored as the latest
+  state only.
+- **Access:** profile extras is per-user inventory, so adoption (admin implies adoption); Secure Score is
+  security posture, so admin only. Neither has a page yet (collect first, analyse, then design pages).
