@@ -149,6 +149,25 @@ export interface UserDetailResponse extends CollectionStatus {
   owned_groups?: OwnedGroup[];
 }
 
+export interface UserDevice {
+  id: string;
+  display_name: string | null;
+  operating_system: string | null;
+  operating_system_version: string | null;
+  trust_type: string | null;
+  is_managed: boolean | null;
+  is_compliant: boolean | null;
+  last_sign_in: string | null;
+  state: "active" | "stale" | "dormant" | "never";
+  /** "owner" and/or "user". */
+  relationships: string[];
+}
+
+export interface UserDevicesResponse {
+  items: UserDevice[];
+  total: number;
+}
+
 export interface DirectReportsResponse {
   items: UserSummary[];
   total: number;

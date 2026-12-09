@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- User page (#89): sections are collapsible cards (long lists start collapsed), sign-in activity and
+  manager get their own cards, and every table (licences, direct reports, devices, groups owned,
+  recent changes) sorts, filters and defaults to A to Z. New **Devices** section lists the devices the
+  user is a registered owner or user of, each linking to the Devices page (`/devices?q=` now
+  pre-fills the name search). New admin-only `GET /inventory/users/{id}/devices`.
+
 ## 0.2.0 — 2026-12-09
 
 Phase 1 — foundations (#12–#22): the `reference.products`, `licences.skus`, `entra.users`,

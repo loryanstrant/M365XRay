@@ -3,14 +3,21 @@ import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type {
   DirectReportsResponse,
+  OwnedGroup,
   UserChange,
+  UserDevice,
+  UserDevicesResponse,
   UserDetailResponse,
   UserLicence,
   UserSummary,
 } from "../api/users";
+import { useAuth } from "../auth/AuthContext";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
+import { osLabel, StateBadge, trustLabel, YesNo } from "./DevicesPage";
+import { GROUP_TYPE_LABEL } from "../api/groups";
 import { GroupTypeBadge } from "./GroupsPage";
 import { AccountBadge, UserTypeBadge, UsersFreshnessLine } from "./UsersPage";
 
@@ -81,53 +88,225 @@ function changeText(c: UserChange): string {
   return `${field}: ${showValue(c.old)} → ${showValue(c.new)}`;
 }
 
-function LicenceRow({ licence }: { licence: UserLicence }) {
-  const failed = !!licence.assignment_error || (licence.assignment_state ?? "").toLowerCase() === "error";
+/** Sections with this many rows or more start collapsed. */
+const COLLAPSE_AT = 8;
+
+/** A card whose body folds away. Long lists start collapsed; the count stays visible. */
+function CollapsibleCard({
+  title,
+  count,
+  defaultOpen = true,
+  children,
+}: {
+  title: string;
+  count?: number;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <tr className="border-t border-slate-100 dark:border-slate-700">
-      <td className="px-5 py-3">
-        <div className="font-medium text-slate-800 dark:text-slate-100">{licence.name || licence.sku_id}</div>
-        {licence.name && <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{licence.sku_id}</div>}
-      </td>
-      <td className="px-3 py-3 text-slate-600 dark:text-slate-300">
-        <div className="flex flex-col gap-1">
-          {licence.assigned_directly && <span>Direct</span>}
-          {licence.assigned_by_groups.map((g) => (
-            <Link
-              key={g}
-              to={`/groups/${encodeURIComponent(g)}`}
-              className="text-brand-700 hover:underline dark:text-brand-400"
-            >
-              Through a group
-            </Link>
-          ))}
-          {!licence.assigned_directly && licence.assigned_by_groups.length === 0 && <span>—</span>}
-        </div>
-      </td>
-      <td className="px-3 py-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
-        {licence.disabled_plans.length || "—"}
-      </td>
-      <td className="whitespace-nowrap px-5 py-3">
-        {failed ? (
-          <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400" title={licence.assignment_error ?? undefined}>
-            <span aria-hidden>✕</span>Error{licence.assignment_error ? `: ${licence.assignment_error}` : ""}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-            <span aria-hidden>✓</span>
-            {licence.assignment_state || "Active"}
-          </span>
-        )}
-      </td>
-    </tr>
+    <section className="card">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-3 rounded-xl p-5 text-left"
+      >
+        <h2 className="text-lg font-semibold">
+          {title}
+          {count !== undefined && (
+            <span className="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">
+              ({count.toLocaleString()})
+            </span>
+          )}
+        </h2>
+        <span className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span aria-hidden>{open ? "▾" : "▸"}</span>
+          {open ? "Collapse" : "Expand"}
+        </span>
+      </button>
+      {open && <div className="border-t border-slate-100 dark:border-slate-700">{children}</div>}
+    </section>
   );
 }
+
+const muted = "px-5 py-4 text-sm text-slate-500 dark:text-slate-400";
+
+function licenceFailed(l: UserLicence): boolean {
+  return !!l.assignment_error || (l.assignment_state ?? "").toLowerCase() === "error";
+}
+
+const licenceColumns: Column<UserLicence>[] = [
+  {
+    key: "name",
+    header: "Licence",
+    accessor: (l) => l.name || l.sku_id,
+    render: (l) => (
+      <div>
+        <div className="font-medium text-slate-800 dark:text-slate-100">{l.name || l.sku_id}</div>
+        {l.name && <div className="font-mono text-xs text-slate-500 dark:text-slate-400">{l.sku_id}</div>}
+      </div>
+    ),
+  },
+  {
+    key: "assigned",
+    header: "Assigned",
+    filter: "select",
+    accessor: (l) => (l.assigned_directly ? "Direct" : l.assigned_by_groups.length ? "Through a group" : ""),
+    render: (l) => (
+      <div className="flex flex-col gap-1 text-slate-600 dark:text-slate-300">
+        {l.assigned_directly && <span>Direct</span>}
+        {l.assigned_by_groups.map((g) => (
+          <Link
+            key={g}
+            to={`/groups/${encodeURIComponent(g)}`}
+            className="text-brand-700 hover:underline dark:text-brand-400"
+          >
+            Through a group
+          </Link>
+        ))}
+        {!l.assigned_directly && l.assigned_by_groups.length === 0 && <span>—</span>}
+      </div>
+    ),
+  },
+  { key: "plans", header: "Plans off", type: "number", align: "right", accessor: (l) => l.disabled_plans.length },
+  {
+    key: "state",
+    header: "State",
+    filter: "select",
+    accessor: (l) => (licenceFailed(l) ? "Error" : l.assignment_state || "Active"),
+    render: (l) =>
+      licenceFailed(l) ? (
+        <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400" title={l.assignment_error ?? undefined}>
+          <span aria-hidden>✕</span>Error{l.assignment_error ? `: ${l.assignment_error}` : ""}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+          <span aria-hidden>✓</span>
+          {l.assignment_state || "Active"}
+        </span>
+      ),
+  },
+];
+
+const groupColumns: Column<OwnedGroup>[] = [
+  {
+    key: "name",
+    header: "Name",
+    accessor: (g) => g.display_name || "(No name)",
+    render: (g) => (
+      <div>
+        <Link
+          to={`/groups/${encodeURIComponent(g.id)}`}
+          className="font-medium text-brand-700 hover:underline dark:text-brand-400"
+        >
+          {g.display_name || "(No name)"}
+        </Link>
+        {g.mail && <div className="text-xs text-slate-500 dark:text-slate-400">{g.mail}</div>}
+      </div>
+    ),
+  },
+  {
+    key: "type",
+    header: "Type",
+    filter: "select",
+    accessor: (g) => (g.group_type ? GROUP_TYPE_LABEL[g.group_type as keyof typeof GROUP_TYPE_LABEL] ?? g.group_type : ""),
+    render: (g) => <GroupTypeBadge type={g.group_type} />,
+  },
+  {
+    key: "team",
+    header: "Team",
+    filter: "select",
+    accessor: (g) => (g.is_team ? "Team" : "Not a team"),
+    render: (g) =>
+      g.is_team ? (
+        <span className="text-xs text-emerald-700 dark:text-emerald-400">
+          <span aria-hidden>✓</span> Team
+        </span>
+      ) : (
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span aria-hidden>✕</span> Not a team
+        </span>
+      ),
+  },
+];
+
+const deviceColumns: Column<UserDevice>[] = [
+  {
+    key: "name",
+    header: "Device",
+    accessor: (d) => d.display_name || "(No name)",
+    render: (d) => (
+      <Link
+        to={`/devices?q=${encodeURIComponent(d.display_name ?? "")}`}
+        className="font-medium text-brand-700 hover:underline dark:text-brand-400"
+        title="Open on the Devices page"
+      >
+        {d.display_name || "(No name)"}
+      </Link>
+    ),
+  },
+  {
+    key: "relationship",
+    header: "Relationship",
+    filter: "select",
+    accessor: (d) => d.relationships.map((r) => (r === "owner" ? "Registered owner" : "Registered user")).join(" and "),
+  },
+  { key: "os", header: "Operating system", filter: "select", accessor: (d) => osLabel(d.operating_system) },
+  { key: "trust", header: "Join type", filter: "select", accessor: (d) => trustLabel(d.trust_type) },
+  {
+    key: "managed",
+    header: "Managed",
+    filter: "select",
+    accessor: (d) => (d.is_managed === null ? "Not reported" : d.is_managed ? "Yes" : "No"),
+    render: (d) => <YesNo value={d.is_managed} />,
+  },
+  {
+    key: "compliant",
+    header: "Compliant",
+    filter: "select",
+    accessor: (d) => (d.is_compliant === null ? "Not reported" : d.is_compliant ? "Yes" : "No"),
+    render: (d) => <YesNo value={d.is_compliant} />,
+  },
+  {
+    key: "state",
+    header: "Last sign-in",
+    type: "date",
+    accessor: (d) => d.last_sign_in,
+    render: (d) => (
+      <div>
+        <StateBadge state={d.state} />
+        {d.last_sign_in && <div className="text-xs text-slate-500 dark:text-slate-400">{fmtDate(d.last_sign_in)}</div>}
+      </div>
+    ),
+  },
+];
+
+const reportColumns: Column<UserSummary>[] = [
+  {
+    key: "name",
+    header: "Name",
+    accessor: (p) => p.display_name || p.user_principal_name || p.id,
+    render: (p) => <PersonLink person={p} />,
+  },
+  { key: "title", header: "Job title", filter: "select", accessor: (p) => p.job_title },
+  { key: "dept", header: "Department", filter: "select", accessor: (p) => p.department },
+];
+
+const changeColumns: Column<UserChange>[] = [
+  { key: "when", header: "When", type: "date", accessor: (c) => c.recorded_at, render: (c) => <span className="whitespace-nowrap tabular-nums">{fmtDateTime(c.recorded_at)}</span> },
+  { key: "text", header: "Change", accessor: (c) => changeText(c) },
+];
 
 export default function UserPage() {
   const { id = "" } = useParams<{ id: string }>();
   const { demoLoaded } = useDemoStatus();
   const [data, setData] = useState<UserDetailResponse | null>(null);
   const [reports, setReports] = useState<DirectReportsResponse | null>(null);
+  // Devices are admin-only on the server (the Devices page is); others never ask.
+  const { user: me } = useAuth();
+  const isAdmin = !!me?.is_admin;
+  const [devices, setDevices] = useState<UserDevicesResponse | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,11 +315,17 @@ export default function UserPage() {
     setNotFound(false);
     setError(null);
     setReports(null);
+    setDevices(null);
     const path = `/inventory/users/${encodeURIComponent(id)}`;
     api<UserDetailResponse>(path)
       .then((d) => {
         if (!live) return;
         setData(d);
+        if (isAdmin) {
+          api<UserDevicesResponse>(`${path}/devices`)
+            .then((r) => live && setDevices(r))
+            .catch(() => live && setDevices({ items: [], total: 0 }));
+        }
         if (d.direct_report_count > 0) {
           api<DirectReportsResponse>(`${path}/direct-reports`)
             .then((r) => live && setReports(r))
@@ -156,7 +341,7 @@ export default function UserPage() {
     return () => {
       live = false;
     };
-  }, [id, demoLoaded]);
+  }, [id, demoLoaded, isAdmin]);
 
   if (notFound) {
     return (
@@ -223,10 +408,9 @@ export default function UserPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold">Identity</h2>
-          <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+        <CollapsibleCard title="Identity">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
             <Detail label="Display name">{u.display_name || "—"}</Detail>
             <Detail label="User principal name">{u.user_principal_name || "—"}</Detail>
             <Detail label="Given name">{u.given_name || "—"}</Detail>
@@ -248,159 +432,145 @@ export default function UserPage() {
                 <Detail label="Invitation state changed">{fmtDate(u.external_user_state_change_date_time)}</Detail>
               </>
             )}
-            {signIn.available ? (
-              <>
-                <Detail label="Last sign-in (any)">{u.last_sign_in ? fmtDateTime(u.last_sign_in) : "Never"}</Detail>
-                <Detail label="Last interactive sign-in">{fmtDateTime(u.last_sign_in_date_time)}</Detail>
-                <Detail label="Last non-interactive sign-in">
-                  {fmtDateTime(u.last_non_interactive_sign_in_date_time)}
-                </Detail>
-                <Detail label="Last successful sign-in">{fmtDateTime(u.last_successful_sign_in_date_time)}</Detail>
-              </>
-            ) : (
-              <div className="sm:col-span-2">
-                <Detail label="Last sign-in">
-                  n/a — {signIn.reason ?? "sign-in activity wasn't collected."}
-                </Detail>
-              </div>
-            )}
             <Detail label="Object ID">
               <span className="font-mono text-xs">{u.id}</span>
             </Detail>
           </dl>
-        </section>
+        </CollapsibleCard>
 
         <div className="space-y-6">
-          <section className="card p-5">
-            <h2 className="text-lg font-semibold">Reporting line</h2>
-            <div className="mt-4 space-y-4">
-              <div>
-                <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">Manager</h3>
-                <div className="mt-2 text-sm">
-                  {data.manager ? (
-                    <PersonLink person={data.manager} />
-                  ) : u.manager_id ? (
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Not in the collected users (<span className="font-mono text-xs">{u.manager_id}</span>)
-                    </span>
-                  ) : (
-                    <span className="text-slate-500 dark:text-slate-400">No manager set</span>
-                  )}
+          <CollapsibleCard title="Sign-in activity">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
+              {signIn.available ? (
+                <>
+                  <Detail label="Last sign-in (any)">{u.last_sign_in ? fmtDateTime(u.last_sign_in) : "Never"}</Detail>
+                  <Detail label="Last interactive sign-in">{fmtDateTime(u.last_sign_in_date_time)}</Detail>
+                  <Detail label="Last non-interactive sign-in">
+                    {fmtDateTime(u.last_non_interactive_sign_in_date_time)}
+                  </Detail>
+                  <Detail label="Last successful sign-in">{fmtDateTime(u.last_successful_sign_in_date_time)}</Detail>
+                </>
+              ) : (
+                <div className="sm:col-span-2">
+                  <Detail label="Last sign-in">n/a — {signIn.reason ?? "sign-in activity wasn't collected."}</Detail>
                 </div>
-              </div>
-              <div>
-                <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Direct reports ({data.direct_report_count.toLocaleString()})
-                </h3>
-                {data.direct_report_count === 0 ? (
-                  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No direct reports</p>
-                ) : !reports ? (
-                  <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Loading…</p>
-                ) : (
-                  <ul className="mt-2 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                    {reports.items.map((r) => (
-                      <li key={r.id}>
-                        <PersonLink person={r} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
+              )}
+            </dl>
+          </CollapsibleCard>
 
-          <section className="card">
-            <div className="p-5 pb-3">
-              <h2 className="text-lg font-semibold">Licences</h2>
+          <CollapsibleCard title="Manager">
+            <div className="p-5 text-sm">
+              {data.manager ? (
+                <PersonLink person={data.manager} />
+              ) : u.manager_id ? (
+                <span className="text-slate-500 dark:text-slate-400">
+                  Not in the collected users (<span className="font-mono text-xs">{u.manager_id}</span>)
+                </span>
+              ) : (
+                <span className="text-slate-500 dark:text-slate-400">No manager set</span>
+              )}
             </div>
-            {data.licences.length === 0 ? (
-              <p className="px-5 pb-5 text-sm text-slate-500 dark:text-slate-400">No licences assigned.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                      <th className="px-5 py-2 font-medium">Licence</th>
-                      <th className="px-3 py-2 font-medium">Assigned</th>
-                      <th className="px-3 py-2 text-right font-medium">Plans off</th>
-                      <th className="px-5 py-2 font-medium">State</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.licences.map((l) => (
-                      <LicenceRow key={l.sku_id} licence={l} />
-                    ))}
-                  </tbody>
-                </table>
-                {data.licences.some((l) => !l.name) && (
-                  <p className="px-5 pb-4 pt-2 text-xs text-slate-500 dark:text-slate-400">
-                    Licences show their SKU ID until the Licences collector has run.
-                  </p>
-                )}
-              </div>
-            )}
-          </section>
+          </CollapsibleCard>
         </div>
       </div>
 
-      {/* Later sections render only once their data exists (devices, sites, apps … follow). */}
+      <CollapsibleCard
+        title="Licences"
+        count={data.licences.length}
+        defaultOpen={data.licences.length < COLLAPSE_AT}
+      >
+        {data.licences.length === 0 ? (
+          <p className={muted}>No licences assigned.</p>
+        ) : (
+          <>
+            <DataTable
+              columns={licenceColumns}
+              rows={data.licences}
+              getRowKey={(l) => l.sku_id}
+              initialSort={{ key: "name", dir: "asc" }}
+              filterable
+            />
+            {data.licences.some((l) => !l.name) && (
+              <p className="px-5 pb-4 pt-2 text-xs text-slate-500 dark:text-slate-400">
+                Licences show their SKU ID until the Licences collector has run.
+              </p>
+            )}
+          </>
+        )}
+      </CollapsibleCard>
+
+      <CollapsibleCard
+        title="Direct reports"
+        count={data.direct_report_count}
+        defaultOpen={data.direct_report_count < COLLAPSE_AT}
+      >
+        {data.direct_report_count === 0 ? (
+          <p className={muted}>No direct reports</p>
+        ) : !reports ? (
+          <p className={muted}>Loading…</p>
+        ) : (
+          <DataTable
+            columns={reportColumns}
+            rows={reports.items}
+            getRowKey={(p) => p.id}
+            initialSort={{ key: "name", dir: "asc" }}
+            filterable
+          />
+        )}
+      </CollapsibleCard>
+
+      {isAdmin && (
+        <CollapsibleCard
+          title="Devices"
+          count={devices?.total}
+          defaultOpen={(devices?.total ?? 0) < COLLAPSE_AT}
+        >
+          {!devices ? (
+            <p className={muted}>Loading…</p>
+          ) : devices.items.length === 0 ? (
+            <p className={muted}>
+              Not a registered owner or user of any device. Devices come from the{" "}
+              <Link to="/devices" className="font-semibold underline">
+                Devices
+              </Link>{" "}
+              collector.
+            </p>
+          ) : (
+            <DataTable
+              columns={deviceColumns}
+              rows={devices.items}
+              getRowKey={(d) => d.id}
+              initialSort={{ key: "name", dir: "asc" }}
+              filterable
+            />
+          )}
+        </CollapsibleCard>
+      )}
+
+      {/* Later sections render only once their data exists (sites, apps … follow). */}
       {owned.length > 0 && (
-        <section className="card">
-          <div className="p-5 pb-3">
-            <h2 className="text-lg font-semibold">Groups owned ({owned.length.toLocaleString()})</h2>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                  <th className="px-5 py-2 font-medium">Name</th>
-                  <th className="px-5 py-2 font-medium">Type</th>
-                </tr>
-              </thead>
-              <tbody>
-                {owned.map((g) => (
-                  <tr key={g.id} className="border-t border-slate-100 dark:border-slate-700">
-                    <td className="px-5 py-3">
-                      <Link
-                        to={`/groups/${encodeURIComponent(g.id)}`}
-                        className="font-medium text-brand-700 hover:underline dark:text-brand-400"
-                      >
-                        {g.display_name || "(No name)"}
-                      </Link>
-                      {g.mail && <div className="text-xs text-slate-500 dark:text-slate-400">{g.mail}</div>}
-                    </td>
-                    <td className="px-5 py-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <GroupTypeBadge type={g.group_type} />
-                        {g.is_team && (
-                          <span className="text-xs text-emerald-700 dark:text-emerald-400">
-                            <span aria-hidden>✓</span> Team
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <CollapsibleCard title="Groups owned" count={owned.length} defaultOpen={owned.length < COLLAPSE_AT}>
+          <DataTable
+            columns={groupColumns}
+            rows={owned}
+            getRowKey={(g) => g.id}
+            initialSort={{ key: "name", dir: "asc" }}
+            filterable
+          />
+        </CollapsibleCard>
       )}
 
       {data.changes.length > 0 && (
-        <section className="card p-5">
-          <h2 className="text-lg font-semibold">Recent changes</h2>
-          <ul className="mt-4 space-y-2 text-sm">
-            {data.changes.map((c, i) => (
-              <li key={i} className="flex flex-wrap gap-x-3 border-t border-slate-100 pt-2 first:border-0 first:pt-0 dark:border-slate-700">
-                <span className="whitespace-nowrap tabular-nums text-slate-500 dark:text-slate-400">
-                  {fmtDateTime(c.recorded_at)}
-                </span>
-                <span className="text-slate-800 dark:text-slate-100">{changeText(c)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <CollapsibleCard title="Recent changes" count={data.changes.length} defaultOpen={data.changes.length < COLLAPSE_AT}>
+          {/* A change log is read newest first, so it sorts by date rather than A to Z. */}
+          <DataTable
+            columns={changeColumns}
+            rows={data.changes}
+            getRowKey={(c, i) => i}
+            initialSort={{ key: "when", dir: "desc" }}
+            filterable
+          />
+        </CollapsibleCard>
       )}
     </div>
   );
