@@ -37,6 +37,7 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("admin_roles", "Admin roles"),
     ("guests", "Guests"),
     ("groups", "Groups"),
+    ("teams", "Teams"),
     ("devices", "Devices"),
     ("licences", "Licences"),
     ("bookings", "Bookings"),
@@ -383,6 +384,52 @@ def eval_bookings_named_after_org(row, t, now, ctx):
 
 
 # ---------------------------------------------------------------------------
+# Teams
+# ---------------------------------------------------------------------------
+def shared_channel_key(team_id: str, channel_id: str) -> str:
+    """The concern object ID of a shared channel (channel IDs are only unique per tenant)."""
+    return f"{team_id}/{channel_id}"
+
+
+def eval_shared_channel_external_members(row, t, now, ctx):
+    n = int(row.get("external_member_count") or 0)
+    if n < t.shared_channel_external_members:
+        return None
+    return Finding(
+        shared_channel_key(row["team_id"], row["id"]), row.get("display_name"),
+        {"external_members": n, "internal_members": int(row.get("internal_member_count") or 0),
+         "external_tenants": int(row.get("external_tenant_count") or 0),
+         "team": row.get("team_name")},
+        link="/shared-channels")
+
+
+def shared_channel_rows(
+    channels: Iterable[Mapping[str, Any]], members: Iterable[Mapping[str, Any]],
+    teams: Mapping[str, str | None] | None = None,
+) -> list[dict[str, Any]]:
+    """Shared channels hosted here, each with its member split.
+
+    ``members`` rows carry ``team_id``, ``channel_id``, ``tenant_id`` and ``is_external``.
+    """
+    per: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    for m in members:
+        if m.get("deleted_at") is None:
+            per.setdefault((m["team_id"], m["channel_id"]), []).append(m)
+    out = []
+    for c in channels:
+        if (c.get("deleted_at") is not None or c.get("membership_type") != "shared"
+                or c.get("is_incoming")):
+            continue
+        ms = per.get((c["team_id"], c["id"]), [])
+        ext = [m for m in ms if m.get("is_external")]
+        out.append({**c, "external_member_count": len(ext),
+                    "internal_member_count": len(ms) - len(ext),
+                    "external_tenant_count": len({m.get("tenant_id") for m in ext if m.get("tenant_id")}),
+                    "team_name": (teams or {}).get(c["team_id"])})
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The catalogue
 # ---------------------------------------------------------------------------
 APPS, SPS = "entra.applications", "entra.service_principals"
@@ -466,6 +513,14 @@ CHECKS: tuple[Check, ...] = (
           lambda t: "A group has one or more guest members.",
           "Check the guests still need to be members and that the group holds nothing they shouldn't see.",
           eval_group_with_guests),
+    Check("shared_channel_external_members", "Shared channel with external members", "teams", MEDIUM,
+          "channel", "shared channels", "shared_channels", ("teams.shared_channels",),
+          "/shared-channels", "Shared channels",
+          lambda t: f"A shared channel hosted here has {t.shared_channel_external_members} or more "
+                    "members from other tenants.",
+          "Check the people from other tenants still need access to the channel, and that the "
+          "partner tenants are ones you trust.",
+          eval_shared_channel_external_members, ("shared_channel_external_members",), 3),
     Check("device_stale", "Stale device", "devices", LOW, "device", "devices", "devices",
           ("entra.devices",), "/devices", "Devices",
           lambda t: f"A device has not signed in for {t.device_active_days} days.",

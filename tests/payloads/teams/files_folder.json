@@ -1,0 +1,13 @@
+{
+  "id": "01ABC",
+  "name": "Joint delivery",
+  "webUrl": "https://contoso.sharepoint.example/sites/Marketing-Joint/Shared%20Documents/Joint%20delivery",
+  "parentReference": {
+    "driveId": "b!drive",
+    "driveType": "documentLibrary",
+    "siteId": "site-1"
+  },
+  "folder": {
+    "childCount": 2
+  }
+}

@@ -174,6 +174,10 @@ def _register_routers() -> None:
     # The adoption list routes first, so /summary is never read as a path parameter.
     app.include_router(guests.router)
     app.include_router(guests.person_router)
+    from api.routers import teams as teams_routes  # issues #33, #34: /inventory/teams, /inventory/shared-channels
+
+    app.include_router(teams_routes.router)
+    app.include_router(teams_routes.shared_router)
     from api.routers import cross_tenant  # issue #28: /inventory/cross-tenant (admin)
 
     app.include_router(cross_tenant.router)

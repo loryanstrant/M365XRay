@@ -57,6 +57,9 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
         "admins": (C.admin_rows(assignments, defs, {u["id"]: u for u in users}), {}),
         "guests": (C.guest_rows(users, guests), {}),
         "groups": (_current(_rows(ctx, "groups")), {}),
+        "shared_channels": (C.shared_channel_rows(
+            _current(_rows(ctx, "channels")), _current(_rows(ctx, "shared_channel_members")),
+            {t["id"]: t.get("display_name") for t in _rows(ctx, "teams")}), {}),
         "devices": (_current(_rows(ctx, "devices")), {}),
         "licence_skus": (_current(_rows(ctx, "licence_skus")),
                          {"ignored_skus": {i["sku_id"] for i in _rows(ctx, "licence_sku_ignores")}}),

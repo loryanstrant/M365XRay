@@ -10,6 +10,7 @@ import DevicesPage from "./pages/DevicesPage";
 import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
+import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
 import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
@@ -75,6 +76,7 @@ export default function App() {
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
+        <Route path="/shared-channels" element={adoption(<SharedChannelsPage />)} />
         {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
         <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
         <Route path="/apps/:id" element={admin(<AppPage />)} />

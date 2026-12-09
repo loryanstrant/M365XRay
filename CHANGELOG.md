@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Teams and channels (#33): collectors `teams.teams` and `teams.channels` read every team's settings
+  and archived state and every channel (standard, private, shared, and channels other tenants share
+  with you), with the SharePoint folder of private and shared channels. Read API under
+  `/inventory/teams` (list, and one team with its channels and sharing). Migration 0024, demo data.
+- Shared channels (#34): collectors `teams.shared_channels` and `teams.external_tenants`, the
+  **Shared channels** page (channels, partner tenants, internal against external members, B2B
+  direct connect profile sharing) and the concern **Shared channel with external members** (editable
+  threshold, Settings). API `/inventory/shared-channels`. Migration 0025, demo data. New Graph
+  permission requirement: none beyond the catalogue (`Team.ReadBasic.All`, `TeamSettings.Read.All`,
+  `Channel.ReadBasic.All`, `Files.Read.All`, `ChannelMember.Read.All`,
+  `CrossTenantUserProfileSharing.Read.All`); `Directory.Read.All` now also satisfies the two Team
+  permissions.
+
 - Restyle the left menu after the Microsoft Copilot Insights sidebar: collapsible groups that
   remember their state and open on the active route, single-page groups shown as plain links,
   off-canvas drawer on narrow screens. Menu defined as data in `lib/navSections.ts`.

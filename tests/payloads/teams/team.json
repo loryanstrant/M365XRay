@@ -1,0 +1,36 @@
+{
+  "id": "ignored",
+  "createdDateTime": "2021-03-04T05:06:07Z",
+  "displayName": "Contoso Marketing",
+  "description": "Marketing team",
+  "internalId": "19:abc@thread.tacv2",
+  "classification": null,
+  "specialization": "none",
+  "visibility": "private",
+  "webUrl": "https://teams.example/l/team/abc",
+  "isArchived": false,
+  "isMembershipLimitedToOwners": false,
+  "discoverySettings": {
+    "showInTeamsSearchAndSuggestions": true
+  },
+  "memberSettings": {
+    "allowCreateUpdateChannels": true,
+    "allowCreatePrivateChannels": false
+  },
+  "guestSettings": {
+    "allowCreateUpdateChannels": false,
+    "allowDeleteChannels": false
+  },
+  "messagingSettings": {
+    "allowUserEditMessages": true
+  },
+  "funSettings": {
+    "allowGiphy": true,
+    "giphyContentRating": "strict"
+  },
+  "summary": {
+    "ownersCount": 2,
+    "membersCount": 14,
+    "guestsCount": 3
+  }
+}
