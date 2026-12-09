@@ -295,3 +295,6 @@ from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)
     Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, SharedChannelTeam, Team,
 )
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp  # noqa: E402,F401  (issue #35)
+from shared.powerbi_models import (  # noqa: E402,F401  (issues #51, #52)
+    PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace,
+)

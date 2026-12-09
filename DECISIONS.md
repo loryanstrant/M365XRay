@@ -1277,3 +1277,47 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
+
+## Power BI inventory (#51, #52 collectors)
+
+- **Verified on Microsoft Learn, 10 Dec 2026** (Enable service principal authentication for admin APIs,
+  https://learn.microsoft.com/en-us/fabric/admin/enable-service-principal-admin-apis): "An app using
+  service principal authentication that calls read-only admin APIs **must not** have any admin-consent
+  required permissions for Power BI set on it in the Azure portal." The scanner and widely shared
+  endpoints each say "Required Scope: Tenant.Read.All or Tenant.ReadWrite.All. Relevant only when
+  authenticating via a standard delegated admin access token. Must not be present when authentication
+  via a service principal is used." So the old delegated approach does not carry over: adding the
+  application permission `Tenant.Read.All` does not enable app-only calls and would break them (401).
+  Access comes from the tenant setting plus a security group, nothing on the app registration. The
+  live probe agrees: the token is issued, `admin/groups` returns 401 until the setting is on.
+- **401 and 403 from api.powerbi.com end the run as skipped** with the setup steps (anchor `power-bi`),
+  not failed. There is no separate Power BI switch in Settings: the tenant setting is the switch, and
+  the source check passes whenever the Graph connection exists.
+- **Token** comes from the same MSAL app with scope `https://analysis.windows.net/powerbi/api/.default`
+  (`GraphClient.token_for`), sent as an `Authorization` header override so retries, Retry-After and the
+  8-per-host limit still apply.
+- **One scan, one collector for access.** Item access comes from the same `getInfo` call
+  (`getArtifactUsers=true`), so `powerbi.item_access` is not a separate collector (a second one would
+  need a second scan, 500 an hour). The catalogue and collectors.md list inventory and widely_shared;
+  `powerbi_item_access` is written by the inventory. The per-item `admin/reports/{id}/users` fallback
+  is not used. App users are not read (`admin/apps/{id}/users` is one call per app).
+- **Scan shape:** `datasetSchema` and `datasetExpressions` are false, so no model tables, measures or
+  M queries are read, and the extra metadata-scanning tenant settings are not needed. Personal
+  workspaces are excluded (`excludePersonalWorkspaces`), as one per user would dwarf the rest.
+- **Limits:** at most 300 getInfo calls (30,000 workspaces) a run and 4 scans in flight, under 500 an
+  hour and 16 at once; a run that hits the cap is `partial` and says so. `workspaces/modified` allows 30
+  an hour, `scanResult` 500, widely shared 200 per endpoint.
+- **Incremental:** the watermark (start of the last good run, plus the time of the last full scan) is in
+  `collector_state.delta_link`. `modifiedSince` is clamped to 30 minutes to 29 days ago; a full scan
+  runs weekly because an incremental round cannot see items deleted inside a scanned workspace, and
+  only full rounds sweep rows. Workspaces in state Deleted or Removing are soft-deleted at once.
+- **Identity:** the `graphId` Power BI returns is the Entra object ID and is used as it is; when it is
+  missing the UPN or email goes through the principals lookup. Original identifiers are kept and the
+  unresolved count is in the run detail. Whole-organisation entries (principal type `None`) have no
+  object ID by design and count as resolved.
+- **Credentials:** only `server`, `database`, `url`, `path`, `kind`, `account`, `domain`, `loginServer`,
+  `emailAddress` and `classInfo` of a data source are kept. The deprecated `connectionString` and anything
+  else is dropped.
+- **Access:** workspaces, items and data sources need adoption; item access and widely shared items (who
+  can see or shared what) need admin.
+

@@ -477,6 +477,10 @@ class GraphClient:
         """Acquire an app-only token (used by connection tests and the runner)."""
         return await self._auth.token()
 
+    async def token_for(self, scopes: list[str]) -> str:
+        """An app-only token for another resource (for example Power BI), from MSAL's cache."""
+        return await self._auth.token(scopes=scopes)
+
     # -- telemetry -------------------------------------------------------
     def _stats(self) -> list[GraphStats]:
         run = current_stats.get()

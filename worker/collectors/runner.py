@@ -210,7 +210,7 @@ async def _run_locked(
 
         roles: list[str] = []
         graph_error: str | None = None
-        if any(s.source == "graph" for s in order) and prereq._graph_configured(config):
+        if any(s.source in ("graph", "powerbi") for s in order) and prereq._graph_configured(config):
             try:
                 graph = graph_factory(config)
                 from worker.connection import token_roles
@@ -350,7 +350,7 @@ async def _run_one(
         result.status = "skipped"
         result.skip_reason = skip.reason
         _set_anchor(result, skip.setup_anchor)
-    elif spec.source == "graph" and graph_error is not None:
+    elif spec.source in ("graph", "powerbi") and graph_error is not None:
         result.status = "failed"
         result.error = graph_error
     else:

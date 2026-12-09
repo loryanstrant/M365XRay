@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Power BI inventory (#51) and widely shared items, item access and data sources (collector part of
+  #52; pages follow): collectors `powerbi.inventory` (scanner API: workspaces, reports, semantic models,
+  dataflows, dashboards, datamarts, apps, who has access with the Entra object ID, data sources without
+  credentials; incremental through `modifiedSince`, full weekly) and `powerbi.widely_shared`
+  (published to the web, links to the whole organisation). Skipped with a reason until the Fabric tenant
+  setting "Service principals can access read-only admin APIs" is on. Read APIs under
+  `/inventory/powerbi/...`, demo data, migration 0035. No Graph permission; the Setup guide says not to
+  add Power BI permissions (including `Tenant.Read.All`) to the app.
+
 ## 0.4.0 — 2026-12-10
 
 - Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible
