@@ -1,0 +1,82 @@
+{
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/applications?$skiptoken=page2",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.application",
+      "id": "11110000-0000-4000-8000-000000000001",
+      "appId": "c0000001-0000-4000-8000-000000000001",
+      "displayName": "Contoso HR sync",
+      "createdDateTime": "2024-01-15T09:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "publisherDomain": "contoso.example",
+      "verifiedPublisher": {},
+      "disabledByMicrosoftStatus": null,
+      "passwordCredentials": [
+        {
+          "keyId": "d0000001-0000-4000-8000-000000000001",
+          "displayName": "prod",
+          "startDateTime": "2025-01-01T00:00:00Z",
+          "endDateTime": "2027-06-01T00:00:00Z",
+          "secretText": null,
+          "hint": null,
+          "customKeyIdentifier": null
+        },
+        {
+          "keyId": "d0000001-0000-4000-8000-000000000002",
+          "displayName": "old",
+          "startDateTime": "2023-01-01T00:00:00Z",
+          "endDateTime": "2024-01-01T00:00:00Z",
+          "secretText": "SHOULD-NEVER-BE-STORED",
+          "hint": "abc"
+        }
+      ],
+      "keyCredentials": [
+        {
+          "keyId": "d0000001-0000-4000-8000-000000000003",
+          "displayName": "cert",
+          "startDateTime": "2025-01-01T00:00:00Z",
+          "endDateTime": "2026-12-20T00:00:00.0000000Z",
+          "type": "AsymmetricX509Cert",
+          "usage": "Verify",
+          "key": "BASE64-KEY-MATERIAL"
+        }
+      ],
+      "requiredResourceAccess": [
+        {
+          "resourceAppId": "00000003-0000-0000-c000-000000000000",
+          "resourceAccess": [
+            {
+              "id": "aaaa0001-0000-4000-8000-0000000000a1",
+              "type": "Role"
+            },
+            {
+              "id": "bbbb0001-0000-4000-8000-0000000000b1",
+              "type": "Scope"
+            },
+            {
+              "id": "aaaa0001-0000-4000-8000-0000000000a2",
+              "type": "Role"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "@odata.type": "#microsoft.graph.application",
+      "id": "11110000-0000-4000-8000-000000000002",
+      "appId": "c0000001-0000-4000-8000-000000000002",
+      "displayName": "Legacy reporting",
+      "createdDateTime": "2024-01-15T09:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "publisherDomain": "contoso.example",
+      "verifiedPublisher": {
+        "displayName": "Fabrikam",
+        "verifiedPublisherId": "1234567"
+      },
+      "disabledByMicrosoftStatus": null,
+      "passwordCredentials": [],
+      "keyCredentials": [],
+      "requiredResourceAccess": []
+    }
+  ]
+}

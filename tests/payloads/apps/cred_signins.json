@@ -1,0 +1,20 @@
+{
+  "value": [
+    {
+      "id": "cs000001",
+      "keyId": "d0000001-0000-4000-8000-000000000001",
+      "keyType": "clientSecret",
+      "keyUsage": "sign",
+      "appId": "c0000001-0000-4000-8000-000000000001",
+      "appObjectId": "11110000-0000-4000-8000-000000000001",
+      "servicePrincipalObjectId": null,
+      "resourceId": "90000000-0000-4000-8000-000000000001",
+      "credentialOrigin": "application",
+      "createdDateTime": "2025-01-01T00:00:00Z",
+      "expirationDateTime": "2027-06-01T00:00:00Z",
+      "signInActivity": {
+        "lastSignInDateTime": "2026-12-02T08:00:00Z"
+      }
+    }
+  ]
+}

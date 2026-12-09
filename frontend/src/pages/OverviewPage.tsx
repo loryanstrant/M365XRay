@@ -11,6 +11,7 @@ import type {
 } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import Sparkline from "../components/Sparkline";
@@ -253,6 +254,66 @@ function ChangesSince({ changes }: { changes: OverviewChange[] }) {
   );
 }
 
+const FRESHNESS_COLUMNS: Column<CollectorFreshness>[] = [
+  {
+    key: "collector",
+    header: "Collector",
+    accessor: (r) => r.title,
+    render: (r) => (
+      <>
+        <div className="font-medium text-slate-900 dark:text-slate-100">{r.title}</div>
+        <div className="font-mono text-xs font-normal text-slate-500 dark:text-slate-400">
+          {r.collector_id}
+        </div>
+      </>
+    ),
+  },
+  {
+    key: "state",
+    header: "State",
+    filter: "select",
+    accessor: (r) => FRESH[r.state].word,
+    render: (r) => (
+      <>
+        <FreshBadge state={r.state} />
+        {r.reason && (
+          <div className="mt-0.5 max-w-md text-xs text-slate-500 dark:text-slate-400">
+            {r.reason}
+            {r.setup_link && (
+              <>
+                {" "}
+                <a href={r.setup_link} className="font-semibold underline">
+                  How to fix it
+                </a>
+              </>
+            )}
+          </div>
+        )}
+      </>
+    ),
+  },
+  {
+    key: "collected",
+    header: "Data as of",
+    type: "date",
+    accessor: (r) => r.collected_at,
+    render: (r) => (r.collected_at ? fmtDateTime(r.collected_at) : "—"),
+  },
+  {
+    key: "last_run",
+    header: "Last run",
+    type: "date",
+    accessor: (r) => r.last_run_at,
+    render: (r) => (r.last_run_at ? fmtDateTime(r.last_run_at) : "—"),
+  },
+  {
+    key: "schedule",
+    header: "Schedule",
+    filter: "select",
+    accessor: (r) => SCHEDULE[r.schedule] ?? r.schedule,
+  },
+];
+
 function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin: boolean }) {
   return (
     <section className="card overflow-hidden">
@@ -271,55 +332,14 @@ function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin
           When each collector last brought data in. Stale means older than its schedule allows.
         </p>
       </div>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-            <tr>
-              <th className="px-5 py-2 font-medium">Collector</th>
-              <th className="px-5 py-2 font-medium">State</th>
-              <th className="px-5 py-2 font-medium">Data as of</th>
-              <th className="px-5 py-2 font-medium">Last run</th>
-              <th className="px-5 py-2 font-medium">Schedule</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-            {rows.map((r) => (
-              <tr key={r.collector_id}>
-                <td className="px-5 py-2.5">
-                  <div className="font-medium text-slate-900 dark:text-slate-100">{r.title}</div>
-                  <div className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                    {r.collector_id}
-                  </div>
-                </td>
-                <td className="px-5 py-2.5">
-                  <FreshBadge state={r.state} />
-                  {r.reason && (
-                    <div className="mt-0.5 max-w-md text-xs text-slate-500 dark:text-slate-400">
-                      {r.reason}
-                      {r.setup_link && (
-                        <>
-                          {" "}
-                          <a href={r.setup_link} className="font-semibold underline">
-                            How to fix it
-                          </a>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </td>
-                <td className="px-5 py-2.5 text-slate-700 dark:text-slate-200">
-                  {r.collected_at ? fmtDateTime(r.collected_at) : "—"}
-                </td>
-                <td className="px-5 py-2.5 text-slate-700 dark:text-slate-200">
-                  {r.last_run_at ? fmtDateTime(r.last_run_at) : "—"}
-                </td>
-                <td className="px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                  {SCHEDULE[r.schedule] ?? r.schedule}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt-4">
+        <DataTable
+          columns={FRESHNESS_COLUMNS}
+          rows={rows}
+          getRowKey={(r) => r.collector_id}
+          searchPlaceholder="Search collectors"
+          emptyMessage="No collectors."
+        />
       </div>
     </section>
   );
@@ -355,6 +375,23 @@ function DomainRole({ domain }: { domain: TenantDomain }) {
     </span>
   );
 }
+
+const DOMAIN_COLUMNS: Column<TenantDomain>[] = [
+  { key: "domain", header: "Domain", accessor: (d) => d.name },
+  {
+    key: "role",
+    header: "Role",
+    filter: "select",
+    accessor: (d) => (d.is_default ? "Default" : d.is_initial ? "Initial" : "Other"),
+    render: (d) => <DomainRole domain={d} />,
+  },
+  { key: "auth", header: "Authentication", filter: "select", accessor: (d) => d.type },
+  {
+    key: "capabilities",
+    header: "Capabilities",
+    accessor: (d) => d.capabilities.join(", "),
+  },
+];
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -555,35 +592,13 @@ export default function OverviewPage() {
                 </EmptyState>
               </div>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-                    <tr>
-                      <th className="px-5 py-2 font-medium">Domain</th>
-                      <th className="px-5 py-2 font-medium">Role</th>
-                      <th className="px-5 py-2 font-medium">Authentication</th>
-                      <th className="px-5 py-2 font-medium">Capabilities</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {data.domains.map((d) => (
-                      <tr key={d.name}>
-                        <td className="px-5 py-2.5 font-medium text-slate-900 dark:text-slate-100">
-                          {d.name}
-                        </td>
-                        <td className="px-5 py-2.5">
-                          <DomainRole domain={d} />
-                        </td>
-                        <td className="px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                          {d.type || "—"}
-                        </td>
-                        <td className="px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                          {d.capabilities.length ? d.capabilities.join(", ") : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-4">
+                <DataTable
+                  columns={DOMAIN_COLUMNS}
+                  rows={data.domains}
+                  getRowKey={(d) => d.name}
+                  searchPlaceholder="Search domains"
+                />
               </div>
             )}
           </section>

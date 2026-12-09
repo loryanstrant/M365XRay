@@ -39,6 +39,7 @@ _GUID_KINDS = {
     "service_principal": "0006",
     "team": "0007",
     "sku": "0008",
+    "role": "0024",  # issue #24: admin role definitions
 }
 
 DEPARTMENTS = [

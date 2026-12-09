@@ -1,0 +1,19 @@
+{
+  "value": [
+    {
+      "id": "as000001",
+      "appRoleId": "aaaa0001-0000-4000-8000-0000000000a1",
+      "resourceId": "90000000-0000-4000-8000-000000000001",
+      "resourceDisplayName": "Microsoft Graph",
+      "principalId": "51110000-0000-4000-8000-000000000001",
+      "createdDateTime": "2025-03-01T00:00:00Z"
+    },
+    {
+      "id": "as000002",
+      "appRoleId": "aaaa0001-0000-4000-8000-0000000000a2",
+      "resourceId": "90000000-0000-4000-8000-000000000001",
+      "resourceDisplayName": "Microsoft Graph",
+      "principalId": "51110000-0000-4000-8000-000000000001"
+    }
+  ]
+}

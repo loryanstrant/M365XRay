@@ -1,0 +1,15 @@
+{
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.user",
+      "id": "ab000001-0000-4000-8000-000000000001",
+      "displayName": "Alex Example",
+      "userPrincipalName": "alex@contoso.example"
+    },
+    {
+      "@odata.type": "#microsoft.graph.servicePrincipal",
+      "id": "ab000001-0000-4000-8000-000000000002",
+      "displayName": "Automation"
+    }
+  ]
+}

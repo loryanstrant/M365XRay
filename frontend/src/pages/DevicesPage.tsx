@@ -12,6 +12,7 @@ import type {
 import ChartCard from "../components/ChartCard";
 import { Donut, topSlices } from "../components/Charts";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -73,6 +74,25 @@ function YesNo({ value }: { value: boolean | null }) {
     </span>
   );
 }
+
+type TopUser = DeviceSummary["top_users"][number];
+
+const TOP_USER_COLUMNS: Column<TopUser>[] = [
+  {
+    key: "person",
+    header: "Person",
+    accessor: (u) => u.display_name || u.user_principal_name || u.id,
+    render: (u) => (
+      <>
+        <PersonLink p={{ ...u, type: "user" }} />
+        {u.user_principal_name && u.display_name && (
+          <div className="text-xs font-normal text-slate-400 dark:text-slate-500">{u.user_principal_name}</div>
+        )}
+      </>
+    ),
+  },
+  { key: "devices", header: "Devices", type: "number", align: "right", accessor: (u) => u.devices },
+];
 
 function PersonLink({ p }: { p: DevicePerson }) {
   const label = p.display_name || p.user_principal_name || p.id;
@@ -157,10 +177,11 @@ interface Filters {
   managed: string;
   compliant: string;
   state: string;
+  mdm: string;
 }
 
-const NO_FILTERS: Filters = { q: "", os: "", trust_type: "", managed: "", compliant: "", state: "" };
-type SortKey = "name" | "os" | "last_sign_in" | "registered";
+const NO_FILTERS: Filters = { q: "", os: "", trust_type: "", managed: "", compliant: "", state: "", mdm: "" };
+type SortKey = "name" | "os" | "last_sign_in" | "registered" | "trust_type" | "managed" | "compliant" | "mdm";
 const PAGE_SIZE = 50;
 
 export default function DevicesPage() {
@@ -231,7 +252,11 @@ export default function DevicesPage() {
   const trustOptions = useMemo(() => summary?.by_trust_type.map((r) => r.name) ?? [], [summary]);
 
   const header = (key: SortKey, label: string) => (
-    <th scope="col" className="px-3 py-2 text-left">
+    <th
+      scope="col"
+      className="px-3 py-2 text-left"
+      aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
       <button
         type="button"
         className="inline-flex items-center gap-1 font-semibold hover:text-slate-900 dark:hover:text-white"
@@ -239,7 +264,7 @@ export default function DevicesPage() {
           setSort((s) =>
             s.key === key
               ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
-              : { key, dir: key === "name" || key === "os" ? "asc" : "desc" },
+              : { key, dir: key === "name" || key === "os" || key === "trust_type" || key === "mdm" ? "asc" : "desc" },
           )
         }
       >
@@ -407,27 +432,12 @@ export default function DevicesPage() {
               {summary.top_users.length === 0 ? (
                 <p className="px-5 text-sm text-slate-500 dark:text-slate-400">No owners recorded.</p>
               ) : (
-                <table className="w-full text-sm">
-                  <thead className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th scope="col" className="px-5 py-2 text-left">Person</th>
-                      <th scope="col" className="px-5 py-2 text-right">Devices</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
-                    {summary.top_users.map((u) => (
-                      <tr key={u.id}>
-                        <td className="px-5 py-2">
-                          <PersonLink p={{ ...u, type: "user" }} />
-                          {u.user_principal_name && u.display_name && (
-                            <div className="text-xs text-slate-400 dark:text-slate-500">{u.user_principal_name}</div>
-                          )}
-                        </td>
-                        <td className="px-5 py-2 text-right tabular-nums">{u.devices}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <DataTable
+                  columns={TOP_USER_COLUMNS}
+                  rows={summary.top_users}
+                  getRowKey={(u) => u.id}
+                  toolbar={false}
+                />
               )}
             </ChartCard>
           </div>
@@ -456,6 +466,7 @@ export default function DevicesPage() {
                   ["state", "Last sign-in", (Object.keys(STATE) as DeviceState[]).map((s) => [s, STATE[s].word])],
                   ["managed", "Managed", [["yes", "Yes"], ["no", "No"]]],
                   ["compliant", "Compliant", [["yes", "Yes"], ["no", "No or not reported"]]],
+                  ["mdm", "MDM", [["intune", "Microsoft Intune"], ["other", "Other"], ["none", "None"]]],
                 ] as [keyof Filters, string, string[][]][]
               ).map(([key, label, options]) => (
                 <label key={key} className="text-xs text-slate-500 dark:text-slate-400">
@@ -494,10 +505,10 @@ export default function DevicesPage() {
                   <tr>
                     {header("name", "Device")}
                     {header("os", "Operating system")}
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Join type</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Managed</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Compliant</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">MDM</th>
+                    {header("trust_type", "Join type")}
+                    {header("managed", "Managed")}
+                    {header("compliant", "Compliant")}
+                    {header("mdm", "MDM")}
                     {header("last_sign_in", "Last sign-in")}
                     <th scope="col" className="px-3 py-2 text-left font-semibold">Owner</th>
                     <th scope="col" className="px-3 py-2 text-left font-semibold">Users</th>

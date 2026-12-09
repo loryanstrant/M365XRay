@@ -1,5 +1,20 @@
 import { useMemo, useState, type ReactNode } from "react";
 
+// THE table component. AGENTS.md "Every table" rule: every table is sorted
+// alphabetically by default, offers column sorting, and offers filtering. New
+// pages should use this rather than a hand-written <table>:
+//
+//   <DataTable columns={cols} rows={rows} getRowKey={(r) => r.id} />
+//
+// With no further props it sorts by the first text column A-Z (set
+// `initialSort` to override, e.g. newest first for a log), makes every
+// sortable header clickable, and shows a filter bar: a text search across all
+// columns plus a drop-down for each column marked `filter: "select"` (type,
+// state, ...). Pass `toolbar={false}` only for a table that is genuinely a
+// fixed two-row summary. Rows paged on the server (Users, Groups, Devices,
+// Guests, Managers) cannot use this: they send `sort`/`order` and filter
+// parameters to the API instead; follow the same defaults.
+//
 // A reusable, type-aware sortable table. Every column can be sorted in both
 // directions according to its type: text sorts alphabetically, number sorts
 // numerically, and date sorts chronologically (newest/oldest). Empty values
@@ -76,6 +91,14 @@ interface Props<Row> {
   maxBodyHeight?: number | string;
   /** Show a per-column filter row, and a "N of M rows" count beneath. */
   filterable?: boolean;
+  /** The filter bar: text search plus a drop-down per `filter: "select"`
+   *  column. On by default (the "Every table" rule); `false` to hide it. */
+  toolbar?: boolean;
+  /** Placeholder for the search box, e.g. "Search collectors". */
+  searchPlaceholder?: string;
+  /** Skip the alphabetical default (rows stay in the order given). Only for
+   *  tables whose order is meaningful, e.g. a ranked list. */
+  keepOrder?: boolean;
 }
 
 function isEmpty(v: string | number | null | undefined): boolean {
@@ -115,31 +138,50 @@ export default function DataTable<Row>({
   onRowClick,
   maxBodyHeight,
   filterable = false,
+  toolbar = true,
+  searchPlaceholder = "Search",
+  keepOrder = false,
 }: Props<Row>) {
-  const [sort, setSort] = useState<SortState | null>(initialSort ?? null);
+  // Default order: the first sortable text column, A to Z.
+  const defaultSort: SortState | null = (() => {
+    if (initialSort) return initialSort;
+    if (keepOrder) return null;
+    const col = columns.find((c) => c.accessor && c.sortable !== false && (c.type ?? "text") === "text");
+    return col ? { key: col.key, dir: "asc" } : null;
+  })();
+  const [sort, setSort] = useState<SortState | null>(defaultSort);
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const showBar = toolbar || filterable;
+  const selectCols = columns.filter((c) => c.filter === "select" && c.accessor && c.filterable !== false);
 
   // Case-insensitive substring per column (exact value for drop-downs), ANDed
   // across columns — the same behaviour people expect from a spreadsheet filter.
   const filteredRows = useMemo(() => {
-    if (!filterable) return rows;
+    if (!showBar) return rows;
     const active = Object.entries(filters).filter(([, term]) => term.trim());
-    if (active.length === 0) return rows;
-    return rows.filter((row) =>
-      active.every(([key, term]) => {
+    const needle = search.trim().toLowerCase();
+    if (active.length === 0 && !needle) return rows;
+    return rows.filter((row) => {
+      if (
+        needle &&
+        !columns.some((c) => c.accessor && String(c.accessor(row) ?? "").toLowerCase().includes(needle))
+      )
+        return false;
+      return active.every(([key, term]) => {
         const col = columns.find((c) => c.key === key);
         if (!col?.accessor) return true;
         const value = String(col.accessor(row) ?? "");
         if (col.filter === "select") return term === NOT_SET ? value === "" : value === term;
         return value.toLowerCase().includes(term.trim().toLowerCase());
-      }),
-    );
-  }, [rows, columns, filters, filterable]);
+      });
+    });
+  }, [rows, columns, filters, search, showBar]);
 
   // The choices for each drop-down filter: every value in the column, sorted.
   const choices = useMemo(() => {
     const out: Record<string, { values: string[]; blank: boolean }> = {};
-    if (!filterable) return out;
+    if (!showBar) return out;
     for (const col of columns) {
       if (col.filter !== "select" || !col.accessor) continue;
       const seen = new Set<string>();
@@ -152,7 +194,7 @@ export default function DataTable<Row>({
       out[col.key] = { values: [...seen].sort((a, b) => a.localeCompare(b)), blank };
     }
     return out;
-  }, [rows, columns, filterable]);
+  }, [rows, columns, showBar]);
 
   const sortedRows = useMemo(() => {
     const rows = filteredRows;
@@ -187,8 +229,54 @@ export default function DataTable<Row>({
   const alignClass = (a?: Column<Row>["align"]) =>
     a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 
+  const anyFilter = search.trim() !== "" || Object.values(filters).some((v) => v.trim());
+
   return (
     <>
+    {toolbar && (
+      <div className="flex flex-wrap items-end gap-3 px-5 pb-3">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={`${searchPlaceholder}…`}
+          aria-label={searchPlaceholder}
+          className="input w-full max-w-xs"
+        />
+        {!filterable &&
+          selectCols.map((col) => (
+            <label key={col.key} className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="sr-only">Filter by {col.header}</span>
+              <select
+                value={filters[col.key] ?? ""}
+                onChange={(e) => setFilters((f) => ({ ...f, [col.key]: e.target.value }))}
+                aria-label={`Filter by ${col.header}`}
+                className="input"
+              >
+                <option value="">{col.header}: all</option>
+                {choices[col.key]?.values.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+                {choices[col.key]?.blank && <option value={NOT_SET}>(Not set)</option>}
+              </select>
+            </label>
+          ))}
+        {anyFilter && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              setSearch("");
+              setFilters({});
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </div>
+    )}
     <div
       className="overflow-auto"
       style={
@@ -317,7 +405,7 @@ export default function DataTable<Row>({
         </tbody>
       </table>
     </div>
-    {filterable && rows.length > 0 && (
+    {showBar && rows.length > 0 && (filterable || anyFilter) && (
       <div className="px-5 py-3 text-xs text-slate-400 dark:text-slate-500">
         {sortedRows.length === rows.length
           ? `${rows.length.toLocaleString()} rows`

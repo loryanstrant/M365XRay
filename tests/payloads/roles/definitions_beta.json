@@ -1,0 +1,4 @@
+{"value": [
+ {"id": "11111111-0000-4000-8000-0000000000a1", "displayName": "Global Administrator", "description": "Everything.", "templateId": "11111111-0000-4000-8000-0000000000a1", "isBuiltIn": true, "isEnabled": true, "isPrivileged": true},
+ {"id": "11111111-0000-4000-8000-0000000000a2", "displayName": "Global Reader", "description": "Read.", "templateId": "11111111-0000-4000-8000-0000000000a2", "isBuiltIn": true, "isEnabled": true, "isPrivileged": false}
+]}

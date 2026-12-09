@@ -55,7 +55,7 @@ person_router = APIRouter(
 
 SortKey = Literal[
     "display_name", "user_principal_name", "department", "job_title", "company_name",
-    "country", "created_date_time", "last_sign_in", "user_type",
+    "country", "created_date_time", "last_sign_in", "user_type", "account_enabled",
 ]
 
 
@@ -266,6 +266,7 @@ _SORTS = {
     "country": User.country,
     "created_date_time": User.created_date_time,
     "user_type": User.user_type,
+    "account_enabled": User.account_enabled,
 }
 
 

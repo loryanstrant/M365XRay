@@ -1,0 +1,35 @@
+{
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.application",
+      "id": "11110000-0000-4000-8000-000000000003",
+      "appId": "c0000001-0000-4000-8000-000000000003",
+      "displayName": "Contoso portal",
+      "createdDateTime": "2024-01-15T09:00:00Z",
+      "signInAudience": "AzureADMyOrg",
+      "publisherDomain": "contoso.example",
+      "verifiedPublisher": {},
+      "disabledByMicrosoftStatus": null,
+      "passwordCredentials": [
+        {
+          "keyId": "d0000003-0000-4000-8000-000000000001",
+          "displayName": "s",
+          "startDateTime": "2025-01-01T00:00:00Z",
+          "endDateTime": "2026-12-01T00:00:00Z"
+        }
+      ],
+      "keyCredentials": [],
+      "requiredResourceAccess": [
+        {
+          "resourceAppId": "99990000-0000-4000-8000-000000000009",
+          "resourceAccess": [
+            {
+              "id": "eeee0000-0000-4000-8000-000000000001",
+              "type": "Scope"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

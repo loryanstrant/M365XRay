@@ -167,9 +167,11 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "AuditLog.Read.All", 1, ["entra.users", "entra.service_principals"],
-        "Reads last sign-in dates, so inactive accounts can be found.",
+        "Reads last sign-in dates, so inactive accounts and unused apps can be found.",
         notes="Needed with User.Read.All for signInActivity, which also needs "
-        "Entra ID P1 or P2. Without the licence the sign-in columns are skipped.",
+        "Entra ID P1 or P2. Without the licence the sign-in columns are skipped. "
+        "Also the least privileged permission for the beta service principal and "
+        "credential sign-in reports; without it app sign-in dates show as not available.",
     ),
     Permission(
         "Group.Read.All", 1, ["entra.groups", "groups.details"],
@@ -194,10 +196,42 @@ PERMISSIONS: list[Permission] = [
         ["reference.permissions", "entra.applications", "entra.service_principals"],
         "Reads app registrations, service principals, their credentials and the "
         "permissions granted to them.",
+        notes="Least privileged for applications, applications/{id}/owners and "
+        "servicePrincipals (with their owners and appRoleAssignments). Secret values "
+        "are never returned by Graph on a read and are never stored.",
+    ),
+    Permission(
+        "Directory.Read.All", 2, ["entra.service_principals"],
+        "Reads the tenant-wide list of delegated permission grants (consent), so each "
+        "app's delegated permissions can be shown and risk-flagged.",
+        notes="Learn lists Directory.Read.All as the least privileged application "
+        "permission for GET /oauth2PermissionGrants (Application.Read.All is not "
+        "accepted). It also covers the narrower read permissions and the beta "
+        "sign-in reports, so tenants that already granted it need nothing more. "
+        "Checked 9 Dec 2026.",
     ),
     Permission(
         "RoleManagement.Read.Directory", 2, ["entra.role_assignments"],
-        "Reads who holds Entra ID admin roles, active and eligible.",
+        "Reads Entra ID admin roles and who holds them (role definitions and active "
+        "assignments).",
+        notes="Least privileged for roleDefinitions and roleAssignments; Directory.Read.All "
+        "also works. It also covers the PIM schedules below.",
+    ),
+    Permission(
+        "RoleAssignmentSchedule.Read.Directory", 2, ["entra.role_assignments"],
+        "Reads active admin role assignments with their start and end (Privileged "
+        "Identity Management).",
+        optional=True,
+        notes="Optional. Without it (and without RoleManagement.Read.Directory) only "
+        "permanent active assignments are read, from roleAssignments. PIM needs "
+        "Entra ID P2 or Governance.",
+    ),
+    Permission(
+        "RoleEligibilitySchedule.Read.Directory", 2, ["entra.role_assignments"],
+        "Reads eligible admin role assignments (Privileged Identity Management).",
+        optional=True,
+        notes="Optional. Without it eligible assignments are skipped. Needs Entra ID P2 "
+        "or Governance.",
     ),
     Permission(
         "Policy.Read.All", 2, ["entra.cross_tenant"],
@@ -386,8 +420,22 @@ DIRECTORY_READ_COVERS = frozenset(
         "Organization.Read.All",
         "Application.Read.All",
         "LicenseAssignment.Read.All",
+        # roleDefinitions and roleAssignments list it as a higher-privileged permission
+        # (Learn, checked 2026-12-09; confirmed against a live tenant). The PIM
+        # schedules do not, which is why those two are separate and optional.
+        "RoleManagement.Read.Directory",
     }
 )
+
+#: Narrow permissions that a broader role-management permission also grants
+#: (Learn: roleAssignmentSchedules / roleEligibilitySchedules, checked 2026-12-09).
+_ROLE_BROADER = (
+    "RoleManagement.Read.Directory", "RoleManagement.Read.All", "RoleManagement.ReadWrite.Directory",
+)
+ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
+    "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
+    "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
+}
 
 _DIRECTORY_ROLES = ("Directory.Read.All", "Directory.ReadWrite.All")
 
@@ -406,6 +454,9 @@ def granted_by(required: str, roles: list[str] | set[str]) -> str | None:
         broader = required.replace(".Read.", ".ReadWrite.", 1)
         if broader in held:
             return broader
+    for role in ALSO_GRANTED_BY.get(required, ()):
+        if role in held:
+            return role
     if required in DIRECTORY_READ_COVERS:
         for role in _DIRECTORY_ROLES:
             if role in held:

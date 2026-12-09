@@ -1,0 +1,28 @@
+{
+  "id": "90000000-0000-4000-8000-000000000001",
+  "appId": "00000003-0000-0000-c000-000000000000",
+  "displayName": "Microsoft Graph",
+  "appRoles": [
+    {
+      "id": "aaaa0001-0000-4000-8000-0000000000a1",
+      "value": "Mail.ReadWrite.All",
+      "isEnabled": true
+    },
+    {
+      "id": "aaaa0001-0000-4000-8000-0000000000a2",
+      "value": "User.Read.All",
+      "isEnabled": true
+    },
+    {
+      "id": "aaaa0001-0000-4000-8000-0000000000a3",
+      "value": null
+    }
+  ],
+  "oauth2PermissionScopes": [
+    {
+      "id": "bbbb0001-0000-4000-8000-0000000000b1",
+      "value": "User.Read",
+      "type": "User"
+    }
+  ]
+}
