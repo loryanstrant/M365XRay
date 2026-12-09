@@ -11,7 +11,9 @@ import GroupPage from "./pages/GroupPage";
 import GroupsPage from "./pages/GroupsPage";
 import CrossTenantPage from "./pages/CrossTenantPage";
 import GuestsPage from "./pages/GuestsPage";
+import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
+import PermissionsPage from "./pages/PermissionsPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -64,6 +66,7 @@ export default function App() {
         <Route path="/settings" element={admin(<SettingsPage />)} />
         <Route path="/run-history" element={admin(<RunHistoryPage />)} />
         <Route path="/devices" element={admin(<DevicesPage />)} />
+        <Route path="/permissions" element={admin(<PermissionsPage />)} />
         {/* Groups inventory (issues #17 / #18). */}
         <Route path="/groups" element={adoption(<GroupsPage />)} />
         <Route path="/groups/:id" element={adoption(<GroupPage />)} />
@@ -77,6 +80,8 @@ export default function App() {
         <Route path="/guests" element={adoption(<GuestsPage />)} />
         {/* Cross-tenant (issue #28); its API is /inventory/cross-tenant. Admin only. */}
         <Route path="/cross-tenant" element={admin(<CrossTenantPage />)} />
+        {/* Admin roles (issue #24); its API is /admin/roles. */}
+        <Route path="/admin-roles" element={admin(<AdminRolesPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />

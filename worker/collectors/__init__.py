@@ -33,6 +33,8 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.bookings_businesses",
     "worker.collectors.entra_guests",  # issue #16
     "worker.collectors.entra_cross_tenant",  # issue #28
+    "worker.collectors.reference_permissions",  # issue #23
+    "worker.collectors.entra_role_assignments",  # issue #24
 ]
 
 
