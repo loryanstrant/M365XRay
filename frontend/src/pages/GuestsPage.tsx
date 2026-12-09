@@ -182,10 +182,11 @@ interface Filters {
   activity_state: string;
   has_sponsor: string;
   external_user_state: string;
+  account_enabled: string;
 }
 
-const NO_FILTERS: Filters = { q: "", domain: "", activity_state: "", has_sponsor: "", external_user_state: "" };
-type SortKey = "display_name" | "domain" | "created_date_time" | "last_successful_sign_in" | "activity_state" | "sponsor_count";
+const NO_FILTERS: Filters = { q: "", domain: "", activity_state: "", has_sponsor: "", external_user_state: "", account_enabled: "" };
+type SortKey = "display_name" | "domain" | "created_date_time" | "last_successful_sign_in" | "activity_state" | "sponsor_count" | "sponsor";
 const PAGE_SIZE = 50;
 
 export default function GuestsPage() {
@@ -231,6 +232,7 @@ export default function GuestsPage() {
     if (filters.activity_state) params.set("activity_state", filters.activity_state);
     if (filters.has_sponsor) params.set("has_sponsor", filters.has_sponsor);
     if (filters.external_user_state) params.set("external_user_state", filters.external_user_state);
+    if (filters.account_enabled) params.set("account_enabled", filters.account_enabled);
     params.set("sort", sort.key);
     params.set("order", sort.dir);
     params.set("page", String(page));
@@ -264,7 +266,11 @@ export default function GuestsPage() {
   }));
 
   const header = (key: SortKey, label: string) => (
-    <th scope="col" className="px-3 py-2 text-left">
+    <th
+      scope="col"
+      className="px-3 py-2 text-left"
+      aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+    >
       <button
         type="button"
         className="inline-flex items-center gap-1 font-semibold hover:text-slate-900 dark:hover:text-white"
@@ -272,7 +278,7 @@ export default function GuestsPage() {
           setSort((s) =>
             s.key === key
               ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
-              : { key, dir: key === "display_name" || key === "domain" || key === "activity_state" ? "asc" : "desc" },
+              : { key, dir: key === "display_name" || key === "domain" || key === "activity_state" || key === "sponsor" ? "asc" : "desc" },
           )
         }
       >
@@ -463,6 +469,7 @@ export default function GuestsPage() {
                   ["activity_state", "Activity", (Object.keys(ACTIVITY) as GuestActivity[]).map((s) => [s, ACTIVITY[s].word])],
                   ["has_sponsor", "Sponsor", [["true", "Has a sponsor"], ["false", "No sponsor"]]],
                   ["external_user_state", "Invitation", [["Accepted", "Accepted"], ["PendingAcceptance", "Pending"]]],
+                  ["account_enabled", "Account", [["true", "Enabled"], ["false", "Disabled"]]],
                 ] as [keyof Filters, string, string[][]][]
               ).map(([key, label, options]) => (
                 <label key={key} className="text-xs text-slate-500 dark:text-slate-400">
@@ -501,7 +508,7 @@ export default function GuestsPage() {
                   <tr>
                     {header("display_name", "Guest")}
                     {header("domain", "Domain")}
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Sponsor</th>
+                    {header("sponsor", "Sponsor")}
                     {header("created_date_time", "Invited")}
                     {header("last_successful_sign_in", "Last successful sign-in")}
                     {header("activity_state", "Activity")}

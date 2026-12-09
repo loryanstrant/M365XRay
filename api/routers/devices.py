@@ -243,6 +243,12 @@ _SORTS = {
     "os": Device.operating_system,
     "last_sign_in": Device.approximate_last_sign_in_date_time,
     "registered": Device.registration_date_time,
+    "trust_type": Device.trust_type,
+    "managed": Device.is_managed,
+    "compliant": Device.is_compliant,
+    # Same label the list shows: a known name, else the application ID.
+    "mdm": case(*((Device.mdm_app_id == k, v) for k, v in MDM_NAMES.items()),
+                else_=Device.mdm_app_id),
 }
 
 
@@ -258,8 +264,9 @@ async def list_devices(
     managed: str | None = Query(None, pattern="^(yes|no)$"),
     compliant: str | None = Query(None, pattern="^(yes|no)$"),
     state: str | None = Query(None, pattern="^(active|stale|dormant|never)$"),
+    mdm: str | None = Query(None, pattern="^(none|intune|other)$", description="MDM authority"),
     user_id: str | None = Query(None, max_length=64, description="Owned or used by"),
-    sort: str = Query("name", pattern="^(name|os|last_sign_in|registered)$"),
+    sort: str = Query("name", pattern="^(name|os|last_sign_in|registered|trust_type|managed|compliant|mdm)$"),
     direction: str = Query("asc", pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
@@ -284,6 +291,12 @@ async def list_devices(
             Device.is_compliant.is_(False), Device.is_compliant.is_(None)))
     if state:
         conds.append(_state_expr(now) == state)
+    if mdm == "none":
+        conds.append(Device.mdm_app_id.is_(None))
+    elif mdm == "intune":
+        conds.append(Device.mdm_app_id.in_(list(MDM_NAMES)))
+    elif mdm == "other":
+        conds.append(and_(Device.mdm_app_id.is_not(None), Device.mdm_app_id.not_in(list(MDM_NAMES))))
     if user_id:
         conds.append(select(DeviceOwner.device_id).where(
             DeviceOwner.device_id == Device.id, DeviceOwner.user_id == user_id.lower(),

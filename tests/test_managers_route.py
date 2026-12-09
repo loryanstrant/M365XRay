@@ -129,8 +129,8 @@ async def test_managers_list_is_adoption_only(client) -> None:
     assert body["total"] == sum(1 for p in TENANT.people if TENANT.reports_of(p.key))
     ceo = next(m for m in body["items"] if m["id"] == CEO.object_id)
     assert ceo["direct_report_count"] == len(TENANT.reports_of("user-001"))
-    counts = [m["direct_report_count"] for m in body["items"]]
-    assert counts == sorted(counts, reverse=True)
+    names = [(m["display_name"] or "").lower() for m in body["items"]]
+    assert names == sorted(names)  # A-Z by name by default
     found = (await client.get(URL, params={"q": HEAD.display_name}, headers=ADOPTION)).json()
     assert HEAD.object_id in [m["id"] for m in found["items"]]
 
@@ -150,8 +150,9 @@ async def test_manager_sees_their_own_line(client) -> None:
     assert body["totals"]["people"] == len(line) == body["total"]
     assert body["totals"]["direct"] == len(TENANT.reports_of(HEAD.key))
     assert {i["id"] for i in body["items"]} <= line
-    levels = [i["level"] for i in body["items"]]
-    assert levels == sorted(levels) and levels[0] == 1
+    names = [(i["display_name"] or "").lower() for i in body["items"]]
+    assert names == sorted(names)  # A-Z by name by default
+    assert body["sort"] == "display_name" and body["order"] == "asc"
     first = body["items"][0]
     for key in ("job_title", "department", "licences", "sign_in_state", "devices",
                 "device_count", "reports_to", "direct_report_count", "last_sign_in"):
@@ -218,3 +219,99 @@ async def test_deleted_people_leave_the_line(client) -> None:
                              headers=ADOPTION)).json()
     assert gone.object_id not in [i["id"] for i in body["items"]]
     assert body["totals"]["direct"] == len(TENANT.reports_of(HEAD.key)) - 1
+
+
+# ---------------------------------------------------------------------------
+# Sorting, filtering and paging (every table rule)
+# ---------------------------------------------------------------------------
+def _col(body, key):
+    return [(i[key] or "").lower() for i in body["items"]]
+
+
+async def test_managers_sort_filter_and_page(client) -> None:
+    await _config()
+    get = lambda **p: client.get(URL, params=p, headers=ADOPTION)  # noqa: E731
+    asc = (await get(sort="display_name", order="asc")).json()
+    desc = (await get(sort="display_name", order="desc")).json()
+    assert _col(asc, "display_name") == sorted(_col(asc, "display_name"))
+    assert _col(desc, "display_name") == sorted(_col(desc, "display_name"), reverse=True)
+    by_count = (await get(sort="direct_reports", order="desc")).json()
+    counts = [m["direct_report_count"] for m in by_count["items"]]
+    assert counts == sorted(counts, reverse=True)
+    by_dept = (await get(sort="department")).json()
+    depts = [d for d in _col(by_dept, "department") if d]
+    assert depts == sorted(depts)
+
+    departments = asc["facets"]["departments"]
+    assert departments
+    dept = departments[0]
+    filtered = (await get(department=dept)).json()
+    assert filtered["items"] and {m["department"] for m in filtered["items"]} == {dept}
+    assert filtered["total"] < asc["total"] or len(departments) == 1
+
+    p1 = (await get(page_size=2, page=1)).json()
+    p2 = (await get(page_size=2, page=2)).json()
+    assert len(p1["items"]) == 2 and p1["total"] == asc["total"]
+    assert not {m["id"] for m in p1["items"]} & {m["id"] for m in p2["items"]}
+    assert (await get(limit=3)).json()["page_size"] == 3  # legacy alias
+
+
+async def test_managers_rejects_bad_sort(client) -> None:
+    await _config()
+    for params in ({"sort": "password"}, {"order": "sideways"}, {"page": 0}, {"page_size": 999}):
+        assert (await client.get(URL, params=params, headers=ADOPTION)).status_code == 422
+    # Role checks are unchanged by the new parameters.
+    assert (await client.get(URL, params={"sort": "department"},
+                             headers=_as(HEAD.object_id))).status_code == 403
+
+
+async def test_team_sort_filter_and_page(client) -> None:
+    await _config()
+    team = f"{URL}/{CEO.object_id}/team"
+    get = lambda **p: client.get(team, params={"page_size": 200, **p}, headers=ADOPTION)  # noqa: E731
+    asc = (await get()).json()
+    desc = (await get(order="desc")).json()
+    assert _col(asc, "display_name") == sorted(_col(asc, "display_name"))
+    assert _col(desc, "display_name") == sorted(_col(desc, "display_name"), reverse=True)
+
+    by_level = (await get(sort="level")).json()
+    levels = [i["level"] for i in by_level["items"]]
+    assert levels == sorted(levels)
+    by_level_desc = (await get(sort="level", order="desc")).json()
+    levels = [i["level"] for i in by_level_desc["items"]]
+    assert levels == sorted(levels, reverse=True)
+    for key in ("job_title", "department"):
+        body = (await get(sort=key)).json()
+        vals = [v for v in _col(body, key) if v]
+        assert vals == sorted(vals)
+
+    only_direct = (await get(level=1)).json()
+    assert {i["level"] for i in only_direct["items"]} == {1}
+    assert only_direct["total"] == len(TENANT.reports_of("user-001"))
+    assert asc["facets"]["levels"][0] == 1
+
+    dept = asc["facets"]["departments"][0]
+    by_dept = (await get(department=dept)).json()
+    assert by_dept["items"] and {i["department"] for i in by_dept["items"]} == {dept}
+
+    state = next(i["sign_in_state"] for i in asc["items"])
+    by_state = (await get(sign_in=state)).json()
+    assert by_state["items"] and {i["sign_in_state"] for i in by_state["items"]} == {state}
+    assert by_state["total"] <= asc["total"]
+
+    paged = (await client.get(team, params={"page_size": 5, "sort": "level"},
+                              headers=ADOPTION)).json()
+    assert len(paged["items"]) == 5 and paged["total"] == asc["total"]
+
+
+async def test_team_rejects_bad_params_and_keeps_scope(client) -> None:
+    await _config()
+    team = f"{URL}/{HEAD.object_id}/team"
+    for params in ({"sort": "licences"}, {"order": "up"}, {"sign_in": "maybe"}, {"level": 0}):
+        assert (await client.get(team, params=params, headers=ADOPTION)).status_code == 422
+    # Sorting does not widen scope: a manager still gets 404 beside and 403 as a non-manager.
+    other = f"{URL}/{OTHER.object_id}/team"
+    assert (await client.get(other, params={"sort": "level"},
+                             headers=_as(HEAD.object_id))).status_code == 404
+    assert (await client.get(team, params={"sort": "level"},
+                             headers=_as(LEAF.object_id))).status_code == 403

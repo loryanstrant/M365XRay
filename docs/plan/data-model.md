@@ -83,7 +83,8 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | `service_principal_owners` | SP ID, principal ID + type |
 | `oauth2_grants` | client SP ID, resource SP ID, consent type (AllPrincipals / Principal), `user_id`, scopes |
 | `app_role_assignments` | SP ID (principal), resource SP ID, app role ID — application permissions actually granted |
-| `cross_tenant_partners` | tenant ID, name, default domain, B2B direct connect / collaboration settings |
+| `cross_tenant_default` | The one default cross-tenant access policy row (migration 0019): the nine comparable settings |
+| `cross_tenant_partners` | Tenant ID, name, default domain, name lookup status, multitenant-organisation and service-provider flags, and the same nine settings (B2B collaboration and direct connect inbound/outbound as normalised JSON, inbound trust of MFA, compliant and hybrid-joined devices, automatic redemption in/out). `NULL` means "inherits the default" (migration 0019) |
 
 ## Collaboration (phase 3)
 

@@ -212,7 +212,26 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "RoleManagement.Read.Directory", 2, ["entra.role_assignments"],
-        "Reads who holds Entra ID admin roles, active and eligible.",
+        "Reads Entra ID admin roles and who holds them (role definitions and active "
+        "assignments).",
+        notes="Least privileged for roleDefinitions and roleAssignments; Directory.Read.All "
+        "also works. It also covers the PIM schedules below.",
+    ),
+    Permission(
+        "RoleAssignmentSchedule.Read.Directory", 2, ["entra.role_assignments"],
+        "Reads active admin role assignments with their start and end (Privileged "
+        "Identity Management).",
+        optional=True,
+        notes="Optional. Without it (and without RoleManagement.Read.Directory) only "
+        "permanent active assignments are read, from roleAssignments. PIM needs "
+        "Entra ID P2 or Governance.",
+    ),
+    Permission(
+        "RoleEligibilitySchedule.Read.Directory", 2, ["entra.role_assignments"],
+        "Reads eligible admin role assignments (Privileged Identity Management).",
+        optional=True,
+        notes="Optional. Without it eligible assignments are skipped. Needs Entra ID P2 "
+        "or Governance.",
     ),
     Permission(
         "Policy.Read.All", 2, ["entra.cross_tenant"],
@@ -401,8 +420,22 @@ DIRECTORY_READ_COVERS = frozenset(
         "Organization.Read.All",
         "Application.Read.All",
         "LicenseAssignment.Read.All",
+        # roleDefinitions and roleAssignments list it as a higher-privileged permission
+        # (Learn, checked 2026-12-09; confirmed against a live tenant). The PIM
+        # schedules do not, which is why those two are separate and optional.
+        "RoleManagement.Read.Directory",
     }
 )
+
+#: Narrow permissions that a broader role-management permission also grants
+#: (Learn: roleAssignmentSchedules / roleEligibilitySchedules, checked 2026-12-09).
+_ROLE_BROADER = (
+    "RoleManagement.Read.Directory", "RoleManagement.Read.All", "RoleManagement.ReadWrite.Directory",
+)
+ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
+    "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
+    "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
+}
 
 _DIRECTORY_ROLES = ("Directory.Read.All", "Directory.ReadWrite.All")
 
@@ -421,6 +454,9 @@ def granted_by(required: str, roles: list[str] | set[str]) -> str | None:
         broader = required.replace(".Read.", ".ReadWrite.", 1)
         if broader in held:
             return broader
+    for role in ALSO_GRANTED_BY.get(required, ()):
+        if role in held:
+            return role
     if required in DIRECTORY_READ_COVERS:
         for role in _DIRECTORY_ROLES:
             if role in held:

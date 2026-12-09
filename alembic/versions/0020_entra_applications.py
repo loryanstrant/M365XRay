@@ -2,8 +2,8 @@
 
 Self-contained so the integrator can re-chain it.
 
-Revision ID: 0017
-Revises: 0014
+Revision ID: 0020
+Revises: 0019
 Create Date: 2026-12-09
 """
 from __future__ import annotations
@@ -14,8 +14,8 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0017"
-down_revision: str | None = "0014"
+revision: str = "0020"
+down_revision: str | None = "0019"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

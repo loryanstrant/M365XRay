@@ -314,7 +314,7 @@ export interface TenantOrganisationView {
 }
 
 // --- Licences (issues #12, #13; api/routers/licences.py) -------------------
-export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "inactive";
+export type LicenceHealth = "healthy" | "at_risk" | "nearly_exhausted" | "exhausted" | "inactive";
 export type RunStatus = "succeeded" | "partial" | "failed" | "skipped" | "running";
 
 export interface LicenceServicePlan {
@@ -369,6 +369,9 @@ export interface LicencesView {
     health: Record<LicenceHealth, number>;
   };
   nearly_exhausted_percent: number;
+  at_risk_percent: number;
+  nearly_exhausted_seats_left: number;
+  at_risk_seats_left: number;
   catalogue: LicenceFreshness & { products: number; updated_at: string | null };
   freshness: LicenceFreshness & { collected_at: string | null };
 }
@@ -572,6 +575,11 @@ export interface PersonSummary {
 export interface ManagerList {
   items: (PersonSummary & { direct_report_count: number })[];
   total: number;
+  page: number;
+  page_size: number;
+  sort: string;
+  order: "asc" | "desc";
+  facets: { departments: string[] };
 }
 
 export type SignInState = "recent" | "idle" | "inactive" | "never" | "unknown";
@@ -612,6 +620,9 @@ export interface TeamView {
   total: number;
   page: number;
   page_size: number;
+  sort: string;
+  order: "asc" | "desc";
+  facets: { departments: string[]; levels: number[]; sign_in: SignInState[] };
   sign_in_activity: { available: boolean; reason: string | null };
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
 }

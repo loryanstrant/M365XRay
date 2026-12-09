@@ -84,7 +84,8 @@ export type UserSortKey =
   | "country"
   | "created_date_time"
   | "last_sign_in"
-  | "user_type";
+  | "user_type"
+  | "account_enabled";
 
 export const SIGN_IN_BANDS: { value: string; label: string }[] = [
   { value: "0-30", label: "In the last 30 days" },

@@ -6,6 +6,7 @@ import {
   type GroupDetailResponse,
   type GroupOwner,
 } from "../api/groups";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -78,6 +79,29 @@ function OwnerName({ owner }: { owner: GroupOwner }) {
   }
   return <span className="font-medium text-slate-800 dark:text-slate-100">{name}</span>;
 }
+
+const OWNER_COLUMNS: Column<GroupOwner>[] = [
+  {
+    key: "name",
+    header: "Name",
+    accessor: (o) => o.display_name || o.user_principal_name || o.id,
+    render: (o) => <OwnerName owner={o} />,
+  },
+  {
+    key: "upn",
+    header: "User principal name",
+    accessor: (o) => o.user_principal_name,
+    render: (o) => <span className="break-all">{o.user_principal_name || "—"}</span>,
+  },
+  {
+    key: "type",
+    header: "Type",
+    filter: "select",
+    accessor: (o) => PRINCIPAL_LABEL[o.principal_type] ?? o.principal_type,
+    className: "whitespace-nowrap",
+  },
+];
+
 
 export default function GroupPage() {
   const { id = "" } = useParams<{ id: string }>();
@@ -265,32 +289,12 @@ export default function GroupPage() {
               </EmptyState>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                    <th className="px-5 py-2 font-medium">Name</th>
-                    <th className="px-3 py-2 font-medium">User principal name</th>
-                    <th className="px-5 py-2 font-medium">Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.owners.map((o) => (
-                    <tr key={o.id} className="border-t border-slate-100 dark:border-slate-700">
-                      <td className="px-5 py-3">
-                        <OwnerName owner={o} />
-                      </td>
-                      <td className="break-all px-3 py-3 text-slate-600 dark:text-slate-300">
-                        {o.user_principal_name || "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-slate-600 dark:text-slate-300">
-                        {PRINCIPAL_LABEL[o.principal_type] ?? o.principal_type}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              columns={OWNER_COLUMNS}
+              rows={data.owners}
+              getRowKey={(o) => o.id}
+              searchPlaceholder="Search owners"
+            />
           )}
         </section>
       </div>
