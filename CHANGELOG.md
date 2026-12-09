@@ -33,6 +33,11 @@
   over-assigned), and made the scale monotonic: Exhausted > Nearly exhausted (90 % or more, or 2
   or fewer seats left) > At risk (75 % or more, 5 or fewer seats left, or warning / suspended /
   locked-out units) > Healthy. Small SKUs such as 25 seats with 1 left no longer show Healthy.
+- Apply the **Every table** rule to every existing table: alphabetical by default, sortable
+  columns and filters. `DataTable` now sorts A-Z and shows a search and drop-down filters by
+  default; Overview, Admin overview, Licences, Bookings, Run history, Group 360 and Devices
+  summary tables use it. Users, Guests, Groups, Devices and Users by manager gain server-side
+  sort keys and filters (Users by manager is now paged).
 
 ## 0.2.0 — 2026-12-09
 

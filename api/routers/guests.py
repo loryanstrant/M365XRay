@@ -57,7 +57,7 @@ person_router = APIRouter(
 
 SortKey = Literal[
     "display_name", "domain", "created_date_time", "last_successful_sign_in",
-    "activity_state", "sponsor_count", "external_user_state",
+    "activity_state", "sponsor_count", "external_user_state", "sponsor",
 ]
 ActivityState = Literal["never_signed_in", "active", "inactive", "stale", "unknown"]
 
@@ -117,6 +117,13 @@ _STATE_ORDER = case(
     {"never_signed_in": 0, "stale": 1, "inactive": 2, "active": 3, "unknown": 4},
     value=Guest.activity_state, else_=5,
 )
+# First sponsor alphabetically, as the Sponsor column shows them.
+_FIRST_SPONSOR = (
+    select(func.min(func.lower(func.coalesce(
+        UserSponsor.display_name, UserSponsor.user_principal_name, UserSponsor.mail))))
+    .where(UserSponsor.user_id == User.id, UserSponsor.deleted_at.is_(None))
+    .correlate(User).scalar_subquery()
+)
 _SORTS = {
     "display_name": User.display_name,
     "domain": Guest.domain,
@@ -125,6 +132,7 @@ _SORTS = {
     "activity_state": _STATE_ORDER,
     "sponsor_count": Guest.sponsor_count,
     "external_user_state": User.external_user_state,
+    "sponsor": _FIRST_SPONSOR,
 }
 
 

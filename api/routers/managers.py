@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
@@ -156,21 +156,43 @@ async def line_levels(
 # ---------------------------------------------------------------------------
 # Managers list (adoption)
 # ---------------------------------------------------------------------------
+ManagerSort = Literal["display_name", "job_title", "department", "direct_reports"]
+TeamSort = Literal["display_name", "level", "job_title", "department"]
+Order = Literal["asc", "desc"]
+SignInFilter = Literal["recent", "idle", "inactive", "never", "unknown"]
+
+
 @router.get("")
 async def list_managers(
     q: str | None = Query(None, description="Search display name, UPN and mail"),
-    limit: int = Query(50, ge=1, le=200),
+    department: str | None = Query(None, description="Exact department"),
+    sort: ManagerSort = "display_name",
+    order: Order = "asc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    limit: int | None = Query(None, ge=1, le=MAX_PAGE_SIZE,
+                              description="Deprecated alias for page_size"),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """People with at least one current direct report, largest teams first."""
+    """People with at least one current direct report, A-Z by name by default."""
+    if limit is not None:
+        page_size = limit
     reports = aliased(User)
     n = func.count(reports.id)
-    query = (
+    base = (
         select(User, n.label("direct"))
         .join(reports, reports.manager_id == User.id)
         .where(User.deleted_at.is_(None), reports.deleted_at.is_(None))
         .group_by(User.id)
     )
+    # Departments of every manager (before the filters), for the filter control.
+    dept_rows = await session.execute(
+        select(User.department).where(User.id.in_(select(base.subquery().c.id)),
+                                       User.department.is_not(None))
+        .distinct()
+    )
+    departments = sorted({d for (d,) in dept_rows if d and d.strip()}, key=str.lower)
+    query = base
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         query = query.where(or_(
@@ -178,13 +200,27 @@ async def list_managers(
             func.lower(User.user_principal_name).like(like),
             func.lower(User.mail).like(like),
         ))
+    if department:
+        query = query.where(User.department == department)
     total = await session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    if sort == "direct_reports":
+        key = n
+    else:
+        key = func.lower(getattr(User, sort))
+    direction = key.desc() if order == "desc" else key.asc()
+    name_order = func.lower(User.display_name).asc().nulls_last()
     rows = (await session.execute(
-        query.order_by(n.desc(), User.display_name.asc().nulls_last(), User.id).limit(limit)
+        query.order_by(direction.nulls_last(), name_order, User.id)
+        .offset((page - 1) * page_size).limit(page_size)
     )).all()
     return {
         "items": [{**summary(u), "direct_report_count": int(d)} for u, d in rows],
         "total": total,
+        "page": page,
+        "page_size": page_size,
+        "sort": sort,
+        "order": order,
+        "facets": {"departments": departments},
     }
 
 
@@ -313,21 +349,67 @@ async def get_team(
     manager_id: str,
     direct_only: bool = False,
     q: str | None = Query(None, description="Search names in the line"),
+    department: str | None = Query(None, description="Exact department"),
+    level: int | None = Query(None, ge=1, description="Exact level (1 = direct report)"),
+    sign_in: SignInFilter | None = Query(None, description="Last sign-in state"),
+    sort: TeamSort = "display_name",
+    order: Order = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     user: CurrentUser = Depends(get_current_user),
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """One manager's reporting line, paged, by level then name."""
+    """One manager's reporting line, paged. Name A-Z unless ``sort``/``order`` say otherwise."""
     now = datetime.now(timezone.utc)
     manager = await _resolve_manager(manager_id, user, roles, session)
     levels, names, reports_to = await line_levels(session, manager.id, direct_only=direct_only)
-    ordered = order_line(levels, names)
-    matching = ordered
+    status = await collection_status(session)
+    sign_in_available = status["sign_in_activity"]["available"]
+
+    matching = order_line(levels, names)
     if q and q.strip():
         needle = q.strip().lower()
-        matching = [i for i in ordered if needle in (names.get(i) or "").lower()]
+        matching = [i for i in matching if needle in (names.get(i) or "").lower()]
+    if level is not None:
+        matching = [i for i in matching if levels[i] == level]
+
+    # Department and sign-in state live on the user row: loaded (id by id, in
+    # chunks) only when a filter, a sort or the facet needs them.
+    attrs: dict[str, tuple[str | None, str | None, str]] = {}
+    for batch in _chunks(matching):
+        for r in (await session.execute(
+            select(User.id, User.job_title, User.department,
+                   User.last_sign_in_date_time, User.last_non_interactive_sign_in_date_time,
+                   User.last_successful_sign_in_date_time, User.sign_in_collected_at)
+            .where(User.id.in_(batch))
+        )).all():
+            latest = max((v if v.tzinfo else v.replace(tzinfo=timezone.utc)
+                          for v in r[3:6] if v is not None), default=None)
+            attrs[r[0]] = (r[1], r[2], sign_in_state(
+                latest, sign_in_available and r[6] is not None, now))
+    departments = sorted({a[1] for a in attrs.values() if a[1] and a[1].strip()}, key=str.lower)
+    if department:
+        matching = [i for i in matching if attrs.get(i, (None, None, ""))[1] == department]
+    if sign_in:
+        matching = [i for i in matching if attrs.get(i, (None, None, ""))[2] == sign_in]
+
+    def name_key(i: str) -> tuple[str, str]:
+        return ((names.get(i) or "").lower(), i)
+
+    if sort == "level":
+        matching.sort(key=lambda i: (-levels[i] if order == "desc" else levels[i], *name_key(i)))
+    else:
+        if sort == "display_name":
+            value = lambda i: names.get(i)  # noqa: E731
+        else:
+            col = 0 if sort == "job_title" else 1
+            value = lambda i: attrs.get(i, (None, None, ""))[col]  # noqa: E731
+        present = [i for i in matching if value(i) is not None and str(value(i)).strip()]
+        has = set(present)
+        absent = sorted((i for i in matching if i not in has), key=name_key)
+        present.sort(key=lambda i: (str(value(i)).lower(), *name_key(i)), reverse=order == "desc")
+        matching = present + absent
     start = (page - 1) * page_size
     page_ids = matching[start:start + page_size]
 
@@ -336,8 +418,6 @@ async def get_team(
     licences = await _licences_for(session, page_ids)
     devices = await _devices_for(session, page_ids)
     reports = await _report_counts(session, page_ids + [manager.id])
-    status = await collection_status(session)
-    sign_in_available = status["sign_in_activity"]["available"]
 
     items = []
     for uid in page_ids:
@@ -378,6 +458,11 @@ async def get_team(
         "total": len(matching),
         "page": page,
         "page_size": page_size,
+        "sort": sort,
+        "order": order,
+        "facets": {"departments": departments,
+                   "levels": sorted(set(levels.values())),
+                   "sign_in": ["recent", "idle", "inactive", "never", "unknown"]},
         "sign_in_activity": status["sign_in_activity"],
         "freshness": status["freshness"],
     }

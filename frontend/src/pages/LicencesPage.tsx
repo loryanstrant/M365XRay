@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CartesianGrid,
@@ -17,6 +17,7 @@ import ChartCard from "../components/ChartCard";
 import ChartTooltip from "../components/ChartTooltip";
 import { CHART_COLORS } from "../components/chartTheme";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -104,6 +105,46 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
       </span>
     </div>
   );
+}
+
+const skuName = (sku: LicenceSku) => sku.display_name || sku.sku_part_number || sku.sku_id;
+
+function skuColumns(threshold: number): Column<LicenceSku>[] {
+  return [
+    {
+      key: "licence",
+      header: "Licence",
+      accessor: skuName,
+      render: (sku) => <SkuName sku={sku} />,
+    },
+    {
+      key: "health",
+      header: "Health",
+      filter: "select",
+      accessor: (sku) => (HEALTH[sku.health] ?? HEALTH.healthy).word,
+      render: (sku) => <HealthBadge health={sku.health} />,
+    },
+    { key: "assigned", header: "Assigned", type: "number", align: "right", accessor: (s) => s.assigned,
+      render: (s) => s.assigned.toLocaleString() },
+    { key: "enabled", header: "Enabled", type: "number", align: "right", accessor: (s) => s.enabled,
+      render: (s) => s.enabled.toLocaleString() },
+    { key: "available", header: "Available", type: "number", align: "right", accessor: (s) => s.available,
+      render: (s) => s.available.toLocaleString() },
+    {
+      key: "utilisation",
+      header: "Utilisation",
+      type: "number",
+      accessor: (s) => s.utilisation,
+      render: (s) => <UtilisationBar sku={s} threshold={threshold} />,
+    },
+    {
+      key: "status",
+      header: "Status",
+      filter: "select",
+      accessor: (s) => CAPABILITY[s.capability_status ?? ""] ?? s.capability_status ?? "",
+      className: "whitespace-nowrap",
+    },
+  ];
 }
 
 function SkuName({ sku }: { sku: LicenceSku }) {
@@ -401,69 +442,27 @@ export default function LicencesPage() {
             size="section"
             flush
           >
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-                  <tr>
-                    <th className="px-5 py-2 font-medium">Licence</th>
-                    <th className="px-5 py-2 font-medium">Health</th>
-                    <th className="px-5 py-2 text-right font-medium">Assigned</th>
-                    <th className="px-5 py-2 text-right font-medium">Enabled</th>
-                    <th className="px-5 py-2 text-right font-medium">Available</th>
-                    <th className="px-5 py-2 font-medium">Utilisation</th>
-                    <th className="px-5 py-2 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {data.skus.map((sku) => {
-                    const isOpen = open === sku.sku_id;
-                    return (
-                      <Fragment key={sku.sku_id}>
-                        <tr
-                          className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${sku.ignored ? "opacity-60" : ""}`}
-                          onClick={() => setOpen(isOpen ? null : sku.sku_id)}
-                          aria-expanded={isOpen}
-                        >
-                          <td className="px-5 py-2.5">
-                            <div className="flex items-start gap-2">
-                              <span aria-hidden className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                                {isOpen ? "▾" : "▸"}
-                              </span>
-                              <SkuName sku={sku} />
-                            </div>
-                          </td>
-                          <td className="px-5 py-2.5">
-                            <HealthBadge health={sku.health} />
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.assigned.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.enabled.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5 text-right tabular-nums text-slate-700 dark:text-slate-200">
-                            {sku.available.toLocaleString()}
-                          </td>
-                          <td className="px-5 py-2.5">
-                            <UtilisationBar sku={sku} threshold={threshold} />
-                          </td>
-                          <td className="whitespace-nowrap px-5 py-2.5 text-slate-600 dark:text-slate-300">
-                            {CAPABILITY[sku.capability_status ?? ""] ?? sku.capability_status ?? "—"}
-                          </td>
-                        </tr>
-                        {isOpen && (
-                          <tr className="bg-slate-50/60 dark:bg-slate-900/30">
-                            <td colSpan={7} className="px-5 py-4">
-                              <SkuDetail sku={sku} />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              columns={skuColumns(threshold)}
+              rows={data.skus}
+              getRowKey={(sku) => sku.sku_id}
+              onRowClick={(sku) => setOpen(open === sku.sku_id ? null : sku.sku_id)}
+              rowClassName={(sku) =>
+                `cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${sku.ignored ? "opacity-60" : ""} ${open === sku.sku_id ? "bg-slate-50 dark:bg-slate-800/60" : ""}`
+              }
+              searchPlaceholder="Search licences"
+            />
+            {data.skus.map(
+              (sku) =>
+                open === sku.sku_id && (
+                  <div
+                    key={sku.sku_id}
+                    className="border-t border-slate-200 bg-slate-50/60 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/30"
+                  >
+                    <SkuDetail sku={sku} />
+                  </div>
+                ),
+            )}
           </ChartCard>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — {riskThreshold}%

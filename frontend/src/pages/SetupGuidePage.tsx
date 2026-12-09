@@ -1,9 +1,66 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import CopyButton from "../components/CopyButton";
-import { APP_DISPLAY_NAME, useSetupContent } from "../lib/setup";
+import DataTable, { type Column } from "../components/DataTable";
+import { APP_DISPLAY_NAME, useSetupContent, type CataloguePermission as PermissionRow } from "../lib/setup";
 
 const SCRIPT_PHASES = [0, 1, 2, 3, 4, 6, 7];
+
+
+const PERMISSION_COLUMNS: Column<PermissionRow>[] = [
+  {
+    key: "permission",
+    header: "Permission",
+    accessor: (p) => p.name,
+    render: (p) => (
+      <>
+        <div className="flex items-center gap-2">
+          <code className="text-xs font-semibold text-slate-700 dark:text-slate-200">{p.name}</code>
+          <CopyButton text={p.name} />
+        </div>
+        {p.resource !== "graph" && (
+          <div className="mt-1 text-xs font-normal text-amber-700 dark:text-amber-400">
+            ◐ {p.resource === "sharepoint" ? "SharePoint" : p.resource} permission
+            {p.optional ? ", optional" : ""}
+          </div>
+        )}
+        {p.resource === "graph" && p.optional && (
+          <div className="mt-1 text-xs font-normal text-amber-700 dark:text-amber-400">
+            ◐ Optional: the collector degrades without it
+          </div>
+        )}
+      </>
+    ),
+  },
+  {
+    key: "why",
+    header: "Why",
+    accessor: (p) => p.reason,
+    render: (p) => (
+      <>
+        {p.reason}
+        {p.notes && <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{p.notes}</div>}
+      </>
+    ),
+  },
+  {
+    key: "used_by",
+    header: "Used by",
+    accessor: (p) => p.collectors.join(" "),
+    render: (p) => (
+      <div className="flex flex-wrap gap-1">
+        {p.collectors.map((c) => (
+          <code
+            key={c}
+            className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+          >
+            {c}
+          </code>
+        ))}
+      </div>
+    ),
+  },
+];
 
 function Card({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
@@ -85,59 +142,13 @@ export default function SetupGuidePage() {
                   {ph.phase > 1 && <span className="ml-1 font-normal normal-case">(planned)</span>}
                 </h4>
                 {ph.permissions.length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                          <th className="py-2 pr-4 font-medium">Permission</th>
-                          <th className="py-2 pr-4 font-medium">Why</th>
-                          <th className="py-2 font-medium">Used by</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {ph.permissions.map((p) => (
-                          <tr key={p.name} className="border-b border-slate-100 align-top dark:border-slate-800">
-                            <td className="py-2 pr-4">
-                              <div className="flex items-center gap-2">
-                                <code className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                                  {p.name}
-                                </code>
-                                <CopyButton text={p.name} />
-                              </div>
-                              {p.resource !== "graph" && (
-                                <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                                  ◐ {p.resource === "sharepoint" ? "SharePoint" : p.resource} permission
-                                  {p.optional ? ", optional" : ""}
-                                </div>
-                              )}
-                              {p.resource === "graph" && p.optional && (
-                                <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                                  ◐ Optional: the collector degrades without it
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
-                              {p.reason}
-                              {p.notes && (
-                                <div className="mt-1 text-xs text-slate-400 dark:text-slate-500">{p.notes}</div>
-                              )}
-                            </td>
-                            <td className="py-2">
-                              <div className="flex flex-wrap gap-1">
-                                {p.collectors.map((c) => (
-                                  <code
-                                    key={c}
-                                    className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                  >
-                                    {c}
-                                  </code>
-                                ))}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="-mx-6">
+                    <DataTable
+                      columns={PERMISSION_COLUMNS}
+                      rows={ph.permissions}
+                      getRowKey={(p) => p.name}
+                      searchPlaceholder="Search permissions"
+                    />
                   </div>
                 ) : ph.phase === 5 ? (
                   <p className="text-sm text-slate-600 dark:text-slate-300">

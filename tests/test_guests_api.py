@@ -231,3 +231,35 @@ async def test_demo_guests_seed_and_list(client):
     assert all(states[s] > 0 for s in ("never_signed_in", "active", "inactive", "stale"))
     assert summary["totals"]["without_sponsor"] > 0 and summary["totals"]["domains"] >= 5
     assert summary["totals"]["sponsors_not_read"] == 0
+
+
+async def test_list_default_order_and_sponsor_sort(client):
+    await _seed()
+
+    async def ids(**params):
+        r = await client.get("/inventory/guests", headers=ADOPTION, params=params)
+        assert r.status_code == 200, r.text
+        return [g["id"] for g in r.json()["items"]]
+
+    # Default: display name A-Z (Kim, Lee, New, Pat).
+    assert await ids() == [KIM, LEE, NEW, PAT]
+    assert await ids(sort="display_name", order="desc") == [PAT, NEW, LEE, KIM]
+    # Sponsor: Ben Walters (Pat) before Chloe Smith (Kim); no sponsor last either way.
+    assert (await ids(sort="sponsor"))[:2] == [PAT, KIM]
+    assert (await ids(sort="sponsor", order="desc"))[:2] == [KIM, PAT]
+    bad = await client.get("/inventory/guests", headers=ADOPTION, params={"sort": "nope"})
+    assert bad.status_code == 422
+    bad = await client.get("/inventory/guests", headers=ADOPTION, params={"order": "up"})
+    assert bad.status_code == 422
+
+
+async def test_list_account_enabled_filter(client):
+    await _seed()
+    async with SessionLocal() as s:
+        u = await s.get(User, LEE)
+        u.account_enabled = False
+        await s.commit()
+    r = await client.get("/inventory/guests", headers=ADOPTION, params={"account_enabled": False})
+    assert [g["id"] for g in r.json()["items"]] == [LEE]
+    r = await client.get("/inventory/guests", headers=ADOPTION, params={"account_enabled": True})
+    assert LEE not in [g["id"] for g in r.json()["items"]]

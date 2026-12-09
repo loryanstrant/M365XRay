@@ -171,3 +171,39 @@ async def test_demo_groups_clear_cleanly(client):
         await s.commit()
         assert await s.scalar(select(func.count()).select_from(Group)) == 0
         assert await s.scalar(select(func.count()).select_from(GroupOwner)) == 0
+
+
+async def test_sort_keys_default_order_and_validation(client):
+    await _config(seed=True)
+
+    async def get(**params):
+        r = await client.get(URL, params={"page_size": 200, **params}, headers=ADOPTION)
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    default = [g["display_name"] for g in await get()]
+    assert default == sorted(default, key=str.lower)
+    desc = [g["display_name"] for g in await get(sort="display_name", dir="desc")]
+    assert desc == sorted(desc, key=str.lower, reverse=True)
+
+    for key, field in (("group_type", "group_type"), ("created", "created_date_time"),
+                       ("owners", "owner_count"), ("members", "member_count"),
+                       ("guests", "guest_count"), ("visibility", "visibility")):
+        for direction in ("asc", "desc"):
+            vals = [g[field] for g in await get(sort=key, dir=direction)]
+            present = [v for v in vals if v is not None]
+            # Nulls last, the rest ordered.
+            assert vals[: len(present)] == present, (key, direction)
+            assert present == sorted(present, reverse=direction == "desc"), (key, direction)
+
+    def rank(g):
+        return 4 * g["is_team"] + 2 * g["is_viva_engage"] + g["is_dynamic"]
+
+    asc = [rank(g) for g in await get(sort="features")]
+    assert asc == sorted(asc)
+    desc = [rank(g) for g in await get(sort="features", dir="desc")]
+    assert desc == sorted(desc, reverse=True)
+
+    assert (await client.get(URL, params={"sort": "features;x"}, headers=ADOPTION)).status_code == 422
+    assert (await client.get(URL, params={"dir": "sideways"}, headers=ADOPTION)).status_code == 422
+    assert (await client.get(URL, params={"sort": "visibility"}, headers=_as("person-oid"))).status_code == 403
