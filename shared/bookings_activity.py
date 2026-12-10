@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from shared.dates import clean_datetime
 from shared.thresholds import BOOKINGS_ACTIVE_DAYS, BOOKINGS_DORMANT_DAYS, BOOKINGS_INACTIVE_DAYS
 
 STATES = ("active", "dormant", "inactive", "stale", "unknown")
@@ -25,6 +26,7 @@ def activity_state(
     """
     if window_days is None:
         return "unknown"
+    last_appointment_at = clean_datetime(last_appointment_at)  # a minimum date means "none"
     if last_appointment_at is None:
         return "stale" if window_days >= inactive_days else "unknown"
     last = last_appointment_at if last_appointment_at.tzinfo else last_appointment_at.replace(tzinfo=timezone.utc)

@@ -29,3 +29,7 @@ Viva Engage keeps the Yammer function names on v1.0; the `getVivaEngage*` names 
 This is the only report with no ID and no UPN: rows are keyed on the group display name, so two communities with the same name (case-insensitive) collapse to the first row. The live test tenant returned 0 rows for it.
 
 Run it on its own: `python -m worker.run usage.engage_community`.
+
+## Used by group activity
+
+The Viva Engage surface of group activity (issue #145). The report has no ID, so a community is matched to a group on the group ID when resolved, else on the lower-cased name when `office365_connected` is true. Many tenants have no communities here: the surface then shows "No data" with the reason, and the group state ignores it. See [Group activity](../calculations.md#group-activity).

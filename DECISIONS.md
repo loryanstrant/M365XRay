@@ -2,6 +2,38 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Group activity covers every connected surface (#145)
+
+Decision: `group_activity` keeps a date per surface (Teams report, site files and pages, lists, group mailbox
+and calendar, Planner, Viva Engage) and judges the state on the newest across all of them; the reason names
+the surface. Choices: (1) the groups activity report gives one date across mail, files and Engage, so it is
+credited to the mailbox only when mailbox is the one active workload, else it stays an unattributed `report`
+source (still counted for the state, shown as "active, date unknown" for the mailbox); (2) lists exclude
+libraries, hidden and system lists, since library items are files and the site report covers them; (3) the
+existing `teams` source (own channel and team creation) stays as is and the Teams report is the new
+`teams_usage`; (4) Viva Engage communities carry no ID in the report, so they match on the group ID if
+resolved, else on name with `office365_connected`; (5) a surface with no source for a group is not a date: the
+table says "No data" with the reason, the state ignores it. The state rules and thresholds are unchanged.
+Lesson: A combined date must not be attributed to one of its parts; say it cannot be separated.
+## 2026-12-10 — Own credential, failed and stale runs, deleted environments, To Do counts (#132, #147, #149)
+
+- **Own credential:** read from `applications` by `app_id` = the configured client ID, using
+  `credentials_latest_expiry` (the newest end, so a rotated-in secret clears the warning). New editable
+  threshold `own_credential_warn_days` (30). Surfaced on the Admin overview (banner, KPI) and as a High concern
+  `own_app_credential`. The banner is on the Admin overview only, not every page, so it never needs a new
+  data fetch in the shell; revisit if admins miss it.
+- **Failed or stale runs:** concerns from `collector_runs`: `collector_failing` (last 2 finished runs failed,
+  skipped ignored) and `collection_stale` (`run_stale_days`, default 3, editable). These read the run history, so
+  they need no collector and are never "not collected". The optional webhook or email notification is not built:
+  X-Ray has no outbound notification channel yet, and the concerns and banner cover the in-app need.
+- **Deleted environments:** stored as `state = Deleted` rather than dropped, so the list can show them; the
+  per-environment collectors skip them. The exact deleted marker in the BAP payload is not documented and was not observed live (all 46 environments were Succeeded, Enabled, Ready, no `deletedTime`), so the
+  check accepts any of runtime or management state, `provisioningState`, flat `state` or a `deletedTime`.
+- **To Do:** open tasks from `$filter` paged per list. Live probe: `todo/lists` with `$select` is 400 and
+  `@odata.count` is never returned (with or without `$count=true`), so the lists call has no options and open
+  tasks are summed over `nextLink` pages (10 pages per list, then `todo_tasks_capped`). Total tasks are no longer
+  collected. Lesson: a documented query option can be refused live; probe before relying on it.
+
 ## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
 
 Decision: maintainer defaults: app credential warning under 90 days on the soonest-expiring valid credential
@@ -1606,5 +1638,63 @@ setup steps). Live results override the docs. **No single documented route works
   at once) of people who left the scanned population are soft-deleted every run. `nextLink` is followed (20
   extra pages at most); a calendar still possibly cut short is flagged in `calendar_sharing_checks.list_truncated`
   (migration 0038) and counted in the run detail and the summary, without making the run partial forever.
+- **Entra and Teams parity (10 Dec 2026, #135, #136, #141, #143, #146).**
+  * *#135:* `sp_tenant_wide_permission` also fires on an `AllPrincipals` delegated grant with a `.All` scope on a
+    non-Microsoft service principal (evidence `access: "delegated, all users"`). A per-user (`Principal`) grant is
+    not tenant-wide and is not flagged. Risk flags use **granted** permissions (maintainer, 10 Dec 2026).
+  * *#136:* `allowedMembers` is now read for each external, non-host `sharedWithTeams` entry (the earlier decision
+    not to read it is reversed: the maintainer wants the people who reach the channel through a partner team).
+    Rows go in `shared_channel_members` with `origin` and `via_shared_team_id` (migration 0039); direct wins when a
+    person is both. A failed read makes the run partial. The documented shape (`conversationMember` list under
+    `sharedWithTeams/{id}/allowedMembers`) is built against; not probed live.
+  * *#141:* `teams.installed_app_count` is set by `teams.installed_apps` for every team it reads. The optional
+    slim row per install behind a setting was not built; the count answers "average apps per team" and "teams
+    with the most apps" and a per-install table can follow if asked.
+  * *#143:* guests are listed from Graph (`$filter=userType eq 'Guest'`, `$expand=sponsors`, `$top=100`) and
+    matched to `users`; a list of 20 sponsors falls back to `/sponsors`. The checkpoint is the `nextLink`. The
+    combination of filter, expand and `$top=100` is from the docs and unconfirmed live; probe `probes/143.py`.
+  * *#146:* one rule in `shared/dates.py` (year < 2000 is null), used by every parser and by the state helpers
+    that read stored dates. *Lesson: apply the sentinel rule where the state is derived as well as where the date
+    is parsed, so values stored before the fix are also safe.*
 - **Power BI skip message** now names the tenant setting and the security group (Setup guide) instead of a
   Settings switch that does not exist.
+
+## 2026-12-10: SharePoint and search parity (#133, #134, #137, #138, #148)
+
+- **Admin list is optional, undocumented and fail-soft (#133).** `app_config.sharepoint_admin_list_enabled`
+  (migration 0039, default off) switches on step 6 of `sharepoint.sites`: the admin site's aggregated
+  site-collection list, joined on the lower-cased site-collection GUID, filling five `sites` columns
+  (`sharing_capability`, `hub_site_id` with `hub_name`, `allow_guest_sign_in`, `created_by`, `lock_state_code`, plus archive status and the anonymous/company link counts). It
+  needs no new setup, so it is a switch rather than a skip-by-missing-credential. Any failure is
+  `admin_list.status = "unavailable"` with a reason in the run detail (not partial, since the data is a bonus),
+  and existing values are kept. Field names were confirmed live (`SiteId`, `ExternalSharing`, `HubSiteId`,
+  `AllowGuestUserSignIn`, `CreatedBy`, `State`, `ArchiveStatus`, `AnonymousLinkCount`, `CompanyLinkCount`; no
+  `IsHubSite`, no `LockState`); `State` is stored as a raw code because Microsoft doesn't document it, and "is hub"
+  is `HubSiteId == SiteId`. *Lesson: an undocumented source gets an off switch, a
+  tolerant parser and a visible warning, never a failed run.*
+- **Keyset paging via `Enumeration` (#134).** One class does the sort on `[DocId]`, `fields: ["indexdocid"]`,
+  `AND indexdocid>{last}` and the fallback to `from`/`size` (capped at the old 1,000) when sorting is refused or
+  the hits carry no `indexdocid` (live: the `list` entity returns none, but `from` past 1,000 works, so the fallback
+  is uncapped). The fallback is recorded (`enumeration`, `enumeration_notes`); only the 250,000-hit safety stop makes
+  the run incomplete. Live finding: a request with `fields` returns only those fields, so every request lists all
+  the fields its transform reads (a test guards it). *Lesson: when an API projects fields, the field list is part
+  of the contract with every transform.* *Lesson: when an undocumented fast path
+  has a documented slow one, keep both and say which ran.*
+- **Media: one pass, two jobs (#134).** The enumeration of all media feeds both the stored files over 100 MB and
+  the total/creator sums, so the old sorted "largest 1,000" request only runs as the fallback (where no totals
+  are stored, since a partial sum would mislead). Creators are grouped on the lower-cased e-mail, resolved via
+  `principals`, and the top 200 by count plus top 200 by bytes are kept per run (`media_creator_totals`); the
+  `total` row covers everything.
+- **Lists inline count (#137).** The `$expand=items(...)` count is trusted only below 200 items with no
+  next-link annotation; at 200 or more, or with no `items`, the row is written without count columns so the paging
+  pass decides and an earlier count survives. The collector still stores libraries; "generic only" is the default
+  of the API and of the `large_list` concern, with `libraries=true` as the toggle. The `$expand` shape comes from
+  the original solution and was confirmed live (200 on three team sites, items present on every list; the 200 cap
+  itself was not reached; a site that answers 403 falls back to paging).
+- **Lists per user (#138).** `/Lists/` URLs only, `app@sharepoint` creators dropped, grouped by personal site and
+  resolved through `onedrive_accounts.site_url`, then the UPN in the URL. `onedrive.accounts` is not a
+  dependency (a skippable dependency would block the collector); its absence lowers the match rate only.
+- **Hosts from the root site (#148).** `GET /sites/root` gives the host; `-my` / `-admin` are inserted into its
+  first label. A refused or failed root call falls back to the initial-domain guess and says so
+  (`personal_host_source`), because `onedrive.files` does not otherwise need `Sites.Read.All`.
+

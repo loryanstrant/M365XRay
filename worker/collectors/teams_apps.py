@@ -40,11 +40,12 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import bindparam, func, or_, select, update
 
 from shared.app_models import Application, ServicePrincipal
 from shared.app_risk import normalise_guid
 from shared.group_models import Group
+from shared.team_models import Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.teams_apps import publisher, rsc_is_write
 from worker.collectors.app_common import text
@@ -327,6 +328,7 @@ async def _chunk(ctx: CollectorContext, team_ids: list[str], tally: Counter[str]
     responses = {k: v for part in parts for k, v in part.items()}
     installs: list[dict[str, Any]] = []
     grants: list[dict[str, Any]] = []
+    team_counts: list[dict[str, Any]] = []
     forbidden = 0
     for tid in team_ids:
         i_resp, g_resp = responses.get(f"i:{tid}"), responses.get(f"g:{tid}")
@@ -342,16 +344,19 @@ async def _chunk(ctx: CollectorContext, team_ids: list[str], tally: Counter[str]
             continue
         if i_resp is not None and i_resp.ok:
             seen_apps: set[str] = set()
+            per_team = 0
             for item in await _all_pages(ctx, i_resp):
                 row = transform_installation(tid, item) if isinstance(item, dict) else None
                 if row is None:
                     continue
                 stats["installations"] += 1
+                per_team += 1
                 if row["_app"] and row["_app"] not in seen_apps:
                     seen_apps.add(row["_app"])
                     tally[row["_app"]] += 1
                 if row["_notable"]:
                     installs.append(strip_private(row))
+            team_counts.append({"b_id": tid, "b_n": per_team})
         if g_resp is not None and g_resp.ok:
             grants += transform_permission_grants(tid, await _all_pages(ctx, g_resp))
     if forbidden == 2 * len(team_ids) and team_ids:
@@ -364,6 +369,14 @@ async def _chunk(ctx: CollectorContext, team_ids: list[str], tally: Counter[str]
     ):
         for start in range(0, len(rows), WRITE_CHUNK):
             await ctx.upsert(model, rows[start:start + WRITE_CHUNK], key=key, compare=compare)
+    if team_counts:
+        # Every install is counted on the team (#141), whether or not it earns a stored row.
+        async with ctx.session_factory() as session:
+            await session.execute(
+                update(Team.__table__).where(Team.__table__.c.id == bindparam("b_id"))
+                .values(installed_app_count=bindparam("b_n"))
+                .execution_options(synchronize_session=False), team_counts)
+            await session.commit()
     stats["stored_installations"] += len(installs)
     stats["grants"] += len(grants)
     ctx.add_items(len(team_ids))

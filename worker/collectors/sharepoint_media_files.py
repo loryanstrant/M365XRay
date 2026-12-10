@@ -6,8 +6,12 @@ for the API facts), both for driveItems of a video file type:
 * **A, aggregations only** (``size`` 1): the index's own count by file type and by size
   band. These are tenant-wide totals; counts are approximate and there is no total-bytes
   aggregation, so the page shows counts, not terabytes.
-* **B, the largest files**: video files over 100 MB, sorted by size, up to
-  :data:`MAX_FILES` hits (500 per page). The table holds the latest sample.
+* **B, every media file** (issue #134): all hits of the query enumerated by keyset paging on
+  the index document ID (:class:`~worker.collectors.search_common.Enumeration`, 500 a page),
+  so counts above 1,000 are complete. Files over 100 MB are stored in ``media_files``; every
+  file adds to the total storage and to the per-creator totals (``createdBy.user.email``,
+  resolved to a user through ``principals``). If sorting is refused, B falls back to the
+  largest files by size, up to :data:`MAX_FILES`, and no totals are stored.
 
 Hits carry no creator ID: a file in a personal OneDrive is attributed to a user from the
 personal-site URL (``/personal/user_contoso_com``); a file in a team site has no owner.
@@ -23,18 +27,21 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from shared.files_models import MediaFile, MediaFileSummary
+from shared.files_models import MediaCreatorTotal, MediaFile, MediaFileSummary
 from shared.files_search import (
     LARGE_BYTES,
+    MediaTotals,
     extension_counts,
     size_band_counts,
     size_ranges,
     transform_hit,
 )
+from shared.principals import resolve_identifiers
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
 from worker.collectors.search_common import (
     PAGE,
+    Enumeration,
     private_index_seen,
     require_region,
     search,
@@ -48,8 +55,10 @@ EXTENSIONS = ["mp4", "mov", "avi", "mkv", "wmv", "m4v", "webm"]
 # No ``isDocument=true``: on driveItem search it returns nothing (checked live, 10 Dec 2026).
 # Folders are kept out on the client instead: see :func:`is_file_hit`.
 KQL = "(" + " OR ".join(f"filetype:{e}" for e in EXTENSIONS) + ")"
-#: The most files stored per run (the page says "largest 1,000").
+#: The most files stored by the fallback path (largest by size) when keyset paging is refused.
 MAX_FILES = 1000
+#: Creators kept per run: this many by file count plus this many by bytes.
+TOP_CREATORS = 200
 _COLUMNS = ("name", "extension", "size_bytes", "site_id", "drive_id", "owner_user_id",
             "owner_resolved_by", "created_by_display_name", "created_at", "modified_at",
             "web_url", "location_kind")
@@ -87,6 +96,28 @@ def media_row(hit: dict[str, Any], owners: dict[str, str]) -> dict[str, Any] | N
     return {k: t[k] for k in ("drive_item_id", *_COLUMNS)}
 
 
+async def _largest_files(ctx: CollectorContext, region: str, private: bool,
+                         owners: dict[str, str]) -> tuple[dict[str, dict[str, Any]], int]:
+    """The pre-keyset path: video files over 100 MB sorted by size, up to :data:`MAX_FILES`."""
+    rows: dict[str, dict[str, Any]] = {}
+    total_large, start = 0, 0
+    while len(rows) < MAX_FILES:
+        page = await search(
+            ctx.graph, region=region, kql=f"{KQL} AND size>{LARGE_BYTES}", start=start,
+            size=min(PAGE, MAX_FILES - len(rows)), private=private,
+            sort=[{"name": "size", "isDescending": "true"}])
+        if start == 0:
+            total_large = page["total"]
+        for hit in page["hits"]:
+            row = media_row(hit, owners)
+            if row:
+                rows.setdefault(row["drive_item_id"], row)
+        start += len(page["hits"])
+        if not page["hits"] or len(page["hits"]) < min(PAGE, MAX_FILES):
+            break
+    return rows, total_large
+
+
 @collector(
     id=COLLECTOR_ID,
     title="Media files",
@@ -114,31 +145,46 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
     extensions = extension_counts(agg)
     bands = size_band_counts(agg)
 
-    # B: the largest files.
+    # B: every media file, streamed page by page (keyset paging on the index document ID).
     owners = await user_index(ctx)
     ctx.track(MediaFile)
-    rows: dict[str, dict[str, Any]] = {}
-    total_large = 0
-    start = 0
-    while len(rows) < MAX_FILES:
-        page = await search(
-            graph, region=region, kql=f"{KQL} AND size>{LARGE_BYTES}", start=start,
-            size=min(PAGE, MAX_FILES - len(rows)), private=private,
-            sort=[{"name": "size", "isDescending": "true"}])
-        if start == 0:
-            total_large = page["total"]
-        for hit in page["hits"]:
-            row = media_row(hit, owners)
-            if row:
-                rows.setdefault(row["drive_item_id"], row)
-        ctx.add_items(len(page["hits"]))
-        start += len(page["hits"])
-        if not page["hits"] or len(page["hits"]) < min(PAGE, MAX_FILES):
-            break
-    values = list(rows.values())
-    for i in range(0, len(values), 1000):
-        await ctx.upsert(MediaFile, values[i:i + 1000], key=["drive_item_id"],
-                         compare=list(_COLUMNS))
+    rows_seen: dict[str, dict[str, Any]] = {}
+    totals = MediaTotals()
+    en = Enumeration(graph, region=region, kql=KQL, private=private)
+    async for hits in en.pages():
+        if en.method != "keyset":
+            break  # the fallback below reads the largest files instead
+        page_rows: dict[str, dict[str, Any]] = {}
+        for hit in hits:
+            if not is_file_hit(hit):
+                continue
+            t = transform_hit(hit)
+            if t is None:
+                continue
+            totals.add(t)
+            if (t["size_bytes"] or 0) > LARGE_BYTES:
+                row = media_row(hit, owners)
+                if row:
+                    page_rows.setdefault(row["drive_item_id"], row)
+        rows_seen.update(page_rows)
+        values = list(page_rows.values())
+        if values:
+            await ctx.upsert(MediaFile, values, key=["drive_item_id"], compare=list(_COLUMNS))
+        ctx.add_items(len(hits))
+    total_large = len(rows_seen)
+    totals_complete = en.method == "keyset" and not en.truncated
+    if en.method != "keyset":
+        # Fallback (sorting refused): the largest files by size, at most MAX_FILES.
+        totals = MediaTotals()
+        rows_seen, total_large = await _largest_files(ctx, region, private, owners)
+        ctx.add_items(len(rows_seen))
+        values = list(rows_seen.values())
+        for i in range(0, len(values), 1000):
+            await ctx.upsert(MediaFile, values[i:i + 1000], key=["drive_item_id"],
+                             compare=list(_COLUMNS))
+    values = list(rows_seen.values())
+    if en.method == "keyset" and en.truncated:
+        result.complete = False  # not every file was seen: nothing is swept
 
     summary = [
         {"run_id": ctx.run_id, "region": region, "extension": e, "size_band": None,
@@ -149,6 +195,17 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
     ]
     async with ctx.session_factory() as session:
         session.add_all(MediaFileSummary(**s) for s in summary)
+        creators = totals.top(TOP_CREATORS) if en.method == "keyset" else []
+        resolved = await resolve_identifiers(session, [c["creator_email"] for c in creators])
+        if en.method == "keyset":
+            session.add(MediaCreatorTotal(
+                run_id=ctx.run_id, region=region, scope="total", file_count=totals.files,
+                total_bytes=totals.bytes, collected_at=now))
+            session.add_all(MediaCreatorTotal(
+                run_id=ctx.run_id, region=region, scope="creator", creator_email=c["creator_email"],
+                creator_user_id=resolved.get(c["creator_email"]),
+                creator_display_name=c["creator_display_name"], file_count=c["file_count"],
+                total_bytes=c["total_bytes"], collected_at=now) for c in creators)
         await session.commit()
 
     result.detail.update({
@@ -156,7 +213,15 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
         "total_hits": agg["total"],
         "large_files": total_large,
         "rows_stored": len(values),
-        "truncated": total_large > len(values),
+        "truncated": en.truncated if en.method == "keyset" else total_large > len(values),
+        "enumeration": en.method,
+        "enumeration_note": en.note,
+        "enumerated_files": totals.files,
+        "total_bytes": totals.bytes if totals_complete else None,
+        "totals_complete": totals_complete,
+        "creators_stored": len(creators),
+        "creators_unresolved": sum(1 for c in creators if not resolved.get(c["creator_email"])),
+        "files_without_creator_email": totals.without_creator,
         "private_content_requested": private,
         "private_index_ready": ready,
         "attributed_to_users": sum(1 for r in values if r["owner_user_id"]),

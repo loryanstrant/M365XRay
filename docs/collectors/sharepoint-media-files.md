@@ -1,8 +1,8 @@
 # Collector: `sharepoint.media_files` (Media files)
 
 Video files in SharePoint and OneDrive, from the Microsoft Search index: tenant-wide counts by file
-type and size band, and the largest files with where they are and who owns them. Counts are
-approximate. Source: `worker/collectors/sharepoint_media_files.py`,
+type and size band, every file's size and creator for total storage and top creators, and the files over
+100 MB with where they are and who owns them. Counts are approximate. Source: `worker/collectors/sharepoint_media_files.py`,
 `worker/collectors/search_common.py`, `shared/files_search.py`.
 
 | | |
@@ -14,8 +14,8 @@ approximate. Source: `worker/collectors/sharepoint_media_files.py`,
 | Licence | None |
 | Depends on | `entra.users` (it does not depend on `sharepoint.sites`; the site GUID is stored for a later join) |
 | Default schedule | Weekly |
-| Tables | `media_files` (key `drive_item_id`, `<driveId>:<itemId>`), `media_file_summary` (one set of rows per run) |
-| API | `GET /inventory/media-files` (admin) |
+| Tables | `media_files` (key `drive_item_id`, `<driveId>:<itemId>`), `media_file_summary` (one set of rows per run), `media_creator_totals` (per run: one `total` row and the top creators) |
+| API | `GET /inventory/media-files` (admin): items, summary (`all_files`, `total_bytes`, `totals_complete`) and `creators` |
 
 Checked against Microsoft Learn and a live tenant on 10 December 2026 (module docstrings,
 `DECISIONS.md`).
@@ -31,7 +31,9 @@ size).
 |---|---|
 | A: `size` 1 with two aggregations | `fileType` (top 20 by count) and `size` ranges (four bands). Counts only; there is no total-bytes aggregation |
 | A2: the same query with private content excluded | Only to decide `private_index_ready`: more hits with private content than without |
-| B: query `AND size>104857600`, sorted by `size` descending | The largest files, `from` paging, **500** hits a page (a size of 1,000 is refused with 400) |
+| B: the whole query, **keyset paging** (issue #134): sort `[DocId]` ascending, `fields: ["indexdocid"]`, then `AND indexdocid>{last}`, **500** a page (a size of 1,000 is refused with 400) | Every media file. Counts above 1,000 match the search total. Each file adds to the total bytes and the per-creator totals; files over 100 MB are stored in `media_files` |
+| (fields) | Every keyset request lists the resource fields the transform reads (`DRIVE_ITEM_FIELDS`), because a request with `fields` returns only those |
+| B (fallback): query `AND size>104857600`, sorted by `size` descending, `from` paging | Used only when sorting on `[DocId]` is refused (400) or the hits carry no `indexdocid`: the largest 1,000 files. No totals are stored (`totals_complete` false) |
 
 Size bands (`SIZE_BANDS`): under 100 MB, 100 MB to 1 GB, 1 to 5 GB, over 5 GB (100 MB is 104,857,600
 bytes).
@@ -42,25 +44,30 @@ a 400 falls back to shared content only (`private_content_requested`). The first
 a private index that takes days to weeks and is retired after three months unused, so weekly runs keep
 it alive. `private_index_ready` is false while the index shows no extra hits.
 
-## Per-run cap
+## Caps
 
-**1,000 files** (`MAX_FILES`). The loop stops at 1,000 stored rows or on a short page. `large_files`
-holds the index's total for the query and `truncated` is true when it exceeds what was stored.
+* **Keyset path:** no cap on files stored over 100 MB; a safety stop at 250,000 hits
+  (`MAX_ENUMERATED`) sets `truncated`, makes the run incomplete (nothing is swept) and leaves
+  `totals_complete` false. `rows_stored` is the files over 100 MB; `enumerated_files` is every file read.
+* **Fallback path:** **1,000 files** (`MAX_FILES`), as before; `truncated` is true when `large_files` exceeds
+  what was stored.
+* **Creators:** the top 200 by file count plus the top 200 by bytes are stored per run (`TOP_CREATORS`);
+  the `total` row covers every file.
 
 ## Change detection
 
 * **No delta.** Each run replaces the sample. Rows are upserted on `drive_item_id` and the compare set is
   the data columns, so a file whose name, size, owner or location moved is an update.
-* **Deletions.** `media_files` is swept after a succeeded, complete run: a file that falls out of the
-  top-1,000 sample (deleted, or overtaken by larger files) is soft-deleted. The table is the latest
-  sample, not an inventory.
-* **History.** `media_file_summary` gets new rows every run (extension counts and size-band counts,
-  with `run_id` and `region`); it is never swept.
+* **Deletions.** `media_files` is swept after a succeeded, complete run: a file over 100 MB that the index no
+  longer returns is soft-deleted (on the fallback path, one that falls out of the largest 1,000).
+* **History.** `media_file_summary` and `media_creator_totals` get new rows every run (with `run_id` and
+  `region`); they are never swept. Pages read the latest run.
 * No checkpoint: a run is a handful of calls.
 
 ## Identity resolution
 
-Search hits carry no creator ID, only `createdBy.user.displayName`.
+Search hits carry no creator ID, only `createdBy.user.displayName` and, where the index has it,
+`createdBy.user.email`.
 
 * A hit in a personal OneDrive (`location_kind = onedrive`: the URL contains `-my.sharepoint.` or
   `/personal/`) is attributed from the personal-site URL segment (`/personal/user_contoso_com`) to the
@@ -68,11 +75,17 @@ Search hits carry no creator ID, only `createdBy.user.displayName`.
   rows (`user_principal_name`); on a collision the first user wins. It does not use the `principals`
   table. Row `owner_resolved_by` is `site_url`, or `none` when nothing matched.
 * A file in a team site has no owner (`owner_user_id` is `NULL`, `owner_resolved_by = none`).
+* **Creators** are grouped on the lower-cased `createdBy.user.email`. The e-mail of each stored creator is
+  resolved to the Entra object ID through `principals` (`media_creator_totals.creator_user_id`; the e-mail is
+  kept, and `creators_unresolved` counts those that did not resolve). Files with no e-mail count in the
+  totals only (`files_without_creator_email`).
 * `site_id` is the site-collection GUID (the middle part of `parentReference.siteId`).
 * Loop workspaces and Teams chat notes live in SharePoint Embedded, which app-only search cannot see.
 
-Run detail: `regions`, `total_hits`, `large_files`, `rows_stored`, `truncated`,
-`private_content_requested`, `private_index_ready`, `attributed_to_users`, `approximate`.
+Run detail: `regions`, `total_hits`, `large_files`, `rows_stored`, `truncated`, `enumeration` (`keyset` or
+`offset`) and `enumeration_note`, `enumerated_files`, `total_bytes`, `totals_complete`, `creators_stored`,
+`creators_unresolved`, `files_without_creator_email`, `private_content_requested`, `private_index_ready`,
+`attributed_to_users`, `approximate`.
 
 ## Skipped
 

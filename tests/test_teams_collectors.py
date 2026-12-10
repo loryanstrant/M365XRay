@@ -44,6 +44,7 @@ class FakeGraph:
         self.teams = {G1, G3}  # G2 is flagged as a team but Teams has not provisioned it
         self.beta_status = 200
         self.folder_status = 200
+        self.allowed_status = 200
         self.batch_items: list[dict] = []
         self.requests: list[httpx.Request] = []
 
@@ -68,6 +69,9 @@ class FakeGraph:
             return ok(load("all_channels")) if tid == G1 else ok({"value": []})
         if parts[2] == "channels" and parts[4] == "filesFolder":
             return ok(load("files_folder")) if self.folder_status == 200 else err(self.folder_status)
+        if parts[2] == "channels" and parts[4] == "sharedWithTeams" and len(parts) == 7:
+            assert parts[5] == G2 and parts[6] == "allowedMembers"  # the external team only
+            return ok(load("allowed_members")) if self.allowed_status == 200 else err(self.allowed_status)
         if parts[2] == "channels" and parts[4] == "sharedWithTeams":
             return ok(load("shared_with_teams"))
         if parts[2] == "channels" and parts[4] == "members":
@@ -188,13 +192,32 @@ async def test_shared_channels_split_internal_and_external_members():
     fake.batch_items.clear()
     row = await _run(fake, "teams.shared_channels")
     assert row.status == "succeeded", row.error
-    assert row.detail["shared_channels"] == 1 and row.detail["external_members"] == 1
+    # Pat (direct), plus Quinn and Riley who reach the channel through the Fabrikam team.
+    assert row.detail["shared_channels"] == 1 and row.detail["external_members"] == 3
+    assert row.detail["via_team_members"] == 2
     # Only the shared channel hosted here is read (never the incoming one).
     assert {i["url"].split("/")[4] for i in fake.batch_items} == {SHARED}
     members = {m.display_name: m for m in await _all(SharedChannelMember)}
     assert members["Pat Partner"].is_external and not members["Adele Vance"].is_external
+    # A person who is both direct and via the team stays "direct".
+    assert members["Pat Partner"].origin == "direct" and members["Pat Partner"].via_shared_team_id is None
+    for name in ("Quinn Remote", "Riley Remote"):
+        m = members[name]
+        assert (m.origin, m.via_shared_team_id, m.is_external, m.tenant_id) == ("via team", G2, True, PART)
     teams = await _all(SharedChannelTeam)
     assert {(s.tenant_id, s.is_external) for s in teams} == {(OWN, False), (PART, True)}
+
+
+async def test_a_refused_allowed_members_read_makes_the_run_partial_and_keeps_direct_members():
+    await _seed()
+    fake = FakeGraph()
+    await _run(fake, "teams.teams")
+    await _run(fake, "teams.channels")
+    fake.allowed_status = 500
+    row = await _run(fake, "teams.shared_channels")
+    assert row.status == "partial" and row.detail["via_team_members"] == 0
+    members = {m.display_name for m in await _all(SharedChannelMember)}
+    assert members == {"Adele Vance", "Pat Partner", "Sam Same"}
 
 
 async def test_external_tenants_roll_up_names_and_profile_sharing():
@@ -210,7 +233,8 @@ async def test_external_tenants_roll_up_names_and_profile_sharing():
     assert set(tenants) == {PART, PART2}
     p = tenants[PART]
     assert p.display_name == "Fabrikam Industries" and p.name_status == "found"  # looked up
-    assert (p.hosted_channel_count, p.incoming_channel_count, p.external_member_count) == (1, 1, 1)
+    # Pat directly and through the partner team (counted once), plus Quinn and Riley through it (#136)
+    assert (p.hosted_channel_count, p.incoming_channel_count, p.external_member_count) == (1, 1, 3)
     assert (p.inbound_profile_count, p.outbound_user_count) == (1, 1)
     assert not p.is_configured_partner
     n = tenants[PART2]
@@ -233,7 +257,7 @@ async def test_refused_beta_profiles_are_skipped_with_a_reason():
     assert row.detail["profile_sharing"].startswith("not available")
     assert row.detail["complete"] is False  # nothing is swept on the strength of a refused list
     tenants = {t.tenant_id: t for t in await _all(ExternalTenant)}
-    assert tenants[PART].inbound_profile_count is None and tenants[PART].external_member_count == 1
+    assert tenants[PART].inbound_profile_count is None and tenants[PART].external_member_count == 3
 
 
 async def test_missing_permission_skips_with_a_reason():

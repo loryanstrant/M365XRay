@@ -8,11 +8,13 @@ Endpoints (checked against Microsoft Learn and a live tenant on 2026-12-09, see
   channels with ``membershipType`` shared. Least privileged application
   permission ``ChannelMember.Read.Group`` (resource-specific consent); the
   tenant-wide one is ``ChannelMember.Read.All``.
+* ``GET /v1.0/teams/{id}/channels/{id}/sharedWithTeams/{sharedTeamId}/allowedMembers``
+  — for each team in another tenant the channel is shared with, the members of that team
+  who can use the channel (#136). Stored in ``shared_channel_members`` with origin
+  "via team"; a person who is also a direct member stays "direct". Same permissions.
 * ``GET /v1.0/teams/{id}/channels/{id}/members`` — direct members, each with the
   ``tenantId`` of the tenant they belong to (members of other tenants are the
-  external ones). Same permissions. ``allowedMembers`` is not read: it lists
-  people who *could* access the channel through a shared team, not who is a member.
-  Members of channels hosted by other tenants can't be read ("only a member of the
+  external ones). Same permissions. Members of channels hosted by other tenants can't be read ("only a member of the
   shared channel can retrieve the list"), so incoming channels are recorded from
   ``teams.channels`` alone.
 * ``GET /beta/directory/inboundSharedUserProfiles`` — people from other tenants
@@ -48,7 +50,10 @@ from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.entra_cross_tenant import LOOKUPS_PER_BATCH, lookup_url, name_fields, needs_lookup
 from worker.collectors.registry import collector
 from worker.collectors.teams_common import (
+    ORIGIN_VIA_TEAM,
     clean_tenant_id,
+    external_shared_teams,
+    merge_members,
     tenant_rollup,
     transform_inbound_profiles,
     transform_members,
@@ -88,6 +93,12 @@ async def _shared_channels(ctx: CollectorContext) -> list[tuple[str, str]]:
     return [(r[0], r[1]) for r in rows]
 
 
+def _items_of(resp: BatchResponse | None) -> list[dict[str, Any]]:
+    """The first page of a batch response, or nothing (errors are reported in the main loop)."""
+    body = resp.body if resp is not None and resp.ok and isinstance(resp.body, dict) else {}
+    return list(body.get("value") or [])
+
+
 async def _all_items(ctx: CollectorContext, resp: BatchResponse) -> list[dict[str, Any]]:
     body = resp.body if isinstance(resp.body, dict) else {}
     items = list(body.get("value") or [])
@@ -105,7 +116,7 @@ async def _all_items(ctx: CollectorContext, resp: BatchResponse) -> list[dict[st
     default_schedule="weekly",
     phase=3,
     description="For every shared channel hosted here: the teams and tenants it is shared with "
-    "and its direct members, split into people from this tenant and from other tenants.",
+    "its direct members and the members of the teams in other tenants it is shared with, split into people from this tenant and from other tenants.",
 )
 async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
     result = ctx.result
@@ -114,7 +125,8 @@ async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
     done = int((ctx.checkpoint or {}).get("done") or 0) if isinstance(ctx.checkpoint, dict) else 0
     ctx.track(SharedChannelTeam)
     ctx.track(SharedChannelMember)
-    stats = {"channels": 0, "teams": 0, "members": 0, "external_members": 0, "errors": 0}
+    stats = {"channels": 0, "teams": 0, "members": 0, "external_members": 0, "errors": 0,
+             "via_team_requests": 0, "via_team_members": 0}
     samples: list[str] = []
     for start in range(done, len(channels), PAGE):
         chunk = channels[start:start + PAGE]
@@ -125,6 +137,16 @@ async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
         responses = await _gather_batches(ctx, reqs)
         team_rows: list[dict[str, Any]] = []
         member_rows: list[dict[str, Any]] = []
+        # Second round: the members of each external team the channel is shared with.
+        via_reqs: list[BatchRequest] = []
+        for tid, cid in chunk:
+            for st in external_shared_teams(transform_shared_with(
+                    tid, cid, _items_of(responses.get(f"{tid}|{cid}|s")), own_tenant_id=own)):
+                via_reqs.append(BatchRequest(
+                    id=f"{tid}|{cid}|a|{st['shared_team_id']}",
+                    url=f"/teams/{tid}/channels/{cid}/sharedWithTeams/"
+                        f"{st['shared_team_id']}/allowedMembers?$top=999"))
+        via_responses = await _gather_batches(ctx, via_reqs) if via_reqs else {}
         for tid, cid in chunk:
             ok = True
             parts: dict[str, list[dict[str, Any]]] = {}
@@ -147,8 +169,29 @@ async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
                     break
             if not ok:
                 continue
-            team_rows += transform_shared_with(tid, cid, parts["s"], own_tenant_id=own)
-            member_rows += transform_members(tid, cid, parts["m"], own_tenant_id=own)
+            shared_rows = transform_shared_with(tid, cid, parts["s"], own_tenant_id=own)
+            team_rows += shared_rows
+            direct = transform_members(tid, cid, parts["m"], own_tenant_id=own)
+            via: list[dict[str, Any]] = []
+            for st in external_shared_teams(shared_rows):
+                rid = f"{tid}|{cid}|a|{st['shared_team_id']}"
+                resp = via_responses.get(rid)
+                _raise_if_denied(resp)
+                if resp is None or not resp.ok:
+                    stats["errors"] += 1
+                    if len(samples) < 10:
+                        samples.append(f"{tid}/{cid}: allowedMembers {resp.status if resp else 'no response'}")
+                    continue
+                try:
+                    items = await _all_items(ctx, resp)
+                except GraphError as exc:
+                    stats["errors"] += 1
+                    samples.append(f"{tid}/{cid}: {exc}")
+                    continue
+                via += transform_members(tid, cid, items, own_tenant_id=own, origin=ORIGIN_VIA_TEAM,
+                                         via_team_id=st["shared_team_id"], via_tenant_id=st.get("tenant_id"))
+                stats["via_team_requests"] += 1
+            member_rows += merge_members(direct, via)
             stats["channels"] += 1
         if team_rows:
             await ctx.upsert(SharedChannelTeam, team_rows, key=["team_id", "channel_id", "shared_team_id"],
@@ -160,6 +203,7 @@ async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
         stats["teams"] += len(team_rows)
         stats["members"] += len(member_rows)
         stats["external_members"] += sum(1 for m in member_rows if m["is_external"])
+        stats["via_team_members"] += sum(1 for m in member_rows if m.get("origin") == ORIGIN_VIA_TEAM)
         await ctx.save_checkpoint({"done": start + len(chunk)})
     if stats["errors"]:
         result.status = "partial"
@@ -171,6 +215,8 @@ async def collect_shared_channels(ctx: CollectorContext) -> CollectorResult:
         "shared_with_teams": stats["teams"],
         "members": stats["members"],
         "external_members": stats["external_members"],
+        "via_team_members": stats["via_team_members"],
+        "via_team_requests": stats["via_team_requests"],
         "errors": stats["errors"],
         "error_sample": samples,
         "note": "Members of channels hosted by other tenants can't be read by this tenant.",

@@ -24,6 +24,8 @@ pages and the concern checks read the effective values through
 | Settings key | Default | Range | Used by |
 |---|---|---|---|
 | `app_credential_warn_days` | 90 days | 1 to 365 | App credential state (Expiring when the soonest-expiring valid credential ends in under this many days); concerns `app_credential_expiring`, `app_credential_expired` |
+| `own_credential_warn_days` | 30 days | 1 to 365 | X-Ray's own app credential: Admin overview banner and concern `own_app_credential` when the newest credential ends in under this many days (or has ended) |
+| `run_stale_days` | 3 days | 1 to 90 | Admin overview and concern `collection_stale`: no collector run succeeded or was partial for this many days |
 | `app_unused_days` | 90 days | 7 to 730 | Service principal Unused (no sign-in for this many days or more); concern `sp_unused` |
 | `admin_inactive_days` | 90 days | 7 to 730 | Admin activity (Inactive at or above it); concern `inactive_admin` |
 | `guest_never_signed_in_grace_days` | 30 days | 1 to 365 | Concern `guest_never_signed_in` |
@@ -63,7 +65,7 @@ Fixed values (not editable):
 | `MICROSOFT_TENANT_IDS` | `f8cdef31-a31e-4b4a-93e4-5f571e91255a`, `72f988bf-86f1-41af-91ab-2d7cd011db47` | `shared/app_risk.py` |
 | Mailbox quota | No fixed size: each mailbox is measured against its own quota from the mailbox usage report (`shared/mailbox_quota.py`): the Prohibit Send/Receive quota, else Prohibit Send, else Issue Warning, whichever is first above zero; no quota means no ratio | `shared/mailbox_quota.py` |
 | `ITEM_COUNT_CAP` | 100,000: SharePoint list item counting stops here and the row is flagged capped | `worker/collectors/sharepoint_common.py` |
-| `LARGE_LIST_ITEMS` | 100,000: a list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
+| `LARGE_LIST_ITEMS` | 100,000: a generic list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
 | `LARGE_BYTES` | 104,857,600 (100 MB): media files strictly larger are listed; first size-band boundary | `shared/files_search.py` |
 | `MAX_FILES`, `MAX_ENUMERATED` | 1,000 media files; 1,000 Loop, Fluid and Whiteboard hits per kind | `sharepoint_media_files.py`, `onedrive.py` |
 | Calendar refresh | Mailbox re-read after 7 days; no-mailbox re-checked after 30 days | `worker/collectors/exchange_calendar.py` |
@@ -74,21 +76,36 @@ Fixed values (not editable):
 
 ## Group activity
 
-Files: `shared/group_activity.py` (`classify`, `group_activity_row`), `shared/group_activity_store.py`
+Files: `shared/group_activity.py` (`classify`, `surface_rows`, `mailbox_attributed`, `group_activity_row`), `shared/group_activity_store.py`
 (`rebuild`), derive step `groups.activity`. Only current Microsoft 365 groups (`group_type = m365`)
 get a row; `group_activity` is deleted and rewritten in full on every derive run.
 
-**Signals.** The newest date among five sources:
+**Signals.** The newest date among the connected surfaces of the group and three other sources (issue #145).
+Each surface keeps its own last-activity date, so the Group / Team 360 page can show which surfaces are active:
 
-| Source (`last_activity_source`) | Value | Where from |
-|---|---|---|
-| `report` | `last_activity_date` of the groups activity report (latest of mail, files and Viva Engage) | `group_report_activity` ([collector](collectors/groups-mailbox-activity.md)) |
-| `planner` | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
-| `teams` | The later of the group's newest **own** channel creation (incoming channels excluded) and the team's own creation date | `channels`, `teams` |
-| `renewed` | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
-| `created` | `created_date_time` of the group | `groups` |
+| Source (`last_activity_source`) | Surface | Value | Where from |
+|---|---|---|---|
+| `teams_usage` | Teams | `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) | `usage_report_rows`, report `usage.teams_team` ([page](collectors/usage-teams-team.md)) |
+| `files` | SharePoint site files and pages | `last_activity_date` of the group's site in the site usage report (newest if several) | `sites.group_id` joined to `site_usage` (`sharepoint.sites`, [page](collectors/sharepoint-sites.md)) |
+| `lists` | SharePoint lists | Newest `last_item_modified_at` across the group's site's lists. Libraries, hidden and system lists are excluded (libraries are files, already in the site report) | `site_lists` (`sharepoint.lists`, [page](collectors/sharepoint-lists.md)) |
+| `mailbox` | Group mailbox and calendar | The groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
+| `planner` | Planner | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
+| `engage` | Viva Engage | `Last Activity Date` of the community report row, for a community connected to Microsoft 365: matched on the group ID where the report resolved one, else on the lower-cased name with `office365_connected` true. Empty on many tenants: the surface shows "No data" | `usage_report_rows`, report `usage.engage_community` ([page](collectors/usage-engage-community.md)) |
+| `report` | (unattributed) | `last_activity_date` of the groups activity report, the latest of mail, files and Viva Engage; kept as a source so a mailbox-or-files day still counts when the surface cannot be told | `group_report_activity` |
+| `teams` | (Teams structure) | The later of the group's newest **own** channel creation (incoming channels excluded) and the team's own creation date | `channels`, `teams` |
+| `renewed` | | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
+| `created` | | `created_date_time` of the group | `groups` |
 
-OneNote is not a source; chat and channel messages are not seen.
+OneNote is not a source; chat and channel messages are not seen directly (the Teams report counts them).
+
+**Per-surface table.** `group_activity.surfaces` holds one entry per surface (Teams, SharePoint site files
+and pages, SharePoint lists, Group mailbox and calendar, Planner, Viva Engage), each with `last_activity_at`
+and a `status`: `dated` (a last-activity date), `active` (the report shows mailbox activity but the date
+cannot be separated), `none` (the source has the group but no activity) or `no_data` (the source cannot say
+anything for this group; the entry's `detail` always says why: not a team, no site linked, no plans, not
+connected to Viva Engage, collector not run, no row in the report). The per-surface dates are also columns:
+`teams_usage_at`, `files_activity_at`, `lists_activity_at`, `mailbox_activity_at`, `engage_activity_at`,
+`planner_activity_at`.
 
 **Rule** (`classify`), with `age = floor((now - newest) / 86,400 s)`, never below 0:
 
@@ -102,8 +119,12 @@ OneNote is not a source; chat and channel messages are not seen.
 | 6 | otherwise | **Stale** |
 
 "Report collected" means `group_report_activity` has at least one current row
-(`report_collected`). A recent date is enough for Active whether or not the report exists. On a tie
-between sources the earlier in the order report, planner, teams, renewed, created is reported.
+(`report_collected`). A recent date is enough for Active whether or not the report exists. The state uses
+the **most recent date across every source**, and its reason names the source that set it (for example
+"Latest activity: sharepoint lists, 12 days ago."). On a tie between sources the earlier in the order
+Teams activity, files, lists, mailbox, Viva Engage, report, planner, Teams channel, renewed, created is
+reported (the more specific surface wins). A group whose only use is a SharePoint list is therefore judged
+on that list, not called stale.
 
 **Worked examples** (report collected, defaults):
 
@@ -116,8 +137,20 @@ between sources the earlier in the order report, planner, teams, renewed, create
 | exactly 365 days | 365 | **Stale** |
 | Created 100 days ago, no other signal | 100 | Dormant (creation counts as activity) |
 | 200 days old, report never collected | 200 | Unknown |
+| Site files 400 days ago, a list item 12 days ago | 12 | Active, reason names SharePoint lists |
 
 The stale concern reads these rows: see `group_stale` below.
+
+## Minimum-date sentinels (#146)
+
+File: `shared/dates.py`. Graph and the usage reports have returned `0001-01-01T00:00:00Z` (or `0001-01-01`) for
+"never". Every date before the year 2000 is read as **null**, so it counts as "never" and not as decades stale.
+`parse_iso_datetime` (Graph date-times) and `parse_report_date` (report cells) apply the rule where a date is
+parsed: sign-in dates, device sign-in, role schedule dates, credential end dates, Bookings appointments,
+site and group activity, usage-report last-activity dates. `clean_datetime` applies it again where stored
+values are read for a state (guest, admin, group, Bookings, device, credential, concern helpers), so a
+sentinel stored by an earlier run is also treated as null. A guest whose only sign-in date is the minimum date is
+**Never signed in**.
 
 ## Guest activity
 
@@ -417,8 +450,11 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 |---|---|---|---|---|---|---|
 | `app_credential_expired` | App credential expired | High | `entra.applications` | `credential_status = expired`: the newest secret or certificate end is before now | None | App registration, `/apps/{appId}` |
 | `app_credential_expiring` | App credential expiring | Medium | `entra.applications` | `credential_status = expiring`: some credential is still valid and the soonest-expiring one ends before now plus the warning days (the newest credential may be far off) | `app_credential_warn_days`, 90 | App registration, `/apps/{appId}` |
+| `own_app_credential` | X-Ray's own app credential ending | High | `entra.applications` | The application whose `app_id` equals the configured client ID (case-insensitive) has `credentials_latest_expiry` before now plus the warning days, or already past (evidence `state` = `expiring` or `expired`). No end date or no matching application: no finding. The Admin overview shows the same state (`ok`, `expiring`, `expired`, `unknown`, `not_collected`) and a banner | `own_credential_warn_days`, 30 | Application, `/apps/{appId}`; list is Admin overview |
+| `collector_failing` | Collector failing | Medium | none (reads run history) | The collector's last 2 finished runs (`succeeded`, `partial`, `failed`; skipped and running are ignored) both `failed` | None | Collector (id), `/run-history` |
+| `collection_stale` | No recent successful run | High | none (reads run history) | At least one finished run exists, and the latest `succeeded` or `partial` run finished at least `run_stale_days` ago (or there never was one). No runs at all: no finding | `run_stale_days`, 3 | Collection, `/run-history` |
 | `app_without_owners` | App without owners | Medium | `entra.applications` | `owner_count = 0` exactly (`NULL` means owners not read) | None | App registration, `/apps/{appId}` |
-| `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all` | None | Service principal, `/apps/{appId}` |
+| `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all`, or an admin-consented (`AllPrincipals`) delegated grant has a scope ending in `.All` (evidence "delegated, all users"). Based on permissions granted, not published | None | Service principal, `/apps/{appId}` |
 | `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or **any** current delegated grant of the client (whatever the consent type, as `has_write_scope`) has a write scope | None | Service principal, `/apps/{appId}` |
 | `sp_unused` | Unused service principal | Low | `entra.service_principals` | See below | `app_unused_days`, 90 | Service principal, `/apps/{appId}` |
 | `inactive_admin` | Inactive admin | High | `entra.role_assignments`, `entra.users` | See below | `admin_inactive_days`, 90 | User, `/users/{id}` |
@@ -430,14 +466,14 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `group_single_owner` | Group with a single owner | Low | `entra.groups` | Same population, `owner_count = 1` | None | Group, `/groups/{id}` |
 | `group_with_guests` | Group with guests | Low | `entra.groups` | `guest_count > 0` (any group type) | None | Group, `/groups/{id}` |
 | `group_stale` | Stale group | Low | `entra.groups`, `groups.mailbox_activity` | `group_activity.activity_state = stale` | `group_inactive_days`, 365 | Group, `/groups/{id}` |
-| `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold` | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
+| `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold`; the count includes people who reach the channel through a team in another tenant (`origin = "via team"`, #136) | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
 | `teams_app_rsc_write` | Teams app that can change team content | Medium; **High** when the app is not from the store | `teams.installed_apps` | App has at least one write RSC grant (see below) | None | Teams app, `/apps/{clientAppId}` when it has an Entra app, else `/teams-apps` |
 | `device_stale` | Stale device | Low | `entra.devices` | See below | `device_active_days`, 90 | Device, Devices list |
 | `licence_exhausted` | Licence exhausted | High | `licences.skus` | Licence health state is Exhausted | See Licence health | Licence SKU, Licences list |
 | `licence_nearly_exhausted` | Licence nearly exhausted | Medium | `licences.skus` | Licence health state is Nearly exhausted | `licence_nearly_exhausted_percent` 90, `licence_nearly_exhausted_seats_left` 2 | Licence SKU, Licences list |
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
 | `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
-| `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `item_count_capped` true or `item_count >= 100,000` | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
+| `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `template = genericList` and (`item_count_capped` true or `item_count >= 100,000`). Document libraries and other templates are not checked (issue #137) | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
 | `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
 
 Notes on the checks whose condition needs more than a line:
@@ -487,7 +523,10 @@ A role that is empty or `none` is not flagged. Evidence: the address, name, doma
 the calendar owner's UPN. Grants of the default entry are never concerns.
 
 **`large_list`** (`eval_large_list`; rows from `_source_site_lists`). Only visible lists of non-personal,
-non-archived sites are collected, so hidden lists and personal sites are never flagged. Because counting
+non-archived sites are collected, so hidden lists and personal sites are never flagged. Only
+`template = genericList` rows are read (issue #137): a large document library is not a concern, and the Lists
+read API (`GET /inventory/sharepoint/lists`) shows generic lists only unless `libraries=true`, so its default
+view and `?concern=large_list` agree with the check. Because counting
 stops at 100,000, a capped list shows as "100,000+". Evidence: item count, capped flag, site name and ID.
 
 **`bookings_named_after_organisation`** (`shared/bookings_naming.py`, `check_name`). Both the calendar
@@ -538,7 +577,7 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
 | Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
 | Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
-| To Do counts | Lists (at most 10) and tasks (first 100 per list); open tasks are those with status other than `completed`; `todo_tasks_capped` marks a lower bound | `users_profile_extras.py` |
+| To Do counts | Lists identified by `wellknownListName`: `defaultList` is the default list, `flaggedEmails` is ignored, everything else is user-created (`todo_list_count` counts those). Open tasks are `status ne 'completed'`, counted by paging each list (100 per page, at most 10 pages), split into `todo_default_open_task_count` and `todo_user_open_task_count`; at most 10 lists; `todo_tasks_capped` marks a lower bound (the page cap was hit, or more than 10 lists) | `users_profile_extras.py` |
 | Secure Score percent | `round(100 * current_score / max_score, 1)`; `NULL` when either is missing or max is 0 | `api/routers/secure_score.py` |
 | Secure Score date | The UTC date of `createdDateTime`; the control state is the newest `controlStateUpdates` entry by `updatedDateTime` | `security_secure_score.py` |
 
@@ -574,3 +613,20 @@ Rules of the loop:
 * Every step that uses a threshold loads the effective thresholds at that moment, so a Settings
   change takes effect on the next derive run, and states move with the calendar even when no
   collector ran for that data.
+
+## SharePoint and search parity values (issues #133, #134, #137, #138, #148)
+
+* **Lists, default view (#137).** `GET /inventory/sharepoint/lists` filters `site_lists.template = 'genericList'`
+  unless `libraries=true` (all visible templates) or an explicit `template` is given. The summary (lists,
+  sites, counted, large) follows the same filter. An item count below 200 comes from the `$expand` of the lists
+  call (exact); 200 or more is counted by paging, stopping at 100,000.
+* **Media totals (#134).** `media_creator_totals` `total` row: count and sum of `size` over every media file
+  enumerated by keyset paging; valid only when the run's `totals_complete` is true. Creator rows: group by
+  lower-cased `createdBy.user.email`, count and sum of `size`; the top 200 by count plus the top 200 by bytes
+  are stored.
+* **OneDrive lists per user (#138).** Hits of entity `list` under the personal host whose URL contains
+  `/Lists/` and whose creator is not `app@sharepoint`, grouped by lower-cased personal-site URL. The tenant
+  total (`onedrive_file_counts` kind `list`) is the sum of those groups, so it excludes system lists.
+* **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the optional admin list
+  (off by default), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
+  yet (the "anyone links" concern needs a page round and is not built here).

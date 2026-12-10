@@ -8,6 +8,9 @@ Shapes were checked against a live tenant on 10 Dec 2026 (see ``DECISIONS.md``):
   ``archivalDetails``) and ``sharepointIds`` when ``$select`` asks for them.
 * The usage report's ``Site Id`` is the site-collection GUID: the middle part of the
   composite site ID ``host,siteCollectionId,webId``.
+* ``sites/{id}/lists?$expand=items($select=lastModifiedDateTime)`` returns up to 200 items per
+  list (issue #137, from the maintainer's original solution; not confirmed on a live tenant
+  here): a list with fewer is counted from that call alone.
 * A list's ``list`` facet carries ``template``, ``hidden`` and ``contentTypesEnabled``;
   there is no item count. ``$filter=list/hidden eq false`` answers 400, so hidden lists
   are dropped on the client.
@@ -21,6 +24,7 @@ from datetime import date, datetime
 from typing import Any
 
 from shared.principals import is_concealed, normalise_object_id
+from shared.dates import parse_iso_datetime, parse_report_date
 
 SITE_SELECT = (
     "id,name,displayName,webUrl,isPersonalSite,createdDateTime,lastModifiedDateTime,"
@@ -30,6 +34,10 @@ LIST_SELECT = (
     "id,name,displayName,description,createdDateTime,lastModifiedDateTime,webUrl,list,"
     "sharepointIds,system"
 )
+#: ``$expand`` that returns up to 200 items of every list in the one call (issue #137).
+LIST_EXPAND = "items($select=lastModifiedDateTime)"
+#: A list whose expanded ``items`` reach this many may have more: it is counted by paging.
+EXPAND_ITEM_LIMIT = 200
 ITEM_SELECT = "id,lastModifiedDateTime"
 #: Items per page asked for; Graph may return fewer (the page size it gives back is used).
 ITEM_PAGE_SIZE = 5000
@@ -46,12 +54,7 @@ class TransformError(ValueError):
 
 
 def parse_ts(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    return parse_iso_datetime(value)
 
 
 def split_site_id(site_id: str) -> tuple[str | None, str | None, str | None]:
@@ -113,13 +116,7 @@ def _int(value: str | None) -> int | None:
 
 
 def _date(value: str | None) -> date | None:
-    v = (value or "").strip()
-    if not v:
-        return None
-    try:
-        return datetime.strptime(v[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    return parse_report_date(value)
 
 
 def parse_usage_csv(text: str, *, names_concealed: bool | None = None) -> dict[str, dict[str, Any]]:
@@ -193,16 +190,144 @@ def transform_list(site_id: str, item: Mapping[str, Any], *, now: datetime) -> d
     }
 
 
+def expanded_count(item: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The item count of a list from its expanded ``items``, or None when it can't be trusted.
+
+    None when ``items`` is absent (the expand wasn't honoured), carries a next link, or has
+    :data:`EXPAND_ITEM_LIMIT` entries or more (the list may hold more: it is counted by
+    paging). Otherwise the count is exact and the newest modified time comes with it.
+    """
+    items = item.get("items")
+    if not isinstance(items, list) or item.get("items@odata.nextLink") \
+            or len(items) >= EXPAND_ITEM_LIMIT:
+        return None
+    newest = None
+    for it in items:
+        ts = parse_ts(it.get("lastModifiedDateTime")) if isinstance(it, Mapping) else None
+        if ts is not None and (newest is None or ts > newest):
+            newest = ts
+    return {"item_count": len(items), "item_count_capped": False,
+            "last_item_modified_at": newest, "item_pages": 0}
+
+
 def visible_lists(site_id: str, items: list[Mapping[str, Any]], *, now: datetime) -> list[dict[str, Any]]:
     """The non-hidden lists of a site, as rows. Filtered here because ``$filter`` on
-    ``list/hidden`` isn't supported (HTTP 400)."""
+    ``list/hidden`` isn't supported (HTTP 400). A list that the expanded ``items`` could count
+    carries its count columns (``item_count_collected_at`` is ``now``); the others don't, so an
+    earlier count is left alone until the list is counted by paging."""
     rows = []
     for item in items:
         facet = item.get("list") if isinstance(item.get("list"), dict) else {}
         if facet.get("hidden") is True:
             continue
         try:
-            rows.append(transform_list(site_id, item, now=now))
+            row = transform_list(site_id, item, now=now)
         except TransformError:
             continue
+        counted = expanded_count(item)
+        if counted is not None:
+            row.update(counted, item_count_collected_at=now)
+        rows.append(row)
     return rows
+
+
+# ---------------------------------------------------------------------------
+# The admin site's aggregated site-collection list (issue #133, undocumented)
+# ---------------------------------------------------------------------------
+ADMIN_LIST_NAME = "DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS"
+_SHARING = {0: "disabled", 1: "externalUserSharingOnly", 2: "externalUserAndGuestSharing",
+            3: "existingExternalUserSharingOnly"}
+#: Candidate field names for each value, confirmed names first (checked live, 10 Dec 2026: SiteId,
+#: ExternalSharing, HubSiteId, AllowGuestUserSignIn, CreatedBy, State, ArchiveStatus,
+#: AnonymousLinkCount, CompanyLinkCount; there is no IsHubSite and no LockState).
+_ADMIN_FIELDS = {
+    "site": ("SiteId", "SiteCollectionId"),
+    "sharing": ("ExternalSharing", "SharingCapability"),
+    "hub_id": ("HubSiteId",),
+    "guest_sign_in": ("AllowGuestUserSignIn",),
+    "creator": ("CreatedBy",),
+    "state": ("State",),
+    "archive": ("ArchiveStatus",),
+    "anonymous_links": ("AnonymousLinkCount",),
+    "company_links": ("CompanyLinkCount",),
+}
+_ZERO_GUID = "00000000-0000-0000-0000-000000000000"
+
+
+def _field(fields: Mapping[str, Any], name: str) -> Any:
+    lowered = {str(k).lower(): v for k, v in fields.items()}
+    for cand in _ADMIN_FIELDS[name]:
+        v = lowered.get(cand.lower())
+        if v not in (None, ""):
+            return v
+    return None
+
+
+def _as_bool(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str) and value.strip().lower() in ("true", "false", "1", "0"):
+        return value.strip().lower() in ("true", "1")
+    return None
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    return int(text) if text.lstrip("-").isdigit() else None
+
+
+def _enum(value: Any, names: Mapping[int, str]) -> str | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return names.get(int(value))
+    text = str(value).strip()
+    return names.get(int(text), None) if text.isdigit() else (text or None)
+
+
+def _person(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, Mapping):
+        for k in ("Email", "email", "LookupValue", "displayName", "Title"):
+            if value.get(k):
+                return str(value[k])
+        return None
+    if isinstance(value, list):
+        return _person(value[0]) if value else None
+    return str(value).strip() or None
+
+
+def parse_admin_item(item: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One item of the aggregated site-collection list → the values stored on ``sites``.
+
+    Keyed on the site-collection GUID, lower case with braces removed. None when the item has
+    no usable site ID. ``hub_site_id`` is the hub's own site-collection GUID (a hub's ``HubSiteId``
+    equals its ``SiteId``); a zero GUID means no hub. ``State`` is kept as the raw integer
+    ``lock_state_code``: Microsoft doesn't document its values, so it isn't mapped to a name.
+    """
+    fields = item.get("fields") if isinstance(item.get("fields"), Mapping) else item
+    cid = normalise_object_id(str(_field(fields, "site") or ""))
+    if cid is None:
+        return None
+    hub = normalise_object_id(str(_field(fields, "hub_id") or ""))
+    if hub == _ZERO_GUID:
+        hub = None
+    archive = _field(fields, "archive")
+    return {
+        "site_collection_id": cid,
+        "sharing_capability": _enum(_field(fields, "sharing"), _SHARING),
+        "hub_site_id": hub,
+        "allow_guest_sign_in": _as_bool(_field(fields, "guest_sign_in")),
+        "created_by": _person(_field(fields, "creator")),
+        "lock_state_code": _int(_field(fields, "state")),
+        "admin_archive_status": str(archive).strip() or None if archive is not None else None,
+        "anonymous_link_count": _int(_field(fields, "anonymous_links")),
+        "company_link_count": _int(_field(fields, "company_links")),
+    }

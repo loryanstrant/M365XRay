@@ -129,6 +129,24 @@ async def test_lists_a_to_z_filter_by_template_and_site(client):
     assert sites == sorted(sites, reverse=True)
 
 
+async def test_lists_default_to_generic_lists_with_a_toggle_for_libraries(client):
+    await _config(seed=True)
+    default = (await client.get(LISTS, headers=ADOPTION, params={"page_size": 200})).json()
+    assert default["total"] > 0 and default["include_libraries"] is False
+    assert {i["template"] for i in default["items"]} == {"genericList"}
+    assert default["summary"]["lists"] == default["total"]
+    everything = (await client.get(LISTS, headers=ADOPTION, params={"libraries": "true", "page_size": 200})).json()
+    assert everything["total"] > default["total"] and everything["include_libraries"] is True
+    assert "documentLibrary" in {i["template"] for i in everything["items"]}
+    assert everything["summary"]["lists"] == everything["total"]
+    # An explicit template wins over the default; the large-list concern is generic lists only.
+    docs = (await client.get(LISTS, headers=ADOPTION, params={"template": "documentLibrary"})).json()
+    assert docs["total"] > 0 and {i["template"] for i in docs["items"]} == {"documentLibrary"}
+    concern = (await client.get(LISTS, headers=ADOPTION,
+                                params={"concern": "large_list", "libraries": "true", "page_size": 200})).json()
+    assert concern["total"] > 0 and {i["template"] for i in concern["items"]} == {"genericList"}
+
+
 async def test_clearing_demo_data_removes_the_sharepoint_rows(client):
     await _config(seed=True)
     async with SessionLocal() as s:

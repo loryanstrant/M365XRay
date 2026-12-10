@@ -46,7 +46,11 @@ def demo_group_activity(ctx: DemoContext) -> list[dict[str, Any]]:
             {"id": g.id, "created_date_time": g.created_date_time,
              "renewed_date_time": g.renewed_date_time},
             report_activity=report.get(g.id), planner_activity=planner.get(g.id),
-            teams_activity=teams.get(g.id), now=ctx.now, report_collected=collected))
+            teams_activity=teams.get(g.id), now=ctx.now, report_collected=collected,
+            # The demo has the report and Planner; the other surfaces show "No data" with a reason.
+            facts={"collected": {"report": collected, "planner": bool(planner)},
+                   "is_team": g.id in teams, "report_row": g.id in report,
+                   "plan_count": 1 if g.id in planner else 0, "is_viva_engage": g.is_viva_engage}))
     return out
 
 

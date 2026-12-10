@@ -4,22 +4,25 @@ Guests themselves — profile, ``externalUserState`` (+ change date),
 ``creationType`` and sign-in activity — are already read by ``entra.users``
 into ``users``, so this collector reads only what that one can't:
 
+* ``GET /v1.0/users?$filter=userType eq 'Guest'&$select=id&$expand=sponsors($select=…)``
+  — sponsors come with the guest list, a page of 100 guests per request (#143).
+  ``$expand`` returns at most 20 sponsors per guest; a guest with 20 back is
+  re-read through the call below.
 * ``GET /v1.0/users/{id}/sponsors?$select=id,displayName,mail,userPrincipalName``
   — "List sponsors" (checked against Microsoft Learn on 2026-12-09). Least
   privileged application permission ``User.Read.All``; ``$select`` and
   ``$expand`` are supported; returns a collection of ``user`` and ``group``
   objects (``@odata.type`` says which). No licence requirement. Sent through
-  ``$batch`` (20 per call), a page of guests at a time, checkpointed after
-  every page so a restarted run resumes.
+  ``$batch`` (20 per call), only for the capped guests.
 
 It also writes ``guests``: the guest's home domain and the derived activity
 state (:func:`activity_state`), recomputed for every guest by the
 ``guests.activity`` derive step after every run.
 
-Design for 330,000 users: guests are read from the ``users`` table (no Graph
-enumeration), in pages of :data:`PAGE` by object ID; five batches per page run
-concurrently under the Graph host gate. Sponsors change rarely but aren't
-exposed by ``users/delta``, so every run re-reads them for every guest.
+Design for 330,000 users: one list request per 100 guests (not one request per
+guest), checkpointed on the ``@odata.nextLink``. Sponsors change rarely but aren't
+exposed by ``users/delta``, so every run re-reads them for every guest. Guests
+are matched to the ``users`` table; one Users hasn't read yet waits for its next run.
 
 Run on its own::
 
@@ -55,8 +58,16 @@ from worker.graph import (
 COLLECTOR_ID = "entra.guests"
 PERMISSION = "User.Read.All"
 SPONSOR_SELECT = "id,displayName,mail,userPrincipalName"
-#: Guests per checkpointed page (one sponsors request each → five batches).
+#: Guests per list page; sponsors come with them through ``$expand`` (#143).
 PAGE = 100
+#: ``$expand`` returns at most 20 sponsors per guest; 20 back means there may be more.
+EXPAND_CAP = 20
+GUEST_LIST_PARAMS = {
+    "$filter": "userType eq 'Guest'",
+    "$select": "id",
+    "$expand": f"sponsors($select={SPONSOR_SELECT})",
+    "$top": str(PAGE),
+}
 _SPONSOR_TYPES = {"#microsoft.graph.user": "user", "#microsoft.graph.group": "group"}
 _DERIVE_CHUNK = 1000
 
@@ -146,14 +157,6 @@ def _current_guests():
     )
 
 
-async def _next_page(ctx: CollectorContext, after_id: str) -> list[dict[str, Any]]:
-    async with ctx.session_factory() as session:
-        rows = (await session.execute(
-            _current_guests().where(User.id > after_id).order_by(User.id).limit(PAGE)
-        )).mappings().all()
-    return [dict(r) for r in rows]
-
-
 async def _rest_of_sponsors(ctx: CollectorContext, gid: str, link: str) -> list[dict[str, Any]]:
     items = [s async for s in ctx.graph.paged(relative_graph_url(link))]
     return transform_sponsors(gid, items)
@@ -202,29 +205,59 @@ async def _write_page(
     ctx.result.rows_deleted += int(res.rowcount or 0)
 
 
-async def _sponsor_stage(ctx: CollectorContext, after: str) -> dict[str, Any]:
+async def _users_by_id(ctx: CollectorContext, ids: list[str]) -> dict[str, dict[str, Any]]:
+    async with ctx.session_factory() as session:
+        rows = (await session.execute(_current_guests().where(User.id.in_(ids)))).mappings().all()
+    return {r["id"]: dict(r) for r in rows}
+
+
+async def _fallback_sponsors(ctx: CollectorContext, capped: list[str]) -> SponsorOutcome:
+    """Full ``/sponsors`` lists (batched) for guests whose ``$expand`` hit the cap."""
+    reqs = [sponsor_request(gid) for gid in capped]
+    chunks = [reqs[i:i + 20] for i in range(0, len(reqs), 20)]
+    parts = await asyncio.gather(*(ctx.graph.batch(c) for c in chunks))
+    outcome = read_sponsors(capped, {k: v for part in parts for k, v in part.items()})
+    for gid, link in outcome.more.items():
+        outcome.sponsors[gid] += await _rest_of_sponsors(ctx, gid, link)
+    return outcome
+
+
+async def _sponsor_stage(ctx: CollectorContext, next_link: str | None) -> dict[str, Any]:
     stats: dict[str, Any] = {"guests": 0, "sponsors": 0, "without_sponsor": 0,
-                             "errors": 0, "gone": 0, "pages": 0}
+                             "errors": 0, "gone": 0, "pages": 0, "fallback_reads": 0}
     samples: list[str] = []
-    while True:
-        users = await _next_page(ctx, after)
-        if not users:
-            break
-        ids = [u["id"] for u in users]
-        reqs = [sponsor_request(gid) for gid in ids]
-        chunks = [reqs[i:i + 20] for i in range(0, len(reqs), 20)]
-        parts = await asyncio.gather(*(ctx.graph.batch(c) for c in chunks))
-        responses = {k: v for part in parts for k, v in part.items()}
-        outcome = read_sponsors(ids, responses)
-        if outcome.forbidden and not outcome.sponsors:
-            raise GraphPermissionError(
-                f"every sponsors request was refused ({outcome.errors[0]}); "
-                f"{PERMISSION} is probably missing or not consented.",
-                status=403, code="Authorization_RequestDenied",
-            )
-        for gid, link in outcome.more.items():
-            outcome.sponsors[gid] += await _rest_of_sponsors(ctx, gid, link)
-        await _write_page(ctx, users, outcome)
+    url: str | None = next_link or "/users"
+    params: dict[str, Any] | None = None if next_link else dict(GUEST_LIST_PARAMS)
+    while url:
+        data = await ctx.graph.request(url, params=params)
+        params = None
+        items = [i for i in data.get("value") or [] if isinstance(i, Mapping) and i.get("id")]
+        url = data.get("@odata.nextLink")
+        ids = [normalise_object_id(i["id"]) or i["id"] for i in items]
+        users = await _users_by_id(ctx, ids)  # guests Users hasn't read yet wait for its next run
+        outcome = SponsorOutcome()
+        capped: list[str] = []
+        for gid, item in zip(ids, items):
+            if gid not in users:
+                continue
+            expanded = item.get("sponsors") or []
+            if len(expanded) >= EXPAND_CAP:
+                capped.append(gid)  # the expand is cut at 20: read the full list instead
+            else:
+                outcome.sponsors[gid] = transform_sponsors(gid, expanded)
+        if capped:
+            fb = await _fallback_sponsors(ctx, capped)
+            if fb.forbidden and not fb.sponsors:
+                raise GraphPermissionError(
+                    f"every sponsors request was refused ({fb.errors[0]}); "
+                    f"{PERMISSION} is probably missing or not consented.",
+                    status=403, code="Authorization_RequestDenied",
+                )
+            outcome.sponsors.update(fb.sponsors)
+            outcome.gone |= fb.gone
+            outcome.errors += fb.errors
+            stats["fallback_reads"] += len(capped)
+        await _write_page(ctx, list(users.values()), outcome)
         ctx.add_items(len(users))
         stats["pages"] += 1
         stats["guests"] += len(outcome.sponsors)
@@ -233,8 +266,8 @@ async def _sponsor_stage(ctx: CollectorContext, after: str) -> dict[str, Any]:
         stats["errors"] += len(outcome.errors)
         stats["gone"] += len(outcome.gone)
         samples.extend(outcome.errors[: max(0, 10 - len(samples))])
-        after = ids[-1]
-        await ctx.save_checkpoint({"after_id": after})
+        if url:
+            await ctx.save_checkpoint({"next_link": url})
     stats["error_sample"] = samples
     return stats
 
@@ -258,7 +291,7 @@ async def collect_guests(ctx: CollectorContext) -> CollectorResult:
     ctx.track(Guest)
     ctx.track(UserSponsor)
     try:
-        stats = await _sponsor_stage(ctx, str(cp.get("after_id") or ""))
+        stats = await _sponsor_stage(ctx, str(cp.get("next_link") or "") or None)
     except GraphPermissionError:
         raise
     except GraphError as exc:
@@ -289,6 +322,7 @@ async def collect_guests(ctx: CollectorContext) -> CollectorResult:
         "guests_without_sponsor": stats.get("without_sponsor", 0),
         "sponsor_errors": stats.get("errors", 0),
         "guests_gone": stats.get("gone", 0),
+        "sponsor_fallback_reads": stats.get("fallback_reads", 0),
         "error_sample": stats.get("error_sample", []),
         "thresholds": {"active_days": GUEST_ACTIVE_DAYS, "stale_days": GUEST_STALE_DAYS},
     })

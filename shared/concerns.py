@@ -22,6 +22,7 @@ from typing import Any
 
 from shared.app_risk import credential_status, soonest_expiry
 from shared.bookings_naming import check_name
+from shared.dates import SENTINEL_BEFORE_YEAR
 from shared.guest_activity import activity_basis
 from shared.licence_health import AT_RISK, EXHAUSTED, INACTIVE, NEARLY_EXHAUSTED, sku_health
 from shared.role_activity import admin_activity, is_inactive
@@ -43,10 +44,13 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("bookings", "Bookings"),
     ("sharepoint", "SharePoint"),
     ("exchange", "Exchange"),
+    ("collection", "Collection"),
 )
 #: A list with this many items or more is large (item counts stop at 100,000: "100,000+").
 LARGE_LIST_ITEMS = 100_000
 CATEGORY_LABELS = dict(CATEGORIES)
+#: A collector that fails this many runs in a row is a concern.
+FAILING_RUNS = 2
 
 #: Run metric names (``run_metrics``), dimension = check ID / severity.
 METRIC_CHECK = "concerns.check"
@@ -97,8 +101,8 @@ class Check:
 # Small helpers
 # ---------------------------------------------------------------------------
 def aware(value: Any) -> datetime | None:
-    if not isinstance(value, datetime):
-        return None
+    if not isinstance(value, datetime) or value.year < SENTINEL_BEFORE_YEAR:
+        return None  # a minimum-date sentinel is "never", not decades stale
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
@@ -174,11 +178,17 @@ def eval_sp_tenant_wide(row, t, now, ctx):
     if not _third_party(row):
         return None
     perms = [p for p, is_all, _w in row.get("app_roles") or () if is_all]
-    if not perms:
+    # Admin-consented delegated grants (AllPrincipals) with a .All scope reach every object
+    # on behalf of any user: "delegated, all users".
+    delegated = list(row.get("delegated_all") or ())
+    if not perms and not delegated:
         return None
-    return Finding(row["id"], row.get("display_name"),
-                   {"permissions": _names(perms), "count": len(set(perms)),
-                    "publisher": row.get("publisher_kind")}, link=_app_link(row))
+    evidence = {"permissions": _names(perms + delegated), "count": len(set(perms + delegated)),
+                "publisher": row.get("publisher_kind")}
+    if delegated:
+        evidence["delegated_all_users"] = _names(delegated)
+        evidence["access"] = "delegated, all users" if not perms else "application and delegated, all users"
+    return Finding(row["id"], row.get("display_name"), evidence, link=_app_link(row))
 
 
 def eval_sp_write(row, t, now, ctx):
@@ -527,6 +537,53 @@ def eval_calendar_shared_externally(row, t, now, ctx):
         severity=CALENDAR_ROLE_SEVERITY.get(role, MEDIUM), link="/calendar-sharing")
 
 
+
+# ---------------------------------------------------------------------------
+# X-Ray itself (issue #132): its own app credential and its own runs
+# ---------------------------------------------------------------------------
+def own_credential_state(latest: Any, *, now: datetime, warn_days: int) -> str:
+    """State of X-Ray's own app registration: ``unknown`` (no end date read), ``expired``,
+    ``expiring`` (ends in under ``warn_days`` days) or ``ok``."""
+    end = aware(latest)
+    if end is None:
+        return "unknown"
+    if end <= aware(now):
+        return "expired"
+    return "expiring" if end < aware(now) + timedelta(days=warn_days) else "ok"
+
+
+def eval_own_app_credential(row, t, now, ctx):
+    state = own_credential_state(row.get("credentials_latest_expiry"), now=now,
+                                 warn_days=t.own_credential_warn_days)
+    if state not in ("expired", "expiring"):
+        return None
+    end = aware(row.get("credentials_latest_expiry"))
+    n = days_since(end, now)
+    ev = {"state": state, "latest_credential_end": iso(end), "warn_days": t.own_credential_warn_days,
+          "client_id": row.get("app_id")}
+    ev["days_since_end" if state == "expired" else "days_left"] = n if state == "expired" else -n
+    return Finding(row["id"], row.get("display_name"), ev, link=_app_link(row))
+
+
+def eval_collector_failing(row, t, now, ctx):
+    """The collector's last two finished runs both failed (skipped runs do not count)."""
+    recent = list(row.get("recent_statuses") or [])[:FAILING_RUNS]
+    if len(recent) < FAILING_RUNS or any(s != "failed" for s in recent):
+        return None
+    return Finding(row["id"], row.get("title") or row["id"],
+                   {"consecutive_failures": FAILING_RUNS, "last_error": row.get("last_error"),
+                    "last_started_at": iso(row.get("last_started_at"))})
+
+
+def eval_collection_stale(row, t, now, ctx):
+    """Runs exist, but none succeeded for ``run_stale_days`` days."""
+    last = aware(row.get("last_success_at"))
+    if last is not None and last > aware(now) - timedelta(days=t.run_stale_days):
+        return None
+    return Finding("collection", "Collection",
+                   {"last_success_at": iso(last), "days_since_success": days_since(last, now),
+                    "stale_days": t.run_stale_days})
+
 # ---------------------------------------------------------------------------
 # The catalogue
 # ---------------------------------------------------------------------------
@@ -552,7 +609,8 @@ CHECKS: tuple[Check, ...] = (
     Check("sp_tenant_wide_permission", "Service principal with tenant-wide permission", "apps", HIGH,
           "service_principal", "service principals", "service_principals", (SPS,),
           "/service-principals", "Service principals",
-          lambda t: "A non-Microsoft service principal holds an application permission ending in .All.",
+          lambda t: "A non-Microsoft service principal holds an application permission, or an admin-consented "
+                    "delegated grant for all users, ending in .All.",
           "Check the app needs access to every object; prefer a narrower permission or resource-specific consent.",
           eval_sp_tenant_wide),
     Check("sp_write_permission", "Service principal with write permission", "apps", MEDIUM,
@@ -676,10 +734,27 @@ CHECKS: tuple[Check, ...] = (
           eval_bookings_named_after_org),
     Check("large_list", "Large list", "sharepoint", LOW, "site_list", "SharePoint lists", "site_lists",
           ("sharepoint.lists",), "/sharepoint-lists", "SharePoint lists",
-          lambda t: f"A list or library holds {LARGE_LIST_ITEMS:,} items or more (counting stops there).",
+          lambda t: f"A list holds {LARGE_LIST_ITEMS:,} items or more (counting stops there). Document libraries are not checked.",
           "Check the list's views filter on indexed columns, and archive or split old items "
           "before it hits SharePoint's list view threshold and sync limits.",
           eval_large_list, phase=4),
+    Check("own_app_credential", "X-Ray's own app credential ending", "apps", HIGH, "application",
+          "app registrations", "own_app", (APPS,), "/admin-overview", "Admin overview",
+          lambda t: f"The newest secret or certificate of the app registration X-Ray collects with "
+                    f"(matched on the configured client ID) ends in under {t.own_credential_warn_days} days, "
+                    "or has ended. Every collector fails once it does.",
+          "Add a new client secret or certificate to the app registration, then enter it in Settings.",
+          eval_own_app_credential, ("own_credential_warn_days",), 5),
+    Check("collector_failing", "Collector failing", "collection", MEDIUM, "collector",
+          "collectors", "runs_collectors", (), "/run-history", "Run history",
+          lambda t: f"The collector's last {FAILING_RUNS} finished runs both failed (skipped runs are ignored).",
+          "Open Run history for the error. A missing permission or an expired secret is the usual cause.",
+          eval_collector_failing, (), 5),
+    Check("collection_stale", "No recent successful run", "collection", HIGH, "collection",
+          "collections", "runs_overall", (), "/run-history", "Run history",
+          lambda t: f"Collector runs exist, but none succeeded in the last {t.run_stale_days} days.",
+          "Check the schedule is running and that the app registration's credentials are valid.",
+          eval_collection_stale, ("run_stale_days",), 5),
 )
 CHECKS_BY_ID = {c.id: c for c in CHECKS}
 
@@ -733,20 +808,27 @@ def sp_rows(
         roles.setdefault(r["principal_id"], []).append(
             (name, bool(r.get("is_all")), bool(r.get("is_write"))))
     writes: dict[str, list[str]] = {}
+    all_users: dict[str, list[str]] = {}
     from shared.app_risk import permission_risk, split_scopes
 
     for g in delegated_grants:
         if g.get("deleted_at") is not None:
             continue  # any consent type: a grant to one user is still a granted permission
-        names = [s for s in split_scopes(g.get("scope")) if permission_risk(s)[1]]
+        scopes = split_scopes(g.get("scope"))
+        names = [s for s in scopes if permission_risk(s)[1]]
         if names:
             writes.setdefault(g["client_id"], []).extend(names)
+        if g.get("consent_type") == "AllPrincipals":
+            wide = [s for s in scopes if permission_risk(s)[0]]
+            if wide:
+                all_users.setdefault(g["client_id"], []).extend(wide)
     out = []
     for sp in sps:
         if sp.get("deleted_at") is not None:
             continue
         out.append({**sp, "app_roles": roles.get(sp["id"], []),
                     "delegated_write": writes.get(sp["id"], []),
+                    "delegated_all": all_users.get(sp["id"], []),
                     "last_sign_in_date_time": last_sign_ins.get(sp.get("app_id"))})
     return out
 

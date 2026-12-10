@@ -134,12 +134,31 @@ export interface GroupActivity {
   collected_at: string | null;
 }
 
+/** One connected surface of a group (issue #145). `no_data` says why in `detail`; it is never blank. */
+export interface GroupSurface {
+  id: string;
+  label: string;
+  last_activity_at: string | null;
+  status: "dated" | "active" | "none" | "no_data";
+  detail: string;
+}
+
+/** Derived activity state with its per-surface dates (null for groups that are not classified). */
+export interface GroupActivitySignals {
+  activity_state: string | null;
+  activity_reason: string | null;
+  last_activity_at: string | null;
+  last_activity_source: string | null;
+  surfaces: GroupSurface[];
+}
+
 export interface GroupDetailResponse {
   group: GroupDetail;
   details: GroupSettings | null;
   owners: GroupOwner[];
   owners_supported: boolean;
   activity?: GroupActivity | null;
+  activity_state?: GroupActivitySignals | null;
   freshness: GroupFreshness;
 }
 

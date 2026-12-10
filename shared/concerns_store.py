@@ -35,7 +35,7 @@ from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.role_models import RoleAssignment, RoleDefinition
-from shared.site_models import Site, SiteList
+from shared.site_models import GENERIC_LIST, Site, SiteList
 from shared.team_models import Channel, SharedChannelMember, Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
@@ -121,7 +121,9 @@ async def _source_service_principals(session, ctx) -> AsyncIterator[list[dict[st
         grants = (await session.execute(
             select(DelegatedGrant.client_id, DelegatedGrant.scope, DelegatedGrant.consent_type)
             .where(DelegatedGrant.deleted_at.is_(None), DelegatedGrant.client_id.in_(ids),
-                   DelegatedGrant.is_write.is_(True)))).all()
+                   (DelegatedGrant.is_write.is_(True)
+                    | (DelegatedGrant.is_all.is_(True)
+                       & (DelegatedGrant.consent_type == "AllPrincipals")))))).all()
         app_ids = [s["app_id"] for s in sps if s["app_id"]]
         sign_ins = dict((await session.execute(
             select(AppSignInActivity.app_id, AppSignInActivity.last_sign_in_date_time)
@@ -238,7 +240,7 @@ async def _source_site_lists(session, ctx) -> AsyncIterator[list[dict[str, Any]]
         select(SiteList.site_id, SiteList.id, SiteList.display_name, SiteList.item_count,
                SiteList.item_count_capped, Site.display_name)
         .outerjoin(Site, Site.id == SiteList.site_id)
-        .where(SiteList.deleted_at.is_(None),
+        .where(SiteList.deleted_at.is_(None), SiteList.template == GENERIC_LIST,
                (SiteList.item_count_capped.is_(True)) | (SiteList.item_count >= C.LARGE_LIST_ITEMS))
         .order_by(SiteList.site_id, SiteList.id).limit(CONCERNS_MAX_PER_CHECK)
     )).all()
@@ -270,6 +272,58 @@ async def _source_calendar_sharing(session, ctx) -> AsyncIterator[list[dict[str,
             return
 
 
+
+# --- X-Ray itself (issue #132) ----------------------------------------------------
+async def _source_own_app(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """The app registration X-Ray collects with: the application whose app ID is the client ID."""
+    cfg = await session.scalar(select(AppConfig).limit(1))
+    client_id = ((cfg.client_id if cfg else None) or "").strip().lower()
+    if not client_id:
+        return
+    row = (await session.execute(
+        select(*(getattr(Application, c) for c in _APP_COLS))
+        .where(func.lower(Application.app_id) == client_id, Application.deleted_at.is_(None))
+        .limit(1))).first()
+    if row is not None:
+        yield [dict(zip(_APP_COLS, row))]
+
+
+_FINISHED = ("succeeded", "partial", "failed")
+
+
+async def _source_runs_collectors(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """Per collector, its most recent finished runs (newest first). Skipped runs don't count."""
+    ranked = (
+        select(CollectorRun.collector_id, CollectorRun.status, CollectorRun.error,
+               CollectorRun.started_at,
+               func.row_number().over(partition_by=CollectorRun.collector_id,
+                                      order_by=(CollectorRun.started_at.desc(),
+                                                CollectorRun.id.desc())).label("rn"))
+        .where(CollectorRun.status.in_(_FINISHED))
+        .subquery())
+    rows = (await session.execute(
+        select(ranked.c.collector_id, ranked.c.status, ranked.c.error, ranked.c.started_at)
+        .where(ranked.c.rn <= C.FAILING_RUNS)
+        .order_by(ranked.c.collector_id, ranked.c.rn))).all()
+    out: dict[str, dict[str, Any]] = {}
+    for cid, status, error, started in rows:
+        r = out.setdefault(cid, {"id": cid, "title": cid, "recent_statuses": [],
+                                 "last_error": error, "last_started_at": started})
+        r["recent_statuses"].append(status)
+    if out:
+        yield list(out.values())
+
+
+async def _source_runs_overall(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """One row when any collector has run: when a run last succeeded (or None)."""
+    any_run = await session.scalar(select(func.count()).select_from(
+        select(CollectorRun.id).where(CollectorRun.status.in_(_FINISHED)).limit(1).subquery()))
+    if not any_run:
+        return
+    last = await session.scalar(select(func.max(CollectorRun.finished_at))
+                                .where(CollectorRun.status.in_(("succeeded", "partial"))))
+    yield [{"id": "collection", "last_success_at": last}]
+
 SOURCES = {
     "site_lists": _source_site_lists,
     "applications": _source_applications,
@@ -285,6 +339,9 @@ SOURCES = {
     "bookings": _source_bookings,
     "teams_apps": _source_teams_apps,
     "calendar_sharing": _source_calendar_sharing,
+    "own_app": _source_own_app,
+    "runs_collectors": _source_runs_collectors,
+    "runs_overall": _source_runs_overall,
 }
 
 
@@ -305,12 +362,19 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "site_lists": SiteList,
         "group_activity": GroupActivity,
         "calendar_sharing": CalendarPermission,
+        "own_app": Application,
+        "runs_collectors": CollectorRun,
+        "runs_overall": CollectorRun,
     }[source]
     if model is GroupActivity:
         # Rows that are all "unknown" mean the sources weren't collected, not that nothing is stale.
         return await session.scalar(select(func.count()).select_from(
             select(GroupActivity.group_id).where(GroupActivity.activity_state != "unknown")
             .limit(1).subquery())) > 0
+    if model is CollectorRun:
+        # X-Ray's own runs: collected once any collector has finished a run.
+        return await session.scalar(select(func.count()).select_from(
+            select(CollectorRun.id).where(CollectorRun.status.in_(_FINISHED)).limit(1).subquery())) > 0
     return await session.scalar(select(func.count()).select_from(
         select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0
 
@@ -326,7 +390,9 @@ async def collected(session: AsyncSession) -> dict[str, bool]:
     has_rows: dict[str, bool] = {}
     out: dict[str, bool] = {}
     for check in C.CHECKS:
-        if all(c in done for c in check.collectors):
+        # A check with no collectors (X-Ray's own runs) is collected once its source has rows,
+        # never vacuously: on an empty database nothing has been collected.
+        if check.collectors and all(c in done for c in check.collectors):
             out[check.id] = True
             continue
         if check.source not in has_rows:

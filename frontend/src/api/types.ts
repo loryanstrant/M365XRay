@@ -189,6 +189,16 @@ export interface AdminOverview {
   };
   jobs: JobStatus[];
   failures_last_7_days: number;
+  /** X-Ray's own app registration credential (issue #132). */
+  own_credential: {
+    state: "ok" | "expiring" | "expired" | "unknown" | "not_collected";
+    display_name: string | null;
+    expires_at: string | null;
+    days_left: number | null;
+    warn_days: number;
+  };
+  /** Whether a collector run has succeeded lately. */
+  run_freshness: { state: "fresh" | "stale" | "none"; last_success_at: string | null; stale_days: number };
 }
 
 // --- metrics ----------------------------------------------------------------

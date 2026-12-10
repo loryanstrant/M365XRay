@@ -127,3 +127,35 @@ async def test_nothing_collected_gives_empty_lists(client):
     assert (await client.get(MEDIA, headers=ADMIN)).json()["summary"]["by_extension"] == []
     assert (await client.get(FILES, headers=ADMIN)).json()["counts"] == []
     assert (await client.get(f"{ACCOUNTS}/summary", headers=ADMIN)).json()["totals"]["accounts"] == 0
+
+
+USER_LISTS = "/inventory/onedrive/lists"
+
+
+async def test_onedrive_user_lists_are_adoption_gated_sorted_and_counts_only(client):
+    await _demo()
+    assert (await client.get(USER_LISTS)).status_code == 401
+    assert (await client.get(USER_LISTS, headers=PERSON)).status_code == 403
+    body = (await client.get(USER_LISTS, headers=ADOPTION, params={"page_size": 200})).json()
+    assert body["total"] > 0 and (await client.get(USER_LISTS, headers=ADMIN)).status_code == 200
+    names = [(i["user_name"] or i["user_upn"] or i["site_url"]).lower() for i in body["items"]]
+    assert names == sorted(names)
+    assert all(set(i) == {"site_url", "user_id", "user_name", "user_upn", "list_count", "resolved_by"}
+               for i in body["items"])
+    assert body["summary"]["lists"] == sum(i["list_count"] for i in body["items"])
+    top = (await client.get(USER_LISTS, headers=ADOPTION, params={"sort": "lists", "order": "desc"})).json()
+    counts = [i["list_count"] for i in top["items"]]
+    assert counts == sorted(counts, reverse=True)
+    one = body["items"][0]["user_name"]
+    found = (await client.get(USER_LISTS, headers=ADOPTION, params={"q": one.lower()})).json()
+    assert found["total"] >= 1 and all(one.lower() in (i["user_name"] or "").lower() for i in found["items"])
+    assert (await client.get(USER_LISTS, headers=ADOPTION, params={"matched": "no"})).json()["total"] == 0
+
+
+async def test_media_files_report_all_files_total_storage_and_top_creators(client):
+    await _demo()
+    body = (await client.get(MEDIA, headers=ADMIN)).json()
+    assert body["summary"]["all_files"] > 0 and body["summary"]["total_bytes"] > 0
+    names = [(c["creator_name"] or c["creator_email"]).lower() for c in body["creators"]]
+    assert body["creators"] and names == sorted(names)
+    assert all(c["file_count"] > 0 and c["total_bytes"] > 0 for c in body["creators"])

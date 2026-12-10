@@ -75,6 +75,8 @@ class Team(ObjectMixin, Base):
     shared_channel_count: Mapped[int | None] = mapped_column(Integer)
     incoming_channel_count: Mapped[int | None] = mapped_column(Integer)
     channels_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # All installed apps of the team, from teams.installed_apps (#141).
+    installed_app_count: Mapped[int | None] = mapped_column(Integer)
 
 
 class Channel(ObjectMixin, Base):
@@ -127,11 +129,11 @@ class SharedChannelTeam(ObjectMixin, Base):
 
 
 class SharedChannelMember(ObjectMixin, Base):
-    """A direct member of a shared channel hosted in this tenant."""
+    """A member of a shared channel hosted in this tenant: direct, or reaching it via a shared team."""
 
     __tablename__ = "shared_channel_members"
     __object_type__ = "shared_channel_member"
-    __tracked_fields__ = ("roles",)
+    __tracked_fields__ = ("roles", "origin")
     __table_args__ = (Index("ix_shared_channel_members_user_id", "user_id"),
                       Index("ix_shared_channel_members_tenant_id", "tenant_id"))
 
@@ -143,6 +145,10 @@ class SharedChannelMember(ObjectMixin, Base):
     email: Mapped[str | None] = mapped_column(Text)
     roles: Mapped[list | None] = mapped_column(JsonType)
     is_external: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: "direct" (a member of the channel) or "via team" (a member of a team in another
+    #: tenant that the channel is shared with: ``allowedMembers``).
+    origin: Mapped[str] = mapped_column(Text, default="direct", server_default="direct")
+    via_shared_team_id: Mapped[str | None] = mapped_column(Text)
 
 
 class ExternalUserProfile(ObjectMixin, Base):

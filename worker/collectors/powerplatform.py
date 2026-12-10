@@ -28,7 +28,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from shared.powerplatform_models import PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector
 from shared.principals import Resolver, normalise_object_id
@@ -88,6 +88,25 @@ def _nested(obj: Any, *path: str) -> Any:
     return obj
 
 
+#: Environment states that mean the environment is gone (soft-deleted or being deleted).
+DELETED_STATES = frozenset({"deleted", "softdeleted", "deleting"})
+DELETED_STATE = "Deleted"
+
+
+def is_deleted_environment(item: Mapping[str, Any]) -> bool:
+    """Whether an environment from the list is deleted or soft-deleted (issue #147).
+
+    The admin API reports it in ``properties.states`` (runtime or management), in
+    ``provisioningState`` or with a ``deletedTime``; the Power Platform API in a flat ``state``.
+    """
+    props = item.get("properties") if isinstance(item.get("properties"), Mapping) else {}
+    marks = [_nested(props, "states", "runtime", "id"), _nested(props, "states", "management", "id"),
+             props.get("provisioningState"), item.get("state")]
+    if any((_text(m) or "").replace("_", "").replace(" ", "").lower() in DELETED_STATES for m in marks):
+        return True
+    return bool(_text(props.get("deletedTime")) or _text(item.get("deletedDateTime")))
+
+
 def transform_environment(item: Mapping[str, Any]) -> dict[str, Any] | None:
     """One environment → a ``pp_environments`` row.
 
@@ -112,7 +131,8 @@ def transform_environment(item: Mapping[str, Any]) -> dict[str, Any] | None:
             "display_name": _text(props.get("displayName")),
             "type": env_type,
             "is_default": bool(props.get("isDefault")) or (env_type or "").lower() == "default",
-            "state": _text(_nested(props, "states", "runtime", "id")) or _text(props.get("provisioningState")),
+            "state": DELETED_STATE if is_deleted_environment(item) else (
+                _text(_nested(props, "states", "runtime", "id")) or _text(props.get("provisioningState"))),
             "azure_region": _text(props.get("azureRegion")),
             "geo": _text(item.get("location")),
             "created_date_time": parse_time(props.get("createdTime")),
@@ -136,7 +156,7 @@ def transform_environment(item: Mapping[str, Any]) -> dict[str, Any] | None:
         "display_name": _text(item.get("displayName")),
         "type": env_type,
         "is_default": (env_type or "").lower() == "default",
-        "state": _text(item.get("state")),
+        "state": DELETED_STATE if is_deleted_environment(item) else _text(item.get("state")),
         "azure_region": _text(item.get("azureRegion")),
         "geo": _text(item.get("geo")),
         "created_date_time": parse_time(item.get("createdDateTime")),
@@ -445,15 +465,18 @@ async def collect_environments(ctx: CollectorContext) -> CollectorResult:
         "environments": len(rows),
         "with_dataverse": sum(1 for r in rows if r["dataverse_id"]),
         "default_environments": sum(1 for r in rows if r["is_default"]),
+        "deleted_environments": sum(1 for r in rows if r["state"] == DELETED_STATE),
         "truncated": truncated,
     })
     return ctx.result
 
 
+#: Deleted environments are skipped: no per-environment calls, their apps and flows are not counted.
 async def _environment_ids(ctx: CollectorContext) -> list[str]:
     async with ctx.session_factory() as session:
         return sorted((await session.scalars(
-            select(PpEnvironment.id).where(PpEnvironment.deleted_at.is_(None))
+            select(PpEnvironment.id).where(PpEnvironment.deleted_at.is_(None),
+                                           func.coalesce(PpEnvironment.state, "") != DELETED_STATE)
         )).all())
 
 

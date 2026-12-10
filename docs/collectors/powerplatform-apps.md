@@ -43,3 +43,5 @@ service principal, a deleted user, a user not yet collected). `created_by_id` an
 are kept raw and are not resolved.
 
 Run it on its own: `python -m worker.run powerplatform.apps`.
+
+Environments whose state is `Deleted` (deleted or soft-deleted, see `powerplatform.environments`) are skipped: no call is made for them and nothing in them is counted (issue #147).

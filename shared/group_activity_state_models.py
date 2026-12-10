@@ -14,6 +14,7 @@ from sqlalchemy import DateTime, Index, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.db import Base
+from shared.history_models import JsonType
 
 
 class GroupActivity(Base):
@@ -28,11 +29,20 @@ class GroupActivity(Base):
     activity_state: Mapped[str] = mapped_column(Text)
     activity_reason: Mapped[str | None] = mapped_column(Text)
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # report | planner | teams | renewed | created
+    # teams_usage | files | lists | mailbox | engage | report | planner | teams | renewed | created
     last_activity_source: Mapped[str | None] = mapped_column(Text)
     report_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     planner_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     teams_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Newest date per connected surface (issue #145); ``teams_activity_at`` is the newest own
+    # channel creation, ``teams_usage_at`` the Teams activity report.
+    teams_usage_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    files_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lists_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mailbox_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    engage_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The per-surface table: [{id, label, last_activity_at, status, detail}], see shared.group_activity.
+    surfaces: Mapped[list | None] = mapped_column(JsonType)
     renewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     derived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

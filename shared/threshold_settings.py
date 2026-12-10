@@ -21,6 +21,8 @@ from shared.thresholds import EDITABLE, EDITABLE_BY_KEY, ORDERED_PAIRS
 @dataclass(frozen=True)
 class Thresholds:
     app_credential_warn_days: int
+    own_credential_warn_days: int
+    run_stale_days: int
     app_unused_days: int
     admin_inactive_days: int
     guest_never_signed_in_grace_days: int

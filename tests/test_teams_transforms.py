@@ -94,6 +94,22 @@ def test_members_external_means_another_home_tenant():
     assert not by["Sam Same"]["is_external"] and by["Sam Same"]["tenant_id"] == OWN
 
 
+def test_members_via_a_shared_team_carry_origin_and_inherit_the_team_tenant():
+    items = load("allowed_members")["value"]
+    shared = T.transform_shared_with(G, "c1", load("shared_with_teams")["value"], own_tenant_id=OWN)
+    ext = T.external_shared_teams(shared)
+    assert [s["tenant_id"] for s in ext] == [PART]  # the host team is not asked
+    via = T.transform_members(G, "c1", items, own_tenant_id=OWN, origin=T.ORIGIN_VIA_TEAM,
+                              via_team_id=ext[0]["shared_team_id"], via_tenant_id=ext[0]["tenant_id"])
+    assert {r["display_name"]: (r["tenant_id"], r["is_external"], r["origin"]) for r in via} == {
+        "Pat Partner": (PART, True, "via team"), "Quinn Remote": (PART, True, "via team"),
+        "Riley Remote": (PART, True, "via team")}
+    direct = T.transform_members(G, "c1", load("channel_members")["value"], own_tenant_id=OWN)
+    merged = T.merge_members(direct, via)
+    by = {r["display_name"]: r["origin"] for r in merged}
+    assert by["Pat Partner"] == "direct" and by["Quinn Remote"] == "via team" and len(merged) == 5
+
+
 def test_profiles():
     inbound = T.transform_inbound_profiles(load("inbound_profiles")["value"])
     assert {(r["direction"], r["tenant_id"]) for r in inbound} == {("inbound", PART), ("inbound", PART2)}

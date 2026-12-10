@@ -14,7 +14,7 @@ can change team content" concern. Source: `worker/collectors/teams_apps.py`
 | Licence | None |
 | Depends on | `entra.groups` (the teams are the groups with `is_team`; it does not need `teams.teams`) |
 | Default schedule | Weekly |
-| Tables | `team_installed_apps` (key `team_id` + `installation_id`), `team_permission_grants` (key `id` = `{team}:{grant}`); `install_count` written onto `teams_apps` |
+| Tables | `team_installed_apps` (key `team_id` + `installation_id`), `team_permission_grants` (key `id` = `{team}:{grant}`); `install_count` written onto `teams_apps`; `installed_app_count` (every install, stored or not) written onto `teams` (#141) |
 | Change log | None for the installs and grants |
 
 Checked against Microsoft Learn and a live tenant on 9 December 2026 (module docstring,

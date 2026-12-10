@@ -17,10 +17,11 @@ The first collector, and the one the phase 0 live check runs on its own::
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from shared.models import Organisation, VerifiedDomain
+from shared.dates import parse_iso_datetime
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
 
@@ -57,28 +58,8 @@ class TransformError(ValueError):
 # Pure transform
 # ---------------------------------------------------------------------------
 def parse_graph_datetime(value: Any) -> datetime | None:
-    """A Graph ``DateTimeOffset`` (ISO 8601, ``Z`` or offset) as an aware datetime."""
-    if not value or not isinstance(value, str):
-        return None
-    text = value.strip()
-    if text.endswith("Z") or text.endswith("z"):
-        text = text[:-1] + "+00:00"
-    # Graph sometimes sends 7 fractional digits; Python takes at most 6.
-    if "." in text:
-        head, _, rest = text.partition(".")
-        digits = ""
-        i = 0
-        while i < len(rest) and rest[i].isdigit():
-            digits += rest[i]
-            i += 1
-        text = f"{head}.{digits[:6].ljust(6, '0')}{rest[i:]}" if digits else head + rest[i:]
-    try:
-        dt = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+    """A Graph ``DateTimeOffset`` as an aware datetime; minimum-date sentinels are None."""
+    return parse_iso_datetime(value)
 
 
 def _capabilities(value: Any) -> list[str]:

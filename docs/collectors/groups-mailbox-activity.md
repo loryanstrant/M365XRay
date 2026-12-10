@@ -92,3 +92,7 @@ Report columns confirmed against a live tenant; the endpoint was checked against
 9 December 2026.
 
 Run it on its own: `python -m worker.run groups.mailbox_activity`.
+
+## Used by group activity
+
+The group mailbox and calendar surface of group activity (issue #145). The report's `last_activity_date` is one date across mail, files and Viva Engage, so it is credited to the mailbox only when mail is the only active workload (`mailbox_active` and neither `sharepoint_active` nor `engage_active`). Otherwise the mailbox shows "active, date unknown" and the date still counts for the group state as the unattributed `report` source. See [Group activity](../calculations.md#group-activity).

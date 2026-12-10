@@ -86,9 +86,9 @@ async def test_profile_extras_list_filter_sort(client):
     assert none["total"] == body["summary"]["photo_none"]
     assert all(i["photo_status"] == "none" for i in none["items"])
     mailless = (await client.get(PE, headers=ADOPTION, params={"todo": "no_mailbox"})).json()
-    assert all(i["todo_task_count"] is None for i in mailless["items"])
+    assert all(i["todo_open_task_count"] is None for i in mailless["items"])
     desc = (await client.get(PE, headers=ADOPTION, params={"sort": "tasks", "order": "desc"})).json()
-    counts = [i["todo_task_count"] for i in desc["items"] if i["todo_task_count"] is not None]
+    counts = [i["todo_open_task_count"] for i in desc["items"] if i["todo_open_task_count"] is not None]
     assert counts == sorted(counts, reverse=True)
 
 

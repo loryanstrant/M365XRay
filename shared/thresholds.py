@@ -45,6 +45,13 @@ APP_CREDENTIAL_WARN_DAYS = 90
 #: A non-Microsoft service principal with no sign-in for this many days (or more) is **Unused**.
 APP_UNUSED_DAYS = 90
 
+# --- X-Ray itself (issue #132) ---------------------------------------------
+#: X-Ray's own app registration is **Expiring** (a High concern) when its newest credential ends in under
+#: this many days.
+OWN_CREDENTIAL_WARN_DAYS = 30
+#: Collection is **Stale** (a High concern) when no collector run succeeded for this many days.
+RUN_STALE_DAYS = 3
+
 # --- Concerns (issue #29) ---------------------------------------------------
 #: A guest who has never signed in is only a concern once invited this many days ago.
 GUEST_NEVER_SIGNED_IN_GRACE_DAYS = 30
@@ -115,6 +122,8 @@ class ThresholdSpec:
 
 EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("app_credential_warn_days", "Credential expiring within", "An app registration whose soonest-expiring secret or certificate (one still valid) ends in under this many days is Expiring.", "days", "Apps & access", APP_CREDENTIAL_WARN_DAYS, 1, 365),
+    ThresholdSpec("own_credential_warn_days", "X-Ray's own credential expiring within", "When the app registration X-Ray collects with has a credential ending in under this many days, a banner shows on the Admin overview and a High concern is raised.", "days", "Collection", OWN_CREDENTIAL_WARN_DAYS, 1, 365),
+    ThresholdSpec("run_stale_days", "Collection stale after", "When no collector run has succeeded for this many days, the Admin overview shows it and a High concern is raised.", "days", "Collection", RUN_STALE_DAYS, 1, 90),
     ThresholdSpec("app_unused_days", "Service principal unused after", "A non-Microsoft service principal with no sign-in for this many days is Unused.", "days", "Apps & access", APP_UNUSED_DAYS, 7, 730),
     ThresholdSpec("admin_inactive_days", "Admin inactive after", "A privileged role holder with no sign-in for this many days is an inactive admin.", "days", "Apps & access", ADMIN_INACTIVE_DAYS, 7, 730),
     ThresholdSpec("guest_never_signed_in_grace_days", "Guest never signed in, invited more than", "A guest who has never signed in is flagged once invited this many days ago.", "days", "Guests", GUEST_NEVER_SIGNED_IN_GRACE_DAYS, 1, 365),

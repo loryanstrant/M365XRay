@@ -112,7 +112,31 @@ export default function AdminOverviewPage() {
 
       {data && s && (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {(data.own_credential.state === "expiring" || data.own_credential.state === "expired") && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+            >
+              <span aria-hidden>▲</span>{" "}
+              <strong>
+                {data.own_credential.state === "expired"
+                  ? "X-Ray's app credential has expired."
+                  : `X-Ray's app credential expires in ${data.own_credential.days_left} day${data.own_credential.days_left === 1 ? "" : "s"}.`}
+              </strong>{" "}
+              Every collector will fail once it ends. Add a new secret or certificate to the app registration
+              {data.own_credential.display_name ? ` “${data.own_credential.display_name}”` : ""} and enter it in Settings.
+            </div>
+          )}
+          {data.run_freshness.state === "stale" && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+            >
+              <span aria-hidden>▲</span> <strong>No collection has succeeded for {data.run_freshness.stale_days} days or more.</strong>{" "}
+              Last success: {fmtWhen(data.run_freshness.last_success_at)}. See Run history.
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <KpiCard
               label="Microsoft 365"
               value={s.microsoft_365 ? "Connected" : "Not set"}
@@ -127,6 +151,19 @@ export default function AdminOverviewPage() {
               label="Failed runs, last 7 days"
               value={data.failures_last_7_days}
               hint={data.failures_last_7_days ? "See Run history" : "None"}
+            />
+            <KpiCard
+              label="X-Ray app credential"
+              value={
+                { ok: "● Valid", expiring: "▲ Expiring", expired: "○ Expired", unknown: "Unknown", not_collected: "Not collected" }[
+                  data.own_credential.state
+                ]
+              }
+              hint={
+                data.own_credential.expires_at
+                  ? `Ends ${fmtWhen(data.own_credential.expires_at)}`
+                  : "Run Applications to read it"
+              }
             />
             <KpiCard
               label="Version"
