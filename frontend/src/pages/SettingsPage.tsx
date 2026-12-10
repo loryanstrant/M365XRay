@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type FormEvent, type Re
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types";
+import { useShowUnbuilt } from "../hooks/useShowUnbuilt";
 import BookingsNamingCard from "../components/BookingsNamingCard";
 import BrandingCard from "../components/BrandingCard";
 import DemoDataCard from "../components/DemoDataCard";
@@ -540,9 +541,36 @@ export default function SettingsPage() {
       <Panel id="appearance" description={TABS[3].description}>
         <BrandingCard />
         <DemoDataCard />
+        <MenuPreferencesCard />
       </Panel>
     </div>
     </ActiveTab.Provider>
+  );
+}
+
+/** A per-browser menu preference: show the roadmap pages that are not built yet. */
+function MenuPreferencesCard() {
+  const [showUnbuilt, setShowUnbuilt] = useShowUnbuilt();
+  return (
+    <div className="card self-start p-6" id="menu-preferences">
+      <h2 className="text-lg font-semibold">Menu</h2>
+      <label className="mt-3 flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
+        <input
+          type="checkbox"
+          role="switch"
+          className="mt-0.5 h-4 w-4"
+          checked={showUnbuilt}
+          onChange={(e) => setShowUnbuilt(e.target.checked)}
+        />
+        <span>
+          Show pages that aren&apos;t built yet
+          <span className="block text-xs text-slate-400 dark:text-slate-500">
+            They show greyed out in the menu with a &ldquo;Not built yet&rdquo; label and can&apos;t be opened. This is
+            remembered in this browser only. Currently: {showUnbuilt ? "◆ shown" : "◇ hidden"}.
+          </span>
+        </span>
+      </label>
+    </div>
   );
 }
 

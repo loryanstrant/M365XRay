@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import type { ListsResponse, SiteListRow } from "../api/sharepoint";
 import ChartCard from "../components/ChartCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -55,6 +54,7 @@ export default function SharePointListsPage() {
   const concern = useConcernParam();
   const [data, setData] = useState<ListsResponse | null>(null);
   const summary = data?.summary;
+  const noLists = !!data && !!summary && summary.lists === 0 && !concern;
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -70,17 +70,15 @@ export default function SharePointListsPage() {
       </div>
 
       <ConcernFilterBanner />
-      <LastRunWarning freshness={data?.freshness} what="SharePoint lists" />
+      {!noLists && <LastRunWarning freshness={data?.freshness} what="SharePoint lists" />}
 
-      {data && summary && summary.lists === 0 && !concern && !data.freshness.last_run_status && (
-        <EmptyState title="No SharePoint lists collected yet">
-          This page fills in once the SharePoint sites and lists collectors have run. An administrator can run them from{" "}
-          <Link to="/run-history" className="font-semibold underline">
-            Run history
-          </Link>
-          .
-        </EmptyState>
-      )}
+      <CollectorNoData
+        collectorId="sharepoint.lists"
+        collectorTitle="SharePoint lists"
+        freshness={data?.freshness}
+        empty={noLists}
+        what="SharePoint lists"
+      />
 
       {summary && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">

@@ -2,6 +2,17 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Hide pages that aren't built yet; explain empty pages
+
+Decision: menu entries with `ready: false` (SharePoint & OneDrive, Power Platform, Power BI, Activity, My
+footprint, My team) are hidden by default. Settings, Appearance and demo, has a per-browser "Show pages that
+aren't built yet" switch (localStorage `mxr_nav_show_unbuilt`; there is no server-side store for UI
+preferences) that shows them greyed out, not clickable, with a "Not built yet" label. Their routes stay and
+render a "Not built yet" page. Built inventory pages whose collector has no data use one component,
+`CollectorNoData`, fed by the `freshness` block every inventory API already returns: not run yet, not set up,
+skipped (with the skip reason), failed, or found nothing, with `Run <collector>` for admins (POST /admin/runs).
+Lesson: A menu entry or empty table should say why it is empty; never present a stub as a working page.
+
 ## 2026-12-10 — OneDrive accounts keyed on Site Id (live fix)
 
 Decision: the OneDrive usage report returned 80 rows with `Site URL` blank in every one (Microsoft blanks site
