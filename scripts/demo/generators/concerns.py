@@ -87,6 +87,11 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
                  if i.get("distribution_method") == "sideloaded"
                  and i["teams_app_id"] not in {a["id"] for a in _rows(ctx, "teams_apps")}],
                 _current(_rows(ctx, "team_permission_grants"))), {}),
+        # X-Ray's own app and its own runs (issue #132) have no demo rows: demo data never
+        # carries the configured client ID or real run failures, so these checks find nothing.
+        "own_app": ([], {}),
+        "runs_collectors": ([], {}),
+        "runs_overall": ([], {}),
     }
     out: list[tuple[C.Check, C.Finding]] = []
     for check in C.CHECKS:

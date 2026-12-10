@@ -363,12 +363,18 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "group_activity": GroupActivity,
         "calendar_sharing": CalendarPermission,
         "own_app": Application,
+        "runs_collectors": CollectorRun,
+        "runs_overall": CollectorRun,
     }[source]
     if model is GroupActivity:
         # Rows that are all "unknown" mean the sources weren't collected, not that nothing is stale.
         return await session.scalar(select(func.count()).select_from(
             select(GroupActivity.group_id).where(GroupActivity.activity_state != "unknown")
             .limit(1).subquery())) > 0
+    if model is CollectorRun:
+        # X-Ray's own runs: collected once any collector has finished a run.
+        return await session.scalar(select(func.count()).select_from(
+            select(CollectorRun.id).where(CollectorRun.status.in_(_FINISHED)).limit(1).subquery())) > 0
     return await session.scalar(select(func.count()).select_from(
         select(model).where(model.deleted_at.is_(None)).limit(1).subquery())) > 0
 
@@ -384,7 +390,9 @@ async def collected(session: AsyncSession) -> dict[str, bool]:
     has_rows: dict[str, bool] = {}
     out: dict[str, bool] = {}
     for check in C.CHECKS:
-        if all(c in done for c in check.collectors):
+        # A check with no collectors (X-Ray's own runs) is collected once its source has rows,
+        # never vacuously: on an empty database nothing has been collected.
+        if check.collectors and all(c in done for c in check.collectors):
             out[check.id] = True
             continue
         if check.source not in has_rows:
