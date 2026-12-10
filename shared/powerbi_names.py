@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 #: A trailing " (1)", " - Copy", " - Copy (2)", " Copy" or " (Copy)", case-insensitive.
-_COPY_SUFFIX = re.compile(r"(?:\s*-\s*copy(?:\s*\(\d+\))?|\s+copy(?:\s*\(\d+\))?|\s*\(copy\)|\s*\(\d+\))\s*$",
+_COPY_SUFFIX = re.compile(r"(?:\s*-\s*copy(?:\s*\(\d+\))?|\s+copy(?:\s*\(\d+\))?|\s*\(copy\)|\s*\(\d{1,3}\))\s*$",
                           re.IGNORECASE)
 
 

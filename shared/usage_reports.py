@@ -279,8 +279,8 @@ FORMS_SPEC = ReportSpec(
     "usage.forms", "Forms activity (beta)", "getFormsUserActivityUserDetail", UPN, beta=True,
     name_header="Display Name",
     columns=(
-        Col("forms_created", "Forms Created Count", INT, ("Created Forms Count", "Forms Created")),
-        Col("forms_responded", "Forms Responded Count", INT, ("Responded Forms Count", "Forms Responded")),
+        Col("forms_created", "Forms Created Count", INT, ("Created Forms Count", "Forms Created", "Created Forms")),
+        Col("forms_responded", "Forms Responded Count", INT, ("Responded Forms Count", "Forms Responded", "Responded Forms")),
         Col("responses_received", "Responses Received Count", INT, ("Responses Received",)),
     ),
     description="Forms created and answered per user (beta Graph endpoint only).",

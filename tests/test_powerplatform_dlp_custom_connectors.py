@@ -146,8 +146,16 @@ async def test_refusals_and_not_found_skip_with_a_reason():
     assert runs["powerplatform.custom_connectors"].status == "skipped"
 
 
+async def _config_only() -> None:
+    """Just the role groups: these tests count their own rows, so no demo data."""
+    from shared.models import AppConfig
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=pbi.ORG_GROUP, admin_group_id="admin-group"))
+        await s.commit()
+
+
 async def _seed_rows() -> None:
-    await pbi._demo()
+    await _config_only()
     async with SessionLocal() as s:
         s.add(User(id=U1, display_name="Ada Maker", user_principal_name="ada@contoso.com"))
         s.add_all([

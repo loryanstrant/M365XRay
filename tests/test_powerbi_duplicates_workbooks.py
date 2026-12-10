@@ -103,8 +103,16 @@ async def _seed_tiny() -> None:
         await s.commit()
 
 
+async def _config_only() -> None:
+    """Just the role groups: these tests count their own rows, so no demo data."""
+    from shared.models import AppConfig
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=pbi.ORG_GROUP, admin_group_id="admin-group"))
+        await s.commit()
+
+
 async def test_routes_duplicates_workspace_360_and_content_explorer(client):
-    await _demo()
+    await _config_only()
     await _seed_tiny()
     h, admin = _as("adoption-oid"), _as("admin-oid")
     base = "/inventory/powerbi"
