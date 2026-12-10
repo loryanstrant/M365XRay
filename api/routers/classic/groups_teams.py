@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import or_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.db import get_session
@@ -162,7 +162,7 @@ async def group_surfaces(group_id: str, session: AsyncSession = Depends(get_sess
 async def team_storage(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """Storage of each team's site (standard channels) and of private and shared channel sites."""
     team_rows = (await session.execute(
-        select(Team.id, Team.display_name, GroupDetail.site_web_url, SiteUsage.storage_used_bytes,
+        select(Team.id, Team.display_name, func.coalesce(Site.web_url, GroupDetail.site_web_url), SiteUsage.storage_used_bytes,
                SiteUsage.file_count)
         .join(GroupDetail, (GroupDetail.group_id == Team.id) & GroupDetail.deleted_at.is_(None), isouter=True)
         .outerjoin(Site, Site.id == GroupDetail.site_id)
@@ -174,7 +174,9 @@ async def team_storage(session: AsyncSession = Depends(get_session)) -> dict[str
                Channel.files_site_url, Channel.files_web_url, SiteUsage.storage_used_bytes,
                SiteUsage.file_count)
         .join(Team, Team.id == Channel.team_id)
-        .outerjoin(Site, Site.id == Channel.files_site_id)
+        # Graph rarely returns the channel folder's site ID app-only, so fall back to the site URL.
+        .outerjoin(Site, or_(Site.id == Channel.files_site_id,
+                             func.lower(Site.web_url) == func.lower(func.rtrim(Channel.files_site_url, "/"))))
         .outerjoin(SiteUsage, SiteUsage.site_id == Site.site_collection_id)
         .where(Channel.deleted_at.is_(None), Team.deleted_at.is_(None), Channel.is_incoming.is_(False),
                Channel.membership_type.in_(("private", "shared")))
