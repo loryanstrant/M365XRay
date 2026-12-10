@@ -7,9 +7,9 @@ state (#39) reads it with the other activity sources. See
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, Integer, Text, false
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Integer, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.db import Base
@@ -46,3 +46,9 @@ class GroupReportActivity(ObjectMixin, Base):
     engage_posted_count: Mapped[int | None] = mapped_column(Integer)
     engage_read_count: Mapped[int | None] = mapped_column(Integer)
     engage_liked_count: Mapped[int | None] = mapped_column(Integer)
+    # The newest conversation delivered to the group mailbox (issue #156): an optional,
+    # capped per-group call (``/groups/{id}/conversations``), so only some groups have it.
+    # ``last_delivered_checked_at`` says when the call was last made; the date stays empty
+    # when the group has no conversations.
+    last_delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_delivered_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

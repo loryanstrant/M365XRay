@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
@@ -107,7 +107,14 @@ async def freshness(session: AsyncSession) -> dict[str, Any]:
     }
 
 
-async def _summary(session: AsyncSession) -> dict[str, int]:
+#: Tasks-per-plan histogram bins (issue #155): label, inclusive lower and upper bound.
+TASK_BINS: tuple[tuple[str, int, int | None], ...] = (
+    ("0", 0, 0), ("1 to 10", 1, 10), ("11 to 100", 11, 100), ("101 to 200", 101, 200),
+    ("Over 200", 201, None),
+)
+
+
+async def _summary(session: AsyncSession) -> dict[str, Any]:
     row = (await session.execute(
         select(
             func.count(), func.count(func.distinct(PlannerPlan.group_id)),
@@ -119,8 +126,25 @@ async def _summary(session: AsyncSession) -> dict[str, int]:
     empty = await session.scalar(
         select(func.count()).where(PlannerPlan.deleted_at.is_(None), PlannerPlan.task_count == 0)
     )
-    return {"plans": row[0], "groups": row[1], "tasks": int(row[2]), "open_tasks": int(row[3]),
-            "buckets": int(row[4]), "empty_plans": empty or 0}
+    tc = PlannerPlan.task_count
+
+    def in_bin(lo: int, hi: int | None) -> Any:
+        cond = tc >= lo if hi is None else (tc >= lo) & (tc <= hi)
+        return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+
+    bins = (await session.execute(
+        select(*(in_bin(lo, hi) for _, lo, hi in TASK_BINS),
+               func.coalesce(func.sum(case((tc.is_(None), 1), else_=0)), 0))
+        .where(PlannerPlan.deleted_at.is_(None))
+    )).one()
+    histogram = [{"label": label, "count": int(n)} for (label, _, _), n in zip(TASK_BINS, bins)]
+    if int(bins[-1]):
+        histogram.append({"label": "Not read", "count": int(bins[-1])})
+    plans, groups = int(row[0]), int(row[1])
+    return {"plans": plans, "groups": groups, "tasks": int(row[2]), "open_tasks": int(row[3]),
+            "buckets": int(row[4]), "empty_plans": empty or 0,
+            "plans_per_group": round(plans / groups, 1) if groups else None,
+            "tasks_per_plan": histogram}
 
 
 @router.get("")

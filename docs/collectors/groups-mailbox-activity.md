@@ -8,13 +8,13 @@ report for the last 180 days. It is one input to the group activity state (see
 
 | | |
 |---|---|
-| Endpoints | `GET /v1.0/reports/getOffice365GroupsActivityDetail(period='D180')` (answers `302` with a short-lived download URL for a CSV); `GET /v1.0/admin/reportSettings` |
+| Endpoints | `GET /v1.0/reports/getOffice365GroupsActivityDetail(period='D180')` (answers `302` with a short-lived download URL for a CSV); `GET /v1.0/admin/reportSettings`; optional: `GET /v1.0/groups/{id}/conversations?$orderby=lastDeliveredDateTime desc&$top=1&$select=id,lastDeliveredDateTime` through `$batch` |
 | Version | v1.0 |
-| Application permissions | **`Reports.Read.All`** and **`ReportSettings.Read.All`**. The start gate requires both, although the code tolerates a failed `reportSettings` read (concealment is then detected from the names) |
+| Application permissions | **`Reports.Read.All`** and **`ReportSettings.Read.All`**. The start gate requires both, although the code tolerates a failed `reportSettings` read (concealment is then detected from the names). **`Group.Read.All`** is optional: without it the newest-conversation step is skipped and the run detail says so |
 | Licence | None |
 | Depends on | `entra.groups` |
 | Default schedule | Weekly |
-| Tables | `group_report_activity` (key `group_id`) |
+| Tables | `group_report_activity` (key `group_id`; `last_delivered_at` and `last_delivered_checked_at` from migration 0049) |
 | Change log | None (`group_report_activity` declares no object type) |
 
 Checked against Microsoft Learn on 9 December 2026, and the report columns against a live tenant
@@ -30,6 +30,25 @@ Checked against Microsoft Learn on 9 December 2026, and the report columns again
    a `ReportError`, which ends the run **failed**.
 4. `resolve_rows` joins the rows to current `groups` (below). Resolved rows are upserted in chunks
    of 2,000 (`_CHUNK`).
+5. Optional, only when `Group.Read.All` is granted (issue #156): `collect_last_delivered` reads each
+   candidate group's newest delivered conversation (below). It never fails the run.
+
+## Newest delivered conversation (optional)
+
+The report has one date across mail, files and Viva Engage, so there is no exact "most recent
+conversation" date. For **Microsoft 365 groups whose mailbox the report shows as active**
+(`mailbox_active`), the collector asks `conversations` for `lastDeliveredDateTime`, newest first with
+`$top=1`, through `$batch` (20 per call). Application permission `Group.Read.All`.
+
+* **Ordering not supported.** A `400`, `405` or `501` for the ordered call falls back to the first page
+  of conversations (`$select=id,lastDeliveredDateTime`) and takes the newest date in it. The run detail
+  records `ordered_supported`. (The ordered call has not been checked against a live tenant.)
+* **Capped.** At most `MAX_CONVERSATION_GROUPS` (500) groups per run, the longest-unchecked first; a
+  group is read again only after `CONVERSATION_REFRESH_DAYS` (6) days. `last_delivered_checked_at` says
+  when; `last_delivered_at` stays `NULL` for a group with no conversations.
+* **Refused.** If every call of the first chunk is refused (`403`) the step stops for the run. A missing
+  `Group.Read.All` skips it. Both are noted in `detail.last_delivered`, and the run still succeeds.
+* **Used.** The date, when present, is the group mailbox surface's exact date (see below).
 
 ## Columns
 
@@ -95,4 +114,4 @@ Run it on its own: `python -m worker.run groups.mailbox_activity`.
 
 ## Used by group activity
 
-The group mailbox and calendar surface of group activity (issue #145). The report's `last_activity_date` is one date across mail, files and Viva Engage, so it is credited to the mailbox only when mail is the only active workload (`mailbox_active` and neither `sharepoint_active` nor `engage_active`). Otherwise the mailbox shows "active, date unknown" and the date still counts for the group state as the unattributed `report` source. See [Group activity](../calculations.md#group-activity).
+The group mailbox and calendar surface of group activity (issue #145). The report's `last_activity_date` is one date across mail, files and Viva Engage, so it is credited to the mailbox only when mail is the only active workload (`mailbox_active` and neither `sharepoint_active` nor `engage_active`). Where the newest delivered conversation was read (above), that exact date is used for the mailbox instead, whatever else is active. Otherwise the mailbox shows "active, date unknown" and the date still counts for the group state as the unattributed `report` source. See [Group activity](../calculations.md#group-activity).

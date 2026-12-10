@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import { useAuth } from "./auth/AuthContext";
 import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
+import AboutDataPage from "./pages/AboutDataPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
@@ -81,6 +82,7 @@ export default function App() {
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
         <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/about/data" element={<AboutDataPage />} />
         <Route path="/concerns" element={admin(<ConcernsPage />)} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />

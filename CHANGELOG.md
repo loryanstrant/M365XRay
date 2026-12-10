@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Groups, Bookings, Devices, Guests and Planner additions (#153, #154, #155, #160, #161, #163): Bookings charts (most used calendars, calendars by activity); Groups filters for hidden from address lists, hidden from Outlook, has a description, has shared channels and contains guests; devices per person, median days since guest sign-in, plans per group and a tasks-per-plan histogram; a link from each device to the Entra admin centre; the About the data page (Help) recording what is not collected and why; the distinct-person rule for "Users in external shared channels" as pure functions.
+- Group mailbox: optional newest delivered conversation per group (#156, migration 0049): `groups.mailbox_activity` can read each active Microsoft 365 group's newest `lastDeliveredDateTime` (`Group.Read.All`, capped at 500 groups per run) and uses it as the exact date of the group mailbox surface.
+
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

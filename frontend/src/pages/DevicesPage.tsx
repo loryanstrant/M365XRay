@@ -50,6 +50,11 @@ const OS_LABEL: Record<string, string> = { MacMDM: "macOS" };
 
 export const osLabel = (os: string | null) => (os ? OS_LABEL[os] ?? os : "Unknown");
 export const trustLabel = (t: string | null) => (t ? TRUST[t] ?? t : "Unknown");
+/** The device's page in the Microsoft Entra admin centre (issue #160). */
+export const entraDeviceUrl = (d: { id: string; device_id: string | null }) =>
+  `https://entra.microsoft.com/#view/Microsoft_AAD_Devices/DeviceDetailsMenuBlade/~/Properties/objectId/${encodeURIComponent(d.id)}${
+    d.device_id ? `/deviceId/${encodeURIComponent(d.device_id)}` : ""
+  }`;
 const pct = (n: number, total: number) => (total ? `${Math.round((100 * n) / total)}%` : "—");
 
 export function StateBadge({ state }: { state: DeviceState }) {
@@ -360,7 +365,17 @@ export default function DevicesPage() {
             </EmptyState>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <KpiCard
+              label="Devices per person"
+              value={summary.devices_per_person === null ? "—" : summary.devices_per_person.toLocaleString()}
+              hint={
+                summary.devices_per_person === null
+                  ? "No device owners recorded"
+                  : `${summary.devices_with_people.toLocaleString()} devices · ${summary.people_with_devices.toLocaleString()} people`
+              }
+              info="Distinct devices that have a person as registered owner or registered user, divided by the number of those people. Devices without an owner aren't counted."
+            />
             <KpiCard
               label="Devices"
               value={total.toLocaleString()}
@@ -533,7 +548,17 @@ export default function DevicesPage() {
                   {list?.items.map((d: DeviceRow) => (
                     <tr key={d.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">{d.display_name || "—"}</div>
+                        <a
+                          href={entraDeviceUrl(d)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Open in the Microsoft Entra admin centre"
+                          className="font-medium text-brand-700 hover:underline dark:text-brand-300"
+                        >
+                          {d.display_name || "—"}
+                          <span aria-hidden> ↗</span>
+                          <span className="sr-only"> (opens the Microsoft Entra admin centre)</span>
+                        </a>
                         <div className="text-xs text-slate-400 dark:text-slate-500">
                           {[d.manufacturer, d.model].filter(Boolean).join(" ") || "—"}
                           {d.account_enabled === false && " · disabled"}

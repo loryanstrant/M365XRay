@@ -26,6 +26,7 @@ from shared.group_activity_models import GroupReportActivity
 from shared.group_activity_report import activity_payload
 from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group, GroupOwner
+from shared.team_models import Team
 from shared.models import CollectorRun, CollectorState
 
 COLLECTOR_ID = "entra.groups"
@@ -191,6 +192,10 @@ async def list_groups(
     visibility: str | None = Query(None, max_length=40),
     no_owners: bool = False,
     has_guests: bool = False,
+    hidden_address_list: bool | None = None,
+    hidden_outlook: bool | None = None,
+    has_description: bool | None = None,
+    has_shared_channels: bool | None = None,
     activity_state: Literal["active", "dormant", "inactive", "stale", "unknown"] | None = None,
     concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
@@ -217,6 +222,19 @@ async def list_groups(
         conds.append(_no_owners())
     if has_guests:
         conds.append(Group.guest_count > 0)
+    # Issue #154. Settings come from groups.details; a group without a row is "not
+    # collected", so it matches neither Yes nor No.
+    for col, value in ((GroupDetail.hide_from_address_lists, hidden_address_list),
+                       (GroupDetail.hide_from_outlook_clients, hidden_outlook)):
+        if value is not None:
+            conds.append(Group.id.in_(select(GroupDetail.group_id).where(
+                GroupDetail.deleted_at.is_(None), col.is_(value))))
+    if has_description is not None:
+        has = and_(Group.description.is_not(None), func.trim(Group.description) != "")
+        conds.append(has if has_description else ~has)
+    if has_shared_channels is not None:
+        shared = select(Team.id).where(Team.deleted_at.is_(None), Team.shared_channel_count > 0)
+        conds.append(Group.id.in_(shared) if has_shared_channels else Group.id.not_in(shared))
     if concern:
         conds.append(Group.id.in_(concern_ids(concern)))
     if activity_state:  # issue #39

@@ -65,6 +65,16 @@ SortKey = Literal[
 ActivityState = Literal["never_signed_in", "active", "inactive", "stale", "unknown"]
 
 
+def median_days(days: list[int]) -> float | None:
+    """Median of whole day counts (one decimal), or None when there are none."""
+    if not days:
+        return None
+    ordered = sorted(days)
+    mid = len(ordered) // 2
+    value = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+    return round(float(value), 1)
+
+
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
@@ -293,8 +303,17 @@ async def guest_summary(session: AsyncSession = Depends(get_session)) -> dict[st
     rest = by_domain[TOP_DOMAINS:]
     chart = [*top, *([{"domain": None, "other": len(rest), "count": sum(r["count"] for r in rest)}]
                      if rest else [])]
+    # Issue #155: median days since the last successful sign-in, among guests who have one.
+    signed_in = (await session.scalars(
+        _base(select(User.last_successful_sign_in_date_time))
+        .where(User.last_successful_sign_in_date_time.is_not(None))
+    )).all()
+    now = datetime.now(timezone.utc)
+    days = [max(0, (now - (d if d.tzinfo else d.replace(tzinfo=timezone.utc))).days) for d in signed_in]
     return {
         "totals": {**totals, "domains": len([d for d in by_domain if d["domain"]])},
+        "median_days_since_sign_in": median_days(days),
+        "guests_with_sign_in": len(days),
         "activity": activity,
         "by_domain": chart,
         "domains": by_domain[:500],

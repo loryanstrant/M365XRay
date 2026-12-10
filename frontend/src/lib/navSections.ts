@@ -162,7 +162,10 @@ export const NAV: NavSection[] = [
   {
     id: "help",
     label: "Help",
-    items: [{ label: "About", to: "/about" }],
+    items: [
+      { label: "About", to: "/about" },
+      { label: "About the data", to: "/about/data" },
+    ],
   },
 ];
 

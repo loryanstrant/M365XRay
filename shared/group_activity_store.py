@@ -132,8 +132,10 @@ async def rebuild(
                 rep.last_activity_date if rep else None, report_row=rep is not None,
                 mailbox_active=bool(rep and rep.mailbox_active),
                 sharepoint_active=bool(rep and rep.sharepoint_active),
-                engage_active=bool(rep and rep.engage_active))
+                engage_active=bool(rep and rep.engage_active),
+                last_delivered=rep.last_delivered_at if rep else None)
             facts = {
+                "mailbox_last_delivered": bool(rep and rep.last_delivered_at),
                 "collected": sources, "is_team": bool(is_team) or gid in teams,
                 "teams_row": gid in teams_usage, "has_site": bool(site_ids.get(gid)),
                 "files_row": files_rows,

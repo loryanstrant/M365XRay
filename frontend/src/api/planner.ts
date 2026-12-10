@@ -22,6 +22,10 @@ export interface PlannerSummary {
   open_tasks: number;
   buckets: number;
   empty_plans: number;
+  /** plans / groups with plans, one decimal; null when there are no plans. */
+  plans_per_group: number | null;
+  /** Plans by number of tasks: 0, 1 to 10, 11 to 100, 101 to 200, over 200 (and "Not read" when present). */
+  tasks_per_plan: { label: string; count: number }[];
 }
 
 export type PlannerSortKey =

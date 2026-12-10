@@ -1,0 +1,92 @@
+{
+  "updated": "2026-12-11",
+  "intro": "M365 X-Ray is a read-only inventory. These are things you might expect it to hold that it deliberately does not, and why. Each is a decision recorded in the project's DECISIONS file, so nothing here is a bug.",
+  "kinds": {
+    "unavailable": "Not available to Microsoft Graph",
+    "design": "Left out on purpose",
+    "elsewhere": "Covered by another tool"
+  },
+  "items": [
+    {
+      "id": "onenote",
+      "title": "OneNote notebooks (groups and people)",
+      "area": "Groups, Users",
+      "kind": "unavailable",
+      "what": "Which OneNote notebooks a group or a person has, and when they were used.",
+      "why": "Microsoft removed app-only access to the OneNote API from 31 March 2025. Reading a notebook now needs a signed-in person who can open it, so nothing can be collected for the whole tenant. The groups activity report has no OneNote column either. Group activity is therefore judged on mail, SharePoint files and lists, Teams, Planner and Viva Engage only.",
+      "revisit": "Only if Microsoft restores app-only access."
+    },
+    {
+      "id": "copilot-usage",
+      "title": "Copilot usage",
+      "area": "Usage",
+      "kind": "elsewhere",
+      "what": "Which people use Copilot, in which app, and when they last did.",
+      "why": "Copilot usage is out of scope for M365 X-Ray. The sibling usage reporting tool in the same suite reports it, including the last use per Copilot app, which people can be filtered by their organisation attributes (country, company, department, office and job title). X-Ray does show who holds a Copilot licence."
+    },
+    {
+      "id": "per-user-usage-history",
+      "title": "Per-person usage history",
+      "area": "Usage",
+      "kind": "design",
+      "what": "A person's usage figures for each past report date, to chart their own trend.",
+      "why": "Each usage report is read as a single current snapshot per person. Only the tenant totals for each report date are kept over time, so trends show the organisation, not an individual. Keeping every person's figures for every report date would grow without limit on a large tenant and would turn an adoption tool into a monitoring one."
+    },
+    {
+      "id": "forms",
+      "title": "Microsoft Forms usage per person",
+      "area": "Usage",
+      "kind": "unavailable",
+      "what": "How many forms or responses each person has.",
+      "why": "The Forms activity report is not on the stable version of Microsoft Graph (it answers with an error), so X-Ray does not read it. It will be added if Microsoft publishes it."
+    },
+    {
+      "id": "flow-runs",
+      "title": "Power Automate flow run history",
+      "area": "Power Platform",
+      "kind": "design",
+      "what": "Each time a flow ran, whether it succeeded, and how long it took.",
+      "why": "X-Ray inventories flows (who owns them, their state and the connectors they use), not their runs. Run history is large, changes every minute and belongs in the Power Platform admin tools, which can alert on failures. The inventory answers who owns what, which is the question X-Ray exists for."
+    },
+    {
+      "id": "published-calendars",
+      "title": "Published calendars",
+      "area": "Calendars",
+      "kind": "unavailable",
+      "what": "Calendars published to the web as an ICS or HTML link.",
+      "why": "Microsoft Graph does not return whether a calendar is published, or its link; that is an Exchange Online setting. Calendar sharing with named people and domains, including external ones, is collected."
+    },
+    {
+      "id": "chat-messages",
+      "title": "Chat and channel message content",
+      "area": "Teams",
+      "kind": "design",
+      "what": "What people say in Teams chats and channels, and message counts per group.",
+      "why": "X-Ray never reads content. Teams activity comes from the Teams usage report, so a team that only chats can look quiet in group activity. The page says so."
+    },
+    {
+      "id": "premium-plans",
+      "title": "Premium Planner plans",
+      "area": "Planner",
+      "kind": "unavailable",
+      "what": "Plans created in Project for the web.",
+      "why": "Premium plans and their tasks are not available to the Planner part of Microsoft Graph, so only basic plans owned by Microsoft 365 groups are listed."
+    },
+    {
+      "id": "bookings-creator",
+      "title": "Who created a Bookings calendar",
+      "area": "Bookings",
+      "kind": "unavailable",
+      "what": "The person who created each Bookings calendar.",
+      "why": "Microsoft Graph does not return a creator. The page shows the administrators instead. Appointments are read over a 365-day window, so \"none in the window\" is shown instead of \"never\"."
+    },
+    {
+      "id": "group-last-conversation",
+      "title": "Exact last conversation date for every group mailbox",
+      "area": "Group activity",
+      "kind": "design",
+      "what": "The date of the newest conversation delivered to each group's mailbox.",
+      "why": "The groups activity report gives one \"last activity\" date across mail, files and Viva Engage, so for most groups the mailbox shows as active without a separate date. An exact date needs one call per group, so it is an optional, capped step for groups whose mail is active and needs a permission to read group conversations."
+    }
+  ]
+}

@@ -88,7 +88,7 @@ Each surface keeps its own last-activity date, so the Group / Team 360 page can 
 | `teams_usage` | Teams | `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) | `usage_report_rows`, report `usage.teams_team` ([page](collectors/usage-teams-team.md)) |
 | `files` | SharePoint site files and pages | `last_activity_date` of the group's site in the site usage report (newest if several) | `sites.group_id` joined to `site_usage` (`sharepoint.sites`, [page](collectors/sharepoint-sites.md)) |
 | `lists` | SharePoint lists | Newest `last_item_modified_at` across the group's site's lists. Libraries, hidden and system lists are excluded (libraries are files, already in the site report) | `site_lists` (`sharepoint.lists`, [page](collectors/sharepoint-lists.md)) |
-| `mailbox` | Group mailbox and calendar | The groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
+| `mailbox` | Group mailbox and calendar | The newest delivered conversation (`last_delivered_at`, the optional per-group call, [page](collectors/groups-mailbox-activity.md)) when it was read; otherwise the groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
 | `planner` | Planner | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
 | `engage` | Viva Engage | `Last Activity Date` of the community report row, for a community connected to Microsoft 365: matched on the group ID where the report resolved one, else on the lower-cased name with `office365_connected` true. Empty on many tenants: the surface shows "No data" | `usage_report_rows`, report `usage.engage_community` ([page](collectors/usage-engage-community.md)) |
 | `report` | (unattributed) | `last_activity_date` of the groups activity report, the latest of mail, files and Viva Engage; kept as a source so a mailbox-or-files day still counts when the surface cannot be told | `group_report_activity` |
@@ -646,3 +646,14 @@ Rules of the loop:
 * **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
   (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).
+
+## Small KPIs and chart bins (issue #155)
+
+| Figure | Rule | Where |
+|---|---|---|
+| Devices per person | Distinct devices with a person (`principal_type = user`) as registered owner or user, divided by the distinct people; one decimal; devices without an owner are not counted; `None` when nobody owns a device | `api/routers/devices.py` |
+| Median days since sign-in (Guests) | Median of whole days since `last_successful_sign_in_date_time`, among guests who have one (never signed in is left out); the mean of the two middle values when even; one decimal | `api/routers/guests.py` (`median_days`) |
+| Plans per group | Plans divided by groups that own at least one plan; one decimal | `api/routers/planner.py` |
+| Plans by number of tasks | Bins 0, 1 to 10, 11 to 100, 101 to 200, over 200 (inclusive upper bounds); plans whose tasks were not counted are a separate "Not read" bin | `api/routers/planner.py` (`TASK_BINS`) |
+| Bookings activity bands | Active (last appointment within 30 days), Quiet (within 90), Dormant (longer), None in the window, Not read; the same bands as the table's Activity column | `frontend/src/pages/BookingsPage.tsx` |
+| Users in external shared channels | One finding per distinct person with an outbound profile in another tenant; evidence is the number of tenants (pure functions in `shared/concerns_external_users.py`; not yet registered as a check) | `shared/concerns_external_users.py` |

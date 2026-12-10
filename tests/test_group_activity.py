@@ -138,6 +138,18 @@ def test_mailbox_gets_the_report_date_only_when_it_is_the_one_active_workload():
     assert mailbox_attributed(d, **{**ok, "report_row": False}) is None
 
 
+def test_an_exact_last_delivered_date_wins_for_the_mailbox_surface():
+    """Issue #156: the newest delivered conversation is credited even when files are active too."""
+    shared = dict(report_row=True, mailbox_active=True, sharepoint_active=True, engage_active=True)
+    exact = datetime(2026, 12, 3, 9, tzinfo=timezone.utc)
+    assert mailbox_attributed(date(2026, 12, 6), last_delivered=exact, **shared) == exact
+    assert mailbox_attributed(date(2026, 12, 6), last_delivered=None, **shared) is None
+    rows = {x["id"]: x for x in surface_rows(
+        {"collected": {"report": True}, "report_row": True, "mailbox_active": True,
+         "mailbox_last_delivered": True}, {"mailbox": exact})}
+    assert rows["mailbox"]["status"] == "dated" and "conversation" in rows["mailbox"]["detail"]
+
+
 def test_row_carries_every_surface_date_and_the_table():
     row = group_activity_row(
         {"id": "g", "created_date_time": ago(900)}, teams_usage_activity=ago(7), files_activity=ago(8),

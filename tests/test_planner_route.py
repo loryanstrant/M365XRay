@@ -64,6 +64,7 @@ async def test_empty_before_collection(client):
     await _config()
     body = (await client.get(URL, headers=ADOPTION)).json()
     assert body["items"] == [] and body["total"] == 0 and body["summary"]["plans"] == 0
+    assert body["summary"]["plans_per_group"] is None
 
 
 async def test_lists_demo_plans_a_to_z_with_summary(client):
@@ -76,6 +77,13 @@ async def test_lists_demo_plans_a_to_z_with_summary(client):
     assert body["summary"]["plans"] == body["total"]
     assert body["summary"]["tasks"] == sum(i["task_count"] for i in items)
     assert all(i["group_name"] for i in items)
+    # Issue #155: plans per group and the tasks-per-plan histogram.
+    sm = body["summary"]
+    assert sm["plans_per_group"] == round(sm["plans"] / sm["groups"], 1)
+    bins = {b["label"]: b["count"] for b in sm["tasks_per_plan"]}
+    assert list(bins)[:5] == ["0", "1 to 10", "11 to 100", "101 to 200", "Over 200"]
+    assert sum(bins.values()) == sm["plans"]
+    assert bins["0"] == sm["empty_plans"]
 
 
 async def test_sorts_filters_and_pages(client):

@@ -2,6 +2,30 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Groups, Bookings, Devices, Guests and Planner additions; what is not collected, in the product (#153-#156, #160, #161, #163)
+
+- **About the data (#161).** A page under Help (`/about/data`) lists what X-Ray deliberately does not collect and
+  why, rendered from `frontend/src/data/notCollected.json` (one entry per decision; adding an entry is how a new
+  loss is recorded). It covers OneNote (Microsoft removed app-only access), Copilot usage (the sibling usage
+  reporting tool covers it, including per-app last use filtered by country, company, department, office and job
+  title), per-person usage history, Forms, flow run history, published calendars, message content, premium
+  Planner plans, the Bookings creator and the exact group mailbox date. About links to it.
+- **Per-person usage history is not kept.** Each usage report is read as one current snapshot per person
+  (`usage_report_rows`); only tenant totals per report date are appended (`usage_report_totals`). Trends therefore
+  show the organisation, never one individual, and storage does not grow with people times report dates.
+  *Lesson: keep the head of a distribution over time and only the latest row of the long tail.*
+- **Newest group conversation (#156, migration 0049) is optional and capped.** `groups.mailbox_activity` may, with
+  `Group.Read.All`, read `conversations?$orderby=lastDeliveredDateTime desc&$top=1` through `$batch` for Microsoft 365
+  groups whose mailbox the report shows as active: at most 500 groups per run, each read again after 6 days. A 400,
+  405 or 501 falls back to the first page and takes the newest date. The date is the exact mailbox surface date.
+  It has not been run against a live tenant: see `docs/plan/open-questions.md`.
+- **Distinct people in external shared channels (#163).** The planned concern counts one finding per person with an
+  outbound profile, with the number of partner tenants as evidence; the pure functions are in
+  `shared/concerns_external_users.py` and the check is registered with the Concerns work.
+- **Small figures (#155).** Devices per person divides distinct devices with a person owner or user by those people;
+  the Guests median counts only guests who have signed in; Planner shows plans per group and a tasks-per-plan
+  histogram (0, 1 to 10, 11 to 100, 101 to 200, over 200).
+
 ## 2026-12-10 — SharePoint admin list on by default; Teams apps per person (#180, #181)
 
 - **Admin list on by default (#180, migration 0043).** It works app-only with `Sites.Read.All` and, live, filled
