@@ -283,11 +283,33 @@ export default function SetupGuidePage() {
 
       <Card id="power-platform" title="Power Platform (optional)">
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          Give the {APP_DISPLAY_NAME} service principal the <span className="font-medium">Reader</span>{" "}
-          role through a Power Platform role assignment (in preview at the time of writing). No
-          Graph permission is involved. The exact steps are confirmed when the phase 5
-          collectors are built.
+          No Graph or other application permission is involved. A Power Platform administrator or
+          Global Administrator does two things, once (the setup script above does both); new
+          environments are then covered automatically.
         </p>
+        <ol className="mt-2 list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
+          <li>
+            Register the app as a Power Platform management app:{" "}
+            <code>pac admin application register --application-id &lt;client ID&gt;</code>. This
+            can&rsquo;t be done in the admin centre, and the app can&rsquo;t register itself. The
+            API call is a PUT to <code>api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/adminApplications/&lt;client ID&gt;?api-version=2020-10-01</code>.
+            This is the step the collectors depend on.
+          </li>
+          <li>
+            Give the app&rsquo;s service principal the Power Platform{" "}
+            <span className="font-medium">Reader</span> role at tenant scope: a POST to{" "}
+            <code>https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01</code>{" "}
+            with role <code>c886ad2e-27f7-4874-8381-5849b8d8a090</code>, the enterprise
+            application&rsquo;s object ID, principalType <code>ApplicationUser</code> and scope{" "}
+            <code>/tenants/&lt;tenant ID&gt;</code> (a 409 means it is already assigned). Keep it for the
+            day the Power Platform API accepts the app. If &ldquo;Power Platform API&rdquo; isn&rsquo;t found in the tenant,
+            create it first: <code>az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43</code>.
+          </li>
+          <li>
+            Turn Power Platform on in Settings (<code>powerplatform_enabled</code>) and use its Test
+            connection, which says whether the app is not registered as a management app.
+          </li>
+        </ol>
       </Card>
 
       <Card title="About admin consent">

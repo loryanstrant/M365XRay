@@ -1,0 +1,16 @@
+{
+  "value": [
+    {
+      "id": "/providers/Microsoft.PowerApps/apps/a2222222-0000-4000-8000-000000000002",
+      "name": "a2222222-0000-4000-8000-000000000002",
+      "type": "Microsoft.PowerApps/apps",
+      "properties": {
+        "displayName": "Orphan app",
+        "createdTime": "2024-06-01T09:00:00Z",
+        "lastModifiedTime": "2024-06-02T09:00:00Z",
+        "owner": {"id": "ffffffff-0000-4000-8000-0000000000ff", "displayName": "Former maker", "type": "User"},
+        "connectionReferences": []
+      }
+    }
+  ]
+}

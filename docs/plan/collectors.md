@@ -115,3 +115,13 @@ Check `admin/reportSettings` first and record whether names are concealed.
 | `powerplatform.agents` | Dataverse `bots` table per environment as an application user ⚠ verify |
 | `loop.workspaces` | SharePoint Embedded containers — likely admin PowerShell only |
 | `powerplatform.dlp` | DLP policies via Power Platform API / `pac admin dlp-policy list` |
+
+### Power Platform collectors as built (#50)
+
+`powerplatform.environments`, `.apps`, `.flows` and `.connections` (optional source, weekly, phase 5), reading
+the admin endpoints (`DECISIONS.md`, "Power Platform access"). Tables `pp_environments` (with capacity),
+`pp_apps`, `pp_flows`, `pp_connections` and the join table `pp_resource_connectors` (resource type, resource ID,
+connector). Owners and creators carry the original value and `owner_object_id` / `created_by_object_id`
+(Entra object ID, NULL when unresolved; counts in the run detail). Connection parameters are never stored. Read
+APIs under `/inventory/power-platform/{environments,apps,flows,connectors,connections}` (adoption role). Setup:
+the setup script's Power Platform section, and the Setup guide.

@@ -1,0 +1,54 @@
+{
+  "value": [
+    {
+      "name": "e1111111-0000-4000-8000-000000000001",
+      "id": "/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments/e1111111-0000-4000-8000-000000000001",
+      "type": "Microsoft.BusinessAppPlatform/scopes/environments",
+      "location": "australia",
+      "properties": {
+        "displayName": "Contoso (default)",
+        "createdTime": "2024-01-15T03:00:00Z",
+        "createdBy": {
+          "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+          "displayName": "Demo User 001",
+          "email": "user-001@contoso-demo.example",
+          "type": "User",
+          "tenantId": "11111111-2222-3333-4444-555555555555",
+          "userPrincipalName": "user-001@contoso-demo.example"
+        },
+        "lastModifiedTime": "2026-01-01T00:00:00Z",
+        "environmentSku": "Default",
+        "azureRegion": "australiaeast",
+        "isDefault": true,
+        "databaseType": "CommonDataService",
+        "linkedEnvironmentMetadata": {
+          "resourceId": "d1111111-0000-4000-8000-000000000001",
+          "instanceUrl": "https://org-demo1.crm6.dynamics.example/",
+          "uniqueName": "unq1",
+          "securityGroupId": "00000000-0000-0000-0000-000000000000"
+        },
+        "capacity": [
+          {
+            "capacityType": "Database",
+            "actualConsumption": 1.5,
+            "ratedConsumption": 1.5,
+            "capacityUnit": "MB"
+          }
+        ],
+        "states": {
+          "management": {
+            "id": "Ready"
+          },
+          "runtime": {
+            "id": "Enabled"
+          }
+        },
+        "governanceConfiguration": {
+          "protectionLevel": "Basic"
+        },
+        "retentionPeriod": "P7D"
+      }
+    }
+  ],
+  "nextLink": "https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity&$skiptoken=page2"
+}

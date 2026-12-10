@@ -1,0 +1,44 @@
+{
+  "value": [
+    {
+      "name": "c1111111-0000-4000-8000-000000000001",
+      "id": "/providers/Microsoft.PowerApps/scopes/admin/environments/e1111111-0000-4000-8000-000000000001/connections/c1111111-0000-4000-8000-000000000001",
+      "type": "Microsoft.PowerApps/scopes/admin/environments/connections",
+      "properties": {
+        "apiId": "/providers/Microsoft.PowerApps/apis/shared_sql",
+        "displayName": "SQL Server connection",
+        "accountName": "user-001@contoso-demo.example",
+        "createdBy": {
+          "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+          "displayName": "Demo User 001",
+          "email": "user-001@contoso-demo.example",
+          "type": "User",
+          "userPrincipalName": "user-001@contoso-demo.example"
+        },
+        "createdTime": "2025-02-02T00:00:00Z",
+        "lastModifiedTime": "2025-02-03T00:00:00Z",
+        "expirationTime": "2027-02-02T00:00:00Z",
+        "statuses": [
+          {
+            "status": "Error",
+            "target": "shared_sql"
+          }
+        ],
+        "allowSharing": false,
+        "isSsoConnection": false,
+        "connectionParameters": {
+          "server": "sql.contoso-demo.example",
+          "password": "NEVER-STORE-THIS"
+        }
+      }
+    },
+    {
+      "name": "c2222222-0000-4000-8000-000000000002",
+      "properties": {
+        "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams",
+        "displayName": "Teams",
+        "createdTime": "2025-02-02T00:00:00Z"
+      }
+    }
+  ]
+}

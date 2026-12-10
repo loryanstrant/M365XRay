@@ -66,3 +66,15 @@ inside a `200` batch, so the client retries throttled items in a new batch after
 `Retry-After`. Reports: 14 CSV requests per 10 minutes per app per tenant per report — usage
 collectors (phase 6) must not retry eagerly. Bookings and Insights allow four concurrent requests.
 The worker starts at 15 concurrent requests to Graph (`worker/graph.py` → `HOST_CONCURRENCY`).
+
+## Power Platform (#49 spike result, verified live 2026-12-10)
+
+Primary (app-only, works): BAP `GET api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity`;
+PowerApps admin `GET api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps` and
+`.../connections` (api-version 2016-11-01, `nextLink`); both with a token for
+`https://service.powerapps.com/.default`; Flow admin `GET api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows`
+with a token for `https://service.flow.microsoft.com/.default`. Needs the management-app registration (BAP
+`PUT .../adminApplications/{clientId}?api-version=2020-10-01`). Alternative: `api.powerplatform.com`
+(`/environmentmanagement/environments`, `/powerapps/environments/{id}/apps`, `/powerautomate/environments/{id}/cloudFlows`,
+`/connectivity/environments/{id}/connections`, api-version 2024-10-01), which still 403s app-only live; the
+inventory API is delegated only. See `DECISIONS.md` ("Power Platform access").

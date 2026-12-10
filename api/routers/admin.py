@@ -33,7 +33,7 @@ from shared.db import get_session
 from shared.models import AppConfig, CollectionRun
 from shared.permissions import MAX_PHASE, catalogue, normalise_search_region
 from shared.setup_script import build_setup_script
-from worker.connection import check_graph_connection
+from worker.connection import check_graph_connection, check_powerplatform_connection
 
 logger = logging.getLogger("api.admin")
 
@@ -57,6 +57,7 @@ def _to_out(cfg: AppConfig | None) -> AppConfigOut:
         time_zone=cfg.time_zone or "UTC",
         search_region=cfg.search_region,
         retention_weeks=cfg.retention_weeks or 26,
+        powerplatform_enabled=bool(cfg.powerplatform_enabled),
         configured=_configured(cfg),
         updated_at=cfg.updated_at,
         updated_by=cfg.updated_by,
@@ -112,6 +113,8 @@ async def put_config(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
     if body.retention_weeks is not None:
         cfg.retention_weeks = body.retention_weeks
+    if body.powerplatform_enabled is not None:
+        cfg.powerplatform_enabled = body.powerplatform_enabled
     cfg.updated_by = user.username
 
     await session.commit()
@@ -143,6 +146,20 @@ async def test_connection(
             ),
         )
     return TestConnectionOut(**result)
+
+
+@router.post("/powerplatform/test-connection")
+async def test_powerplatform_connection(session: AsyncSession = Depends(get_session)) -> dict:
+    """Test the optional Power Platform source and report exactly what is missing."""
+    cfg = await _get_config(session)
+    if cfg is None:
+        return {"ok": False, "enabled": False, "steps": [],
+                "detail": "The Microsoft 365 connection is not set up yet."}
+    try:
+        return await check_powerplatform_connection(cfg)
+    except ValueError:
+        return {"ok": False, "enabled": bool(cfg.powerplatform_enabled), "steps": [],
+                "detail": "Microsoft couldn't find that tenant. Check the Tenant ID."}
 
 
 @router.get("/permissions")

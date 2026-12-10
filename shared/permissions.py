@@ -120,6 +120,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("powerplatform.environments", "Power Platform environments", 5, "powerplatform"),
     PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
     PlannedCollector("powerplatform.flows", "Power Automate flows", 5, "powerplatform"),
+    PlannedCollector("powerplatform.connections", "Power Platform connections", 5, "powerplatform"),
     PlannedCollector("powerbi.inventory", "Power BI inventory", 5, "powerbi"),
     PlannedCollector("powerbi.widely_shared", "Power BI widely shared", 5, "powerbi"),
     PlannedCollector("powerbi.item_access", "Power BI item access", 5, "powerbi"),

@@ -1,0 +1,28 @@
+{
+  "value": [
+    {
+      "name": "e2222222-0000-4000-8000-000000000002",
+      "id": "/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments/e2222222-0000-4000-8000-000000000002",
+      "type": "Microsoft.BusinessAppPlatform/scopes/environments",
+      "location": "australia",
+      "properties": {
+        "displayName": "Sandbox without Dataverse",
+        "createdTime": "2025-03-01T00:00:00Z",
+        "createdBy": {
+          "id": "aaaaaaaa-0000-4000-8000-0000000000a2",
+          "type": "User"
+        },
+        "environmentSku": "Sandbox",
+        "azureRegion": "australiasoutheast",
+        "isDefault": false,
+        "databaseType": "None",
+        "capacity": [],
+        "states": {
+          "runtime": {
+            "id": "Enabled"
+          }
+        }
+      }
+    }
+  ]
+}

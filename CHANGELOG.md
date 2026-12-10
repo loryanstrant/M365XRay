@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+<<<<<<< HEAD
 - Fix: `onedrive.accounts` stored no rows on live data because usage reports blank `Site URL`. Rows are now
   keyed on `Site Id` (migration 0033), the URL is filled from `sites`, and the owner is matched by UPN first.
 - Fix: `sharepoint.media_files` found no videos because `AND isDocument=true` returns nothing for driveItem
@@ -27,6 +28,15 @@
   with up to 1,000 files per kind; `Files.Read.All`). New pages **OneDrive accounts** (adoption) and
   **Loop and Whiteboard files** (admin) under Workloads, APIs `/inventory/onedrive/accounts` and
   `/inventory/onedrive/files`. When names are concealed only totals are shown. Migration 0031, demo data.
+=======
+- Power Platform inventory (#49, #50): optional-source collectors `powerplatform.environments`, `.apps`,
+  `.flows` and `.connections` read the Power Platform admin endpoints (environments found every run, then each
+  environment's apps, cloud flows and connections; the setup script gains a Power Platform section), with owners and creators resolved to Entra object IDs and
+  a connector join table ("which apps and flows use connector X"). Read APIs under
+  `/inventory/power-platform/...`, `POST /admin/powerplatform/test-connection`, setting
+  `powerplatform_enabled`, demo data, migration 0034. The access route is recorded in DECISIONS (admin endpoints,
+  verified live; management-app registration plus tenant-scope RBAC Reader). No pages yet.
+>>>>>>> origin/feature/49-50-powerplatform
 
 ## 0.4.0 — 2026-12-10
 
