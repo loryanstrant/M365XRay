@@ -162,12 +162,12 @@ async def list_accounts(
     A = OneDriveAccount
     f = dict(q_text=q, state=state, matched=matched)
     total = await session.scalar(_account_filters(select(func.count()).select_from(A), **f)) or 0
-    owner = func.lower(func.coalesce(A.owner_display_name, A.owner_upn, A.site_url))
+    owner = func.lower(func.coalesce(A.owner_display_name, A.owner_upn, A.site_url, A.site_id))
     sorts = {"owner": owner, "site_url": func.lower(A.site_url), "files": A.file_count,
              "active_files": A.active_file_count, "storage_used": A.storage_used_bytes,
              "storage_allocated": A.storage_allocated_bytes, "last_activity": A.last_activity_date}
     rows = (await session.scalars(
-        _account_filters(select(A), **f).order_by(_sorted(sorts[sort], order), A.site_url)
+        _account_filters(select(A), **f).order_by(_sorted(sorts[sort], order), A.site_id)
         .offset((page - 1) * page_size).limit(page_size))).all()
     return {
         "items": [{
@@ -177,7 +177,7 @@ async def list_accounts(
             "file_count": r.file_count, "active_file_count": r.active_file_count,
             "storage_used_bytes": r.storage_used_bytes,
             "storage_allocated_bytes": r.storage_allocated_bytes,
-            "resolved_by": r.resolved_by, "demo": r.site_url.startswith("https://demo-my."),
+            "resolved_by": r.resolved_by, "demo": (r.site_url or "").startswith("https://demo-my."),
         } for r in rows],
         "total": total, "page": page, "page_size": page_size,
         "freshness": await _status(session, ACCOUNTS_ID),

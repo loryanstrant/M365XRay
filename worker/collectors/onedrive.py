@@ -30,6 +30,7 @@ from sqlalchemy import select
 from shared.files_models import OneDriveAccount, OneDriveFile, OneDriveFileCount
 from shared.files_search import transform_hit
 from shared.models import Organisation
+from shared.site_models import Site
 from shared.onedrive_report import REPORT_URL, parse_csv, resolve_rows
 from shared.user_models import User
 from worker.collectors.base import CollectorContext, CollectorResult
@@ -82,14 +83,23 @@ async def collect_accounts(ctx: CollectorContext) -> CollectorResult:
         users = (await session.execute(
             select(User.id, User.user_principal_name).where(User.deleted_at.is_(None))
         )).all()
+        # The report blanks Site URL: fill it from sites, by site-collection GUID.
+        site_rows = (await session.execute(
+            select(Site.site_collection_id, Site.web_url, Site.is_site_collection_root)
+            .where(Site.site_collection_id.is_not(None), Site.web_url.is_not(None),
+                   Site.deleted_at.is_(None))
+        )).all()
+    site_urls: dict[str, str] = {}
+    for s in sorted(site_rows, key=lambda r: not r.is_site_collection_root):
+        site_urls.setdefault(s.site_collection_id.lower(), s.web_url)
     res = resolve_rows(report_rows, [(u.id, u.user_principal_name) for u in users],
-                       names_concealed=concealed)
+                       names_concealed=concealed, site_urls=site_urls)
 
     ctx.track(OneDriveAccount)
     for start in range(0, len(res.rows), _CHUNK):
         chunk = res.rows[start:start + _CHUNK]
-        compare = [c for c in chunk[0] if c not in ("site_url", "report_refresh_date")]
-        await ctx.upsert(OneDriveAccount, chunk, key=["site_url"], compare=compare)
+        compare = [c for c in chunk[0] if c not in ("site_id", "report_refresh_date")]
+        await ctx.upsert(OneDriveAccount, chunk, key=["site_id"], compare=compare)
 
     if res.concealed:
         # Hashed owners can't be joined, so those rows aren't stored: what is stored is
@@ -107,6 +117,7 @@ async def collect_accounts(ctx: CollectorContext) -> CollectorResult:
         "resolved_by_upn": res.by_upn,
         "resolved_by_site_url": res.by_site_url,
         "unmatched": res.unmatched,
+        "unkeyed_rows": res.unkeyed,
         "totals": res.totals,
     })
     return result

@@ -2,6 +2,22 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — OneDrive accounts keyed on Site Id (live fix)
+
+Decision: the OneDrive usage report returned 80 rows with `Site URL` blank in every one (Microsoft blanks site
+URLs in usage reports), so `onedrive.accounts` stored 0. `onedrive_accounts` is now keyed on `site_id` (the
+site-collection GUID; the URL only when a row has no Site Id), `site_url` is nullable and filled from `sites`
+by GUID, and owners are matched by UPN first. Migration 0033 changes the key. `site_usage` was already keyed
+on Site Id and stores the URL as optional, so it needed no change.
+Lesson: Usage reports may blank Site URL: key on Site Id.
+
+## 2026-12-10 — `isDocument=true` removed from media files KQL (live fix)
+
+Decision: `sharepoint.media_files` found 0 videos live. The KQL with ` AND isDocument=true` returned 0 hits
+(shared and private); without it, 29. The suffix is removed and hits without a `file` facet (or a size), or
+with a `folder` facet, are skipped on the client. No other collector used `isDocument`.
+Lesson: isDocument=true in KQL returns nothing for driveItem search.
+
 ## 2026-12-10 — Media files, OneDrive accounts, Loop and Whiteboard files (issues #44, #45)
 
 **Checked on Microsoft Learn and a live tenant (counts and shapes only).**

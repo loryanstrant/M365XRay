@@ -45,7 +45,9 @@ from worker.collectors.search_common import (
 COLLECTOR_ID = "sharepoint.media_files"
 PERMISSIONS = ["Files.Read.All"]
 EXTENSIONS = ["mp4", "mov", "avi", "mkv", "wmv", "m4v", "webm"]
-KQL = "(" + " OR ".join(f"filetype:{e}" for e in EXTENSIONS) + ") AND isDocument=true"
+# No ``isDocument=true``: on driveItem search it returns nothing (checked live, 10 Dec 2026).
+# Folders are kept out on the client instead: see :func:`is_file_hit`.
+KQL = "(" + " OR ".join(f"filetype:{e}" for e in EXTENSIONS) + ")"
 #: The most files stored per run (the page says "largest 1,000").
 MAX_FILES = 1000
 _COLUMNS = ("name", "extension", "size_bytes", "site_id", "drive_id", "owner_user_id",
@@ -63,8 +65,19 @@ def aggregation_request() -> list[dict[str, Any]]:
     ]
 
 
+def is_file_hit(hit: dict[str, Any]) -> bool:
+    """True for a file: a hit with a ``file`` facet, or (when the facet isn't returned) a
+    size and no ``folder`` facet. Folders are skipped."""
+    res = hit.get("resource") if isinstance(hit, dict) else None
+    if not isinstance(res, dict) or res.get("folder") is not None:
+        return False
+    return res.get("file") is not None or bool(res.get("size"))
+
+
 def media_row(hit: dict[str, Any], owners: dict[str, str]) -> dict[str, Any] | None:
-    """A search hit → a ``media_files`` row (None when it has no item ID)."""
+    """A search hit → a ``media_files`` row (None when it has no item ID or isn't a file)."""
+    if not is_file_hit(hit):
+        return None
     t = transform_hit(hit)
     if t is None:
         return None

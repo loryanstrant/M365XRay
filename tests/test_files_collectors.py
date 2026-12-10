@@ -17,12 +17,14 @@ from shared.files_models import (
     OneDriveFileCount,
 )
 from shared.models import AppConfig, CollectorRun, CollectorState, Organisation
+from shared.site_models import Site
 from shared.user_models import User
 from tests.payloads.framework.fakes import json_response, make_client
 from worker.collectors import load_collectors, runner
 
 TENANT = "11111111-2222-3333-4444-555555555555"
 S1 = "aaaaaaaa-0000-0000-0000-000000000001"
+S2 = "aaaaaaaa-0000-0000-0000-000000000002"
 DOWNLOAD = "https://reports.example.test/data/onedrive"
 HOST = "contoso-my.sharepoint.com"
 ACCOUNTS_ROLES = ["Reports.Read.All", "ReportSettings.Read.All"]
@@ -31,7 +33,7 @@ REPORT = (
     "Report Refresh Date,Site Id,Site URL,Owner Display Name,Is Deleted,Last Activity Date,File Count,"
     "Active File Count,Storage Used (Byte),Storage Allocated (Byte),Owner Principal Name,Report Period\n"
     f"2026-12-08,{S1},https://{HOST}/personal/ann_contoso_com,Ann One,False,2026-12-01,120,12,5000000,1000000000,ann@contoso.com,30\n"
-    f"2026-12-08,{S1},https://{HOST}/personal/gone_contoso_com,Gone,True,2026-01-01,7,0,1000,1000000000,gone@contoso.com,30\n"
+    f"2026-12-08,{S2},https://{HOST}/personal/gone_contoso_com,Gone,True,2026-01-01,7,0,1000,1000000000,gone@contoso.com,30\n"
 )
 HASHED = REPORT.replace("Ann One", "0123456789ABCDEF0123456789ABCDEF").replace(
     "ann@contoso.com", "0123456789ABCDEF0123456789ABCDEF")
@@ -160,6 +162,31 @@ async def test_media_files_stores_distribution_and_largest_files():
     assert any("sharePointOneDriveOptions" in r for r in fake.requests)
 
 
+def test_media_kql_has_no_is_document_filter_and_folders_are_skipped():
+    from worker.collectors import sharepoint_media_files as m
+
+    assert "isDocument" not in m.KQL and "filetype:mp4" in m.KQL
+    file_hit = _hit(1)
+    assert m.is_file_hit(file_hit)
+    with_facet = _hit(2)
+    with_facet["resource"].pop("size")
+    with_facet["resource"]["file"] = {"mimeType": "video/mp4"}
+    assert m.is_file_hit(with_facet)
+    folder = _hit(3)
+    folder["resource"]["folder"] = {"childCount": 2}
+    assert not m.is_file_hit(folder) and m.media_row(folder, {}) is None
+    no_size = _hit(4)
+    no_size["resource"].pop("size")
+    assert not m.is_file_hit(no_size)
+
+
+async def test_media_files_never_sends_is_document():
+    await _seed()
+    fake = FakeSearch()
+    await _run("sharepoint.media_files", fake, FILES_ROLES)
+    assert fake.requests and all("isDocument" not in r["query"]["queryString"] for r in fake.requests)
+
+
 async def test_media_files_caps_the_hits_and_pages_at_500():
     await _seed()
     fake = FakeSearch(many=1700)
@@ -246,6 +273,24 @@ async def test_accounts_join_users_and_store_every_onedrive():
     # A second run updates in place.
     row2 = await _row(await _run("onedrive.accounts", FakeReport(), ACCOUNTS_ROLES))
     assert row2.status == "succeeded" and len(await _all(OneDriveAccount)) == 2
+
+
+async def test_accounts_with_every_site_url_blank_are_stored_by_site_id():
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(Site(id=f"{HOST},{S1},bbbbbbbb-0000-0000-0000-000000000001", site_collection_id=S1,
+                   web_url=f"https://{HOST}/personal/ann_contoso_com", is_personal_site=True,
+                   is_site_collection_root=True))
+        await s.commit()
+    blank = REPORT.replace(f"https://{HOST}/personal/ann_contoso_com", "").replace(
+        f"https://{HOST}/personal/gone_contoso_com", "")
+    row = await _row(await _run("onedrive.accounts", FakeReport(blank), ACCOUNTS_ROLES))
+    assert row.status == "succeeded", row.error or row.skip_reason
+    assert row.detail["stored"] == 2 and row.detail["totals"]["accounts"] == 2
+    accounts = {a.site_id: a for a in await _all(OneDriveAccount)}
+    assert accounts[S1].user_id == "u-ann" and accounts[S1].resolved_by == "upn"
+    assert accounts[S1].site_url == f"https://{HOST}/personal/ann_contoso_com"  # from sites
+    assert accounts[S2].site_url is None and accounts[S2].is_deleted
 
 
 async def test_concealed_names_keep_totals_only_and_make_the_run_partial():
