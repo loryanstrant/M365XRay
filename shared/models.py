@@ -297,6 +297,8 @@ from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
 from shared.powerplatform_models import (  # noqa: E402,F401  (issue #50)
     PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector,
 )
+from shared.profile_extras_models import UserProfileExtras  # noqa: E402,F401  (issue #59)
+from shared.secure_score_models import SecureScore, SecureScoreControl  # noqa: E402,F401  (issue #61)
 from shared.group_activity_models import GroupReportActivity  # noqa: E402,F401  (issue #38)
 from shared.group_activity_state_models import GroupActivity  # noqa: E402,F401  (issue #39)
 from shared.team_models import (  # noqa: E402,F401  (issues #33, #34)

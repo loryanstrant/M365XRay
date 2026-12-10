@@ -50,6 +50,8 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.powerplatform",  # issues #49, #50
     "worker.collectors.powerbi_inventory",  # issues #51, #52
     "worker.collectors.powerbi_widely_shared",  # issue #52
+    "worker.collectors.users_profile_extras",  # issue #59
+    "worker.collectors.security_secure_score",  # issue #61
 ]
 
 

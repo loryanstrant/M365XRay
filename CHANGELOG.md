@@ -42,6 +42,16 @@
   setting "Service principals can access read-only admin APIs" is on. Read APIs under
   `/inventory/powerbi/...`, demo data, migration 0035. No Graph permission; the Setup guide says not to
   add Power BI permissions (including `Tenant.Read.All`) to the app.
+- Profile photo and To Do (#59): collector `users.profile_extras` records, per licensed member user,
+  whether a profile photo exists (metadata only, the image is never downloaded) and the number of To Do
+  lists and tasks (capped at 100 tasks per list). A weekly refresh per user and a per-run cap of 20,000
+  users are settings (Settings, Collection). New optional permission `ProfilePhoto.Read.All`; without it
+  the photo is skipped with a reason and To Do is still read. API `/inventory/profile-extras`. Migration
+  0036, demo data. No page yet.
+- Secure Score (#61): collector `security.secure_score` stores the daily Secure Score history (kept
+  beyond the 90 days Microsoft holds) and the control profiles. New permission `SecurityEvents.Read.All`.
+  API `/inventory/secure-score` and `/inventory/secure-score/controls` (admin). Migration 0036, demo
+  data. No page yet.
 
 ## 0.4.0 — 2026-12-10
 

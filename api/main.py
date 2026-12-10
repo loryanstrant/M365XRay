@@ -207,6 +207,10 @@ def _register_routers() -> None:
     from api.routers import group_activity  # issue #39: /inventory/group-activity (never /group-activity)
 
     app.include_router(group_activity.router)
+    from api.routers import profile_extras, secure_score  # issues #59, #61: /inventory/... (never SPA routes)
+
+    app.include_router(profile_extras.router)
+    app.include_router(secure_score.router)
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)

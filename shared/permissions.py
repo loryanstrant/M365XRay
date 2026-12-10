@@ -302,7 +302,7 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
-        "Reads Planner plans, buckets and task counts.",
+        "Reads Planner plans, buckets and task counts, and each user's Microsoft To Do lists and task counts.",
     ),
     Permission(
         "Reports.Read.All", 3,
@@ -336,10 +336,23 @@ PERMISSIONS: list[Permission] = [
         "Not added by the setup script. It belongs to the SharePoint resource, not Microsoft "
         "Graph. Hub, per-site sharing capability and sensitivity label are blank until then.",
     ),
+    # --- Phase 6 ------------------------------------------------------------
+    Permission(
+        "ProfilePhoto.Read.All", 6, ["users.profile_extras"],
+        "Reads whether each user has a profile photo (metadata only; the picture itself is never "
+        "downloaded).",
+        optional=True,
+        notes="Optional. Learn lists it as least privileged for users/{id}/photo, and User.Read.All "
+        "as a higher one, but a live check with User.Read.All and without this permission returned "
+        "403 for every user. Without it the photo column is skipped (shown as not collected, never "
+        "as no photo) and To Do counts are still read.",
+    ),
     # --- Phase 7 ------------------------------------------------------------
     Permission(
         "SecurityEvents.Read.All", 7, ["security.secure_score"],
-        "Reads Secure Score and its control profiles.",
+        "Reads Secure Score by day and its control profiles.",
+        notes="Least privileged for GET /security/secureScores and /security/secureScoreControlProfiles "
+        "(Microsoft Graph v1.0, application permission; checked on Learn 10 Dec 2026).",
     ),
 ]
 
