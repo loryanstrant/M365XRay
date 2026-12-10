@@ -1354,7 +1354,6 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
-<<<<<<< HEAD
 ## 2026-12-10 — Calendar sharing (#46)
 
 - **Permission:** catalogued as `Calendars.ReadBasic`, the least privileged for
@@ -1374,7 +1373,6 @@ read the same value, or the filtered list and the count disagree.*
 - **No concern for a broad default role** in this round: the live default is free/busy for everyone,
   which is Exchange's own default. The default role is stored for a later page.
 - **Page access:** admin only (who can see whose calendar is security data).
-=======
 
 ## Power Platform access (#49 spike, #50 collectors)
 
@@ -1427,4 +1425,3 @@ setup steps). Live results override the docs. **No single documented route works
 - **Optional source:** `app_config.powerplatform_enabled` (default off, migration 0034, set through
   `PUT /admin/config`). Off, or refused with 401/403, the collectors are skipped with a reason and a link to
   the Setup guide.
->>>>>>> origin/feature/49-50-powerplatform
