@@ -84,7 +84,10 @@ async def test_waits_while_missing_and_behind_then_proceeds(caplog):
 
     await _stamp(_previous(HEAD))
     now[0] += 1000  # let the throttle allow one more message
-    await asyncio.sleep(0.1)
+    for _ in range(500):
+        if len(_waiting(caplog)) > 1:
+            break
+        await asyncio.sleep(0.01)
     assert not task.done()
     assert _waiting(caplog)[1:] == [
         f"Waiting for the database schema to reach {HEAD} (currently {_previous(HEAD)})..."
@@ -108,7 +111,10 @@ async def test_keeps_waiting_while_the_database_is_unreachable(caplog):
     task = asyncio.create_task(migrate.wait_for_schema(
         broken_factory, stop=stop, poll_seconds=0.01, heads=HEADS,
     ))
-    await asyncio.sleep(0.1)
+    for _ in range(500):
+        if calls > 1:
+            break
+        await asyncio.sleep(0.01)
     assert not task.done() and calls > 1
     assert len(_waiting(caplog)) == 1
     stop.set()
