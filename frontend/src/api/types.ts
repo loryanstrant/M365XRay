@@ -645,5 +645,6 @@ export interface TeamView {
   sign_in_activity: { available: boolean; reason: string | null };
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
   footprint_columns?: import("./footprint").FootprintColumn[];
+  footprint_state?: import("./footprint").FootprintState;
   footprint_summary?: import("./footprint").FootprintSummary;
 }

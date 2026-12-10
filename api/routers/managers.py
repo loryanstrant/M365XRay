@@ -20,13 +20,15 @@ from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from api import scope
-from api.footprint import footprints, line_summary
+from api.footprint import line_summary
+from shared import footprint_store
+from shared.footprint_models import FIGURE_KEYS
 from api.auth import CurrentUser, Roles, get_current_user, get_roles, require_adoption, require_manager
 from api.routers.users import collection_status, last_sign_in, sku_names, summary
 from shared.db import get_session
@@ -158,7 +160,9 @@ async def line_levels(
 # Managers list (adoption)
 # ---------------------------------------------------------------------------
 ManagerSort = Literal["display_name", "job_title", "department", "direct_reports"]
-TeamSort = Literal["display_name", "level", "job_title", "department"]
+TEAM_SORTS = ("display_name", "level", "job_title", "department")
+#: ``sort`` is one of :data:`TEAM_SORTS` or ``fp_<footprint column>`` (every footprint column sorts on the server).
+FP_PREFIX = "fp_"
 Order = Literal["asc", "desc"]
 SignInFilter = Literal["recent", "idle", "inactive", "never", "unknown"]
 
@@ -353,7 +357,11 @@ async def get_team(
     department: str | None = Query(None, description="Exact department"),
     level: int | None = Query(None, ge=1, description="Exact level (1 = direct report)"),
     sign_in: SignInFilter | None = Query(None, description="Last sign-in state"),
-    sort: TeamSort = "display_name",
+    fp: list[str] = Query(default=[], description=(
+        "Footprint filters, repeatable: ``column:op`` (none, some, read, unread, ge:N, le:N; for the photo "
+        "present, absent, unknown, read, unread). All must match.")),
+    sort: str = Query("display_name", description=(
+        "display_name, level, job_title, department, or fp_<footprint column>")),
     order: Order = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
@@ -361,7 +369,20 @@ async def get_team(
     roles: Roles = Depends(get_roles),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """One manager's reporting line, paged. Name A-Z unless ``sort``/``order`` say otherwise."""
+    """One manager's reporting line, paged. Name A-Z unless ``sort``/``order`` say otherwise.
+
+    The footprint columns come from the precomputed ``user_footprint`` table and sort and filter here, over the
+    whole line, never just the page on screen.
+    """
+    fp_sort = sort[len(FP_PREFIX):] if sort.startswith(FP_PREFIX) else None
+    if fp_sort is None and sort not in TEAM_SORTS:
+        raise HTTPException(status_code=422, detail=f"Unknown sort {sort!r}.")
+    if fp_sort is not None and fp_sort not in FIGURE_KEYS:
+        raise HTTPException(status_code=422, detail=f"Unknown footprint column {fp_sort!r}.")
+    try:
+        fp_filters = [footprint_store.parse_filter(raw) for raw in fp]
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from None
     now = datetime.now(timezone.utc)
     manager = await _resolve_manager(manager_id, user, roles, session)
     levels, names, reports_to = await line_levels(session, manager.id, direct_only=direct_only)
@@ -395,10 +416,24 @@ async def get_team(
     if sign_in:
         matching = [i for i in matching if attrs.get(i, (None, None, ""))[2] == sign_in]
 
+    # Footprint filter and sort: only the figures needed, for the whole matching line, from the stored table.
+    stored: dict[str, dict[str, Any]] = {}
+    if fp_filters or fp_sort:
+        stored = await footprint_store.values_for(
+            session, matching, [k for k, _, _ in fp_filters] + ([fp_sort] if fp_sort else []))
+        for key, op, arg in fp_filters:
+            matching = [i for i in matching if footprint_store.matches(stored[i].get(key), op, arg)]
+
     def name_key(i: str) -> tuple[str, str]:
         return ((names.get(i) or "").lower(), i)
 
-    if sort == "level":
+    if fp_sort:
+        present = [i for i in matching if stored[i].get(fp_sort) is not None]
+        has = set(present)
+        absent = sorted((i for i in matching if i not in has), key=name_key)
+        present.sort(key=lambda i: (stored[i][fp_sort], *name_key(i)), reverse=order == "desc")
+        matching = present + absent
+    elif sort == "level":
         matching.sort(key=lambda i: (-levels[i] if order == "desc" else levels[i], *name_key(i)))
     else:
         if sort == "display_name":
@@ -420,7 +455,7 @@ async def get_team(
     devices = await _devices_for(session, page_ids)
     reports = await _report_counts(session, page_ids + [manager.id])
     # The footprint columns come from the one footprint function (api.footprint).
-    fp = await footprints(session, page_ids)
+    page_fp = await footprint_store.read(session, page_ids)
 
     items = []
     for uid in page_ids:
@@ -440,7 +475,7 @@ async def get_team(
                 last, sign_in_available and u.sign_in_collected_at is not None, now),
             "device_count": len(devices.get(uid, [])),
             "devices": devices.get(uid, [])[:DEVICES_SHOWN],
-            "footprint": fp["people"].get(uid, {}),
+            "footprint": page_fp["people"].get(uid, {}),
         })
 
     all_ids = list(levels)
@@ -469,7 +504,8 @@ async def get_team(
                    "sign_in": ["recent", "idle", "inactive", "never", "unknown"]},
         "sign_in_activity": status["sign_in_activity"],
         "freshness": status["freshness"],
-        "footprint_columns": fp["columns"],
+        "footprint_columns": page_fp["columns"],
+        "footprint_state": footprint_store.state(page_fp),
         "footprint_summary": await line_summary(session, all_ids),
     }
 

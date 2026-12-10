@@ -4,6 +4,7 @@ import type {
   FootprintColumn,
   FootprintResponse,
   FootprintSection,
+  FootprintState,
   FootprintSummary,
   FootprintValues,
   NamedItem,
@@ -90,18 +91,40 @@ export function footprintTableColumns<Row>(
     }));
 }
 
+/** Says when the stored figures were built, or why there are none yet. Never silent about an empty table. */
+export function FootprintNotice({ state }: { state: FootprintState | undefined }) {
+  if (!state) return null;
+  if (!state.computed) {
+    return (
+      <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <span aria-hidden>◔ </span>Not computed yet. {state.message}
+      </p>
+    );
+  }
+  return (
+    <p className={`text-xs ${MUTED}`}>
+      Footprint figures were built {state.computed_at ? fmtDate(state.computed_at) : "after the last collection"} and are
+      rebuilt after every collection run, so they can trail the lists below until then.
+    </p>
+  );
+}
+
 /** The KPI strip: the figures that agree with the team table. */
 export function FootprintKpis({
   columns,
   values,
   keys,
+  state,
 }: {
   columns: FootprintColumn[];
   values: FootprintValues;
   keys: string[];
+  state?: FootprintState;
 }) {
   const by = new Map(columns.map((c) => [c.key, c]));
   return (
+    <div className="space-y-3">
+      <FootprintNotice state={state} />
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {keys.map((k) => {
         const c = by.get(k);
@@ -117,6 +140,7 @@ export function FootprintKpis({
           />
         );
       })}
+    </div>
     </div>
   );
 }

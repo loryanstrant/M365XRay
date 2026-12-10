@@ -6,8 +6,9 @@
 * ``GET /inventory/users/{user_id}/footprint``: the same for one person in the caller's scope (themselves,
   their reporting line, anyone for adoption and admin). Out of scope is 404, exactly like a missing user.
 
-The headline figures come from :func:`api.footprint.footprints`, the one function behind My footprint, User 360
-and the team tables. Sections that are only about a person's own content go to everyone in scope; the
+The headline figures come from the precomputed ``user_footprint`` table (built by the ``footprint.build`` derive
+step from :func:`api.footprint.footprints`), the one source behind My footprint, User 360 and the team tables.
+When the table has not been built yet, ``footprint_state`` says so and each figure reads "not collected". Sections that are only about a person's own content go to everyone in scope; the
 administrator sections (``admin``: admin roles, delegated grants, concerns, last sign-in) are added for admins
 only, and calendar-sharing detail is shown only to the person themselves and admins.
 
@@ -32,7 +33,7 @@ from api.auth import (
     require_person,
     require_person_in_scope,
 )
-from api.footprint import footprints
+from shared import footprint_store
 from api.routers.users import collection_status, last_sign_in, owned_groups, summary
 from shared.app_models import (
     Application,
@@ -349,7 +350,7 @@ async def admin_detail(session: AsyncSession, u: User) -> dict[str, Any]:
 async def build_footprint(session: AsyncSession, uid: str, roles: Roles, *, is_self: bool) -> dict[str, Any]:
     """The whole footprint of one person, for a viewer who is already known to be in scope."""
     u = await session.get(User, uid)
-    fp = await footprints(session, [uid])
+    fp = await footprint_store.read(session, [uid])
     reports = int(await session.scalar(
         select(func.count()).select_from(User).where(User.manager_id == uid, User.deleted_at.is_(None))) or 0)
     out: dict[str, Any] = {
@@ -359,6 +360,7 @@ async def build_footprint(session: AsyncSession, uid: str, roles: Roles, *, is_s
         "direct_report_count": reports,
         "columns": fp["columns"],
         "footprint": fp["people"][uid],
+        "footprint_state": footprint_store.state(fp),
         "sections": {
             "groups_owned": _section(True, None, [{**g, "name": g["display_name"]}
                                                   for g in await owned_groups(session, uid)]),

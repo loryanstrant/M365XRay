@@ -4,7 +4,8 @@ import { api, ApiError } from "../api/client";
 import type { ManagerList, SignInState, TeamMember, TeamView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import EmptyState from "../components/EmptyState";
-import { FootprintCell, GapCards } from "../components/Footprint";
+import type { FootprintColumn } from "../api/footprint";
+import { FootprintCell, FootprintNotice, GapCards } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
@@ -82,6 +83,24 @@ function SortTh({
 }
 
 const SELECT = "input w-auto max-w-[14rem]";
+
+/** Footprint filter choices, as the server's `fp=column:op` values. The photo is a three-state value. */
+function footprintOps(c: FootprintColumn): [string, string][] {
+  if (c.unit === "state") {
+    return [
+      ["present", "● Has a photo"],
+      ["absent", "○ No photo"],
+      ["unknown", "– Unknown"],
+      ["unread", "Not read"],
+    ];
+  }
+  return [
+    ["none", "None (0)"],
+    ["some", "1 or more"],
+    ["read", "Has a figure"],
+    ["unread", "Not read"],
+  ];
+}
 
 function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value);
@@ -324,6 +343,10 @@ export default function UsersByManagerPage() {
   const deptParam = params.get("department") ?? "";
   const levelParam = params.get("level") ?? "";
   const signInParam = params.get("sign_in") ?? "";
+  // Footprint filters, one per column: `fp=column:op`, applied on the server over the whole line.
+  const fpParams = params.getAll("fp");
+  const fpKey = fpParams.join("|");
+  const fpOp = (key: string) => fpParams.find((f) => f.startsWith(`${key}:`))?.slice(key.length + 1) ?? "";
 
   const [search, setSearch] = useState(qParam);
   const q = useDebounced(search.trim());
@@ -344,12 +367,21 @@ export default function UsersByManagerPage() {
     setSearch("");
     update({
       manager: id, page: null, q: null, sort: null, order: null,
-      department: null, level: null, sign_in: null,
+      department: null, level: null, sign_in: null, fp: null,
     });
   };
   const onSort = (col: string) => {
-    if (col === sort) update({ order: dir === "asc" ? null : "asc", sort: col === "display_name" ? null : col, page: null });
-    else update({ sort: col === "display_name" ? null : col, order: null, page: null });
+    if (col === sort) update({ order: dir === "asc" ? "desc" : null, sort: col === "display_name" ? null : col, page: null });
+    // Numbers start high to low; names, the photo and text start A to Z.
+    else update({ sort: col === "display_name" ? null : col, order: col.startsWith("fp_") && col !== "fp_photo" ? "desc" : null, page: null });
+  };
+  const setFp = (key: string, op: string) => {
+    const next = new URLSearchParams(params);
+    next.delete("fp");
+    for (const f of fpParams) if (!f.startsWith(`${key}:`)) next.append("fp", f);
+    if (op) next.append("fp", `${key}:${op}`);
+    next.delete("page");
+    setParams(next);
   };
 
   // Keep the search box and the URL in step.

@@ -652,6 +652,7 @@ export default function UserPage() {
           <FootprintKpis
             columns={fp.columns}
             values={fp.footprint}
+            state={fp.footprint_state}
             keys={["groups_owned", "onedrive_gb", "mailbox_percent", "devices", "power_apps", "power_automate", "pbi_items", "photo"]}
           />
           <FootprintSections data={fp} ownView={fp.is_self} hideGroups />

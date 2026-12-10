@@ -4,7 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { TeamMember, TeamView } from "../api/types";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
-import { footprintTableColumns, GapCards } from "../components/Footprint";
+import { FootprintNotice, footprintTableColumns, GapCards } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
@@ -148,6 +148,7 @@ export default function MyTeamPage() {
             )}
           </div>
 
+          <FootprintNotice state={team.footprint_state} />
           <GapCards summary={team.footprint_summary} />
 
           <section className="card overflow-hidden">
