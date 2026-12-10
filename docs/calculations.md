@@ -339,6 +339,22 @@ File: `shared/teams_apps.py`. A resource-specific consent permission name has th
 * `publisher(distributionMethod)`: `store`, `organization`, or `sideloaded` (anything else,
   including unknown).
 
+### Teams apps per person (#181)
+
+File: `shared/teams_apps.py` (`is_builtin`, `other_distribution`), `worker/collectors/teams_user_apps.py`.
+
+* **Built in** = the installed app is in the Teams app catalogue (`teams_apps`) with `distribution_method`
+  `store`. **Other** = anything else: `organization` when the catalogue lists it as the organisation's own app,
+  `sideloaded` when the catalogue does not list it (sideloaded apps never appear in it). The catalogue has no
+  publisher, so a store app from another publisher is also built in.
+* `total_installs` = distinct apps installed by the person (the same app twice counts once; an install without an
+  app ID counts once each as other); `builtin_installs` + `other_installs` = `total_installs`.
+* `teams_apps.user_install_count` = people who have the app installed (built-in apps included; zero when nobody
+  does; not written when any person's read failed, because it would be a lower bound).
+* Classic pages: "Teams apps installed" per person is `total_installs`; "Average Teams apps per user" is the sum of
+  `total_installs` over the people read divided by their number (one decimal), and the "not built in" figure
+  beside it uses `other_installs` the same way.
+
 ## Overview figures
 
 File: `shared/overview.py`; derive step `metrics.overview` (order 930) writes them to `run_metrics`
@@ -627,6 +643,6 @@ Rules of the loop:
 * **OneDrive lists per user (#138).** Hits of entity `list` under the personal host whose URL contains
   `/Lists/` and whose creator is not `app@sharepoint`, grouped by lower-cased personal-site URL. The tenant
   total (`onedrive_file_counts` kind `list`) is the sum of those groups, so it excludes system lists.
-* **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the optional admin list
-  (off by default), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
+* **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
+  (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).

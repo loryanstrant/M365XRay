@@ -445,8 +445,19 @@ def _admin_items() -> list[dict]:
     ]
 
 
-async def test_the_admin_list_is_off_by_default_and_not_called():
+async def test_the_admin_list_is_on_by_default():
     await _seed()
+    async with SessionLocal() as s:
+        cfg = (await s.execute(select(AppConfig))).scalar_one()
+        assert cfg.sharepoint_admin_list_enabled is True
+
+
+async def test_the_admin_list_is_not_called_when_switched_off():
+    await _seed()
+    async with SessionLocal() as s:
+        cfg = (await s.execute(select(AppConfig))).scalar_one()
+        cfg.sharepoint_admin_list_enabled = False
+        await s.commit()
     fake = FakeGraph()
     fake.admin_items = _admin_items()
     row = await _run(fake, "sharepoint.sites")

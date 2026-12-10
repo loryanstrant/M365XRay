@@ -70,7 +70,7 @@ class AppConfigIn(BaseModel):
     retention_weeks: int | None = Field(default=None, ge=4, le=260)
     # Optional Power Platform source on/off (issue #50).
     powerplatform_enabled: bool | None = None
-    # Optional, undocumented SharePoint admin-list source on/off (issue #133).
+    # SharePoint admin-list source on/off (issues #133, #180); on by default.
     sharepoint_admin_list_enabled: bool | None = None
 
 
@@ -85,7 +85,7 @@ class AppConfigOut(BaseModel):
     search_region: str | None = None
     retention_weeks: int = 26
     powerplatform_enabled: bool = False
-    sharepoint_admin_list_enabled: bool = False
+    sharepoint_admin_list_enabled: bool = True
     configured: bool = False
     updated_at: datetime | None = None
     updated_by: str | None = None

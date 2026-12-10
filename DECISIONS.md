@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — SharePoint admin list on by default; Teams apps per person (#180, #181)
+
+- **Admin list on by default (#180, migration 0043).** It works app-only with `Sites.Read.All` and, live, filled
+  sharing, guest sign-in and archive for 229 of 322 sites, lock state for 155 and hub for 33. It was off only
+  because it was undocumented and had no switch, so no install had chosen it: existing rows are set on, and
+  Settings → Schedule and data has a switch. It stays an undocumented Microsoft list and fails soft.
+- **`teams.user_apps` (#181, migration 0044).** `GET /users/{id}/teamwork/installedApps?$expand=teamsAppDefinition`
+  per enabled, licensed member through `$batch` (20 per call); `$top` is refused (400) so it is not sent and
+  `@odata.nextLink` is followed. About 69 installs per person, nearly all Microsoft built-in, so a count row is
+  kept per person (`user_teams_app_counts`) and a per-person row only for apps that are **not built in**
+  (`user_teams_apps`). Built in = the app is in the Teams app catalogue with distribution method `store`;
+  organisation apps and apps not in the catalogue (sideloaded) are "other". The catalogue has no publisher, so a
+  third-party store app counts as built in: its installs still show in `teams_apps.user_install_count`. Teams
+  licence is not checked (a person with any licence is read; no Teams answers 404 and is counted, not failed).
+  The permission is `TeamsAppInstallation.ReadForUser.All`, with `Read.All` accepted. Weekly, needs
+  `entra.users` and `teams.apps_catalogue` (skipped while the catalogue is empty).
+  Lesson: store the long tail, count the head.
+
 ## 2026-12-10 — Group activity covers every connected surface (#145)
 
 Decision: `group_activity` keeps a date per surface (Teams report, site files and pages, lists, group mailbox
@@ -234,6 +252,9 @@ Checked on Microsoft Learn and against the live test tenant (read-only, counts a
   parallel); switching is one function (`_next_teams`). It depends on `entra.groups` only.
   `teams.apps_catalogue` has no dependency: the link to Entra apps is made when a page is read, by
   client ID against `applications.app_id` and `service_principals.app_id`, so it can't go stale.
+- **Superseded on 2026-12-10 (#181): per-user installed apps are now collected by `teams.user_apps`**
+  (counts per person and only the non-built-in apps stored; see the entry of that date). The reasoning
+  below still explains why the per-team installs, not these, carry the consent risk.
 - **Per-user installed apps (`users/{id}/teamwork/installedApps`) are not collected.** At 330,000 users
   that is 330,000 requests (16,500 `$batch` calls, each sub-request counted against throttling) every
   run, for answers that are almost all the same Microsoft apps in personal scope; personal installs
@@ -1661,8 +1682,9 @@ setup steps). Live results override the docs. **No single documented route works
 
 ## 2026-12-10: SharePoint and search parity (#133, #134, #137, #138, #148)
 
-- **Admin list is optional, undocumented and fail-soft (#133).** `app_config.sharepoint_admin_list_enabled`
-  (migration 0039, default off) switches on step 6 of `sharepoint.sites`: the admin site's aggregated
+- **Admin list is undocumented and fail-soft (#133); on by default since #180 (migration 0043, with a Settings
+  switch).** `app_config.sharepoint_admin_list_enabled`
+  (migration 0042) switches on step 6 of `sharepoint.sites`: the admin site's aggregated
   site-collection list, joined on the lower-cased site-collection GUID, filling five `sites` columns
   (`sharing_capability`, `hub_site_id` with `hub_name`, `allow_guest_sign_in`, `created_by`, `lock_state_code`, plus archive status and the anonymous/company link counts). It
   needs no new setup, so it is a switch rather than a skip-by-missing-credential. Any failure is

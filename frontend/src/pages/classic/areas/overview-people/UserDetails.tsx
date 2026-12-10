@@ -22,6 +22,10 @@ interface Detail {
   power_bi: { name: string | null; type: string; workspace: string | null }[];
   bookings: { id: string; name: string | null; created: string | null; appointments_past_90_days: number | null }[];
   onedrive: { used_gb: number | null; allocated_gb: number | null; used_percent: number | null; files: number | null; active_files: number | null } | null;
+  teams_apps: {
+    total: number; builtin: number; other: number; collected_at: string | null;
+    apps: { id: string; name: string; type: string; version: string | null }[];
+  } | null;
 }
 
 interface UserHit {
@@ -138,6 +142,10 @@ function Body({ d }: { d: Detail }) {
         )}
         <KpiCard className="" label="Mailbox size (GB)" value={value("mailbox_gb")} />
         <KpiCard className="" label="Open tasks in To Do" value={value("todo_tasks")} />
+        <KpiCard
+          className="" label="Teams apps installed" value={value("teams_apps")}
+          hint={d.teams_apps ? `${num(d.teams_apps.other)} not built in` : undefined}
+        />
         <KpiCard className="" label="Groups owned" value={value("groups_owned")} />
         <KpiCard className="" label="Lists in OneDrive" value={value("onedrive_lists")} />
         <KpiCard className="" label="Loop files" value={value("loop_files")} />
@@ -171,6 +179,17 @@ function Body({ d }: { d: Detail }) {
         ]}
         rows={d.power_bi} getRowKey={(r, i) => `${r.name}-${i}`}
         emptyMessage={by.power_bi_reports?.available ? "This person owns no Power BI items." : "Power BI has not been collected."}
+      />
+      <ClassicTable
+        title="Teams apps that are not built in" className="col-span-12 lg:col-span-6"
+        subtitle={d.teams_apps ? `${num(d.teams_apps.builtin)} built-in apps are counted, not listed.` : undefined}
+        columns={[
+          { key: "name", header: "App", accessor: (r) => r.name },
+          { key: "type", header: "Type", filter: "select", accessor: (r) => r.type },
+          { key: "version", header: "Version", accessor: (r) => r.version },
+        ]}
+        rows={d.teams_apps?.apps ?? []} getRowKey={(r) => r.id}
+        emptyMessage={by.teams_apps?.available ? "No Teams apps other than built-in ones." : "Teams apps per person have not been collected."}
       />
       <ClassicTable
         title="Bookings calendars" className="col-span-12 lg:col-span-6"

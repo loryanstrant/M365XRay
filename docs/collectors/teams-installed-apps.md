@@ -26,8 +26,8 @@ grants for every team.
 Keyset chunks of **100** current `is_team` groups by `id` (`_next_teams`). Each team is two batch
 items (`i:` installed apps, `g:` permission grants), so a chunk is 200 items in ten batches of 20,
 run together under the Graph host gate (15 in flight): 100,000 teams are 10,000 `$batch` calls.
-Lists that continue are followed. Per-user installed apps are **not** collected (`DECISIONS.md`,
-9 December 2026).
+Lists that continue are followed. Per-user installed apps are read by their own collector,
+[`teams.user_apps`](teams-user-apps.md) (#181).
 
 For each installation (`transform_installation`):
 

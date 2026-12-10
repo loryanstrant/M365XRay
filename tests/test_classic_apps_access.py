@@ -62,6 +62,35 @@ async def test_risk_counts_add_up(client):
     assert body["scope_risk"][0]["count"] >= 1
 
 
+USER_APPS = "/api/classic/apps-access/user-apps"
+
+
+async def test_user_apps_is_admin_only_and_not_collected_before_the_collector_runs(client):
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, admin_group_id=ADMIN_GROUP))
+        await s.commit()
+    assert (await client.get(USER_APPS)).status_code == 401
+    assert (await client.get(USER_APPS, headers=ADOPTION)).status_code == 403
+    body = (await client.get(USER_APPS, headers=ADMIN)).json()
+    assert body["collected"] is False and "teams.user_apps" in body["reason"]
+    assert body["top"] == [] and body["installs"] == [] and body["average_total"] is None
+
+
+async def test_user_apps_summarises_people_and_the_apps_that_are_not_built_in(client):
+    await _demo()
+    body = (await client.get(USER_APPS, headers=ADMIN)).json()
+    assert body["collected"] is True and body["people"] > 0
+    assert 55 <= body["average_total"] <= 80
+    assert [t["value"] for t in body["top"]] == sorted((t["value"] for t in body["top"]), reverse=True)
+    names = [u["name"].lower() for u in body["users"]]
+    assert names == sorted(names)
+    assert body["installs_total"] >= len(body["installs"]) > 0
+    assert {i["type"] for i in body["installs"]} <= {"Your organisation", "Sideloaded"}
+    one = body["installs"][0]["user_id"]
+    narrowed = (await client.get(USER_APPS, params={"user": one}, headers=ADMIN)).json()
+    assert narrowed["installs"] and {i["user_id"] for i in narrowed["installs"]} == {one}
+
+
 async def test_risk_filters_by_publisher(client):
     await _demo()
     ms = (await client.get(PATH, params={"publisher": "microsoft"}, headers=ADMIN)).json()

@@ -24,14 +24,14 @@ Endpoints (Microsoft Graph v1.0, checked against Microsoft Learn and a live tena
   couldn't count (those at 200 or more). Only the count, the newest modified time and the page
   count are kept (never the items). It stops at 100,000 (stored as capped). A list is recounted
   only when its own ``lastModifiedDateTime`` moved since the last count.
-* **Optional, undocumented** (issue #133, ``app_config.sharepoint_admin_list_enabled``, off by
-  default): ``GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items``
+* **Undocumented Microsoft list, on by default** (issues #133 and #180, switch
+  ``app_config.sharepoint_admin_list_enabled`` in Settings):``GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items``
   — the SharePoint admin site's hidden list of site collections. Fills sharing capability, hub,
   guest sign-in, creator and lock state on ``sites``, joined on the site-collection GUID. Fails
   soft: a warning in the run detail, columns left as they were.
 
 Sensitivity label isn't in Graph v1.0: that column stays empty and is shown as "Not collected".
-The hub, sharing, guest sign-in, creator and lock columns are empty unless the optional source is on.
+The hub, sharing, guest sign-in, creator, lock and archive columns are empty when the admin list is off or unreadable.
 
 Run on their own::
 
@@ -143,10 +143,10 @@ async def _tenant_settings(ctx: CollectorContext) -> dict[str, Any]:
 async def _admin_list(ctx: CollectorContext) -> dict[str, Any]:
     """The optional, undocumented admin-site list (issue #133). Never raises: a failure is a
     warning in the run detail and leaves the five columns as they were."""
-    if not getattr(ctx.config, "sharepoint_admin_list_enabled", False):
+    if not getattr(ctx.config, "sharepoint_admin_list_enabled", True):
         return {"status": "skipped",
                 "reason": "Off. Turn on \"SharePoint admin list\" in Settings to read per-site sharing, hub, "
-                          "guest sign-in, creator and lock state (an undocumented source)."}
+                          "guest sign-in, lock and archive state (an undocumented Microsoft list)."}
     try:
         host = admin_host(await root_hostname(ctx.graph))
         if host is None:

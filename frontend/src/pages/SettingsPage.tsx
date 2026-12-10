@@ -11,6 +11,7 @@ import ThresholdsCard from "../components/ThresholdsCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import RetentionCard from "../components/RetentionCard";
+import SharePointAdminListCard from "../components/SharePointAdminListCard";
 import ScheduleSettings from "../components/ScheduleSettings";
 import SetupWizard from "../components/SetupWizard";
 
@@ -529,6 +530,7 @@ export default function SettingsPage() {
           <ScheduleSettings />
         </div>
         <RetentionCard />
+        <SharePointAdminListCard />
         {/* Licences ignore list (issue #13). */}
         <LicenceIgnoreCard />
         <BookingsNamingCard />
