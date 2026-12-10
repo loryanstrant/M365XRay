@@ -14,11 +14,12 @@ Dated entries, newest first. Each records the decision, why, and a one-line reus
   they need no collector and are never "not collected". The optional webhook or email notification is not built:
   X-Ray has no outbound notification channel yet, and the concerns and banner cover the in-app need.
 - **Deleted environments:** stored as `state = Deleted` rather than dropped, so the list can show them; the
-  per-environment collectors skip them. The exact deleted marker in the BAP payload is not documented, so the
+  per-environment collectors skip them. The exact deleted marker in the BAP payload is not documented and was not observed live (all 46 environments were Succeeded, Enabled, Ready, no `deletedTime`), so the
   check accepts any of runtime or management state, `provisioningState`, flat `state` or a `deletedTime`.
-- **To Do:** open tasks from `$filter` and `$count` per list (the issue asks for it; Learn does not confirm
-  `$count` for To Do, so a page-count fallback and `probes/149.py` exist). Total tasks are no longer collected.
-  Lesson: count with the server, never from a capped page.
+- **To Do:** open tasks from `$filter` paged per list. Live probe: `todo/lists` with `$select` is 400 and
+  `@odata.count` is never returned (with or without `$count=true`), so the lists call has no options and open
+  tasks are summed over `nextLink` pages (10 pages per list, then `todo_tasks_capped`). Total tasks are no longer
+  collected. Lesson: a documented query option can be refused live; probe before relying on it.
 
 ## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
 

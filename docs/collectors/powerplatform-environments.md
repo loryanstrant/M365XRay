@@ -121,3 +121,8 @@ The list also returns deleted and soft-deleted environments. They are stored wit
 deleted, never failing) and counted in `detail.deleted_environments`. `powerplatform.apps`, `.flows` and
 `.connections` skip them: no per-environment call, and nothing in them is counted, so their earlier rows are
 retired at the next complete run.
+
+**Unconfirmed live:** on the live tenant all 46 environments show `provisioningState` Succeeded,
+`states.runtime` Enabled, `states.management` Ready and no `deletedTime`, so no deleted environment was
+observed and the deleted markers above have not been confirmed against a real payload. The multi-marker check is
+kept for that reason.

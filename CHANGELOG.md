@@ -9,8 +9,8 @@
   The webhook or email notification is not built (see DECISIONS).
 - Parity (#147): deleted and soft-deleted Power Platform environments are stored as `Deleted` and skipped by the
   apps, flows and connections collectors.
-- Parity (#149): To Do open tasks use `$filter=status ne 'completed'` with `$count` per list, so they are not
-  capped; the default list, user-created lists and `flaggedEmails` are told apart by `wellknownListName`
+- Parity (#149): To Do open tasks use `$filter=status ne 'completed'` paged per list (live, `todo/lists` rejects `$select` and
+  `@odata.count` is never returned), capped only at 10 pages; the default list, user-created lists and `flaggedEmails` are told apart by `wellknownListName`
   (migration 0039). `todo_task_count` is no longer collected.
 
 - Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next

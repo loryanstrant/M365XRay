@@ -9,13 +9,13 @@ Per licensed member user (``users`` with a row in ``user_licences``, ``user_type
   ``ProfilePhoto.Read.All`` every call was 403, so the permission is required here. Without it the
   photo is **skipped with a reason** (``photo_status = skipped``), never recorded as "no photo".
   404, or the 1x1 placeholder Learn says is returned when nothing was uploaded, means no photo.
-* ``GET /v1.0/users/{id}/todo/lists?$select=id,wellknownListName&$top=100`` and, per list,
-  ``…/lists/{id}/tasks?$filter=status ne 'completed'&$count=true&$top=1`` (issue #149). ``Tasks.Read.All``
+* ``GET /v1.0/users/{id}/todo/lists`` (no ``$select``: live it answers 400) and, per list,
+  ``…/lists/{id}/tasks?$filter=status ne 'completed'&$top=100`` (issue #149). ``Tasks.Read.All``
   (application). 404 = the user has no mailbox (``todo_status = no_mailbox``). Lists are told apart by
   ``wellknownListName``: ``defaultList`` is the default list, ``flaggedEmails`` is excluded, every other
-  list is user-created. Open tasks come from ``@odata.count`` (uncapped); if a response carries no count
-  the rows on that page are counted instead and the user is flagged ``todo_tasks_capped``. At most
-  ``LIST_CAP`` lists per user (``todo_lists_capped`` otherwise).
+  list is user-created. Open tasks are counted by paging the filtered tasks via ``@odata.nextLink``
+  (live, ``@odata.count`` is never returned), up to ``TASK_PAGES`` pages of ``TASK_PAGE`` per list; only
+  hitting that cap, or more than ``LIST_CAP`` lists, sets ``todo_tasks_capped``.
 
 Cost (330,000 users): one pass is 2 batch items per user plus one per list (about 3 to 4 in all, about
 a million items, 55,000 ``$batch`` calls). So a user is read again only after
@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import aliased
@@ -48,8 +49,10 @@ PHOTO_PERMISSION = "ProfilePhoto.Read.All"
 TODO_PERMISSION = "Tasks.Read.All"
 #: Users per page (two to four batch items each).
 PAGE = 100
-#: Tasks read per list when a response has no ``@odata.count`` (one page); more sets ``todo_tasks_capped``.
-TASK_CAP = 100
+#: Open tasks per page of the filtered tasks call.
+TASK_PAGE = 100
+#: Pages read per list; a list needing more sets ``todo_tasks_capped`` (a lower bound).
+TASK_PAGES = 10
 #: ``wellknownListName`` of the default list and of the flagged-email list (not user-created).
 DEFAULT_LIST = "defaultList"
 FLAGGED_LIST = "flaggedEmails"
@@ -103,18 +106,25 @@ def transform_lists(body: Any, *, cap: int = LIST_CAP) -> tuple[list[dict[str, s
 
 
 def count_open_tasks(body: Any) -> tuple[int, bool]:
-    """One response of ``tasks?$filter=status ne 'completed'&$count=true`` -> (open tasks, capped).
+    """One list's filtered tasks -> (open tasks, capped).
 
-    ``@odata.count`` is the uncapped figure; without it the rows on the page are counted and, if
-    there is a further page, the figure is a lower bound (capped).
+    ``body`` is either a merged result (``openCount`` and ``capped``, built by the paging loop) or a single
+    page of ``tasks?$filter=status ne 'completed'``; a single page with a ``nextLink`` is capped.
+    ``@odata.count`` is never used: live, To Do does not return it.
     """
     if not isinstance(body, dict):
         return 0, False
-    count = body.get("@odata.count")
-    if isinstance(count, int) and not isinstance(count, bool):
-        return count, False
+    if "openCount" in body:
+        return int(body["openCount"]), bool(body.get("capped"))
     items = [t for t in body.get("value") or [] if isinstance(t, dict) and t.get("status") != "completed"]
     return len(items), bool(body.get("@odata.nextLink"))
+
+
+def relative_next(link: str) -> str:
+    """An absolute ``@odata.nextLink`` -> the path and query a ``$batch`` item needs (no ``/v1.0``)."""
+    parts = urlsplit(link)
+    path = parts.path.split("/v1.0", 1)[-1] if "/v1.0" in parts.path else parts.path
+    return f"{path}?{parts.query}" if parts.query else path
 
 
 def transform_todo(
@@ -164,14 +174,15 @@ def photo_request(user_id: str) -> BatchRequest:
 
 
 def lists_request(user_id: str) -> BatchRequest:
-    return BatchRequest(id=f"{user_id}:lists", url=f"/users/{user_id}/todo/lists?$select=id,wellknownListName&$top=100")
+    # No $select or $top: live, $select on todo/lists answers 400 invalidRequest.
+    return BatchRequest(id=f"{user_id}:lists", url=f"/users/{user_id}/todo/lists")
 
 
 def tasks_request(user_id: str, list_id: str) -> BatchRequest:
     return BatchRequest(
         id=f"{user_id}:tasks:{list_id}",
         url=(f"/users/{user_id}/todo/lists/{list_id}/tasks"
-             f"?$filter=status ne 'completed'&$count=true&$select=id,status&$top={TASK_CAP}"),
+             f"?$filter=status ne 'completed'&$top={TASK_PAGE}"),
     )
 
 
@@ -261,7 +272,41 @@ async def _read_page(ctx: CollectorContext, user_ids: list[str], *, photo: bool,
     parts = await asyncio.gather(*(ctx.graph.batch(second[i:i + 20]) for i in range(0, len(second), 20)))
     for part in parts:
         responses.update(part)
+    await _page_tasks(ctx, responses, [r.id for r in second])
     return responses
+
+
+async def _page_tasks(ctx: CollectorContext, responses: dict[str, BatchResponse], keys: list[str]) -> None:
+    """Follow ``@odata.nextLink`` of each list's filtered tasks (up to ``TASK_PAGES`` pages) and replace the
+    response with a merged ``openCount`` result. A failed follow-up keeps its error response."""
+    open_n = {k: 0 for k in keys}
+    pending: dict[str, str | None] = {}
+    for k in keys:
+        r = responses.get(k)
+        if r is None or not r.ok:
+            continue
+        n, _ = count_open_tasks(r.body)
+        open_n[k] = n
+        pending[k] = (r.body or {}).get("@odata.nextLink") if isinstance(r.body, dict) else None
+    for _page in range(TASK_PAGES - 1):
+        todo = {k: link for k, link in pending.items() if link}
+        if not todo:
+            break
+        reqs = [BatchRequest(id=k, url=relative_next(link)) for k, link in todo.items()]
+        got: dict[str, BatchResponse] = {}
+        for part in await asyncio.gather(*(ctx.graph.batch(reqs[i:i + 20]) for i in range(0, len(reqs), 20))):
+            got.update(part)
+        for k in todo:
+            r = got.get(k)
+            if r is None or not r.ok:
+                responses[k] = r if r is not None else BatchResponse(id=k, status=500)
+                pending.pop(k, None)
+                open_n.pop(k, None)
+                continue
+            open_n[k] += count_open_tasks(r.body)[0]
+            pending[k] = r.body.get("@odata.nextLink") if isinstance(r.body, dict) else None
+    for k, n in open_n.items():
+        responses[k] = BatchResponse(id=k, status=200, body={"openCount": n, "capped": bool(pending.get(k))})
 
 
 @collector(

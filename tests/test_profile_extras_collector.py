@@ -14,7 +14,7 @@ from shared.profile_extras_models import UserProfileExtras
 from shared.user_models import User, UserLicence
 from tests.payloads.framework.fakes import json_response, make_client
 from worker.collectors import load_collectors, runner
-from worker.collectors.users_profile_extras import COLLECTOR_ID
+from worker.collectors.users_profile_extras import COLLECTOR_ID, TASK_PAGES
 
 TENANT = "11111111-2222-3333-4444-555555555555"
 U = [f"22222222-0000-0000-0000-00000000000{i}" for i in range(1, 7)]
@@ -45,6 +45,8 @@ class FakeGraph:
                 return ok({"id": "240x240", "width": 240, "height": 240})
             return err(404)
         if parts[2:4] == ["todo", "lists"] and len(parts) == 4:
+            if "$select" in req["url"] or "$top" in req["url"]:
+                return err(400)  # live: $select on todo/lists is invalidRequest
             if uid == U[2]:
                 return err(404)
             default = {"id": "a", "wellknownListName": "defaultList"}
@@ -54,13 +56,19 @@ class FakeGraph:
         if parts[-1] == "tasks":
             lid = parts[4]
             assert lid != "f"  # the flagged-email list is never read
-            assert "status ne 'completed'" in unquote(req["url"]) and "$count=true" in req["url"]
+            url = unquote(req["url"])
+            assert "status ne 'completed'" in url and "$count" not in url
+            skip = int(url.split("$skip=")[1]) if "$skip=" in url else 0
+            base = f"https://graph.microsoft.com/v1.0/users/{uid}/todo/lists/{lid}/tasks"
+            nxt = f"{base}?$filter=status%20ne%20%27completed%27&$skip={skip + 1}"
+            if uid == U[0] and lid == "a":  # two pages, one open task each
+                return ok({"value": [{"id": "1", "status": "notStarted"}],
+                           **({"@odata.nextLink": nxt} if skip == 0 else {})})
             if uid == U[0]:
-                return ok({"@odata.count": 1, "value": [{"id": "2", "status": "notStarted"}]})
-            if uid == U[5]:
-                return ok({"@odata.count": 250, "value": [{"id": str(i)} for i in range(100)],
-                           "@odata.nextLink": "n"})
-            return ok({"@odata.count": 0, "value": []})
+                return ok({"value": [{"id": "2", "status": "notStarted"}]})
+            if uid == U[5]:  # never ends: the page cap is hit
+                return ok({"value": [{"id": "x1"}, {"id": "x2"}, {"id": "x3"}], "@odata.nextLink": nxt})
+            return ok({"value": []})
         raise AssertionError(req["url"])
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -119,12 +127,13 @@ async def test_licensed_members_only_with_photo_and_todo_counts():
     d = await _rows()
     assert set(d) == {U[0], U[1], U[2], U[5]}  # no guest, no unlicensed user
     assert d[U[0]].photo_status == "present" and d[U[0]].photo_width == 240
-    assert (d[U[0]].todo_list_count, d[U[0]].todo_open_task_count) == (1, 2)
-    assert (d[U[0]].todo_default_open_task_count, d[U[0]].todo_user_open_task_count) == (1, 1)
+    assert (d[U[0]].todo_list_count, d[U[0]].todo_open_task_count) == (1, 3)
+    assert (d[U[0]].todo_default_open_task_count, d[U[0]].todo_user_open_task_count) == (2, 1)
+    assert d[U[0]].todo_tasks_capped is False
     assert d[U[1]].photo_status == "none" and d[U[1]].todo_open_task_count == 0
     assert d[U[2]].todo_status == "no_mailbox" and d[U[2]].todo_list_count is None
-    # An @odata.count is uncapped: 250 open tasks are reported in full, not capped at one page.
-    assert d[U[5]].todo_tasks_capped is False and d[U[5]].todo_open_task_count == 250
+    # Capped only when the page cap is hit: TASK_PAGES pages of 3 open tasks, a lower bound.
+    assert d[U[5]].todo_tasks_capped is True and d[U[5]].todo_open_task_count == 3 * TASK_PAGES
     # The image itself is never requested.
     assert not any("$value" in i["url"] for i in fake.items)
     assert row.detail["users_read"] == 4 and row.detail["users_without_mailbox"] == 1
@@ -138,7 +147,7 @@ async def test_photo_is_skipped_with_a_reason_without_the_permission():
     assert row.status == "succeeded"
     d = await _rows()
     assert {r.photo_status for r in d.values()} == {"skipped"}
-    assert d[U[0]].todo_open_task_count == 2
+    assert d[U[0]].todo_open_task_count == 3
     assert not any(i["url"].endswith("/photo") for i in fake.items)
     assert "ProfilePhoto.Read.All" in row.detail["photo_note"]
 
