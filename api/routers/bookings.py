@@ -29,8 +29,10 @@ from shared.bookings_naming import (
 )
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_id_set
+from shared.bookings_activity import activity_state
 from shared.db import get_session
 from shared.models import AppConfig, CollectorRun, CollectorState, Organisation
+from shared.threshold_settings import DEFAULTS, Thresholds, load_thresholds
 
 COLLECTOR_ID = "bookings.businesses"
 
@@ -72,7 +74,8 @@ async def _acronyms(session: AsyncSession) -> list[str]:
 
 
 def business_view(
-    b: BookingBusiness, *, now: datetime, organisation: str | None, acronyms: list[str]
+    b: BookingBusiness, *, now: datetime, organisation: str | None, acronyms: list[str],
+    t: Thresholds = DEFAULTS,
 ) -> dict[str, Any]:
     naming = check_name(b.display_name, organisation, acronyms)
     return {
@@ -95,6 +98,10 @@ def business_view(
         "last_appointment_at": _iso(b.last_appointment_at),
         "next_appointment_at": _iso(b.next_appointment_at),
         "days_since_last_appointment": days_since(b.last_appointment_at, now),
+        "activity_state": activity_state(
+            last_appointment_at=b.last_appointment_at, window_days=b.appointment_window_days, now=now,
+            active_days=t.bookings_active_days, dormant_days=t.bookings_dormant_days,
+            inactive_days=t.bookings_inactive_days),
         "named_after_organisation": naming.named_after_organisation,
         "naming_match": naming.matched,
         "demo": b.id.startswith("demo-"),
@@ -127,6 +134,7 @@ async def list_bookings(
     now = datetime.now(timezone.utc)
     organisation = await _organisation_name(session)
     acronyms = await _acronyms(session)
+    t = await load_thresholds(session)
     businesses = (
         await session.execute(
             select(BookingBusiness)
@@ -134,7 +142,7 @@ async def list_bookings(
             .order_by(BookingBusiness.display_name, BookingBusiness.id)
         )
     ).scalars().all()
-    rows = [business_view(b, now=now, organisation=organisation, acronyms=acronyms)
+    rows = [business_view(b, now=now, organisation=organisation, acronyms=acronyms, t=t)
             for b in businesses]
     summary = summarise(rows)
     if concern:  # admin only; the summary stays tenant-wide

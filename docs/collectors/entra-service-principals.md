@@ -10,7 +10,7 @@ and `shared/app_risk.py`.
 |---|---|
 | Endpoints | `GET /v1.0/servicePrincipals?$select=…&$top=999`; `GET /v1.0/servicePrincipals/{id}/appRoleAssignments?$select=…&$top=999` (all, `$batch`); `GET /v1.0/servicePrincipals/{id}/owners?$select=id,displayName,userPrincipalName` (non-Microsoft only, `$batch`); `GET /v1.0/oauth2PermissionGrants?$top=999` (tenant-wide); `GET /v1.0/servicePrincipals/{resourceId}?$select=…appRoles,oauth2PermissionScopes` (`$batch`, per resource API holding assignments); `GET /beta/reports/servicePrincipalSignInActivities?$top=1000`; `GET /beta/reports/appCredentialSignInActivities?$top=1000` |
 | Version | v1.0, except the two sign-in reports (beta) |
-| Application permissions | **`Application.Read.All`**, **`Directory.Read.All`** (least privileged for `oauth2PermissionGrants`) and **`AuditLog.Read.All`** (sign-in reports). The start gate requires all three, including `AuditLog.Read.All`, although the code treats the sign-in reports as optional at run time (see Skipped) |
+| Application permissions | **`Application.Read.All`**, **`Directory.Read.All`** (least privileged for `oauth2PermissionGrants`) and **`AuditLog.Read.All`** (sign-in reports). The start gate requires `Application.Read.All` and `Directory.Read.All`; `AuditLog.Read.All` is optional: without it the collector runs and the sign-in columns show "not available" (the run detail lists `skipped_optional_permissions`; see Skipped) |
 | Licence | Entra ID P1 or P2 for the two sign-in reports |
 | Depends on | `entra.applications` |
 | Default schedule | Daily |
@@ -55,9 +55,9 @@ tenant IDs in `MICROSOFT_TENANT_IDS` (`f8cdef31-a31e-4b4a-93e4-5f571e91255a`,
 
 ## Change detection
 
-* **Full enumeration, no delta, no watermark.** There is **no checkpoint** in this collector (the
-  `CHUNK` comment in the module says "checkpointed", but no code saves one); a crashed run starts
-  over.
+* **Full enumeration, no delta, no watermark.** The list is re-read every run, but the owners and
+  app-role stage is **checkpointed** after every chunk of 100 (last ID done, resources seen): a run
+  that failed part-way resumes after the last finished chunk (`resumed_after` in the run detail).
 * **Deletions.** `service_principals`, `service_principal_owners`, `service_principal_app_roles` and
   `delegated_grants` are tracked and swept by the runner only when the run is `succeeded` and
   `complete`. The two report tables are tracked only once a read of that report has written rows

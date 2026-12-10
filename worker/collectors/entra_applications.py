@@ -296,16 +296,16 @@ async def derive_applications(session, ctx: DeriveContext) -> None:
     from shared.threshold_settings import load_thresholds
 
     warn_days = (await load_thresholds(session)).app_credential_warn_days
-    cur = select(A.credentials_latest_expiry, A.owner_count).where(A.deleted_at.is_(None))
+    cur = select(A.credentials_latest_expiry, A.owner_count, A.credentials_next_expiry).where(A.deleted_at.is_(None))
     rows = (await session.execute(cur)).all()
     states: dict[str, int] = {}
-    for latest, _ in rows:
-        s = credential_status(latest, now=now, warn_days=warn_days)
+    for latest, _, nxt in rows:
+        s = credential_status(latest, now=now, warn_days=warn_days, next_end=nxt)
         states[s] = states.get(s, 0) + 1
     ctx.add_metric("apps.applications", len(rows))
     for s, n in states.items():
         ctx.add_metric("apps.credential_state", n, s)
-    ctx.add_metric("apps.without_owner", sum(1 for _, o in rows if o == 0))
+    ctx.add_metric("apps.without_owner", sum(1 for _, o, _n in rows if o == 0))
 
 
 @register_resource_source

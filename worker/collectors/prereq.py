@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from shared.models import AppConfig
-from shared.permissions import is_granted
+from shared.permissions import is_granted, optional_permission_names
 from worker.collectors.registry import CollectorSpec
 
 #: Where the Setup guide lives in the app (the page is issue #3's). Anchors below.
@@ -92,7 +92,10 @@ def has_permission(required: str, roles: set[str]) -> bool:
 
 
 def missing_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> list[str]:
-    """Graph application permissions the collector declares and the token lacks.
+    """Graph application permissions the collector needs and the token lacks.
+
+    Permissions the catalogue marks optional for the collector are left out: it runs without
+    them (see :func:`missing_optional_permissions`).
 
     Only Graph collectors are checked against the token: Power BI and Power
     Platform access comes from a security group or an RBAC role, not ``roles``.
@@ -100,7 +103,17 @@ def missing_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> lis
     if spec.source != "graph":
         return []
     have = set(roles)
-    return [p for p in spec.permissions if not has_permission(p, have)]
+    optional = optional_permission_names(spec.id)
+    return [p for p in spec.permissions if p not in optional and not has_permission(p, have)]
+
+
+def missing_optional_permissions(spec: CollectorSpec, roles: list[str] | set[str]) -> list[str]:
+    """Optional permissions the collector declares and the token lacks (the run records them)."""
+    if spec.source != "graph":
+        return []
+    have = set(roles)
+    optional = optional_permission_names(spec.id)
+    return [p for p in spec.permissions if p in optional and not has_permission(p, have)]
 
 
 def permission_skip(spec: CollectorSpec, roles: list[str] | set[str]) -> Skip | None:

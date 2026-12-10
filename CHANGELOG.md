@@ -15,6 +15,14 @@
 - Docs: the collector plan no longer has stale duplicate Phase 4 rows, the Power Platform rows name the legacy
   admin endpoints, and the admin route's need for the management-app registration (and what the Reader role is
   for) is stated plainly.
+- Thresholds and boundaries (#130, #139): app credential warning is now under 90 days on the soonest-expiring
+  valid credential; Bookings calendars get an activity state (90 / 180 / 365 days, editable); mailbox quota is
+  each mailbox's own. The admin, service principal and guest/device never-signed-in boundaries are inclusive,
+  and the device list filter now agrees with the device state at exactly 90 and 365 days.
+- Fix: guests are matched case-insensitively everywhere; the service principal write concern counts every
+  delegated grant; `entra.service_principals` saves a checkpoint per chunk; a collector no longer skips for a
+  missing optional permission (AuditLog, ReportSettings, Sites for group details, Tasks for profile extras) and
+  records what was skipped. Docs corrected to match.
 
 - Fix: `powerbi.widely_shared` stored nothing on live data because the service returns `ArtifactAccessEntities`
   (PascalCase) where the docs show `artifactAccessEntities`. Both casings are now read, for the continuation

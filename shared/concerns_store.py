@@ -81,7 +81,7 @@ async def _all(session: AsyncSession, model, names: tuple[str, ...], *where: Any
 
 
 # --- Sources ----------------------------------------------------------------
-_APP_COLS = ("id", "app_id", "display_name", "credentials_latest_expiry", "owner_count",
+_APP_COLS = ("id", "app_id", "display_name", "credentials_latest_expiry", "credentials_next_expiry", "owner_count",
              "password_credential_count", "key_credential_count", "sign_in_audience")
 _SP_COLS = ("id", "app_id", "display_name", "publisher_kind", "service_principal_type",
             "account_enabled", "created_date_time")
@@ -161,7 +161,7 @@ async def _source_admins(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
 
 
 async def _source_guests(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
-    async for users in _batched(session, User, _USER_SIGN_IN, User.user_type == "Guest"):
+    async for users in _batched(session, User, _USER_SIGN_IN, func.lower(User.user_type) == "guest"):
         ids = [u["id"] for u in users]
         g = {r[0]: {"domain": r[1], "sponsor_count": r[2]} for r in (await session.execute(
             select(Guest.id, Guest.domain, Guest.sponsor_count)

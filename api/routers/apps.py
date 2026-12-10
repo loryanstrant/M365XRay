@@ -122,13 +122,16 @@ def _like(q: str) -> str:
 # App registrations
 # ---------------------------------------------------------------------------
 def _cred_state_cond(state: str, now: datetime, warn_days: int = APP_CREDENTIAL_WARN_DAYS):
+    """The SQL twin of :func:`shared.app_risk.credential_status` (same boundaries)."""
     latest = Application.credentials_latest_expiry
+    nxt = Application.credentials_next_expiry
     warn = now + timedelta(days=warn_days)
+    soonest = case((nxt.is_not(None) & (nxt >= now) & (nxt <= latest), nxt), else_=latest)
     return {
         "none": latest.is_(None),
         "expired": latest < now,
-        "expiring": (latest >= now) & (latest < warn),
-        "valid": latest >= warn,
+        "expiring": (latest >= now) & (soonest < warn),
+        "valid": (latest >= now) & (soonest >= warn),
     }[state]
 
 
@@ -217,7 +220,8 @@ def _reg_item(a: Application, last_sign_in: datetime | None, owners: list[dict[s
         "credentials_latest_expiry": _iso(a.credentials_latest_expiry),
         "credentials_next_expiry": _iso(a.credentials_next_expiry),
         "credential_state": credential_status(_aware(a.credentials_latest_expiry), now=now,
-                                              warn_days=warn_days),
+                                              warn_days=warn_days,
+                                              next_end=_aware(a.credentials_next_expiry)),
         "owner_count": a.owner_count,
         "owners": owners,
         "last_sign_in_date_time": _iso(last_sign_in),
@@ -351,9 +355,9 @@ def _sp_filters(query: Select, *, q, publisher, sp_type, risk, activity, enabled
     last = AppSignInActivity.last_sign_in_date_time
     cutoff = now - timedelta(days=unused_days)
     if activity == "active":
-        query = query.where(last >= cutoff)
+        query = query.where(last > cutoff)
     elif activity == "unused":
-        query = query.where(last < cutoff)
+        query = query.where(last <= cutoff)
     elif activity == "never":
         query = query.where(last.is_(None))
     if enabled is not None:
@@ -365,7 +369,7 @@ def _activity(last: datetime | None, available: bool, now: datetime,
               unused_days: int = APP_UNUSED_DAYS) -> str:
     if last is None:
         return "never" if available else "unknown"
-    return "active" if _aware(last) >= now - timedelta(days=unused_days) else "unused"
+    return "active" if _aware(last) > now - timedelta(days=unused_days) else "unused"
 
 
 def _sp_item(s: ServicePrincipal, last: datetime | None, owners: list[dict[str, Any]],
@@ -464,7 +468,7 @@ async def service_principals_summary(session: AsyncSession = Depends(get_session
                 third_party, ServicePrincipal.has_all_scope.is_(True),
                 ServicePrincipal.has_write_scope.is_(True))) or 0,
             "unused": await session.scalar(
-                base.where(AppSignInActivity.last_sign_in_date_time < cutoff)) or 0,
+                base.where(AppSignInActivity.last_sign_in_date_time <= cutoff)) or 0,
             "delegated_grants": await session.scalar(
                 select(func.count()).select_from(DelegatedGrant)
                 .where(DelegatedGrant.deleted_at.is_(None))) or 0,

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from shared.app_risk import credential_status
+from shared.app_risk import credential_status, soonest_expiry
 from shared.bookings_naming import check_name
 from shared.guest_activity import activity_basis
 from shared.licence_health import AT_RISK, EXHAUSTED, INACTIVE, NEARLY_EXHAUSTED, sku_health
@@ -113,8 +113,9 @@ def days_since(value: Any, now: datetime) -> int | None:
 
 
 def _older_than(value: Any, now: datetime, days: int) -> bool:
+    """At least ``days`` days ago (the boundary is inclusive, like the derive-step states)."""
     d = aware(value)
-    return d is not None and d < aware(now) - timedelta(days=days)
+    return d is not None and d <= aware(now) - timedelta(days=days)
 
 
 def _plural(n: int, word: str) -> str:
@@ -130,10 +131,13 @@ def _app_link(row: Mapping[str, Any]) -> str | None:
 
 def _cred(row, t: Thresholds, now: datetime, want: str) -> Finding | None:
     latest = aware(row.get("credentials_latest_expiry"))
-    if credential_status(latest, now=now, warn_days=t.app_credential_warn_days) != want:
+    nxt = aware(row.get("credentials_next_expiry"))
+    if credential_status(latest, now=now, warn_days=t.app_credential_warn_days, next_end=nxt) != want:
         return None
-    n = days_since(latest, now)
+    soonest = soonest_expiry(latest, nxt, now=now) if want == "expiring" else None
+    n = days_since(soonest if want == "expiring" else latest, now)
     ev = {"newest_credential_end": iso(latest),
+          "soonest_credential_end": iso(soonest),
           "credentials": int(row.get("password_credential_count") or 0)
           + int(row.get("key_credential_count") or 0)}
     if want == "expired":
@@ -315,7 +319,7 @@ def eval_device_stale(row, t, now, ctx):
     last = aware(row.get("approximate_last_sign_in_date_time"))
     days = t.device_active_days
     if last is not None:
-        if days_since(last, now) < days:
+        if not _older_than(last, now, days):  # age >= days: the same line device_state draws
             return None
     elif not _older_than(row.get("registration_date_time"), now, days):
         return None
@@ -537,7 +541,7 @@ CHECKS: tuple[Check, ...] = (
           eval_app_credential_expired),
     Check("app_credential_expiring", "App credential expiring", "apps", MEDIUM, "application",
           "app registrations", "applications", (APPS,), "/apps", "App registrations",
-          lambda t: f"The newest secret or certificate ends within {t.app_credential_warn_days} days.",
+          lambda t: f"The soonest-expiring secret or certificate still valid ends in under {t.app_credential_warn_days} days.",
           "Rotate the credential before it ends, then remove the old one.",
           eval_app_credential_expiring, ("app_credential_warn_days",)),
     Check("app_without_owners", "App without owners", "apps", MEDIUM, "application",
@@ -555,19 +559,19 @@ CHECKS: tuple[Check, ...] = (
           "service_principal", "service principals", "service_principals", (SPS,),
           "/service-principals", "Service principals",
           lambda t: "A non-Microsoft service principal holds a Write, ReadWrite or FullControl permission "
-                    "(application permission, or delegated with admin consent for everyone).",
+                    "(application permission, or delegated, whoever consented).",
           "Confirm the app needs to change data; remove write permissions it doesn't use.",
           eval_sp_write),
     Check("sp_unused", "Unused service principal", "apps", LOW, "service_principal",
           "service principals", "service_principals", (SPS,), "/service-principals",
           "Service principals",
-          lambda t: f"A non-Microsoft application has not signed in for {t.app_unused_days} days.",
+          lambda t: f"A non-Microsoft application has not signed in for {t.app_unused_days} days or more.",
           "Disable it, check nobody misses it, then delete it.",
           eval_sp_unused, ("app_unused_days",)),
     Check("inactive_admin", "Inactive admin", "admin_roles", HIGH, "user", "admins",
           "admins", (ROLES, USERS), "/admin-roles", "Admin roles",
           lambda t: f"A user holding a privileged role (active or eligible) has not signed in for "
-                    f"{t.admin_inactive_days} days, or never has.",
+                    f"{t.admin_inactive_days} days or more, or never has.",
           "Remove the role, or make it eligible through Privileged Identity Management.",
           eval_inactive_admin, ("admin_inactive_days",)),
     Check("permanent_privileged_assignment", "Permanent privileged assignment", "admin_roles", MEDIUM,
@@ -578,7 +582,7 @@ CHECKS: tuple[Check, ...] = (
           eval_permanent_privileged),
     Check("guest_never_signed_in", "Guest never signed in", "guests", LOW, "user", "guests",
           "guests", (USERS, GUESTS), "/guests", "Guests",
-          lambda t: f"A guest invited more than {t.guest_never_signed_in_grace_days} days ago has never "
+          lambda t: f"A guest invited {t.guest_never_signed_in_grace_days} days ago or more has never "
                     "signed in successfully.",
           "Resend the invitation if they still need access; otherwise remove the guest.",
           eval_guest_never_signed_in, ("guest_never_signed_in_grace_days",)),
@@ -633,7 +637,7 @@ CHECKS: tuple[Check, ...] = (
           eval_teams_app_rsc_write, phase=3),
     Check("device_stale", "Stale device", "devices", LOW, "device", "devices", "devices",
           ("entra.devices",), "/devices", "Devices",
-          lambda t: f"A device has not signed in for {t.device_active_days} days.",
+          lambda t: f"A device has not signed in for {t.device_active_days} days or more.",
           "Disable the device object, then delete it after a grace period.",
           eval_device_stale, ("device_active_days",)),
     Check("licence_exhausted", "Licence exhausted", "licences", HIGH, "licence_sku", "licences",
@@ -732,8 +736,8 @@ def sp_rows(
     from shared.app_risk import permission_risk, split_scopes
 
     for g in delegated_grants:
-        if g.get("deleted_at") is not None or g.get("consent_type") != "AllPrincipals":
-            continue
+        if g.get("deleted_at") is not None:
+            continue  # any consent type: a grant to one user is still a granted permission
         names = [s for s in split_scopes(g.get("scope")) if permission_risk(s)[1]]
         if names:
             writes.setdefault(g["client_id"], []).extend(names)
@@ -792,7 +796,7 @@ def guest_rows(
     """Current guests (``users.user_type = Guest``) with their ``guests`` columns."""
     out = []
     for u in users:
-        if u.get("user_type") != "Guest" or u.get("deleted_at") is not None:
+        if str(u.get("user_type") or "").strip().lower() != "guest" or u.get("deleted_at") is not None:
             continue
         g = guests.get(u["id"]) or {}
         out.append({**u, "domain": g.get("domain"), "sponsor_count": g.get("sponsor_count")})

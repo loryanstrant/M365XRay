@@ -1,7 +1,7 @@
 """Admin sign-in activity: pure functions (issue #24).
 
-An admin is **inactive** when they haven't signed in for more than
-:data:`~shared.thresholds.ADMIN_INACTIVE_DAYS` days, or never have. ``unknown``
+An admin is **inactive** when their last sign-in is
+:data:`~shared.thresholds.ADMIN_INACTIVE_DAYS` days ago or more, or they never signed in. ``unknown``
 when sign-in activity wasn't collected, because missing data isn't evidence.
 Reuses the guest rule for which date counts (``lastSuccessfulSignInDateTime``,
 else an older sign-in attempt).
@@ -32,7 +32,7 @@ def admin_activity(
     if basis is None:
         return "never_signed_in", None
     n = now if now.tzinfo else now.replace(tzinfo=basis.tzinfo)
-    if (n - basis).total_seconds() / 86400 > inactive_days:
+    if (n - basis).total_seconds() / 86400 >= inactive_days:
         return "inactive", basis
     return "active", basis
 

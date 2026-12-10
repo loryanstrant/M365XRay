@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
+
+Decision: maintainer defaults: app credential warning under 90 days on the soonest-expiring valid credential
+(Expired still means every credential ended; the stored `credentials_next_expiry` is used, falling back to the
+newest end date once it has passed); device Active within 90 days; guest never-signed-in keeps its 30-day
+grace; service principal Unused after 90 days; Bookings activity bands 90 / 180 / 365 (new editable keys and
+`activity_state`); mailbox quota is each mailbox's own (`shared/mailbox_quota.py`). Boundaries (#130): where
+the issue said "decide", the inclusive lower bound of the derive step wins: admin inactive at 90 days or more
+(was strictly more), service principal unused, guest never-signed-in and device never-signed-in at the
+threshold or older; the credential warning stays "under 90". The device list filter and `device_state` share
+`device_cutoffs`. Guests match case-insensitively everywhere. `sp_write_permission` counts every delegated
+grant, like `has_write_scope` (risk is what is granted, whoever consented). `entra.service_principals` now
+saves a checkpoint per chunk. The start gate skips only for missing required permissions: AuditLog.Read.All
+(users, service principals), ReportSettings.Read.All (all its collectors), Sites.Read.All (groups.details) and
+Tasks.Read.All (users.profile_extras) are optional, and the run detail lists `skipped_optional_permissions`.
+`python -m worker.run` does run derive (since #105); the earlier brief was wrong.
+Lesson: One cut-off function per state, used by both the SQL filter and the Python rule, so a boundary can never split.
 ## 2026-12-10 — CI runs on demand while the build is busy
 
 Decision: the Gitea CI workflow has only the `workflow_dispatch` trigger for now. It is started once per pull

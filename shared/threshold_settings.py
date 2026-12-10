@@ -28,6 +28,9 @@ class Thresholds:
     guest_stale_days: int
     device_active_days: int
     device_stale_days: int
+    bookings_active_days: int
+    bookings_dormant_days: int
+    bookings_inactive_days: int
     shared_channel_external_members: int
     group_active_days: int
     group_dormant_days: int

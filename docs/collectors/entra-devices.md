@@ -49,7 +49,7 @@ yet, so it never overwrites what `entra.users` wrote.
 
 ## Derived on read
 
-- **Last sign-in band** (`shared/thresholds.py`): Active < 90 days, Stale < 365, Dormant ≥ 365,
+- **Last sign-in band** (`shared/thresholds.py`): Active < 90 days, Stale 90 to < 365, Dormant ≥ 365 (exactly 90 is Stale, in the list filter too),
   Never signed in. Microsoft updates `approximateLastSignInDateTime` only every few days, so it is
   a guide.
 - **MDM name**: `0000000a-0000-0000-c000-000000000000` is shown as Microsoft Intune (the Intune

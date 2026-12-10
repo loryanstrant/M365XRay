@@ -51,6 +51,7 @@ just started is past) and upcoming otherwise.
 | `appointments_in_window` | Past appointments in the 365-day window |
 | `appointments_past_30_days` | Past appointments with `start >= now - 30 days` |
 | `appointments_past_90_days` | Past appointments with `start >= now - 90 days` |
+| `activity_state` (API) | Active < 90 days since the last appointment, Dormant < 180, Inactive < 365, Stale ≥ 365 (or none in the 365-day window); bands editable in Settings; `unknown` when appointments were not read |
 | `appointments_upcoming` | Appointments with `start > now` (within 90 days) |
 | `last_appointment_at` | Latest past start |
 | `next_appointment_at` | Earliest upcoming start |
