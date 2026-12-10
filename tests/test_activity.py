@@ -11,7 +11,8 @@ from api.adoption_gaps import in_gap
 from api.auth import create_access_token
 from shared import activity_tabs as at
 from shared.db import SessionLocal
-from shared.models import AppConfig
+from shared.models import AppConfig, AppUser
+from shared.security import hash_password
 from shared.usage_models import UsageReportRow, UsageReportTotals
 from shared.user_models import User, UserLicence
 
@@ -49,6 +50,7 @@ def _row(report: str, uid: str, **metrics) -> UsageReportRow:
 async def _world() -> None:
     async with SessionLocal() as s:
         s.add(AppConfig(id=1, adoption_group_id=ADOPTION_GROUP))
+        s.add(AppUser(username="admin", password_hash=hash_password("pw"), role="admin"))
         s.add_all([
             User(id=A, display_name="Adele Vance", user_type="Member", account_enabled=True, country="AU",
                  company_name="Contoso", department="Sales"),
