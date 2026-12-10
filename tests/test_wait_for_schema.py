@@ -69,7 +69,12 @@ async def test_waits_while_missing_and_behind_then_proceeds(caplog):
     task = asyncio.create_task(migrate.wait_for_schema(
         SessionLocal, poll_seconds=0.01, log_every_seconds=1000, clock=clock,
     ))
-    await asyncio.sleep(0.1)  # table missing: several polls
+    # Table missing: wait for several polls. Poll for them rather than sleeping a fixed
+    # time, which is flaky on a busy CI runner with parallel workers.
+    for _ in range(500):
+        if len(polls) > 1:
+            break
+        await asyncio.sleep(0.01)
     assert not task.done()
     missing_polls = len(polls)
     assert missing_polls > 1
