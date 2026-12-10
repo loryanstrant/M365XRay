@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import require_admin
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
+from shared.dates import clean_datetime
 from shared.db import get_session
 from shared.device_models import REGISTERED_OWNER, Device, DeviceOwner
 from shared.models import CollectorRun, CollectorState
@@ -62,6 +63,7 @@ def device_cutoffs(now: datetime, *, active_days: int = DEVICE_ACTIVE_DAYS,
 def device_state(last_sign_in: datetime | None, now: datetime, *,
                  active_days: int = DEVICE_ACTIVE_DAYS, stale_days: int = DEVICE_STALE_DAYS) -> str:
     """Active < 90 days, Stale 90 to under 365, Dormant >= 365, or Never signed in."""
+    last_sign_in = clean_datetime(last_sign_in)  # a minimum date means "never"
     if last_sign_in is None:
         return "never"
     if last_sign_in.tzinfo is None:

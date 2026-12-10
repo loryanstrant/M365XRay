@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from shared.onedrive_report import personal_segment, site_root
+from shared.dates import parse_iso_datetime
 
 LARGE_BYTES = 104_857_600  # 100 MB
 
@@ -114,13 +115,7 @@ def site_guid(composite: str | None) -> str | None:
 
 
 def _dt(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        d = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return parse_iso_datetime(value)
 
 
 def location_kind(url: str | None) -> str:

@@ -19,10 +19,11 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 from worker.graph import GraphPermissionError
+from shared.dates import parse_iso_datetime
 
 SCOPE = "https://analysis.windows.net/powerbi/api/.default"
 BASE = "https://api.powerbi.com/v1.0/myorg"
@@ -62,13 +63,7 @@ def is_not_authorised(exc: BaseException) -> bool:
 # Pure helpers
 # ---------------------------------------------------------------------------
 def parse_time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return parse_iso_datetime(value)
 
 
 def guid(value: Any) -> str | None:

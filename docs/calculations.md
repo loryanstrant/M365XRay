@@ -141,6 +141,17 @@ on that list, not called stale.
 
 The stale concern reads these rows: see `group_stale` below.
 
+## Minimum-date sentinels (#146)
+
+File: `shared/dates.py`. Graph and the usage reports have returned `0001-01-01T00:00:00Z` (or `0001-01-01`) for
+"never". Every date before the year 2000 is read as **null**, so it counts as "never" and not as decades stale.
+`parse_iso_datetime` (Graph date-times) and `parse_report_date` (report cells) apply the rule where a date is
+parsed: sign-in dates, device sign-in, role schedule dates, credential end dates, Bookings appointments,
+site and group activity, usage-report last-activity dates. `clean_datetime` applies it again where stored
+values are read for a state (guest, admin, group, Bookings, device, credential, concern helpers), so a
+sentinel stored by an earlier run is also treated as null. A guest whose only sign-in date is the minimum date is
+**Never signed in**.
+
 ## Guest activity
 
 File: `shared/guest_activity.py`; derive step `guests.activity` (`worker/collectors/entra_guests.py`).
@@ -443,7 +454,7 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `collector_failing` | Collector failing | Medium | none (reads run history) | The collector's last 2 finished runs (`succeeded`, `partial`, `failed`; skipped and running are ignored) both `failed` | None | Collector (id), `/run-history` |
 | `collection_stale` | No recent successful run | High | none (reads run history) | At least one finished run exists, and the latest `succeeded` or `partial` run finished at least `run_stale_days` ago (or there never was one). No runs at all: no finding | `run_stale_days`, 3 | Collection, `/run-history` |
 | `app_without_owners` | App without owners | Medium | `entra.applications` | `owner_count = 0` exactly (`NULL` means owners not read) | None | App registration, `/apps/{appId}` |
-| `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all` | None | Service principal, `/apps/{appId}` |
+| `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all`, or an admin-consented (`AllPrincipals`) delegated grant has a scope ending in `.All` (evidence "delegated, all users"). Based on permissions granted, not published | None | Service principal, `/apps/{appId}` |
 | `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or **any** current delegated grant of the client (whatever the consent type, as `has_write_scope`) has a write scope | None | Service principal, `/apps/{appId}` |
 | `sp_unused` | Unused service principal | Low | `entra.service_principals` | See below | `app_unused_days`, 90 | Service principal, `/apps/{appId}` |
 | `inactive_admin` | Inactive admin | High | `entra.role_assignments`, `entra.users` | See below | `admin_inactive_days`, 90 | User, `/users/{id}` |
@@ -455,7 +466,7 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `group_single_owner` | Group with a single owner | Low | `entra.groups` | Same population, `owner_count = 1` | None | Group, `/groups/{id}` |
 | `group_with_guests` | Group with guests | Low | `entra.groups` | `guest_count > 0` (any group type) | None | Group, `/groups/{id}` |
 | `group_stale` | Stale group | Low | `entra.groups`, `groups.mailbox_activity` | `group_activity.activity_state = stale` | `group_inactive_days`, 365 | Group, `/groups/{id}` |
-| `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold` | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
+| `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold`; the count includes people who reach the channel through a team in another tenant (`origin = "via team"`, #136) | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
 | `teams_app_rsc_write` | Teams app that can change team content | Medium; **High** when the app is not from the store | `teams.installed_apps` | App has at least one write RSC grant (see below) | None | Teams app, `/apps/{clientAppId}` when it has an Entra app, else `/teams-apps` |
 | `device_stale` | Stale device | Low | `entra.devices` | See below | `device_active_days`, 90 | Device, Devices list |
 | `licence_exhausted` | Licence exhausted | High | `licences.skus` | Licence health state is Exhausted | See Licence health | Licence SKU, Licences list |

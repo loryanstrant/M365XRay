@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from shared.dates import clean_datetime
 from shared.thresholds import APP_CREDENTIAL_WARN_DAYS
 
 #: Microsoft's own tenants. A service principal whose ``appOwnerOrganizationId``
@@ -100,6 +101,7 @@ def soonest_expiry(
     passed since, the credentials ending after it are unknown, so the newest end date stands in
     (it is the soonest of those left). ``None`` when no credential is still valid.
     """
+    latest_end, next_end = clean_datetime(latest_end), clean_datetime(next_end)
     if latest_end is None or latest_end < now:
         return None
     if next_end is not None:
@@ -121,6 +123,7 @@ def credential_status(
     still valid (``next_end``, else the newest end date) decides: **Expiring** when it ends in
     under ``warn_days`` days, **Valid** at exactly ``warn_days`` days or more.
     """
+    latest_end = clean_datetime(latest_end)  # a minimum date is no end date
     if latest_end is None:
         return "none"
     now = now or datetime.now(timezone.utc)

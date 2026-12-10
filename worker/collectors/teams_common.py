@@ -199,13 +199,35 @@ def transform_shared_with(
     return list(out.values())
 
 
+ORIGIN_DIRECT = "direct"
+ORIGIN_VIA_TEAM = "via team"
+
+
+def external_shared_teams(shared_with: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ``shared_channel_teams`` rows whose members reach the channel through a team in another tenant."""
+    return [s for s in shared_with if s.get("is_external") and not s.get("is_host_team")]
+
+
+def merge_members(direct: list[dict[str, Any]], via_team: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Direct rows plus via-team rows; a person who is both stays "direct"."""
+    have = {m["user_id"] for m in direct}
+    out = list(direct)
+    for m in via_team:
+        if m["user_id"] not in have:
+            have.add(m["user_id"])
+            out.append(m)
+    return out
+
+
 def transform_members(
-    team_id: str, channel_id: str, items: list[dict[str, Any]], *, own_tenant_id: str | None
+    team_id: str, channel_id: str, items: list[dict[str, Any]], *, own_tenant_id: str | None,
+    origin: str = ORIGIN_DIRECT, via_team_id: str | None = None, via_tenant_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Channel ``members`` → ``shared_channel_members`` rows.
+    """Channel ``members`` (or a shared team's ``allowedMembers``) → ``shared_channel_members`` rows.
 
     A member without a ``tenantId`` (Graph omits it for members of this tenant on
-    some responses) is treated as internal. External = a different home tenant.
+    some responses) is treated as internal; for a shared team's members it is the
+    team's tenant (``via_tenant_id``). External = a different home tenant.
     """
     own = clean_tenant_id(own_tenant_id)
     out: dict[str, dict[str, Any]] = {}
@@ -215,7 +237,7 @@ def transform_members(
         uid = normalise_object_id(item.get("userId"))
         if not uid:
             continue
-        tenant = clean_tenant_id(item.get("tenantId"))
+        tenant = clean_tenant_id(item.get("tenantId")) or clean_tenant_id(via_tenant_id)
         roles = [str(r) for r in item["roles"]] if isinstance(item.get("roles"), list) else []
         out[uid] = {
             "team_id": team_id,
@@ -226,6 +248,8 @@ def transform_members(
             "email": item.get("email"),
             "roles": roles,
             "is_external": bool(tenant and own and tenant != own),
+            "origin": origin,
+            "via_shared_team_id": via_team_id,
             "raw_json": {k: v for k, v in item.items() if k in ("@odata.type", "id", "roles", "tenantId")},
         }
     return list(out.values())

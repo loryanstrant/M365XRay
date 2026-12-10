@@ -21,6 +21,7 @@ from datetime import date, datetime
 from typing import Any
 
 from shared.principals import is_concealed, normalise_object_id
+from shared.dates import parse_iso_datetime, parse_report_date
 
 SITE_SELECT = (
     "id,name,displayName,webUrl,isPersonalSite,createdDateTime,lastModifiedDateTime,"
@@ -46,12 +47,7 @@ class TransformError(ValueError):
 
 
 def parse_ts(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    return parse_iso_datetime(value)
 
 
 def split_site_id(site_id: str) -> tuple[str | None, str | None, str | None]:
@@ -113,13 +109,7 @@ def _int(value: str | None) -> int | None:
 
 
 def _date(value: str | None) -> date | None:
-    v = (value or "").strip()
-    if not v:
-        return None
-    try:
-        return datetime.strptime(v[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    return parse_report_date(value)
 
 
 def parse_usage_csv(text: str, *, names_concealed: bool | None = None) -> dict[str, dict[str, Any]]:

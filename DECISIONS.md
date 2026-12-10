@@ -1638,5 +1638,23 @@ setup steps). Live results override the docs. **No single documented route works
   at once) of people who left the scanned population are soft-deleted every run. `nextLink` is followed (20
   extra pages at most); a calendar still possibly cut short is flagged in `calendar_sharing_checks.list_truncated`
   (migration 0038) and counted in the run detail and the summary, without making the run partial forever.
+- **Entra and Teams parity (10 Dec 2026, #135, #136, #141, #143, #146).**
+  * *#135:* `sp_tenant_wide_permission` also fires on an `AllPrincipals` delegated grant with a `.All` scope on a
+    non-Microsoft service principal (evidence `access: "delegated, all users"`). A per-user (`Principal`) grant is
+    not tenant-wide and is not flagged. Risk flags use **granted** permissions (maintainer, 10 Dec 2026).
+  * *#136:* `allowedMembers` is now read for each external, non-host `sharedWithTeams` entry (the earlier decision
+    not to read it is reversed: the maintainer wants the people who reach the channel through a partner team).
+    Rows go in `shared_channel_members` with `origin` and `via_shared_team_id` (migration 0039); direct wins when a
+    person is both. A failed read makes the run partial. The documented shape (`conversationMember` list under
+    `sharedWithTeams/{id}/allowedMembers`) is built against; not probed live.
+  * *#141:* `teams.installed_app_count` is set by `teams.installed_apps` for every team it reads. The optional
+    slim row per install behind a setting was not built; the count answers "average apps per team" and "teams
+    with the most apps" and a per-install table can follow if asked.
+  * *#143:* guests are listed from Graph (`$filter=userType eq 'Guest'`, `$expand=sponsors`, `$top=100`) and
+    matched to `users`; a list of 20 sponsors falls back to `/sponsors`. The checkpoint is the `nextLink`. The
+    combination of filter, expand and `$top=100` is from the docs and unconfirmed live; probe `probes/143.py`.
+  * *#146:* one rule in `shared/dates.py` (year < 2000 is null), used by every parser and by the state helpers
+    that read stored dates. *Lesson: apply the sentinel rule where the state is derived as well as where the date
+    is parsed, so values stored before the fix are also safe.*
 - **Power BI skip message** now names the tenant setting and the security group (Setup guide) instead of a
   Settings switch that does not exist.

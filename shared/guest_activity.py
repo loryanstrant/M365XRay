@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from typing import Any
 
+from shared.dates import clean_datetime
 from shared.thresholds import GUEST_ACTIVE_DAYS, GUEST_STALE_DAYS
 
 #: ``lastSuccessfulSignInDateTime`` exists from this date and isn't backfilled.
@@ -44,6 +45,7 @@ def guest_domain(mail: str | None, user_principal_name: str | None) -> str | Non
 
 
 def _aware(value: datetime | None) -> datetime | None:
+    value = clean_datetime(value)  # a minimum-date sentinel means "never"
     if value is None:
         return None
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
