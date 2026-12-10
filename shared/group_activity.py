@@ -142,8 +142,16 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def mailbox_attributed(report_activity: Any, *, report_row: bool, mailbox_active: bool,
-                       sharepoint_active: bool, engage_active: bool) -> datetime | None:
-    """The report's date, credited to the mailbox only when it is the one active workload."""
+                       sharepoint_active: bool, engage_active: bool,
+                       last_delivered: Any = None) -> datetime | None:
+    """The mailbox's last-activity date.
+
+    The newest delivered conversation (``groups.mailbox_activity``'s optional per-group call,
+    issue #156) is exact and wins. Otherwise the report's date, credited to the mailbox only
+    when it is the one active workload."""
+    exact = aware(last_delivered)
+    if exact is not None:
+        return exact
     if report_row and mailbox_active and not sharepoint_active and not engage_active:
         return aware(report_activity)
     return None
@@ -161,7 +169,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
     ``lists``, ``report``, ``planner``, ``engage`` to whether that collector has run),
     ``is_team``, ``teams_row``, ``teams_channel_at``, ``has_site``, ``files_row``, ``list_count``
     (lists counted on the site, ``None`` = not read), ``report_row``, ``mailbox_active``,
-    ``mailbox_received_count``, ``report_period_days``, ``report_at``, ``plan_count``,
+    ``mailbox_received_count``, ``mailbox_last_delivered`` (the date is the exact newest
+    conversation, not the report's), ``report_period_days``, ``report_at``, ``plan_count``,
     ``engage_row``, ``is_viva_engage``. ``dates`` maps source keys to dates.
     """
     col = facts.get("collected") or {}
@@ -215,6 +224,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
                 st, d = "no_data", "No data: group mailbox activity (groups.mailbox_activity) hasn't been collected."
             elif not facts.get("report_row"):
                 st, d = "no_data", "No data: the groups activity report has no row for this group."
+            elif at is not None and facts.get("mailbox_last_delivered"):
+                st, d = "dated", "Newest conversation delivered to the group mailbox."
             elif at is not None:
                 st, d = "dated", "Mail received (groups activity report); the only active workload in it."
             elif facts.get("mailbox_active"):

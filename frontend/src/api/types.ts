@@ -423,6 +423,11 @@ export interface DeviceSummary {
   disabled: number;
   in_mdm: number;
   without_owner: number;
+  /** Distinct devices with a person as registered owner or user. */
+  devices_with_people: number;
+  people_with_devices: number;
+  /** devices_with_people / people_with_devices, one decimal; null when nobody owns a device. */
+  devices_per_person: number | null;
   demo: boolean;
   thresholds: { active_days: number; stale_days: number };
   by_state: { name: DeviceState; value: number }[];

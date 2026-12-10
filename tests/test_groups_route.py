@@ -17,6 +17,7 @@ from scripts.demo import clear_demo, seed_demo
 from shared.db import SessionLocal
 from shared.group_models import Group, GroupOwner
 from shared.models import AppConfig
+from shared.team_models import Team
 
 ORG_GROUP = "org-group"
 NOW = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
@@ -114,6 +115,32 @@ async def test_filters_and_paging(client):
     second = await get(page_size=5, page=2)
     assert len(first["items"]) == 5 and first["total"] == second["total"]
     assert not {g["id"] for g in first["items"]} & {g["id"] for g in second["items"]}
+
+
+async def test_filters_on_settings_description_and_shared_channels(client):
+    """Issue #154: hidden-from-lists, hidden-from-Outlook, description and shared channels."""
+    await _config(seed=True)
+
+    async def get(**params):
+        r = await client.get(URL, params={"page_size": 200, **params}, headers=ADOPTION)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    hidden = await get(hidden_address_list="true")
+    assert "Board papers" in {g["display_name"] for g in hidden["items"]}
+    shown = await get(hidden_address_list="false")
+    assert not {g["id"] for g in hidden["items"]} & {g["id"] for g in shown["items"]}
+    assert (await get(hidden_outlook="true"))["total"] <= (await get())["total"]
+    with_desc = await get(has_description="true")
+    without = await get(has_description="false")
+    assert with_desc["total"] + without["total"] == (await get())["total"]
+
+    async with SessionLocal() as s:
+        sharing = set((await s.scalars(
+            select(Team.id).where(Team.shared_channel_count > 0))).all())
+    shared = await get(has_shared_channels="true")
+    assert {g["id"] for g in shared["items"]} == sharing
+    assert not sharing & {g["id"] for g in (await get(has_shared_channels="false"))["items"]}
 
 
 async def test_rejects_bad_parameters(client):

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { PlannerListResponse, PlannerPlanItem, PlannerSortKey } from "../api/planner";
+import BarList from "../components/BarList";
+import ChartCard from "../components/ChartCard";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -278,6 +280,26 @@ export default function PlannerPage() {
               hint={summary.empty_plans > 0 ? "○ No tasks yet" : undefined}
               info="Plans that have no tasks."
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <KpiCard
+              label="Plans per group"
+              value={summary.plans_per_group === null ? "—" : summary.plans_per_group.toLocaleString()}
+              hint={`${summary.plans.toLocaleString()} plans · ${summary.groups.toLocaleString()} groups`}
+              info="Plans divided by the Microsoft 365 groups that own at least one plan. Groups without a plan aren't counted."
+            />
+            <ChartCard
+              className="lg:col-span-2"
+              title="Plans by number of tasks"
+              subtitle="Every plan, whatever its filters"
+              info="How many plans have no tasks, 1 to 10, 11 to 100, 101 to 200 or more than 200. A plan too large to read in full counts at its lower bound. Not read: plans whose tasks weren't counted yet."
+            >
+              <BarList
+                total={summary.plans}
+                rows={summary.tasks_per_plan.map((b) => ({ key: b.label, label: b.label, value: b.count }))}
+              />
+            </ChartCard>
           </div>
 
           <section className="card">

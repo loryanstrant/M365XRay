@@ -178,6 +178,18 @@ async def test_summary_counts_states_and_domains(client):
     states = {a["state"]: a["count"] for a in body["activity"]}
     assert states == {"never_signed_in": 1, "active": 1, "inactive": 0, "stale": 1, "unknown": 1}
     assert body["by_domain"][0] == {"domain": "fabrikam.example", "count": 2}
+    # Issue #155: only guests with a successful sign-in count towards the median.
+    assert body["guests_with_sign_in"] >= 1
+    assert body["median_days_since_sign_in"] is not None
+
+
+def test_median_days():
+    from api.routers.guests import median_days
+
+    assert median_days([]) is None
+    assert median_days([5]) == 5.0
+    assert median_days([10, 1, 7]) == 7.0
+    assert median_days([1, 2, 3, 10]) == 2.5
 
 
 async def test_summary_groups_the_long_tail(client, monkeypatch):
