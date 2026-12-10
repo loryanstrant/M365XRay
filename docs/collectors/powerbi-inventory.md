@@ -1,0 +1,103 @@
+# Collector: `powerbi.inventory` (Power BI inventory)
+
+Power BI workspaces (personal ones included), their reports, semantic models, dataflows, dashboards,
+datamarts and other Fabric items and apps, who has access to each, and the data sources behind them,
+read through the admin scanner API. Source: `worker/collectors/powerbi_inventory.py` (collector) and
+`worker/collectors/powerbi_common.py` (client and transforms).
+
+| | |
+|---|---|
+| Endpoints | `GET https://api.powerbi.com/v1.0/myorg/admin/workspaces/modified?excludePersonalWorkspaces=false[&modifiedSince=...]`; `POST .../admin/workspaces/getInfo?lineage=true&datasourceDetails=true&getArtifactUsers=true&datasetSchema=false&datasetExpressions=false` (100 workspaces per call); `GET .../admin/workspaces/scanStatus/{id}`; `GET .../admin/workspaces/scanResult/{id}`; `GET .../admin/apps?$top=5000` |
+| Version | Power BI REST `v1.0/myorg` |
+| Token | Same app registration, client credentials, scope `https://analysis.windows.net/powerbi/api/.default` |
+| Access | The Fabric tenant setting **"Service principals can access read-only admin APIs"**, turned on for a security group that contains the app. The app registration must have **no** Power BI API permissions (adding `Tenant.Read.All` would break app-only calls with a 401). Changes can take up to 15 minutes. Setup guide, Power BI |
+| Source switch | None: the tenant setting is the switch. The source check passes whenever the Graph connection exists |
+| Licence | None for the API; Power BI content must exist |
+| Depends on | `entra.users` |
+| Default schedule | Daily (`source = powerbi`) |
+| Setting | `powerbi_max_workspaces_per_run` (Settings, Power BI): default **30,000**, range 100 to 50,000 |
+| Tables | `powerbi_workspaces`, `powerbi_items`, `powerbi_item_access`, `powerbi_data_sources` |
+| API | `GET /inventory/powerbi/summary`, `/workspaces`, `/items`, `/data-sources` (adoption); `/access` (admin) |
+
+Limits quoted in the code (Microsoft Learn, checked 10 December 2026): `workspaces/modified` 30
+requests an hour with `modifiedSince` between 30 minutes and 30 days ago; `getInfo` 100 workspaces per
+call, 500 calls an hour, 16 at once; `scanResult` 500 an hour and kept 24 hours.
+
+## How it runs
+
+1. **Plan.** Read the watermark stored as the collector's delta link, `"<since>|<last full>"`
+   (`plan_scan`). The run is a **full scan** when there is no watermark, the watermark is older than
+   **29 days** (`MAX_SINCE`), or the last full scan is **7 days** old or more (`FULL_EVERY`). Otherwise it is
+   incremental with `modifiedSince = min(since, now - 31 minutes)`.
+2. **List.** `admin/workspaces/modified` returns the IDs (personal workspaces included), de-duplicated and sorted.
+3. **Scan in batches of 100.** Four batches are in flight together (`PARALLEL`); the host gate for
+   `api.powerbi.com` is 8 concurrent requests. Each batch: `getInfo`, then `scanStatus` polled every 5
+   seconds up to 180 times (about 15 minutes), then `scanResult`. `datasetSchema` and
+   `datasetExpressions` are off, so no model tables, measures or queries are read. `429`/`503` and
+   `Retry-After` are handled by the shared client.
+4. **Apps** (full scans only): `admin/apps?$top=5000`, one call, no paging (a tenant with more than 5,000 apps
+   would be truncated), stored as items of type `app`. App users are not read. An incremental run does not
+   refresh apps.
+
+## Per-run cap and the 500-an-hour limit
+
+The cap is `powerbi_max_workspaces_per_run` workspaces (default 30,000), applied as
+`max(1, cap // 100)` batches, so 300 `getInfo` calls by default and 500 (the hourly limit) at the maximum
+setting of 50,000. The code does not count calls across runs or per hour: the cap is the only guard, plus
+the shared client's handling of 429.
+
+When more batches are due than the cap allows the run ends **partial** ("Only N workspaces were scanned
+this run ... run again to continue"), and the watermark is **not** advanced.
+
+## Change detection
+
+* **Incremental by `modifiedSince`**, with the watermark above, stored (as the delta link) only when the
+  run is `succeeded`; a capped or errored run leaves it alone.
+* **Full scan every 7 days**, because an incremental round cannot see items deleted inside a scanned
+  workspace.
+* **Checkpoint** after every group of four batches: `{done, since, since_mode, started}`. After a crash or
+  a failed run the next run reuses `since`, the mode and `started`, re-lists the modified workspaces and
+  skips the first `done` of them.
+* **Deletions.** A workspace the scanner reports in state `Deleted` or `Removing` is soft-deleted at once
+  (even on an incremental run) and nothing else of it is stored. All four tables are swept only after a
+  **full** scan that ended `succeeded` (`complete = full and succeeded`): incremental runs sweep nothing,
+  and items, access rows and data sources of a deleted workspace go at the next full sweep.
+* Upserts are keyed on `id` (items and workspaces by lower-cased GUID; access rows by
+  `workspaceId|itemId|identifier`; data sources by data source ID, or a hash of type and connection
+  details when unbound).
+
+## Identity resolution
+
+* **Item access.** Power BI's `graphId` is the Entra object ID and is used as it is. When it is missing,
+  the e-mail address and then the identifier go through the `principals` lookup. Whole-organisation
+  entries (principal type `None`) have no object ID by design and count as resolved. The original
+  identifier, e-mail and display name are always kept; `access_unresolved` counts the rest.
+* **Item owners.** Reports and datamarts carry `createdBy`/`createdById` or `configuredBy`/`configuredById`;
+  the object ID is the ID field when it is a GUID, else the principals lookup of the name. Semantic models
+  and dataflows have only a name, so they are resolved through `principals` or left `NULL`.
+* **Workspace owner.** The first user entry with `groupUserAccessRight = Admin` and principal type `User`
+  (for a personal workspace that is the person), identifier as given and object ID by `graphId`, else the
+  lookup.
+* **Data sources** keep only `server`, `database`, `url`, `path`, `kind`, `account`, `domain`,
+  `loginServer`, `emailAddress` and `classInfo` of the connection details; connection strings and
+  credentials are dropped.
+
+## Skipped and partial
+
+* A 401/403 from `api.powerbi.com` on any call ends the run **skipped** with the tenant-setting steps and a
+  link to the Setup guide (`power-bi`).
+* **Partial** when the cap is reached, or when a batch or the apps call fails with anything else
+  (`errors`, ten samples in `error_sample`).
+* A partial run is never complete, so nothing is swept.
+
+Run detail: `scan` (`full` or `incremental`), `modified_since`, `workspaces`, `items`, `apps`,
+`access_rows`, `access_unresolved`, `data_sources`, `batches`, `errors`, `error_sample`, `principals`.
+
+Run it on its own: `python -m worker.run powerbi.inventory`.
+
+## Known gap
+
+The checkpoint is cleared by the runner when a run ends `succeeded` or `partial`, and a capped run is
+partial. The next run therefore starts again with `done = 0` and the same watermark, re-lists the same
+sorted IDs and scans the same first `cap` workspaces. Workspaces beyond the cap in ID order are not
+reached by "run again to continue". The checkpoint only helps after a crash or a `failed` run.
