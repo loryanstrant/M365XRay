@@ -436,8 +436,11 @@ _STOPPED = ("stopped", "suspended")
 
 def _has_premium(kind: str, model: Any) -> Any:
     PC = PpResourceConnector
-    return exists().where(PC.resource_type == kind, PC.resource_id == model.id, PC.tier == "premium",
-                          PC.deleted_at.is_(None))
+    linked = exists().where(PC.resource_type == kind, PC.resource_id == model.id, PC.tier == "premium",
+                            PC.deleted_at.is_(None))
+    # Apps also carry the flag from the admin API itself; either source counts, as on the summary.
+    flag = getattr(model, "has_premium_connector", None)
+    return or_(flag.is_(True), linked) if flag is not None else linked
 
 
 def _item_branch(kind: str, model: Any, *, q: str | None, environment_id: str | None, owner: str | None,
