@@ -140,8 +140,8 @@ export const NAV: NavSection[] = [
     id: "you",
     label: "You",
     items: [
-      { label: "My footprint", to: "/me", audience: "person", ready: false },
-      { label: "My team", to: "/my-team", audience: "manager", ready: false },
+      { label: "My footprint", to: "/me", audience: "person" },
+      { label: "My team", to: "/my-team", audience: "manager" },
     ],
   },
   {

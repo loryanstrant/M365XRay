@@ -610,6 +610,8 @@ export interface TeamMember extends PersonSummary {
     operating_system: string | null;
     last_sign_in: string | null;
   }[];
+  /** Footprint figures by column key (api/footprint.py); null is "not collected". */
+  footprint?: import("./footprint").FootprintValues;
 }
 
 /** GET /inventory/managers/{id|me}/team (manager or adoption). */
@@ -637,4 +639,6 @@ export interface TeamView {
   facets: { departments: string[]; levels: number[]; sign_in: SignInState[] };
   sign_in_activity: { available: boolean; reason: string | null };
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
+  footprint_columns?: import("./footprint").FootprintColumn[];
+  footprint_summary?: import("./footprint").FootprintSummary;
 }

@@ -4,6 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { ManagerList, SignInState, TeamMember, TeamView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import EmptyState from "../components/EmptyState";
+import { FootprintCell, GapCards } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
@@ -407,8 +408,8 @@ export default function UsersByManagerPage() {
           <h1 className="text-2xl font-bold">Users by manager</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Pick a manager to see their reporting line and what's collected about each person:
-            job, department, licences, last sign-in and devices. Each person's full footprint
-            arrives in a later phase.
+            job, department, licences, last sign-in, devices and their Microsoft 365 footprint.
+            Open a name for the full picture.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -525,6 +526,8 @@ export default function UsersByManagerPage() {
             />
           </div>
 
+          <GapCards summary={team.footprint_summary} />
+
           <section className="card overflow-hidden">
             <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
               <h2 className="text-lg font-semibold">
@@ -608,6 +611,11 @@ export default function UsersByManagerPage() {
                         <th className={TH}>Last sign-in</th>
                         <th className={TH}>Devices</th>
                         <th className={TH}>Team</th>
+                        {(team.footprint_columns ?? []).map((c) => (
+                          <th key={c.key} scope="col" className={`${TH} whitespace-nowrap`}>
+                            {c.label}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
@@ -675,6 +683,11 @@ export default function UsersByManagerPage() {
                               <span className="text-slate-400 dark:text-slate-500">—</span>
                             )}
                           </td>
+                          {(team.footprint_columns ?? []).map((c) => (
+                            <td key={c.key} className={`${TD} text-slate-600 dark:text-slate-300`}>
+                              <FootprintCell column={c} value={m.footprint?.[c.key]} />
+                            </td>
+                          ))}
                         </tr>
                       ))}
                     </tbody>

@@ -30,6 +30,8 @@ import TeamsAppsPage from "./pages/TeamsAppsPage";
 import CalendarSharingPage from "./pages/CalendarSharingPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
+import MyFootprintPage from "./pages/MyFootprintPage";
+import MyTeamPage from "./pages/MyTeamPage";
 import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
@@ -127,7 +129,13 @@ export default function App() {
         <Route path="/admin-roles" element={admin(<AdminRolesPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
-        <Route path="/users/:id" element={adoption(<UserPage />)} />
+        <Route
+          path="/users/:id"
+          element={only(
+            user.is_adoption || user.is_manager || !!(user as { has_person_view?: boolean }).has_person_view,
+            <UserPage />,
+          )}
+        />
         {/* Classic report pages (issue #167): driven by pages/classic/registry.ts; audience is checked in ClassicRoute. */}
         <Route path="/classic" element={adoption(<ClassicIndexPage />)} />
         <Route path="/classic/:slug" element={<ClassicRoute />} />
@@ -138,11 +146,11 @@ export default function App() {
         <Route path="/activity" element={adoption(<ActivityPage />)} />
         <Route
           path="/me"
-          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <NotBuiltPage title="My footprint" />)}
+          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <MyFootprintPage />)}
         />
         <Route
           path="/my-team"
-          element={only(user.is_manager || user.is_adoption, <NotBuiltPage title="My team" />)}
+          element={only(user.is_manager || user.is_adoption, <MyTeamPage />)}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
