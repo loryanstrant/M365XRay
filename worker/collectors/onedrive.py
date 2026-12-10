@@ -11,8 +11,12 @@
 
 ``onedrive.files``
     ``POST /v1.0/search/query`` (``Files.Read.All``, region from ``app_config``): how many
-    ``.loop``, ``.fluid`` and ``.whiteboard`` files the index holds, up to 1,000 enumerated
-    hits per kind, and an optional count of OneDrive Lists. Counts are approximate.
+    ``.loop``, ``.fluid`` and ``.whiteboard`` files the index holds, every hit enumerated by
+    keyset paging on the index document ID (issue #134; ``from``/``size`` capped at 1,000 is
+    the fallback), and the OneDrive Lists per user (issue #138): list hits whose URL has
+    ``/Lists/``, minus lists created by ``app@sharepoint``, grouped by personal site and
+    resolved to the user through the OneDrive accounts data. The personal-site host is built
+    from ``sites/root`` (issue #148). Counts are approximate.
     Loop workspaces (SharePoint Embedded) aren't searchable app-only: see ``DECISIONS.md``.
 
 Run on their own::
@@ -27,19 +31,20 @@ from typing import Any
 
 from sqlalchemy import select
 
-from shared.files_models import OneDriveAccount, OneDriveFile, OneDriveFileCount
-from shared.files_search import transform_hit
+from shared.files_models import OneDriveAccount, OneDriveFile, OneDriveFileCount, OneDriveUserList
+from shared.files_search import count_user_lists, transform_hit
 from shared.models import Organisation
 from shared.site_models import Site
-from shared.onedrive_report import REPORT_URL, parse_csv, resolve_rows
+from shared.onedrive_report import REPORT_URL, parse_csv, personal_segment, resolve_rows
 from shared.user_models import User
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.groups_mailbox_activity import names_concealed
 from worker.collectors.registry import collector
 from worker.collectors.search_common import (
-    PAGE,
+    Enumeration,
     private_index_seen,
     require_region,
+    root_personal_host,
     search,
     search_probing_private,
     user_index,
@@ -49,8 +54,6 @@ from worker.graph import GraphError, GraphPermissionError
 ACCOUNTS_ID = "onedrive.accounts"
 FILES_ID = "onedrive.files"
 _CHUNK = 2000
-#: Hits enumerated per kind (the counts always cover everything the index reports).
-MAX_ENUMERATED = 1000
 #: (kind, KQL). Lists are counted only.
 FILE_KINDS = [("loop", "filetype:loop"), ("fluid", "filetype:fluid"),
               ("whiteboard", "filetype:whiteboard")]
@@ -140,12 +143,34 @@ def file_row(kind: str, hit: dict[str, Any], owners: dict[str, str]) -> dict[str
     }
 
 
-async def _my_host(ctx: CollectorContext) -> str | None:
-    """``contoso-my.sharepoint.com``, from the initial ``contoso.onmicrosoft.com`` domain."""
+async def _initial_domain(ctx: CollectorContext) -> str | None:
     async with ctx.session_factory() as session:
-        domain = await session.scalar(select(Organisation.initial_domain).limit(1))
-    prefix = (domain or "").split(".")[0].strip().lower()
-    return f"{prefix}-my.sharepoint.com" if prefix else None
+        return await session.scalar(select(Organisation.initial_domain).limit(1))
+
+
+async def _account_users(ctx: CollectorContext) -> dict[str, str]:
+    """Lower-cased personal-site URL (no trailing slash) → user object ID, from ``onedrive_accounts``."""
+    async with ctx.session_factory() as session:
+        rows = (await session.execute(
+            select(OneDriveAccount.site_url, OneDriveAccount.user_id).where(
+                OneDriveAccount.deleted_at.is_(None), OneDriveAccount.site_url.is_not(None),
+                OneDriveAccount.user_id.is_not(None)))).all()
+    return {u.strip().rstrip("/").lower(): uid for u, uid in rows}
+
+
+def user_list_rows(site_counts: dict[str, int], accounts: dict[str, str], owners: dict[str, str],
+                   now: datetime) -> list[dict[str, Any]]:
+    """Per-personal-site list counts → ``onedrive_user_lists`` rows, with the user resolved."""
+    rows = []
+    for site_url, n in sorted(site_counts.items()):
+        user = accounts.get(site_url.rstrip("/"))
+        by = "accounts" if user else "none"
+        if not user:
+            user = owners.get(personal_segment(site_url) or "")
+            by = "site_url" if user else "none"
+        rows.append({"site_url": site_url, "user_id": user, "owner_resolved_by": by,
+                     "list_count": n, "collected_at": now})
+    return rows
 
 
 @collector(
@@ -157,7 +182,7 @@ async def _my_host(ctx: CollectorContext) -> str | None:
     default_schedule="weekly",
     phase=4,
     description="How many Loop, Fluid and Whiteboard files (and OneDrive Lists) the Microsoft Search "
-    "index holds, with up to 1,000 of each. Approximate; Loop workspaces are not covered.",
+    "index holds, with every one found. Approximate; Loop workspaces are not covered.",
 )
 async def collect_files(ctx: CollectorContext) -> CollectorResult:
     graph, result = ctx.graph, ctx.result
@@ -167,32 +192,34 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
     ctx.track(OneDriveFile)
 
     counts: list[dict[str, Any]] = []
+    notes: list[str] = []
     private: bool | None = None
     stored = 0
     for kind, kql in FILE_KINDS:
-        first, used_private = await search_probing_private(graph, region=region, kql=kql, size=PAGE)
+        # A first request settles whether private content is accepted; the enumeration then
+        # reuses that choice (and does its own first request, so there is no from/size mix).
+        _, used_private = await search_probing_private(graph, region=region, kql=kql, size=1)
         private = used_private if private is None else (private and used_private)
-        hits = list(first["hits"])
-        start = len(hits)
-        while hits and start < min(first["total"], MAX_ENUMERATED):
-            page = await search(graph, region=region, kql=kql, start=start,
-                                size=min(PAGE, MAX_ENUMERATED - start), private=used_private)
-            if not page["hits"]:
-                break
-            hits += page["hits"]
-            start += len(page["hits"])
-        ctx.add_items(len(hits))
+        en = Enumeration(graph, region=region, kql=kql, private=used_private)
         rows: dict[str, dict[str, Any]] = {}
-        for h in hits[:MAX_ENUMERATED]:
-            row = file_row(kind, h, owners)
-            if row:
-                rows.setdefault(row["drive_item_id"], row)
-        values = list(rows.values())
-        for i in range(0, len(values), 1000):
-            await ctx.upsert(OneDriveFile, values[i:i + 1000], key=["drive_item_id"],
-                             compare=_FILE_COMPARE)
-        stored += len(values)
-        counts.append({"kind": kind, "hit_count": first["total"], "truncated": first["total"] > len(values)})
+        async for hits in en.pages():
+            ctx.add_items(len(hits))
+            page_rows: dict[str, dict[str, Any]] = {}
+            for h in hits:
+                row = file_row(kind, h, owners)
+                if row:
+                    page_rows.setdefault(row["drive_item_id"], row)
+            rows.update(page_rows)
+            values = list(page_rows.values())
+            if values:
+                await ctx.upsert(OneDriveFile, values, key=["drive_item_id"], compare=_FILE_COMPARE)
+        stored += len(rows)
+        total = en.total
+        counts.append({"kind": kind, "hit_count": total, "truncated": en.truncated,
+                       "method": en.method})
+        if en.truncated or en.method != "keyset":
+            result.complete = result.complete and not en.truncated
+            notes.append(f"{kind}: {en.note or 'enumeration cut short'}")
 
     # Is private content in the figures? Compare with a shared-only count of the same kinds.
     ready: bool | None = None
@@ -201,21 +228,43 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
         combined = sum(c["hit_count"] for c in counts)
         ready = private_index_seen(combined, shared["total"])
 
-    # OneDrive Lists: the weakest signal, so a failure only means "not counted".
-    lists_note = None
-    host = await _my_host(ctx)
+    # OneDrive Lists per user (issue #138): the weakest signal, so a failure only means "not counted".
+    lists_note: str | None = None
+    list_detail: dict[str, Any] = {}
+    host, host_source = await root_personal_host(ctx.graph, await _initial_domain(ctx))
     if host:
         try:
-            lst = await search(
-                graph, region=region, entity="list", size=1, private=False,
+            en = Enumeration(
+                graph, region=region, entity="list", private=False,
                 kql=f'contentclass:STS_List_GenericList path:"https://{host}"')
-            counts.append({"kind": "list", "hit_count": lst["total"], "truncated": False})
+            site_counts: dict[str, int] = {}
+            skipped = {"not_a_list": 0, "system": 0}
+            async for hits in en.pages():
+                ctx.add_items(len(hits))
+                _, sk = count_user_lists(hits, site_counts)
+                skipped = {k: skipped[k] + sk[k] for k in skipped}
+            rows = user_list_rows(site_counts, await _account_users(ctx), owners, now)
+            for i in range(0, len(rows), 1000):
+                await ctx.upsert(OneDriveUserList, rows[i:i + 1000], key=["site_url"],
+                                 compare=["user_id", "owner_resolved_by", "list_count"])
+            ctx.track(OneDriveUserList)
+            if en.truncated or en.method != "keyset":
+                result.complete = result.complete and not en.truncated
+                notes.append(f"list: {en.note or 'enumeration cut short'}")
+            counts.append({"kind": "list", "hit_count": sum(site_counts.values()),
+                           "truncated": en.truncated, "method": en.method})
+            list_detail = {
+                "lists_index_total": en.total, "lists_system_excluded": skipped["system"],
+                "lists_not_list_url": skipped["not_a_list"], "lists_sites": len(rows),
+                "lists_resolved_to_user": sum(1 for r in rows if r["user_id"]),
+                "lists_unresolved_sites": sum(1 for r in rows if not r["user_id"]),
+            }
         except GraphPermissionError:
             raise
         except GraphError as exc:
             lists_note = f"not counted: {exc}"
     else:
-        lists_note = "not counted: the tenant's initial domain isn't known yet (run Organisation)"
+        lists_note = "not counted: the SharePoint host isn't known (sites/root and the initial domain both unavailable)"
 
     async with ctx.session_factory() as session:
         session.add_all(OneDriveFileCount(
@@ -228,6 +277,10 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
         "counts": {c["kind"]: c["hit_count"] for c in counts},
         "rows_stored": stored,
         "truncated": any(c["truncated"] for c in counts),
+        "enumeration": {c["kind"]: c["method"] for c in counts},
+        "enumeration_notes": notes,
+        "personal_host_source": host_source,
+        **list_detail,
         "private_content_requested": bool(private),
         "private_index_ready": ready,
         "lists": lists_note or "counted",

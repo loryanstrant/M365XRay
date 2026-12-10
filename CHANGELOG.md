@@ -25,6 +25,17 @@
   `installed_app_count` for every install. `entra.guests` reads sponsors with the guest list (`$expand`) instead
   of one request per guest. Dates before 2000 (such as `0001-01-01`) are read as null everywhere a date feeds a
   "days since" state, so a guest with that sign-in date is "never signed in".
+- SharePoint and search parity (#133, #134, #137, #138, #148; migration 0039):
+  - Optional source for per-site sharing capability, hub, guest sign-in, creator and lock state, read from the
+    SharePoint admin site's hidden site-collection list. Off by default (`sharepoint_admin_list_enabled`),
+    labelled undocumented, and a missing list is a warning, not a failure.
+  - Search collectors (media files, Loop, Fluid, Whiteboard, OneDrive lists) now enumerate every hit by keyset
+    paging on the index document ID instead of stopping at 1,000, with the old `from`/`size` path as the
+    fallback. Media files add total storage and the top creators by count and by size.
+  - Lists default to generic lists (the large-list check too; `libraries=true` shows libraries), and lists with
+    fewer than 200 items are counted from the lists call itself, so fewer item pages are read.
+  - New per-user count of lists in OneDrive, excluding system-created lists; the tenant total excludes them too.
+  - SharePoint hostnames (`-my`, `-admin`) are built from the root site, so a renamed SharePoint domain works.
 
 - Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next
   run, finishes the full scan, and only then advances the modifiedSince watermark. It also never starts more

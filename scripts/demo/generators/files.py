@@ -20,10 +20,12 @@ from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from scripts.demo.tenant import DEMO_GUID_PREFIX
 from shared.files_models import (
     MediaFile,
+    MediaCreatorTotal,
     MediaFileSummary,
     OneDriveAccount,
     OneDriveFile,
     OneDriveFileCount,
+    OneDriveUserList,
 )
 from shared.files_search import BAND_LABELS
 from shared.onedrive_report import upn_key
@@ -184,3 +186,39 @@ class OneDriveFileCountsDemo(DemoGenerator):
 
     def demo_rows(self) -> ColumnElement[bool]:
         return OneDriveFileCount.region == "DEMO"
+
+
+@demo_generator("media_creator_totals", order=75)
+class MediaCreatorTotalsDemo(DemoGenerator):
+    model = MediaCreatorTotal
+
+    def generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
+        r = random.Random(f"{ctx.seed}:media-creators")
+        when = _seen_at(ctx)
+        rows = [{"run_id": 0, "region": "DEMO", "scope": "creator", "creator_email": p.upn.lower(),
+                 "creator_user_id": p.object_id, "creator_display_name": p.display_name,
+                 "file_count": (n := r.randint(1, 60)), "total_bytes": n * r.randint(80, 900) * 1_048_576,
+                 "collected_at": when} for p in ctx.tenant.people[:25]]
+        rows.append({"run_id": 0, "region": "DEMO", "scope": "total", "creator_email": None,
+                     "creator_user_id": None, "creator_display_name": None,
+                     "file_count": 1021 + sum(c["file_count"] for c in rows),
+                     "total_bytes": sum(c["total_bytes"] for c in rows) * 3, "collected_at": when})
+        return rows
+
+    def demo_rows(self) -> ColumnElement[bool]:
+        return MediaCreatorTotal.region == "DEMO"
+
+
+@demo_generator("onedrive_user_lists", order=76)
+class OneDriveUserListsDemo(DemoGenerator):
+    model = OneDriveUserList
+
+    def generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
+        r = random.Random(f"{ctx.seed}:onedrive-user-lists")
+        return [{"site_url": _personal(p).lower(), "user_id": p.object_id, "owner_resolved_by": "accounts",
+                 "list_count": r.randint(1, 12), "collected_at": _seen_at(ctx),
+                 "raw_json": {"demo": True}, "updated_at": _seen_at(ctx)}
+                for p in ctx.tenant.people if r.random() < 0.6]
+
+    def demo_rows(self) -> ColumnElement[bool]:
+        return OneDriveUserList.site_url.startswith(f"https://{HOST}/")

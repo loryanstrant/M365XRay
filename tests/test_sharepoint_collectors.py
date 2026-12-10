@@ -24,6 +24,8 @@ TENANT = "11111111-2222-3333-4444-555555555555"
 HOST = "contoso.sharepoint.example"
 DOWNLOAD = "https://reports.example.test/data/sites"
 SITE_ROLES = ["Sites.Read.All", "Reports.Read.All", "ReportSettings.Read.All"]
+ADMIN_HOST = "contoso-admin.sharepoint.example"
+ADMIN_LIST = "DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS"
 HEADER = ("Report Refresh Date,Site Id,Site URL,Owner Display Name,Is Deleted,Last Activity Date,File Count,"
           "Active File Count,Page View Count,Visited Page Count,Storage Used (Byte),Storage Allocated (Byte),"
           "Root Web Template,Owner Principal Name,Report Period")
@@ -55,6 +57,9 @@ class FakeGraph:
         self.list_status: dict[int, int] = {}  # site number -> status
         self.item_totals: dict[str, int] = {}  # list id -> items (default 7)
         self.item_calls: list[tuple[str, dict[str, list[str]]]] = []  # (list id, query)
+        self.list_urls: list[str] = []
+        self.admin_status = 200
+        self.admin_items: list[dict] = []
         self.lists = {
             "default": [
                 {"id": "l1", "displayName": "Documents", "webUrl": "https://x/d",
@@ -74,6 +79,7 @@ class FakeGraph:
         site = path.split("/")[2]
         n = int(site.split(",")[1].rsplit("-", 1)[1])
         self.batches[-1].append(site)
+        self.list_urls.append(req["url"])
         status = self.list_status.get(n, 200)
         if status != 200:
             return {"id": req["id"], "status": status, "body": {"error": {"code": "x", "message": "m"}}}
@@ -96,6 +102,10 @@ class FakeGraph:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = urlsplit(str(request.url))
         self.calls.append(url.path)
+        if url.path == f"/v1.0/sites/{ADMIN_HOST}/lists/{ADMIN_LIST}/items":
+            if self.admin_status != 200:
+                return json_response(self.admin_status, {"error": {"code": "x", "message": "no"}})
+            return json_response(200, {"value": self.admin_items})
         if "/lists/" in url.path and url.path.endswith("/items"):
             return self._items(url, request)
         if url.path == "/v1.0/$batch":
@@ -111,6 +121,8 @@ class FakeGraph:
             return json_response(200, {
                 "value": [site_item(1), site_item(2)],
                 "@odata.nextLink": f"https://graph.microsoft.com/v1.0/sites/getAllSites?$skiptoken=abc"})
+        if url.path == "/v1.0/sites/root":
+            return json_response(200, {"siteCollection": {"hostname": HOST}})
         if url.path == "/v1.0/admin/reportSettings":
             return json_response(200, {"displayConcealedNames": False})
         if url.path == "/v1.0/reports/getSharePointSiteUsageDetail(period='D30')":
@@ -366,3 +378,124 @@ async def test_a_list_deleted_between_the_passes_is_skipped():
     fake._items = lambda url, request: json_response(404, {"error": {"code": "x", "message": "m"}})
     row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
     assert row.status == "succeeded" and row.detail["lists_count_not_found"] == 1
+
+
+# --- issue #137: small lists are counted from the expand -----------------------
+def _items(n: int) -> list[dict]:
+    return [{"id": str(i), "lastModifiedDateTime": f"2026-10-{1 + i % 28:02d}T00:00:00Z"} for i in range(n)]
+
+
+async def test_small_lists_are_counted_from_the_expand_and_only_full_ones_are_paged():
+    await _seed_sites_for_lists(1)
+    fake = FakeGraph()
+    fake.lists[1] = [
+        {"id": "g1", "displayName": "Tasks", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"}, "items": _items(5)},
+        {"id": "g2", "displayName": "Big", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"}, "items": _items(200)},
+        {"id": "g3", "displayName": "No expand", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"}},
+        {"id": "g4", "displayName": "More", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"}, "items": _items(3),
+         "items@odata.nextLink": "https://graph.microsoft.com/v1.0/x"},
+        {"id": "g5", "displayName": "Empty", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"}, "items": []},
+    ]
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    assert "$expand=items($select=lastModifiedDateTime)" in fake.list_urls[0]
+    by = {li.id: li for li in await _all(SiteList)}
+    assert (by["g1"].item_count, by["g1"].item_pages, by["g1"].item_count_capped) == (5, 0, False)
+    assert by["g1"].last_item_modified_at is not None and by["g1"].item_count_collected_at is not None
+    assert by["g5"].item_count == 0
+    assert {c[0] for c in fake.item_calls} == {"g2", "g3", "g4"}  # 200 or more, absent, or continued
+    assert by["g2"].item_count == 7 and by["g2"].item_pages == 3
+    assert row.detail["lists_counted_inline"] == 2 and row.detail["lists_counted"] == 3
+
+
+async def test_an_earlier_count_survives_when_the_expand_cannot_count_the_list():
+    await _seed_sites_for_lists(1)
+    first = FakeGraph()
+    first.lists[1] = [{"id": "g1", "displayName": "Tasks", "lastModifiedDateTime": "2026-01-01T00:00:00Z", "list": {"template": "genericList"},
+                       "items": _items(5)}]
+    await _run(first, "sharepoint.lists", roles=["Sites.Read.All"])
+    async with SessionLocal() as s:  # the site has changed since: it is read again
+        site = (await s.execute(select(Site).where(Site.id == sid(1)))).scalar_one()
+        site.last_modified_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+        await s.commit()
+    again = FakeGraph()
+    again.lists[1] = [{"id": "g1", "displayName": "Tasks", "lastModifiedDateTime": "2020-01-01T00:00:00Z", "list": {"template": "genericList"},
+                       "items": _items(200)}]
+    await _run(again, "sharepoint.lists", roles=["Sites.Read.All"])
+    li = (await _all(SiteList))[0]
+    assert li.item_count == 5 and again.item_calls == []  # unchanged since it was counted: not paged
+
+
+# --- issue #133: the optional admin list --------------------------------------
+async def _enable_admin_list() -> None:
+    async with SessionLocal() as s:
+        cfg = (await s.execute(select(AppConfig))).scalar_one()
+        cfg.sharepoint_admin_list_enabled = True
+        await s.commit()
+
+
+def _admin_items() -> list[dict]:
+    return [
+        {"id": "1", "fields": {"SiteId": "{" + cid(1).upper() + "}", "ExternalSharing": "ExternalUserAndGuestSharing",
+                               "HubSiteId": cid(2), "AllowGuestUserSignIn": True,
+                               "CreatedBy": "alex@contoso.example", "State": 2, "ArchiveStatus": "NotArchived",
+                               "AnonymousLinkCount": 4, "CompanyLinkCount": 9}},
+        {"id": "2", "fields": {"SiteId": cid(2), "ExternalSharing": "Disabled", "HubSiteId": cid(2)}},
+        {"id": "3", "fields": {"Title": "no site id"}},
+    ]
+
+
+async def test_the_admin_list_is_off_by_default_and_not_called():
+    await _seed()
+    fake = FakeGraph()
+    fake.admin_items = _admin_items()
+    row = await _run(fake, "sharepoint.sites")
+    assert row.detail["admin_list"]["status"] == "skipped" and "Settings" in row.detail["admin_list"]["reason"]
+    assert "/v1.0/sites/root" not in fake.calls and not any("DO_NOT_DELETE" in c for c in fake.calls)
+    sites = {s.id: s for s in await _all(Site)}
+    assert all(s.sharing_capability is None and s.lock_state_code is None for s in sites.values())
+
+
+async def test_the_admin_list_fills_the_five_columns_when_on():
+    await _seed()
+    await _enable_admin_list()
+    fake = FakeGraph()
+    fake.admin_items = _admin_items()
+    row = await _run(fake, "sharepoint.sites")
+    assert row.status == "succeeded", row.error
+    d = row.detail["admin_list"]
+    assert d["status"] == "collected" and d["items_read"] == 3 and d["site_collections"] == 2
+    sites = {s.id: s for s in await _all(Site)}
+    one, two, three = sites[sid(1)], sites[sid(2)], sites[sid(3)]
+    assert one.sharing_capability == "ExternalUserAndGuestSharing" and one.lock_state_code == 2
+    assert (one.admin_archive_status, one.anonymous_link_count, one.company_link_count) == ("NotArchived", 4, 9)
+    assert one.hub_site_id == cid(2) and one.hub_name == "Site 2" and one.allow_guest_sign_in is True
+    assert one.created_by == "alex@contoso.example"
+    assert two.hub_site_id == cid(2) and two.sharing_capability == "Disabled" and two.allow_guest_sign_in is None
+    assert three.sharing_capability is None and three.hub_site_id is None
+
+
+async def test_a_missing_admin_list_is_a_warning_and_keeps_what_was_known():
+    await _seed()
+    await _enable_admin_list()
+    ok = FakeGraph()
+    ok.admin_items = _admin_items()
+    await _run(ok, "sharepoint.sites")
+    gone = FakeGraph()
+    gone.admin_status = 404
+    row = await _run(gone, "sharepoint.sites")
+    assert row.status == "succeeded"
+    assert row.detail["admin_list"]["status"] == "unavailable"
+    assert "couldn't be read" in row.detail["admin_list"]["reason"]
+    sites = {s.id: s for s in await _all(Site)}
+    assert sites[sid(1)].sharing_capability == "ExternalUserAndGuestSharing"
+
+
+async def test_an_admin_list_without_recognisable_site_ids_lists_field_names_only():
+    await _seed()
+    await _enable_admin_list()
+    fake = FakeGraph()
+    fake.admin_items = [{"id": "1", "fields": {"Title": "x", "Other": "y"}}]
+    row = await _run(fake, "sharepoint.sites")
+    d = row.detail["admin_list"]
+    assert row.status == "succeeded" and d["status"] == "unavailable" and d["field_names"] == ["Other", "Title"]

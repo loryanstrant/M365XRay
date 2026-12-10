@@ -221,6 +221,7 @@ def _register_routers() -> None:
 
     app.include_router(files_routes.media_router)
     app.include_router(files_routes.accounts_router)
+    app.include_router(files_routes.user_lists_router)
     app.include_router(files_routes.files_router)
     from api.routers import calendar_sharing as calendar_sharing_routes  # issue #46: /inventory/calendar-sharing (admin)
 

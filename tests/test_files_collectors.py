@@ -3,6 +3,7 @@ runner, SQLite, fake Graph with the live response shapes (issues #44, #45)."""
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -10,12 +11,15 @@ from sqlalchemy import select
 
 from shared.db import SessionLocal
 from shared.files_models import (
+    MediaCreatorTotal,
     MediaFile,
     MediaFileSummary,
     OneDriveAccount,
     OneDriveFile,
     OneDriveFileCount,
+    OneDriveUserList,
 )
+from shared.history_models import Principal
 from shared.models import AppConfig, CollectorRun, CollectorState, Organisation
 from shared.site_models import Site
 from shared.user_models import User
@@ -68,16 +72,36 @@ async def _all(model):
         return list((await s.execute(select(model))).scalars())
 
 
-def _hit(n: int, *, size: int = 2_000_000_000, personal: bool = True, name: str | None = None) -> dict:
+def test_registered():
+    reg = load_collectors()
+    assert set(reg.get("sharepoint.media_files").permissions) == {"Files.Read.All"}
+    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All"}
+    assert set(reg.get("onedrive.accounts").permissions) == {"Reports.Read.All", "ReportSettings.Read.All"}
+    assert reg.get("onedrive.accounts").phase == 4
+
+
+def _hit(n: int, *, size: int = 2_000_000_000, personal: bool = True, name: str | None = None,
+         email: str | None = "ann@contoso.com") -> dict:
     where = f"https://{HOST}/personal/ann_contoso_com/Documents" if personal else \
         "https://contoso.sharepoint.com/sites/team/Shared Documents"
+    user = {"displayName": "Ann One"}
+    if email:
+        user["email"] = email
     return {"hitId": f"ITEM{n}", "rank": n, "resource": {
         "@odata.type": "#microsoft.graph.driveItem", "id": f"ITEM{n}", "name": name or f"clip{n}.mp4",
         "size": size, "webUrl": f"{where}/{name or f'clip{n}.mp4'}",
         "createdDateTime": "2026-05-01T10:00:00Z", "lastModifiedDateTime": "2026-05-02T10:00:00Z",
-        "createdBy": {"user": {"displayName": "Ann One"}},
+        "createdBy": {"user": user},
         "parentReference": {"driveId": "b!d1", "siteId": f"{HOST},{S1},bbbbbbbb-0000-0000-0000-000000000001"},
     }}
+
+
+def _list_hit(n: int, *, url: str | None = None, creator: str = "Ann One",
+              site: str = "ann_contoso_com") -> dict:
+    return {"hitId": f"LIST{n}", "rank": n, "resource": {
+        "@odata.type": "#microsoft.graph.list", "id": f"LIST{n}",
+        "webUrl": url or f"https://{HOST}/personal/{site}/Lists/Todo{n}",
+        "createdBy": {"user": {"displayName": creator}}}}
 
 
 def _container(total: int, hits=(), aggregations=()) -> dict:
@@ -87,15 +111,67 @@ def _container(total: int, hits=(), aggregations=()) -> dict:
 
 
 class FakeSearch:
-    """Answers ``POST /v1.0/search/query`` from the request body."""
+    """Answers ``POST /v1.0/search/query`` (and ``GET /sites/root``) from the request body.
 
-    def __init__(self, *, private_total=27, shared_total=27, refuse_private=False, lists_status=200,
-                 many=0) -> None:
+    Datasets are lists of hits. Keyset requests (sort ``[DocId]``) are answered from the
+    dataset ordered by a synthetic index document ID (the hit's position + 1, times 7); plain
+    requests page with ``from`` / ``size``.
+    """
+
+    def __init__(self, *, media=None, kinds=None, lists=None, private_total=27, shared_total=27,
+                 refuse_private=False, refuse_sort=False, no_docid=False, lists_status=200,
+                 root="contoso.sharepoint.com") -> None:
+        self.media = media if media is not None else [_hit(1), _hit(2, personal=False, size=3_000_000_000)]
+        self.kinds = kinds if kinds is not None else {
+            "loop": [_hit(i, name=f"plan{i}.loop") for i in (1, 2)],
+            "fluid": [_hit(3, name="x.fluid", personal=False)],
+            "whiteboard": [_hit(4, name="b.whiteboard")]}
+        self.lists = lists if lists is not None else [_list_hit(1), _list_hit(2)]
         self.private_total, self.shared_total = private_total, shared_total
-        self.refuse_private, self.lists_status, self.many = refuse_private, lists_status, many
+        self.refuse_private, self.refuse_sort, self.no_docid = refuse_private, refuse_sort, no_docid
+        self.lists_status, self.root = lists_status, root
         self.requests: list[dict] = []
+        self.root_calls = 0
+
+    def _dataset(self, req: dict) -> list[dict]:
+        kql = req["query"]["queryString"]
+        if req["entityTypes"] == ["list"]:
+            return self.lists
+        if "filetype:mp4" in kql:
+            if "size>" in kql:
+                big = [h for h in self.media if h["resource"]["size"] > 104_857_600]
+                return sorted(big, key=lambda h: -h["resource"]["size"])
+            return self.media
+        for kind in ("loop", "fluid", "whiteboard"):
+            if f"filetype:{kind}" in kql and " OR " not in kql:
+                return self.kinds[kind]
+        return []
+
+    @staticmethod
+    def _project(hit: dict, req: dict) -> dict:
+        """With ``fields`` the resource holds only those fields (plus the type and listItem)."""
+        wanted = req.get("fields")
+        if not wanted:
+            return hit
+        res = {k: v for k, v in hit["resource"].items() if k in wanted or k in ("@odata.type", "listItem")}
+        return {**hit, "resource": res}
+
+    def _with_docids(self, data: list[dict]) -> list[tuple[int, dict]]:
+        out = []
+        for i, h in enumerate(data):
+            h = json.loads(json.dumps(h))
+            docid = (i + 1) * 7
+            if not self.no_docid:
+                h["resource"]["listItem"] = {"fields": {"indexdocid": str(docid)}}
+            out.append((docid, h))
+        return out
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1.0/sites/root":
+            self.root_calls += 1
+            if self.root is None:
+                return json_response(403, {"error": {"code": "Forbidden", "message": "no"}})
+            return json_response(200, {"siteCollection": {"hostname": self.root}})
         assert request.url.path == "/v1.0/search/query", request.url
         req = json.loads(request.content)["requests"][0]
         self.requests.append(req)
@@ -104,10 +180,8 @@ class FakeSearch:
         if private and self.refuse_private:
             return json_response(400, {"error": {"code": "badRequest", "message": "includeContent"}})
         kql = req["query"]["queryString"]
-        if req["entityTypes"] == ["list"]:
-            if self.lists_status != 200:
-                return json_response(self.lists_status, {"error": {"code": "x", "message": "no"}})
-            return json_response(200, _container(1645))
+        if req["entityTypes"] == ["list"] and self.lists_status != 200:
+            return json_response(self.lists_status, {"error": {"code": "x", "message": "no"}})
         total = self.private_total if private else self.shared_total
         if "aggregations" in req:
             return json_response(200, _container(total, aggregations=[
@@ -116,31 +190,24 @@ class FakeSearch:
                                               {"key": "range(104857600,1073741824)", "count": 2},
                                               {"key": "range(1073741824,5368709120)", "count": 1},
                                               {"key": "range(5368709120,)", "count": 0}]}]))
-        if "size>" in kql:
-            assert req["sortProperties"][0]["name"] == "size"
-            if self.many:
-                start = req["from"]
-                n = max(0, min(req["size"], self.many - start))
-                return json_response(200, _container(self.many, [_hit(start + i) for i in range(n)]))
-            return json_response(200, _container(2, [_hit(1), _hit(2, personal=False, size=3_000_000_000)]))
-        if "filetype:loop" in kql and " OR " not in kql:
-            return json_response(200, _container(10, [_hit(i, name=f"plan{i}.loop") for i in (1, 2)]))
-        if "filetype:fluid" in kql and " OR " not in kql:
-            return json_response(200, _container(5, [_hit(3, name="x.fluid", personal=False)]))
-        if "filetype:whiteboard" in kql and " OR " not in kql:
-            return json_response(200, _container(4, [_hit(4, name="b.whiteboard")]))
-        return json_response(200, _container(total))  # count-only probes
+        data = self._dataset(req)
+        sort = (req.get("sortProperties") or [{}])[0].get("name")
+        if sort == "[DocId]":
+            if self.refuse_sort:
+                return json_response(400, {"error": {"code": "badRequest", "message": "sort"}})
+            assert "indexdocid" in req.get("fields", ["indexdocid"])
+            m = re.search(r"indexdocid>(\d+)", kql)
+            last = int(m.group(1)) if m else 0
+            rows = [self._project(h, req) for d, h in self._with_docids(data) if d > last]
+            return json_response(200, _container(len(data), rows[req["from"]:req["from"] + req["size"]]))
+        if req["size"] == 1 and "sortProperties" not in req:
+            return json_response(200, _container(total))  # a count-only probe
+        start = req["from"]
+        return json_response(200, _container(
+            len(data), [self._project(h, req) for h in data[start:start + req["size"]]]))
 
 
 # --- sharepoint.media_files ---------------------------------------------------
-def test_registered():
-    reg = load_collectors()
-    assert set(reg.get("sharepoint.media_files").permissions) == {"Files.Read.All"}
-    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All"}
-    assert set(reg.get("onedrive.accounts").permissions) == {"Reports.Read.All", "ReportSettings.Read.All"}
-    assert reg.get("onedrive.accounts").phase == 4
-
-
 async def test_media_files_stores_distribution_and_largest_files():
     await _seed()
     fake = FakeSearch(private_total=30, shared_total=27)
@@ -148,7 +215,7 @@ async def test_media_files_stores_distribution_and_largest_files():
     assert row.status == "succeeded", row.error or row.skip_reason
     assert row.detail["private_index_ready"] is True and row.detail["rows_stored"] == 2
     assert row.detail["total_hits"] == 30 and row.detail["truncated"] is False
-    assert row.detail["attributed_to_users"] == 1
+    assert row.detail["attributed_to_users"] == 1 and row.detail["enumeration"] == "keyset"
     files = {f.drive_item_id: f for f in await _all(MediaFile)}
     a = files["b!d1:ITEM1"]
     assert a.owner_user_id == "u-ann" and a.owner_resolved_by == "site_url" and a.location_kind == "onedrive"
@@ -160,6 +227,55 @@ async def test_media_files_stores_distribution_and_largest_files():
     assert [s.file_count for s in summary if s.size_band] == [24, 2, 1, 0]
     assert all(s.region == "AUS" and s.run_id == row.collection_run_id for s in summary)
     assert any("sharePointOneDriveOptions" in r for r in fake.requests)
+
+
+async def test_media_totals_sum_size_and_group_by_creator_email():
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(Principal(identifier="ann@contoso.com", kind="upn", object_id="u-ann"))
+        await s.commit()
+    media = [_hit(1, size=2_000_000_000), _hit(2, size=50_000_000), _hit(3, size=3_000_000_000, email="bo@contoso.com"),
+             _hit(4, size=10, email=None)]
+    row = await _row(await _run("sharepoint.media_files", FakeSearch(media=media), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["enumerated_files"] == 4 and row.detail["total_bytes"] == 5_050_000_010
+    assert row.detail["totals_complete"] is True and row.detail["files_without_creator_email"] == 1
+    assert row.detail["creators_stored"] == 2 and row.detail["creators_unresolved"] == 1
+    assert len(await _all(MediaFile)) == 2  # only the files over 100 MB are stored individually
+    rows = await _all(MediaCreatorTotal)
+    total = [r for r in rows if r.scope == "total"][0]
+    assert (total.file_count, total.total_bytes) == (4, 5_050_000_010)
+    by = {r.creator_email: r for r in rows if r.scope == "creator"}
+    assert (by["ann@contoso.com"].file_count, by["ann@contoso.com"].total_bytes) == (2, 2_050_000_000)
+    assert by["ann@contoso.com"].creator_user_id == "u-ann" and by["bo@contoso.com"].creator_user_id is None
+
+
+async def test_media_files_enumerates_past_1000_by_keyset_paging():
+    await _seed()
+    media = [_hit(i, size=200_000_000 if i % 2 else 1000) for i in range(1, 1701)]
+    fake = FakeSearch(media=media)
+    row = await _row(await _run("sharepoint.media_files", fake, FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["enumerated_files"] == 1700 and row.detail["rows_stored"] == 850
+    assert row.detail["truncated"] is False and len(await _all(MediaFile)) == 850
+    keyset = [r for r in fake.requests if r.get("sortProperties")]
+    assert [r["size"] for r in keyset] == [500, 500, 500, 500] and all("indexdocid" in r["fields"] for r in keyset)
+    assert "indexdocid>" not in keyset[0]["query"]["queryString"]
+    assert "indexdocid>3500" in keyset[1]["query"]["queryString"]
+
+
+async def test_media_files_fall_back_to_the_largest_files_when_sorting_is_refused():
+    await _seed()
+    media = [_hit(i, size=200_000_000 + i) for i in range(1, 1301)]
+    fake = FakeSearch(media=media, refuse_sort=True)
+    row = await _row(await _run("sharepoint.media_files", fake, FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["enumeration"] == "offset" and row.detail["totals_complete"] is False
+    assert row.detail["rows_stored"] == 1000 and row.detail["large_files"] == 1300
+    assert row.detail["truncated"] is True and row.detail["total_bytes"] is None
+    assert await _all(MediaCreatorTotal) == []
+    sizes = [r["size"] for r in fake.requests if "size>" in r["query"]["queryString"]]
+    assert sizes == [500, 500]
 
 
 def test_media_kql_has_no_is_document_filter_and_folders_are_skipped():
@@ -187,17 +303,6 @@ async def test_media_files_never_sends_is_document():
     assert fake.requests and all("isDocument" not in r["query"]["queryString"] for r in fake.requests)
 
 
-async def test_media_files_caps_the_hits_and_pages_at_500():
-    await _seed()
-    fake = FakeSearch(many=1700)
-    row = await _row(await _run("sharepoint.media_files", fake, FILES_ROLES))
-    assert row.status == "succeeded" and row.detail["rows_stored"] == 1000
-    assert row.detail["large_files"] == 1700 and row.detail["truncated"] is True
-    sizes = [r["size"] for r in fake.requests if "size>" in r["query"]["queryString"]]
-    assert sizes == [500, 500]
-    assert len(await _all(MediaFile)) == 1000
-
-
 async def test_media_files_falls_back_to_shared_content_when_private_is_refused():
     await _seed()
     fake = FakeSearch(refuse_private=True)
@@ -221,11 +326,12 @@ async def test_onedrive_files_counts_and_enumerates_each_kind():
     fake = FakeSearch(private_total=19, shared_total=19)
     row = await _row(await _run("onedrive.files", fake, FILES_ROLES))
     assert row.status == "succeeded", row.error or row.skip_reason
-    assert row.detail["counts"] == {"loop": 10, "fluid": 5, "whiteboard": 4, "list": 1645}
+    assert row.detail["counts"] == {"loop": 2, "fluid": 1, "whiteboard": 1, "list": 2}
     assert row.detail["private_index_ready"] is False and row.detail["lists"] == "counted"
+    assert row.detail["truncated"] is False and row.detail["personal_host_source"] == "root_site"
     counts = {c.kind: c for c in await _all(OneDriveFileCount)}
-    assert counts["loop"].hit_count == 10 and counts["loop"].truncated is True  # 10 hits, 2 listed
-    assert counts["list"].hit_count == 1645 and counts["list"].region == "AUS"
+    assert counts["loop"].hit_count == 2 and counts["loop"].truncated is False
+    assert counts["list"].hit_count == 2 and counts["list"].region == "AUS"
     files = {f.name: f for f in await _all(OneDriveFile)}
     assert set(files) == {"plan1.loop", "plan2.loop", "x.fluid", "b.whiteboard"}
     assert files["plan1.loop"].owner_user_id == "u-ann" and files["x.fluid"].location_kind == "site"
@@ -233,11 +339,94 @@ async def test_onedrive_files_counts_and_enumerates_each_kind():
     assert f'path:"https://{HOST}"' in lists_req["query"]["queryString"]
 
 
+async def test_onedrive_files_enumerates_every_hit_past_1000():
+    await _seed()
+    kinds = {"loop": [_hit(i, name=f"p{i}.loop") for i in range(1, 1201)], "fluid": [], "whiteboard": []}
+    row = await _row(await _run("onedrive.files", FakeSearch(kinds=kinds), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["counts"]["loop"] == 1200 and row.detail["truncated"] is False
+    assert len([f for f in await _all(OneDriveFile) if f.kind == "loop"]) == 1200
+    assert row.detail["enumeration"]["loop"] == "keyset"
+
+
+async def test_onedrive_files_fall_back_to_from_size_with_no_cap_when_sorting_is_refused():
+    await _seed()
+    kinds = {"loop": [_hit(i, name=f"p{i}.loop") for i in range(1, 1201)], "fluid": [], "whiteboard": []}
+    row = await _row(await _run("onedrive.files", FakeSearch(kinds=kinds, refuse_sort=True), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["enumeration"]["loop"] == "offset" and row.detail["truncated"] is False
+    assert len([f for f in await _all(OneDriveFile) if f.kind == "loop"]) == 1200  # past 1,000
+    assert any("refused" in n for n in row.detail["enumeration_notes"])
+
+
+async def test_keyset_requests_ask_for_every_field_the_transforms_read():
+    await _seed()
+    fake = FakeSearch()
+    await _run("onedrive.files", fake, FILES_ROLES)
+    for r in fake.requests:
+        if r.get("sortProperties"):
+            want = {"indexdocid", "id", "webUrl", "createdBy"} if r["entityTypes"] == ["list"] else {
+                "indexdocid", "id", "name", "size", "webUrl", "createdBy", "createdDateTime",
+                "lastModifiedDateTime", "parentReference"}
+            assert want <= set(r["fields"]), r["entityTypes"]
+
+
+async def test_onedrive_files_fall_back_when_hits_carry_no_index_doc_id():
+    await _seed()
+    kinds = {"loop": [_hit(i, name=f"p{i}.loop") for i in range(1, 701)], "fluid": [], "whiteboard": []}
+    row = await _row(await _run("onedrive.files", FakeSearch(kinds=kinds, no_docid=True), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert len([f for f in await _all(OneDriveFile) if f.kind == "loop"]) == 700
+    assert row.detail["enumeration"]["loop"] == "offset" and row.detail["truncated"] is False
+
+
+async def test_onedrive_lists_are_counted_per_user_without_system_lists():
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(User(id="u-bo", user_principal_name="bo@contoso.com", display_name="Bo Two"))
+        s.add(OneDriveAccount(site_id=S1, site_url=f"https://{HOST}/personal/ann_contoso_com", user_id="u-ann"))
+        await s.commit()
+    lists = [_list_hit(1), _list_hit(2), _list_hit(3, creator="app@sharepoint"),
+             _list_hit(4, url=f"https://{HOST}/personal/ann_contoso_com/SitePages/x.aspx"),
+             _list_hit(5, site="bo_contoso_com"), _list_hit(6, site="gone_contoso_com")]
+    row = await _row(await _run("onedrive.files", FakeSearch(lists=lists), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    d = row.detail
+    assert d["lists_index_total"] == 6 and d["lists_system_excluded"] == 1 and d["lists_not_list_url"] == 1
+    assert d["lists_sites"] == 3 and d["lists_resolved_to_user"] == 2 and d["lists_unresolved_sites"] == 1
+    assert d["counts"]["list"] == 4  # the tenant total excludes system lists
+    by = {r.site_url: r for r in await _all(OneDriveUserList)}
+    ann = by[f"https://{HOST}/personal/ann_contoso_com"]
+    assert (ann.user_id, ann.list_count, ann.owner_resolved_by) == ("u-ann", 2, "accounts")
+    bo = by[f"https://{HOST}/personal/bo_contoso_com"]
+    assert (bo.user_id, bo.list_count, bo.owner_resolved_by) == ("u-bo", 1, "site_url")
+    assert by[f"https://{HOST}/personal/gone_contoso_com"].user_id is None
+
+
+async def test_personal_host_comes_from_the_root_site_not_the_initial_domain():
+    await _seed(initial_domain="contoso.onmicrosoft.com")
+    fake = FakeSearch(root="fabrikam.sharepoint.com")
+    row = await _row(await _run("onedrive.files", fake, FILES_ROLES))
+    assert row.detail["personal_host_source"] == "root_site"
+    req = [r for r in fake.requests if r["entityTypes"] == ["list"]][0]
+    assert 'path:"https://fabrikam-my.sharepoint.com"' in req["query"]["queryString"]
+
+
+async def test_personal_host_falls_back_to_the_initial_domain_when_the_root_site_is_unreadable():
+    await _seed(initial_domain="contoso.onmicrosoft.com")
+    fake = FakeSearch(root=None)
+    row = await _row(await _run("onedrive.files", fake, FILES_ROLES))
+    assert row.status == "succeeded" and row.detail["personal_host_source"] == "initial_domain"
+    req = [r for r in fake.requests if r["entityTypes"] == ["list"]][0]
+    assert 'path:"https://contoso-my.sharepoint.com"' in req["query"]["queryString"]
+
+
 async def test_onedrive_lists_failure_only_means_not_counted():
     await _seed()
     row = await _row(await _run("onedrive.files", FakeSearch(lists_status=400), FILES_ROLES))
     assert row.status == "succeeded" and row.detail["lists"].startswith("not counted")
     assert "list" not in {c.kind for c in await _all(OneDriveFileCount)}
+    assert await _all(OneDriveUserList) == []
 
 
 # --- onedrive.accounts --------------------------------------------------------

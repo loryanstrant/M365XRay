@@ -1658,3 +1658,43 @@ setup steps). Live results override the docs. **No single documented route works
     is parsed, so values stored before the fix are also safe.*
 - **Power BI skip message** now names the tenant setting and the security group (Setup guide) instead of a
   Settings switch that does not exist.
+
+## 2026-12-10: SharePoint and search parity (#133, #134, #137, #138, #148)
+
+- **Admin list is optional, undocumented and fail-soft (#133).** `app_config.sharepoint_admin_list_enabled`
+  (migration 0039, default off) switches on step 6 of `sharepoint.sites`: the admin site's aggregated
+  site-collection list, joined on the lower-cased site-collection GUID, filling five `sites` columns
+  (`sharing_capability`, `hub_site_id` with `hub_name`, `allow_guest_sign_in`, `created_by`, `lock_state_code`, plus archive status and the anonymous/company link counts). It
+  needs no new setup, so it is a switch rather than a skip-by-missing-credential. Any failure is
+  `admin_list.status = "unavailable"` with a reason in the run detail (not partial, since the data is a bonus),
+  and existing values are kept. Field names were confirmed live (`SiteId`, `ExternalSharing`, `HubSiteId`,
+  `AllowGuestUserSignIn`, `CreatedBy`, `State`, `ArchiveStatus`, `AnonymousLinkCount`, `CompanyLinkCount`; no
+  `IsHubSite`, no `LockState`); `State` is stored as a raw code because Microsoft doesn't document it, and "is hub"
+  is `HubSiteId == SiteId`. *Lesson: an undocumented source gets an off switch, a
+  tolerant parser and a visible warning, never a failed run.*
+- **Keyset paging via `Enumeration` (#134).** One class does the sort on `[DocId]`, `fields: ["indexdocid"]`,
+  `AND indexdocid>{last}` and the fallback to `from`/`size` (capped at the old 1,000) when sorting is refused or
+  the hits carry no `indexdocid` (live: the `list` entity returns none, but `from` past 1,000 works, so the fallback
+  is uncapped). The fallback is recorded (`enumeration`, `enumeration_notes`); only the 250,000-hit safety stop makes
+  the run incomplete. Live finding: a request with `fields` returns only those fields, so every request lists all
+  the fields its transform reads (a test guards it). *Lesson: when an API projects fields, the field list is part
+  of the contract with every transform.* *Lesson: when an undocumented fast path
+  has a documented slow one, keep both and say which ran.*
+- **Media: one pass, two jobs (#134).** The enumeration of all media feeds both the stored files over 100 MB and
+  the total/creator sums, so the old sorted "largest 1,000" request only runs as the fallback (where no totals
+  are stored, since a partial sum would mislead). Creators are grouped on the lower-cased e-mail, resolved via
+  `principals`, and the top 200 by count plus top 200 by bytes are kept per run (`media_creator_totals`); the
+  `total` row covers everything.
+- **Lists inline count (#137).** The `$expand=items(...)` count is trusted only below 200 items with no
+  next-link annotation; at 200 or more, or with no `items`, the row is written without count columns so the paging
+  pass decides and an earlier count survives. The collector still stores libraries; "generic only" is the default
+  of the API and of the `large_list` concern, with `libraries=true` as the toggle. The `$expand` shape comes from
+  the original solution and was confirmed live (200 on three team sites, items present on every list; the 200 cap
+  itself was not reached; a site that answers 403 falls back to paging).
+- **Lists per user (#138).** `/Lists/` URLs only, `app@sharepoint` creators dropped, grouped by personal site and
+  resolved through `onedrive_accounts.site_url`, then the UPN in the URL. `onedrive.accounts` is not a
+  dependency (a skippable dependency would block the collector); its absence lowers the match rate only.
+- **Hosts from the root site (#148).** `GET /sites/root` gives the host; `-my` / `-admin` are inserted into its
+  first label. A refused or failed root call falls back to the initial-domain guess and says so
+  (`personal_host_source`), because `onedrive.files` does not otherwise need `Sites.Read.All`.
+

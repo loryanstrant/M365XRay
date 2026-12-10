@@ -10,6 +10,8 @@ server for every request (``docs/plan/access-model.md``):
   storage and file counts per OneDrive, like the Users inventory; no file content.
 * ``GET /inventory/onedrive/files`` — **admin only**: Loop / Fluid / Whiteboard file names
   and owners, with the index's counts.
+* ``GET /inventory/onedrive/lists`` — **adoption**: the number of lists in each personal
+  OneDrive (system-created lists excluded), resolved to the user (issue #138). Counts only.
 
 Everything from search is approximate (the index, not a crawl). The accounts list pages,
 sorts and filters on the server; the two file lists are small by design (capped per run)
@@ -27,11 +29,13 @@ from api.auth import require_admin, require_adoption
 from api.routers.apps import _like, _sorted, _status
 from shared.db import get_session
 from shared.files_models import (
+    MediaCreatorTotal,
     MediaFile,
     MediaFileSummary,
     OneDriveAccount,
     OneDriveFile,
     OneDriveFileCount,
+    OneDriveUserList,
 )
 from shared.files_search import BAND_LABELS
 from shared.models import CollectorRun
@@ -51,7 +55,11 @@ files_router = APIRouter(prefix="/inventory/onedrive/files", tags=["admin"],
 accounts_router = APIRouter(prefix="/inventory/onedrive/accounts", tags=["adoption"],
                             dependencies=[Depends(require_adoption)])
 
+user_lists_router = APIRouter(prefix="/inventory/onedrive/lists", tags=["adoption"],
+                              dependencies=[Depends(require_adoption)])
+
 Order = Literal["asc", "desc"]
+UserListSort = Literal["user", "site_url", "lists"]
 AccountSort = Literal["owner", "site_url", "files", "active_files", "storage_used",
                       "storage_allocated", "last_activity"]
 
@@ -100,6 +108,21 @@ async def media_files(session: AsyncSession = Depends(get_session)) -> dict[str,
                 bands[s.size_band] = s.file_count
     extensions.sort(key=lambda e: e["extension"])
     detail = await _last_detail(session, MEDIA_ID)
+    total_row = None
+    creators: list[dict[str, Any]] = []
+    if latest is not None:
+        crows = (await session.scalars(
+            select(MediaCreatorTotal).where(MediaCreatorTotal.run_id == latest))).all()
+        creator_names = await _owner_names(session, [c.creator_user_id for c in crows if c.creator_user_id])
+        for c in crows:
+            if c.scope == "total":
+                total_row = c
+            else:
+                creators.append({
+                    "creator_email": c.creator_email, "creator_user_id": c.creator_user_id,
+                    "creator_name": c.creator_display_name or (creator_names.get(c.creator_user_id or "") or (None,))[0],
+                    "file_count": c.file_count, "total_bytes": c.total_bytes})
+        creators.sort(key=lambda c: (c["creator_name"] or c["creator_email"] or "").lower())
     return {
         "items": [{
             "drive_item_id": r.drive_item_id, "name": r.name, "extension": r.extension,
@@ -119,7 +142,13 @@ async def media_files(session: AsyncSession = Depends(get_session)) -> dict[str,
             "total_hits": detail.get("total_hits"), "large_files": detail.get("large_files"),
             "truncated": bool(detail.get("truncated")),
             "private_index_ready": detail.get("private_index_ready"),
+            # Every file the index holds (keyset paging, issue #134), not just the stored large ones.
+            "all_files": total_row.file_count if total_row else None,
+            "total_bytes": total_row.total_bytes if total_row else None,
+            "totals_complete": bool(detail.get("totals_complete")),
+            "enumeration": detail.get("enumeration"),
         },
+        "creators": creators,
         "freshness": await _status(session, MEDIA_ID),
     }
 
@@ -244,5 +273,58 @@ async def onedrive_files(session: AsyncSession = Depends(get_session)) -> dict[s
         "counts": counts, "collected_at": _iso(collected),
         "private_index_ready": detail.get("private_index_ready"),
         "lists": detail.get("lists"),
+        "freshness": await _status(session, FILES_ID),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Lists in OneDrive, per user (issue #138)
+# ---------------------------------------------------------------------------
+@user_lists_router.get("")
+async def onedrive_user_lists(
+    q: str | None = Query(None, description="Search user name, UPN and site URL"),
+    matched: Literal["yes", "no"] | None = Query(None, description="Matched to a user"),
+    sort: UserListSort = "user",
+    order: Order = "asc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Lists per personal OneDrive, system-created lists excluded. Counts only: no list names."""
+    L = OneDriveUserList
+
+    def filtered(query):
+        query = query.select_from(L).outerjoin(User, User.id == L.user_id).where(L.deleted_at.is_(None))
+        if q:
+            like = _like(q)
+            query = query.where(or_(func.lower(User.display_name).like(like),
+                                    func.lower(User.user_principal_name).like(like),
+                                    func.lower(L.site_url).like(like)))
+        if matched == "yes":
+            query = query.where(L.user_id.is_not(None))
+        elif matched == "no":
+            query = query.where(L.user_id.is_(None))
+        return query
+
+    total = await session.scalar(filtered(select(func.count()))) or 0
+    name = func.lower(func.coalesce(User.display_name, User.user_principal_name, L.site_url))
+    sorts = {"user": name, "site_url": func.lower(L.site_url), "lists": L.list_count}
+    rows = (await session.execute(
+        filtered(select(L, User.display_name, User.user_principal_name))
+        .order_by(_sorted(sorts[sort], order), L.site_url)
+        .offset((page - 1) * page_size).limit(page_size))).all()
+    agg = (await session.execute(filtered(select(
+        func.coalesce(func.sum(L.list_count), 0),
+        func.coalesce(func.sum(case((L.user_id.is_not(None), 1), else_=0)), 0))))).one()
+    detail = await _last_detail(session, FILES_ID)
+    return {
+        "items": [{
+            "site_url": r[0].site_url, "user_id": r[0].user_id, "user_name": r[1], "user_upn": r[2],
+            "list_count": r[0].list_count, "resolved_by": r[0].owner_resolved_by,
+        } for r in rows],
+        "total": total, "page": page, "page_size": page_size,
+        "summary": {"lists": int(agg[0]), "matched_sites": int(agg[1]),
+                    "system_excluded": detail.get("lists_system_excluded"),
+                    "truncated": bool(detail.get("truncated"))},
         "freshness": await _status(session, FILES_ID),
     }

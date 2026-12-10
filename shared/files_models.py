@@ -73,6 +73,48 @@ class MediaFileSummary(Base):
     collected_at: Mapped[datetime] = mapped_column(_TS)
 
 
+class MediaCreatorTotal(Base):
+    """Totals of every media file the index holds, per run (issue #134).
+
+    One ``scope = "total"`` row (all files: count and bytes) and up to a few hundred
+    ``scope = "creator"`` rows: the creators with the most files and the most bytes.
+    ``creator_email`` is the index's ``createdBy.user.email``; ``creator_user_id`` is the Entra
+    object ID it resolves to through ``users`` (NULL when it doesn't).
+    """
+
+    __tablename__ = "media_creator_totals"
+    __table_args__ = (Index("ix_media_creator_totals_run_id", "run_id"),)
+
+    id: Mapped[int] = mapped_column(BigIdType, primary_key=True, autoincrement=True)
+    run_id: Mapped[int] = mapped_column(Integer)
+    region: Mapped[str] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text, default="creator", server_default="creator")
+    creator_email: Mapped[str | None] = mapped_column(Text)
+    creator_user_id: Mapped[str | None] = mapped_column(Text)
+    creator_display_name: Mapped[str | None] = mapped_column(Text)
+    file_count: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    total_bytes: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    collected_at: Mapped[datetime] = mapped_column(_TS)
+
+
+class OneDriveUserList(ObjectMixin, Base):
+    """Lists in one personal OneDrive, system-created lists excluded (issue #138).
+
+    Keyed on the lower-cased personal-site URL. ``user_id`` is the Entra object ID from the
+    OneDrive accounts data (by site URL), else from the UPN in the URL; NULL when neither
+    matches (``owner_resolved_by = "none"``).
+    """
+
+    __tablename__ = "onedrive_user_lists"
+    __table_args__ = (Index("ix_onedrive_user_lists_user_id", "user_id"),)
+
+    site_url: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(Text)
+    owner_resolved_by: Mapped[str] = mapped_column(Text, default="none", server_default="none")
+    list_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    collected_at: Mapped[datetime | None] = mapped_column(_TS)
+
+
 class OneDriveAccount(ObjectMixin, Base):
     __tablename__ = "onedrive_accounts"
     __object_type__ = None

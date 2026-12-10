@@ -15,17 +15,23 @@ Endpoints (Microsoft Graph v1.0, checked against Microsoft Learn and a live tena
 * ``GET /admin/sharepoint/settings`` — tenant sharing settings. Needs
   ``SharePointTenantSettings.Read.All``, which most tenants haven't granted: **optional**,
   skipped with a reason in the run detail.
-* ``GET /sites/{id}/lists?$select=…`` — a site's lists, 20 sites per ``$batch``
-  (``Sites.Read.All``). There is no ``$filter`` on ``list/hidden`` (400), so hidden lists
-  are dropped on the client.
+* ``GET /sites/{id}/lists?$select=…&$expand=items($select=lastModifiedDateTime)`` — a site's
+  lists, 20 sites per ``$batch`` (``Sites.Read.All``). There is no ``$filter`` on
+  ``list/hidden`` (400), so hidden lists are dropped on the client. The expanded items (up to
+  200 per list) count every list with fewer than 200 in the same call (issue #137).
 * ``GET /sites/{id}/lists/{id}/items?$select=id,lastModifiedDateTime&$top=5000`` — Graph
-  has no item count, so a second, separately checkpointed pass pages each visible list
-  and counts. Only the count, the newest modified time and the page count are kept
-  (never the items). It stops at 100,000 (stored as capped). A list is recounted only
-  when its own ``lastModifiedDateTime`` moved since the last count.
+  has no item count, so a second, separately checkpointed pass pages the lists the expand
+  couldn't count (those at 200 or more). Only the count, the newest modified time and the page
+  count are kept (never the items). It stops at 100,000 (stored as capped). A list is recounted
+  only when its own ``lastModifiedDateTime`` moved since the last count.
+* **Optional, undocumented** (issue #133, ``app_config.sharepoint_admin_list_enabled``, off by
+  default): ``GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items``
+  — the SharePoint admin site's hidden list of site collections. Fills sharing capability, hub,
+  guest sign-in, creator and lock state on ``sites``, joined on the site-collection GUID. Fails
+  soft: a warning in the run detail, columns left as they were.
 
-Hub, per-site sharing capability and sensitivity label aren't in Graph v1.0 (SharePoint
-admin REST needs a certificate): those columns stay empty and are shown as "Not collected".
+Sensitivity label isn't in Graph v1.0: that column stays empty and is shown as "Not collected".
+The hub, sharing, guest sign-in, creator and lock columns are empty unless the optional source is on.
 
 Run on their own::
 
@@ -38,20 +44,26 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select, tuple_, update
+from sqlalchemy import bindparam, select, tuple_, update
 
+from shared.files_search import admin_host, initial_domain_host
 from shared.group_details_models import GroupDetail
+from shared.models import Organisation
 from shared.site_models import Site, SiteList, SiteUsage
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.groups_mailbox_activity import names_concealed
 from worker.collectors.prereq import has_permission
 from worker.collectors.registry import collector
+from worker.collectors.search_common import root_hostname
 from worker.collectors.sharepoint_common import (
     ARCHIVED_STATUSES,
     ITEM_COUNT_CAP,
     ITEM_PAGE_SIZE,
     ITEM_SELECT,
+    ADMIN_LIST_NAME,
+    LIST_EXPAND,
     LIST_SELECT,
+    parse_admin_item,
     parse_ts,
     SITE_SELECT,
     TransformError,
@@ -126,6 +138,69 @@ async def _tenant_settings(ctx: CollectorContext) -> dict[str, Any]:
             if isinstance(body.get(key), list):
                 out[f"{key}_count"] = len(body[key])
     return out
+
+
+async def _admin_list(ctx: CollectorContext) -> dict[str, Any]:
+    """The optional, undocumented admin-site list (issue #133). Never raises: a failure is a
+    warning in the run detail and leaves the five columns as they were."""
+    if not getattr(ctx.config, "sharepoint_admin_list_enabled", False):
+        return {"status": "skipped",
+                "reason": "Off. Turn on \"SharePoint admin list\" in Settings to read per-site sharing, hub, "
+                          "guest sign-in, creator and lock state (an undocumented source)."}
+    try:
+        host = admin_host(await root_hostname(ctx.graph))
+        if host is None:
+            async with ctx.session_factory() as session:
+                domain = await session.scalar(select(Organisation.initial_domain).limit(1))
+            host = admin_host(initial_domain_host(domain))
+        if host is None:
+            return {"status": "unavailable", "reason": "The SharePoint admin host isn't known."}
+        parsed: list[dict[str, Any]] = []
+        read, field_names = 0, set()
+        async for item in ctx.graph.paged(
+                f"/sites/{host}/lists/{ADMIN_LIST_NAME}/items", params={"$expand": "fields", "$top": 999}):
+            read += 1
+            if isinstance(item.get("fields"), dict) and len(field_names) < 200:
+                field_names.update(item["fields"])
+            row = parse_admin_item(item)
+            if row:
+                parsed.append(row)
+    except GraphError as exc:
+        return {"status": "unavailable", "reason": f"The admin list couldn't be read: {exc}"}
+    if not parsed:
+        return {"status": "unavailable", "items_read": read,
+                "reason": "The list had no items with a recognisable site ID.",
+                "field_names": sorted(field_names)}
+    hubs = {r["hub_site_id"] for r in parsed if r["hub_site_id"]}
+    names: dict[str, str | None] = {}
+    async with ctx.session_factory() as session:
+        for chunk in [sorted(hubs)[i:i + 500] for i in range(0, len(hubs), 500)]:
+            for cid, name in (await session.execute(
+                    select(Site.site_collection_id, Site.display_name).where(
+                        Site.site_collection_id.in_(chunk), Site.is_site_collection_root.is_(True),
+                        Site.deleted_at.is_(None)))).all():
+                names[cid] = name
+        values = [{
+            "b_cid": r["site_collection_id"], "v_sharing": r["sharing_capability"],
+            "v_hub": r["hub_site_id"], "v_hub_name": names.get(r["hub_site_id"] or ""),
+            "v_guest": r["allow_guest_sign_in"], "v_created_by": r["created_by"],
+            "v_lock": r["lock_state_code"], "v_archive": r["admin_archive_status"],
+            "v_anon": r["anonymous_link_count"], "v_company": r["company_link_count"]} for r in parsed]
+        # Core table, not the ORM entity: the ORM would demand primary keys for an executemany update.
+        stmt = (update(Site.__table__).where(Site.__table__.c.site_collection_id == bindparam("b_cid"))
+                .values(sharing_capability=bindparam("v_sharing"), hub_site_id=bindparam("v_hub"),
+                        hub_name=bindparam("v_hub_name"), allow_guest_sign_in=bindparam("v_guest"),
+                        created_by=bindparam("v_created_by"), lock_state_code=bindparam("v_lock"),
+                        admin_archive_status=bindparam("v_archive"),
+                        anonymous_link_count=bindparam("v_anon"), company_link_count=bindparam("v_company"))
+                )
+        for i in range(0, len(values), 1000):
+            await session.execute(stmt, values[i:i + 1000])
+        await session.commit()
+    filled = {k: sum(1 for r in parsed if r[k] is not None) for k in
+              ("sharing_capability", "hub_site_id", "allow_guest_sign_in", "created_by", "lock_state_code",
+               "admin_archive_status", "anonymous_link_count", "company_link_count")}
+    return {"status": "collected", "items_read": read, "site_collections": len(parsed), "filled": filled}
 
 
 @collector(
@@ -223,6 +298,7 @@ async def collect_sites(ctx: CollectorContext) -> CollectorResult:
         "errors": stats["errors"],
         "error_sample": samples,
         "tenant_settings": await _tenant_settings(ctx),
+        "admin_list": await _admin_list(ctx),
     })
     return result
 
@@ -379,7 +455,8 @@ async def _count_pass(ctx: CollectorContext, now: datetime, stats: dict[str, int
     default_schedule="weekly",
     phase=4,
     description="The visible lists and libraries of every SharePoint site (not personal sites), "
-    "with item counts (counted up to 100,000) and when the newest item changed.",
+    "with item counts (small lists counted in the same call, the rest up to 100,000) and when "
+    "the newest item changed.",
 )
 async def collect_lists(ctx: CollectorContext) -> CollectorResult:
     result = ctx.result
@@ -388,7 +465,7 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
     after = str(cp.get("after_id") or "")
     stats = {"sites_read": 0, "sites_skipped": 0, "lists": 0, "not_found": 0, "errors": 0,
              "lists_counted": 0, "lists_unchanged": 0, "lists_not_found": 0, "lists_capped": 0,
-             "count_errors": 0, "item_pages": 0}
+             "count_errors": 0, "item_pages": 0, "lists_counted_inline": 0}
     samples: list[str] = []
     while not cp.get("metadata_done"):
         page = await _next_sites(ctx, after)
@@ -397,7 +474,7 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
         ids = [p[0] for p in page if _needs_read(now, p[1], p[2], p[3])]
         stats["sites_skipped"] += len(page) - len(ids)
         responses = await _gather_batches(ctx, [
-            BatchRequest(id=str(n), url=f"/sites/{sid}/lists?$select={LIST_SELECT}")
+            BatchRequest(id=str(n), url=f"/sites/{sid}/lists?$select={LIST_SELECT}&$expand={LIST_EXPAND}")
             for n, sid in enumerate(ids)])
         rows: list[dict[str, Any]] = []
         counted: dict[str, int | None] = {}
@@ -426,8 +503,14 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
         if rows:
             # track=False: only the sites read this run are touched, so a run-wide sweep
             # would wrongly delete the lists of sites skipped as unchanged.
-            await ctx.upsert(SiteList, rows, key=["site_id", "id"], track=False,
-                             compare=[c for c in rows[0] if c not in ("site_id", "id", "collected_at")])
+            # Rows the expanded items could count carry count columns; the others don't (so an
+            # earlier count survives until they are paged): upsert the two shapes separately.
+            for group in ([r for r in rows if "item_count" in r], [r for r in rows if "item_count" not in r]):
+                if group:
+                    await ctx.upsert(
+                        SiteList, group, key=["site_id", "id"], track=False,
+                        compare=[c for c in group[0] if c not in ("site_id", "id", "collected_at")])
+                    stats["lists_counted_inline"] += sum(1 for r in group if "item_count" in r)
         async with ctx.session_factory() as session:
             keep: dict[str, list[str]] = {}
             for r in rows:
@@ -465,6 +548,7 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
         "sites_unchanged": stats["sites_skipped"],
         "lists": stats["lists"],
         "sites_not_found": stats["not_found"],
+        "lists_counted_inline": stats["lists_counted_inline"],
         "lists_counted": stats["lists_counted"],
         "lists_count_unchanged": stats["lists_unchanged"],
         "lists_count_not_found": stats["lists_not_found"],
