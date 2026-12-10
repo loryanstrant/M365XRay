@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix: `powerbi.widely_shared` stored nothing on live data because the service returns `ArtifactAccessEntities`
+  (PascalCase) where the docs show `artifactAccessEntities`. Both casings are now read, for the continuation
+  token too.
 - Menu: the long Workloads group is split into headings that follow the Overview areas: People, Groups,
   Teams, SharePoint & OneDrive, Calendars & Bookings, Devices & licences, Apps & access, Power Platform &
   Power BI and Usage, with each area's overview page first.

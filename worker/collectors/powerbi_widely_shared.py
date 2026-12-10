@@ -31,9 +31,12 @@ async def read_all(pbi: PowerBIClient, path: str) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     token: str | None = None
     for _ in range(MAX_PAGES):
-        data = await pbi.request(path, params={"continuationToken": token} if token else None)
-        entries += [e for e in (data or {}).get("artifactAccessEntities") or [] if isinstance(e, dict)]
-        token = (data or {}).get("continuationToken")
+        data = await pbi.request(path, params={"continuationToken": token} if token else None) or {}
+        # The live service answers with PascalCase top-level keys (ArtifactAccessEntities), while the
+        # docs show camelCase; accept either so an empty list never hides real shares.
+        page = data.get("ArtifactAccessEntities") or data.get("artifactAccessEntities") or []
+        entries += [e for e in page if isinstance(e, dict)]
+        token = data.get("continuationToken") or data.get("ContinuationToken")
         if not token:
             return entries
     raise GraphError(f"{path} has more than {MAX_PAGES} pages")
