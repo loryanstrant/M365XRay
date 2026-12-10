@@ -15,6 +15,10 @@
 // server already refuses; this is a convenience, not access control
 // (docs/plan/access-model.md).
 //
+// The groups follow the areas of the Overview and the area overview pages
+// (people, groups, Teams, SharePoint and OneDrive, and so on), with each
+// area's overview first. This is a working layout and expected to change.
+//
 // Adding a page: add an entry to the right group (or a new group) below. A
 // group with one visible page is shown as a plain link, with no heading.
 
@@ -62,27 +66,42 @@ export const NAV: NavSection[] = [
     ],
   },
   {
-    id: "workloads",
-    label: "Workloads",
+    id: "groups",
+    label: "Groups",
     items: [
-      { label: "Groups & Teams", to: "/groups", audience: "adoption" },
       { label: "Groups overview", to: "/groups-overview", audience: "adoption" },
-      { label: "Teams overview", to: "/teams-overview", audience: "adoption" },
+      { label: "Groups & Teams", to: "/groups", audience: "adoption" },
       { label: "Group activity", to: "/group-activity", audience: "adoption" },
       { label: "Planner", to: "/planner", audience: "adoption" },
+    ],
+  },
+  {
+    id: "teams",
+    label: "Teams",
+    items: [
+      { label: "Teams overview", to: "/teams-overview", audience: "adoption" },
       { label: "Shared channels", to: "/shared-channels", audience: "adoption" },
       { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin" },
+    ],
+  },
+  {
+    id: "sharepoint-onedrive",
+    label: "SharePoint & OneDrive",
+    items: [
       { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
       { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption" },
       { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption" },
-      { label: "Media files", to: "/media-files", audience: "admin" },
       { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption" },
+      { label: "Media files", to: "/media-files", audience: "admin" },
       { label: "Loop and Whiteboard files", to: "/onedrive-files", audience: "admin" },
+    ],
+  },
+  {
+    id: "calendars-bookings",
+    label: "Calendars & Bookings",
+    items: [
       { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin" },
       { label: "Bookings", to: "/bookings", audience: "adoption" },
-      { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
-      { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
-      { label: "Activity", to: "/activity", audience: "adoption", ready: false },
     ],
   },
   {
@@ -103,6 +122,19 @@ export const NAV: NavSection[] = [
       { label: "Cross-tenant", to: "/cross-tenant", audience: "admin" },
       { label: "Permission catalogue", to: "/permissions", audience: "admin" },
     ],
+  },
+  {
+    id: "power-platform-bi",
+    label: "Power Platform & Power BI",
+    items: [
+      { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
+      { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
+    ],
+  },
+  {
+    id: "usage",
+    label: "Usage",
+    items: [{ label: "Activity", to: "/activity", audience: "adoption", ready: false }],
   },
   {
     id: "you",
