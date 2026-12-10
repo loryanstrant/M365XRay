@@ -107,10 +107,18 @@ keep customer branding, shown beside the M365 X-Ray marks.
 | Table | Key columns |
 |---|---|
 | `sites` | ID, URL, title, template, created, `group_id`, hub site ID, is hub, sharing capability, sensitivity label, storage used / quota, file count, page views, last activity, archive status, locked state |
-| `lists` | ID, `site_id`, title, template, item count, last item modified, hidden |
+| `site_lists` | `site_id`, ID, name, display name, template, system flag, content types enabled, created, modified, `item_count` (capped at 100,000), `item_count_capped`, `last_item_modified_at`, `item_count_collected_at`, `item_pages`; visible lists only. `sites` also carries `list_count`; `site_usage` holds the site usage report (shared with `usage.sharepoint_site`) |
 | `onedrive_accounts` | `user_id`, site URL, storage used / allocated, file count, active file count, last activity |
 | `drive_files` | ID, drive / site ID, name, kind (loop / whiteboard / list / video …), size, created by `user_id`, created, modified — only the kinds the plan collects |
+| `lists` | ID, `site_id`, title, template, item count, last item modified, hidden |
+| `onedrive_accounts` | site URL (key), site ID (site collection GUID), `user_id` and how it was matched (`resolved_by`: upn / site_url / none), owner UPN and name, is deleted, storage used / allocated, file count, active file count, last activity, report refresh date and period |
+| `media_files` | `<drive>:<item>` ID (key), name, extension, size, site ID, drive ID, `owner_user_id` (from the personal-site URL, search hits have no creator ID), creator name, created, modified, URL, location (site / onedrive). The largest ~1,000 video files over 100 MB, latest sample |
+| `media_file_summary` | per run: region, file type or size band, file count (search aggregations, approximate) |
+| `onedrive_files` | `<drive>:<item>` ID (key), kind (loop / fluid / whiteboard), name, owner, site URL, drive ID, created, modified, URL, location. Up to 1,000 per kind, latest sample |
+| `onedrive_file_counts` | per run: region, kind (loop / fluid / whiteboard / list), hit count, private content seen, truncated (approximate) |
 | `calendar_permissions` | `user_id`, shared with (email, `user_id` if internal, domain), role |
+| `calendar_permissions` | `user_id`, `permission_key` (Graph ID), shared with (address, name, `user_id` if internal, domain), role, `is_inside_organization`, `is_removable`, `is_default_entry` (the "My Organization" entry), `is_external` (not inside the organisation and not a verified domain) |
+| `calendar_sharing_checks` | `user_id`, `collected_at`, status (collected, no_mailbox, out_of_scope, error), permission and external counts, default role. Drives the weekly refresh |
 
 ## Power Platform and Power BI (phase 5)
 

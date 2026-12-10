@@ -2,6 +2,38 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Media files, OneDrive accounts, Loop and Whiteboard files (issues #44, #45)
+
+**Checked on Microsoft Learn and a live tenant (counts and shapes only).**
+- **Search page size and paging.** Learn's `searchRequest` says `size` is at most 500 (the overview
+  says 1,000); live, 500 works and 1,000 returns 400. `from` past 1,000 also worked app-only here,
+  although Learn warns about deep paging, so each collector caps its hits anyway (1,000 media files,
+  1,000 per Loop/Fluid/Whiteboard kind). Totals come from the first response's `total`.
+- **Aggregations for totals.** Only refinable properties aggregate (`fileType` and `size` ranges are
+  used; `SPSiteUrl`, `Author` and `FileExtension` also returned buckets, `SiteId`, `SiteTitle` and
+  `CreatedBy` did not). Counts are approximate and there is no sum, so no total bytes of video.
+- **Private content.** App-only search sees shared content unless
+  `sharePointOneDriveOptions.includeContent = "privateContent,sharedContent"`. The first such request
+  provisions a private index (days to a week or more) and Microsoft retires it after three months
+  unused, so a weekly run keeps it alive. v1.0 accepted the option live. "Private index ready" is
+  inferred (more hits with private content than without); equal totals show a "may be missing" note,
+  never stored zeros as truth. If a tenant refuses the option (400) the run falls back to shared only.
+- **SharePoint Embedded is out of scope.** Loop workspaces and Teams chat notes live in containers app-only
+  search can't see; counts cover Loop components in OneDrive and team sites only (phase 7).
+- **No creator ID on search hits** (`createdBy.user` has a display name only). Owners come from the
+  personal-site URL (`/personal/ann_contoso_com` is the UPN with `@` and `.` as `_`); files in team
+  sites have no owner. `parentReference.siteId` is a composite, so the middle GUID is stored as `site_id`
+  (it matches the usage report's `Site Id`). Row IDs are `<driveId>:<itemId>` because item IDs are only
+  unique per drive. "Lifecycle" is the standard `first_seen_run_id` / `last_seen_run_id` / `deleted_at`.
+- **The OneDrive usage report has no user ID.** It does have a `Site Id` column (not in Learn). Rows join
+  to users by UPN (case-insensitive), then by the personal-site URL; `resolved_by` records which. When
+  the tenant conceals names the rows can't be joined, so only tenant totals are kept (in the run detail,
+  shown on the page) and the run is partial and not swept.
+- **Access.** Media files and Loop/Whiteboard files list file names, owners and links, so they are
+  admin only; OneDrive accounts (storage and counts, no content) is adoption, like Users.
+- **Not built:** per-run `run_metrics` for these tables (the run detail holds the figures); per-site and
+  per-author aggregates (they would be approximate and the page doesn't need them yet).
+*Lesson: search gives index counts, not truth; say "approximate" and what it can't see.*
 ## 2026-12-10 — Group activity state: sources, limits and the Unknown state (issue #39)
 
 **Built only on what is already collected; no new Graph calls.** A group's state is judged on the
@@ -1264,6 +1296,35 @@ read the same value, or the filtered list and the count disagree.*
 - **Page access:** Planner is organisation-wide inventory, so adoption and admin; the Group page
   section follows the Group page's own audience.
 
+
+## SharePoint sites and lists (#42, #43, 10 Dec 2026)
+
+- **Sites from `getAllSites`** with `$select` and `$top=999` (undocumented but honoured on the live
+  tenant), `Sites.Read.All` only. It includes OneDrive personal sites. One request in flight; the
+  nextLink is checkpointed. Soft delete only after the last page of a complete run. `sites/delta` is
+  not used in v1 (returns a deltaLink; kept for later, never to soft-delete from).
+- **Usage report joined on Site Id**, which is the site-collection GUID (the middle part of the
+  composite id; 231 of 239 rows matched live), never on the URL, because names can be concealed. Stored
+  in `site_usage`, shared with `usage.sharepoint_site`. `ReportSettings.Read.All` detects concealment.
+- **Not collected from Graph v1.0:** hub, per-site sharing capability, sensitivity label (SharePoint admin
+  REST needs a certificate and the SharePoint-resource `Sites.FullControl.All`, which is not a Graph
+  permission: the catalogue row says so). Beta `lockState`, `template`, `shareByEmailEnabled` are not
+  returned app-only: dropped. Archive status stays null unless `archivalDetails` is returned.
+- **Tenant SharePoint settings are optional.** `admin/sharepoint/settings` needs
+  `SharePointTenantSettings.Read.All`, not granted on the test tenant (403). The collector skips it with a
+  reason in the run detail.
+- **`sharepoint.sharing` can't use usage-report link counts**: the site usage report has no sharing or
+  link columns. Deferred to phase 7.
+- **Lists:** `$filter` on `list/hidden` is a 400, so hidden lists are dropped on the client. `$batch` of 20
+  sites, skipping personal and archived sites; a site is re-read when changed or after 30 days. Graph
+  has no item count property, so **items are counted by paging** `lists/{id}/items?$select=id,lastModifiedDateTime&$top=5000`,
+  tracking the newest modified time on the client (`$orderby` needs an indexed column). Counting stops at
+  100,000 (stored 100000 with `item_count_capped`, shown "100,000+"); only the aggregates are stored, never
+  items. A list is recounted only when its own `lastModifiedDateTime` is newer than its last count. The
+  pass is separate and checkpointed, with 8 lists in flight; pages fetched are recorded. Unverified live:
+  whether `$top=5000` is honoured (the client follows nextLink whatever the page size) and the cost
+  at 100k sites.
+- **Concern `large_list`** (low): item count of 100,000 or more, or a capped count.
 ## Group / Team 360 and overviews (#40)
 
 - **Overviews are separate pages**, `/groups-overview` and `/teams-overview` (Workloads in the nav), not
@@ -1277,3 +1338,22 @@ read the same value, or the filtered list and the count disagree.*
   and RSC sections are admin-only like their API and are left out for other roles.
 - The activity state is rendered from `activity_state` / `activity_state_reason` on the group when
   present (shape plus word) and is absent otherwise; the derivation belongs to #39.
+## 2026-12-10 — Calendar sharing (#46)
+
+- **Permission:** catalogued as `Calendars.ReadBasic`, the least privileged for
+  `calendarPermissions` (the plan said `Calendars.Read`). `Calendars.Read` and `ReadWrite` are accepted
+  as covering it: the test tenant's token holds `Calendars.Read` and read every mailbox. RBAC for
+  Applications has no ReadBasic role, so a tenant scoping the app grants Application `Calendars.Read`.
+  The Graph app role may be named `Calendars.ReadBasic.All` in the permissions reference; both names
+  are accepted when checking a token. The permission catalogue seed was not changed.
+- **Scope:** licensed, enabled members only (404 `MailboxNotEnabledForRESTAPI` means no mailbox and is
+  not an error), primary calendar only. Group calendars (app-only unsupported) and published ICS
+  links (not in Graph) are out of scope. Service plans are not checked; the 404 is the test.
+- **Cost:** one call per mailbox, so 330,000 for a large tenant. Weekly refresh per mailbox, a per-run
+  cap (Settings, default 50,000) and a checkpoint keep a run bounded. Batching saves round trips, not
+  throttle budget.
+- **External:** `isInsideOrganization = false` and the address domain is not a verified domain of the
+  tenant. The "My Organization" default entry is kept (its role is a column) but is never a concern.
+- **No concern for a broad default role** in this round: the live default is free/busy for everyone,
+  which is Exchange's own default. The default role is stored for a later page.
+- **Page access:** admin only (who can see whose calendar is security data).

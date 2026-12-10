@@ -16,6 +16,8 @@ import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
 import GroupActivityPage from "./pages/GroupActivityPage";
 import PlannerPage from "./pages/PlannerPage";
+import SharePointSitesPage from "./pages/SharePointSitesPage";
+import SharePointListsPage from "./pages/SharePointListsPage";
 import ConcernsPage from "./pages/ConcernsPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import BookingsPage from "./pages/BookingsPage";
@@ -24,6 +26,7 @@ import AppPage from "./pages/AppPage";
 import AppRegistrationsPage from "./pages/AppRegistrationsPage";
 import ServicePrincipalsPage from "./pages/ServicePrincipalsPage";
 import TeamsAppsPage from "./pages/TeamsAppsPage";
+import CalendarSharingPage from "./pages/CalendarSharingPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
 import UsersPage from "./pages/UsersPage";
@@ -33,6 +36,9 @@ import RunHistoryPage from "./pages/RunHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import SetupGuidePage from "./pages/SetupGuidePage";
 import WelcomePage from "./pages/WelcomePage";
+import MediaFilesPage from "./pages/MediaFilesPage";
+import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
+import OneDriveFilesPage from "./pages/OneDriveFilesPage";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -88,12 +94,21 @@ export default function App() {
         <Route path="/group-activity" element={adoption(<GroupActivityPage />)} />
         <Route path="/planner" element={adoption(<PlannerPage />)} />
         <Route path="/shared-channels" element={adoption(<SharedChannelsPage />)} />
+        {/* SharePoint (issues #42, #43); the APIs are /inventory/sharepoint/sites and /lists. */}
+        <Route path="/sharepoint-sites" element={adoption(<SharePointSitesPage />)} />
+        <Route path="/sharepoint-lists" element={adoption(<SharePointListsPage />)} />
         {/* Apps and access (issues #25-#27): admin only; the API is /admin/apps. */}
         <Route path="/apps" element={admin(<AppRegistrationsPage />)} />
         <Route path="/apps/:id" element={admin(<AppPage />)} />
         <Route path="/service-principals" element={admin(<ServicePrincipalsPage />)} />
         {/* Teams apps and permissions (issue #35); its API is /inventory/teams-apps. Admin only. */}
         <Route path="/teams-apps" element={admin(<TeamsAppsPage />)} />
+        {/* SharePoint and OneDrive lists (issues #44, #45); APIs are /inventory/media-files and /inventory/onedrive/... */}
+        <Route path="/media-files" element={admin(<MediaFilesPage />)} />
+        <Route path="/onedrive-accounts" element={adoption(<OneDriveAccountsPage />)} />
+        <Route path="/onedrive-files" element={admin(<OneDriveFilesPage />)} />
+        {/* Calendar sharing (issue #46); its API is /inventory/calendar-sharing. Admin only. */}
+        <Route path="/calendar-sharing" element={admin(<CalendarSharingPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
         {/* Users by manager (issue #21): managers see their own line, adoption any. */}
         <Route

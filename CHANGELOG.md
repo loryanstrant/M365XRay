@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- SharePoint sites and lists (#42, #43): collectors `sharepoint.sites` and `sharepoint.lists`. Sites come
+  from `getAllSites` (`$select`, `$top=999`, checkpointed by nextLink), with owner, storage, files and page
+  views from the site usage report joined on Site Id (the site-collection GUID) and the group behind each
+  site. Hub, sharing capability and label are not in Graph v1.0 and show "Not collected". The tenant
+  SharePoint settings are optional (`SharePointTenantSettings.Read.All`) and skipped with a reason when
+  not granted. Lists are the visible lists of non-personal sites, with item counts (paged, counted to
+  100,000, shown "100,000+") and the newest item's modified time; recounted only when a list changes.
+  New concern **Large list**. Read APIs `/inventory/sharepoint/sites` and `/lists`, two list pages under
+  Workloads, demo data, migration 0030.
+
+- Media files (#44): collector `sharepoint.media_files` reads the Microsoft Search index for video files
+  (counts by type and size band, and the largest 1,000 over 100 MB with where they are and who owns them).
+  Needs `Files.Read.All` and the search region. New **Media files** page (admin) and
+  `/inventory/media-files`. Figures are approximate. Migration 0031, demo data.
+- OneDrive (#45): collector `onedrive.accounts` (the OneDrive usage report: owner, files, active files and
+  storage per OneDrive, joined to users by UPN or the OneDrive address; `Reports.Read.All`,
+  `ReportSettings.Read.All`) and `onedrive.files` (Loop, Fluid, Whiteboard and Lists counts from search,
+  with up to 1,000 files per kind; `Files.Read.All`). New pages **OneDrive accounts** (adoption) and
+  **Loop and Whiteboard files** (admin) under Workloads, APIs `/inventory/onedrive/accounts` and
+  `/inventory/onedrive/files`. When names are concealed only totals are shown. Migration 0031, demo data.
+
 ## 0.4.0 — 2026-12-10
 
 - Group / Team 360, Groups overview and Teams overview (#40): the Group page is now collapsible
@@ -19,6 +40,15 @@
   (Workloads), a **Stale group** concern, three editable thresholds (Settings, Concern thresholds:
   90 / 180 / 365 days) and `activity_state` on `GET /inventory/groups` and `/inventory/groups/{id}`.
   API `/inventory/group-activity`. Migration 0029, demo data. No new Graph permission.
+- Calendar sharing (#46): collector `exchange.calendar_permissions` reads who each licensed person's
+  primary calendar is shared with (`users/{id}/calendar/calendarPermissions`, `$batch` of 20, weekly
+  refresh per mailbox, checkpointed, per-run cap in Settings: "Calendar sharing: mailboxes per
+  run"), the minimal **Calendar sharing** page (Workloads, admin only; sortable, filterable) and the
+  concern **Calendar shared outside the organisation** (free/busy low, read medium, edit or delegate
+  high). API `/inventory/calendar-sharing`. Mailboxes that return 404 are recorded as having no
+  mailbox. Permission catalogued as `Calendars.ReadBasic`; `Calendars.Read` is accepted. Migration
+  0032, demo data. Group calendars and published ICS links are not collected.
+
 - Fix: `groups.details` marked groups as "collected" with no values when their settings were
   skipped after a refused page; they are now recorded as refused (`forbidden`).
 

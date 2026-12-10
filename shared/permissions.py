@@ -109,6 +109,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("groups.mailbox_activity", "Group mailbox activity", 3),
     PlannedCollector("groups.activity", "Group activity", 3, "derived"),
     # Phase 4 — SharePoint and OneDrive
+    PlannedCollector("exchange.calendar_permissions", "Calendar sharing", 4),
     PlannedCollector("sharepoint.sites", "SharePoint sites", 4),
     PlannedCollector("sharepoint.lists", "SharePoint lists", 4),
     PlannedCollector("sharepoint.media_files", "Media files", 4),
@@ -291,6 +292,15 @@ PERMISSIONS: list[Permission] = [
         "Reads the apps installed in each team.",
     ),
     Permission(
+        "Calendars.ReadBasic", 4, ["exchange.calendar_permissions"],
+        "Reads who each person's calendar is shared with, and at what level.",
+        notes="Least privileged for GET /users/{id}/calendar/calendarPermissions (Learn, checked "
+        "10 Dec 2026). Calendars.Read and Calendars.ReadWrite also work and are accepted; the "
+        "test tenant's token holds Calendars.Read. Group calendars can't be read with app-only "
+        "access and published calendar links aren't in Graph, so neither is covered. RBAC for "
+        "Applications has no ReadBasic role: scope with Application Calendars.Read instead.",
+    ),
+    Permission(
         "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
         "Reads Planner plans, buckets and task counts.",
     ),
@@ -300,8 +310,16 @@ PERMISSIONS: list[Permission] = [
         "Reads Microsoft 365 usage reports: group activity, storage, activity and file counts.",
     ),
     Permission(
-        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", *_USAGE],
+        "ReportSettings.Read.All", 3, ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", *_USAGE],
         "Checks whether usage reports conceal names, so joins can be explained.",
+    ),
+    Permission(
+        "SharePointTenantSettings.Read.All", 4, ["sharepoint.sites"],
+        "Reads the tenant's SharePoint sharing settings (sharing level, domain lists).",
+        optional=True,
+        notes="Optional. Graph's admin/sharepoint/settings answers 403 without it, and the "
+        "collector then skips the tenant settings and says why; everything else still runs. "
+        "Checked 10 Dec 2026.",
     ),
     # --- Phase 4 ------------------------------------------------------------
     Permission(
@@ -315,7 +333,8 @@ PERMISSIONS: list[Permission] = [
         "SharePoint admin API, only if hub and sharing settings per site are needed.",
         resource="sharepoint", optional=True,
         notes="A SharePoint (not Graph) permission that needs certificate sign-in. "
-        "Not added by the setup script.",
+        "Not added by the setup script. It belongs to the SharePoint resource, not Microsoft "
+        "Graph. Hub, per-site sharing capability and sensitivity label are blank until then.",
     ),
     # --- Phase 7 ------------------------------------------------------------
     Permission(
@@ -441,6 +460,9 @@ _ROLE_BROADER = (
     "RoleManagement.Read.Directory", "RoleManagement.Read.All", "RoleManagement.ReadWrite.Directory",
 )
 ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
+    # calendarPermissions lists Calendars.Read / ReadWrite as higher-privileged (Learn,
+    # checked 10 Dec 2026); a live token holding Calendars.Read read every mailbox.
+    "Calendars.ReadBasic": ("Calendars.ReadBasic.All", "Calendars.Read", "Calendars.ReadWrite"),
     "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
     "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
     # installedApps lists these as higher-privileged application permissions (Learn,

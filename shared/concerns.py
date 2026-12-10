@@ -41,7 +41,11 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("devices", "Devices"),
     ("licences", "Licences"),
     ("bookings", "Bookings"),
+    ("sharepoint", "SharePoint"),
+    ("exchange", "Exchange"),
 )
+#: A list with this many items or more is large (item counts stop at 100,000: "100,000+").
+LARGE_LIST_ITEMS = 100_000
 CATEGORY_LABELS = dict(CATEGORIES)
 
 #: Run metric names (``run_metrics``), dimension = check ID / severity.
@@ -391,6 +395,20 @@ def eval_licence_at_risk(row, t, now, ctx):
 # ---------------------------------------------------------------------------
 # Bookings
 # ---------------------------------------------------------------------------
+def list_key(site_id: str, list_id: str) -> str:
+    return f"{site_id}|{list_id}"
+
+
+def eval_large_list(row, t, now, ctx):
+    count = row.get("item_count")
+    capped = bool(row.get("item_count_capped"))
+    if not capped and (count is None or count < LARGE_LIST_ITEMS):
+        return None
+    return Finding(list_key(row["site_id"], row["id"]), row.get("display_name"),
+                   {"item_count": count, "capped": capped, "site": row.get("site_name"),
+                    "site_id": row["site_id"]})
+
+
 def eval_bookings_named_after_org(row, t, now, ctx):
     result = check_name(row.get("display_name"), ctx.get("organisation_name"),
                         ctx.get("acronyms") or ())
@@ -457,6 +475,52 @@ def shared_channel_rows(
                     "external_tenant_count": len({m.get("tenant_id") for m in ext if m.get("tenant_id")}),
                     "team_name": (teams or {}).get(c["team_id"])})
     return out
+
+
+# ---------------------------------------------------------------------------
+# Exchange
+# ---------------------------------------------------------------------------
+#: calendarPermission roles by how much they let the other person see or do.
+CALENDAR_ROLE_SEVERITY = {
+    "freeBusyRead": LOW,
+    "limitedRead": MEDIUM,
+    "read": MEDIUM,
+    "write": HIGH,
+    "delegateWithoutPrivateEventAccess": HIGH,
+    "delegateWithPrivateEventAccess": HIGH,
+    "custom": MEDIUM,
+}
+CALENDAR_ROLE_LABELS = {
+    "none": "No access",
+    "freeBusyRead": "Free/busy only",
+    "limitedRead": "Free/busy, subject and location",
+    "read": "Read",
+    "write": "Edit",
+    "delegateWithoutPrivateEventAccess": "Delegate (no private items)",
+    "delegateWithPrivateEventAccess": "Delegate (with private items)",
+    "custom": "Custom",
+}
+
+
+def calendar_permission_key(user_id: str, permission_key: str) -> str:
+    """The concern object ID of a calendar grant (permission IDs repeat across calendars)."""
+    return f"{user_id}/{permission_key}"
+
+
+def eval_calendar_shared_externally(row, t, now, ctx):
+    if not row.get("is_external") or row.get("is_default_entry"):
+        return None
+    role = row.get("role")
+    if not role or role == "none":
+        return None
+    return Finding(
+        calendar_permission_key(row["user_id"], row["permission_key"]),
+        row.get("user_name") or row.get("user_principal_name"),
+        {"shared_with": row.get("shared_with_address"), "shared_with_name": row.get("shared_with_name"),
+         "domain": row.get("shared_with_domain"), "role": role,
+         "role_label": CALENDAR_ROLE_LABELS.get(role, role),
+         "calendar_owner": row.get("user_principal_name")},
+        severity=CALENDAR_ROLE_SEVERITY.get(role, MEDIUM), link="/calendar-sharing")
 
 
 # ---------------------------------------------------------------------------
@@ -591,12 +655,27 @@ CHECKS: tuple[Check, ...] = (
                     "in warning or locked out.",
           "Check the subscription's renewal and the seats left.",
           eval_licence_at_risk, ("licence_at_risk_percent", "licence_at_risk_seats_left")),
+    Check("calendar_shared_externally", "Calendar shared outside the organisation", "exchange", MEDIUM,
+          "calendar_permission", "calendar grants", "calendar_sharing",
+          ("exchange.calendar_permissions",), "/calendar-sharing", "Calendar sharing",
+          lambda t: "A person's primary calendar is shared with someone outside the organisation "
+                    "(an address that isn't in the tenant or one of its verified domains). Free/busy "
+                    "only is low, subject and location or read is medium, edit or delegate is high.",
+          "Check the person outside still needs to see the calendar, and remove the permission "
+          "from Outlook (or Set-MailboxFolderPermission) if they don't.",
+          eval_calendar_shared_externally, (), 4),
     Check("bookings_named_after_organisation", "Bookings calendar named after the organisation",
           "bookings", LOW, "bookings_business", "Bookings calendars", "bookings",
           ("bookings.businesses",), "/bookings", "Bookings",
           lambda t: "The calendar's name contains the organisation's name or a configured acronym.",
           "Rename the calendar after the service it offers, so people can tell calendars apart.",
           eval_bookings_named_after_org),
+    Check("large_list", "Large list", "sharepoint", LOW, "site_list", "SharePoint lists", "site_lists",
+          ("sharepoint.lists",), "/sharepoint-lists", "SharePoint lists",
+          lambda t: f"A list or library holds {LARGE_LIST_ITEMS:,} items or more (counting stops there).",
+          "Check the list's views filter on indexed columns, and archive or split old items "
+          "before it hits SharePoint's list view threshold and sync limits.",
+          eval_large_list, phase=4),
 )
 CHECKS_BY_ID = {c.id: c for c in CHECKS}
 

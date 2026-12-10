@@ -42,6 +42,11 @@ def _latest_run(ctx: DemoContext) -> Any:
 def _group_activity_rows(ctx: DemoContext) -> list[dict[str, Any]]:
     names = {g["id"]: g.get("display_name") for g in _rows(ctx, "groups")}
     return [{**r, "display_name": names.get(r["group_id"])} for r in _rows(ctx, "group_activity")]
+def _calendar_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    users = {u["id"]: u for u in _current(_rows(ctx, "users"))}
+    return [{**p, "user_name": users.get(p["user_id"], {}).get("display_name"),
+             "user_principal_name": users.get(p["user_id"], {}).get("user_principal_name")}
+            for p in _current(_rows(ctx, "calendar_permissions"))]
 
 
 def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
@@ -52,7 +57,10 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     defs = _rows(ctx, "role_definitions")
     assignments = _rows(ctx, "role_assignments")
     org = next((o.get("display_name") for o in _rows(ctx, "organisation")), None)
+    site_names = {s["id"]: s.get("display_name") for s in _rows(ctx, "sites")}
     sources: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
+        "site_lists": ([{**r, "site_name": site_names.get(r["site_id"])}
+                        for r in _current(_rows(ctx, "site_lists"))], {}),
         "applications": (_current(_rows(ctx, "applications")), {}),
         "service_principals": (
             C.sp_rows(_rows(ctx, "service_principals"), _rows(ctx, "service_principal_app_roles"),
@@ -71,6 +79,7 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
                          {"ignored_skus": {i["sku_id"] for i in _rows(ctx, "licence_sku_ignores")}}),
         "bookings": (_current(_rows(ctx, "bookings_businesses")),
                      {"organisation_name": org, "acronyms": []}),
+        "calendar_sharing": (_calendar_rows(ctx), {}),
         "teams_apps": (
             C.teams_app_rows(
                 _rows(ctx, "teams_apps"),

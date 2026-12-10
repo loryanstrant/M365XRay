@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Iterable, Mapping
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, delete, func, insert, select
+from sqlalchemy import Select, delete, func, insert, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import concerns as C
@@ -26,6 +26,7 @@ from shared.app_models import (
 )
 from shared.bookings_models import BookingBusiness
 from shared.bookings_naming import parse_acronyms
+from shared.calendar_models import CalendarPermission
 from shared.concern_models import Concern
 from shared.device_models import Device
 from shared.group_activity_state_models import GroupActivity
@@ -34,6 +35,7 @@ from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.role_models import RoleAssignment, RoleDefinition
+from shared.site_models import Site, SiteList
 from shared.team_models import Channel, SharedChannelMember, Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
@@ -230,7 +232,46 @@ async def _source_teams_apps(session, ctx) -> AsyncIterator[list[dict[str, Any]]
     yield C.teams_app_rows(apps, sideloaded, grants)
 
 
+async def _source_site_lists(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    # Only the large lists are read: they are few, and the check needs nothing else.
+    rows = (await session.execute(
+        select(SiteList.site_id, SiteList.id, SiteList.display_name, SiteList.item_count,
+               SiteList.item_count_capped, Site.display_name)
+        .outerjoin(Site, Site.id == SiteList.site_id)
+        .where(SiteList.deleted_at.is_(None),
+               (SiteList.item_count_capped.is_(True)) | (SiteList.item_count >= C.LARGE_LIST_ITEMS))
+        .order_by(SiteList.site_id, SiteList.id).limit(CONCERNS_MAX_PER_CHECK)
+    )).all()
+    yield [{"site_id": r[0], "id": r[1], "display_name": r[2], "item_count": r[3],
+            "item_count_capped": r[4], "site_name": r[5]} for r in rows]
+async def _source_calendar_sharing(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    names = (User.display_name, User.user_principal_name)
+    last: tuple[str, str] | None = None
+    while True:
+        q = (select(CalendarPermission.user_id, CalendarPermission.permission_key,
+                    CalendarPermission.shared_with_address, CalendarPermission.shared_with_name,
+                    CalendarPermission.shared_with_domain, CalendarPermission.role,
+                    CalendarPermission.is_external, CalendarPermission.is_default_entry, *names)
+             .outerjoin(User, User.id == CalendarPermission.user_id)
+             .where(CalendarPermission.deleted_at.is_(None), CalendarPermission.is_external.is_(True),
+                    CalendarPermission.is_default_entry.is_(False)))
+        if last is not None:
+            q = q.where(tuple_(CalendarPermission.user_id, CalendarPermission.permission_key) > tuple_(*last))
+        rows = (await session.execute(
+            q.order_by(CalendarPermission.user_id, CalendarPermission.permission_key).limit(BATCH))).all()
+        if not rows:
+            return
+        keys = ("user_id", "permission_key", "shared_with_address", "shared_with_name",
+                "shared_with_domain", "role", "is_external", "is_default_entry", "user_name",
+                "user_principal_name")
+        yield [dict(zip(keys, r)) for r in rows]
+        last = (rows[-1][0], rows[-1][1])
+        if len(rows) < BATCH:
+            return
+
+
 SOURCES = {
+    "site_lists": _source_site_lists,
     "applications": _source_applications,
     "service_principals": _source_service_principals,
     "role_assignments": _source_role_assignments,
@@ -243,6 +284,7 @@ SOURCES = {
     "licence_skus": _source_licence_skus,
     "bookings": _source_bookings,
     "teams_apps": _source_teams_apps,
+    "calendar_sharing": _source_calendar_sharing,
 }
 
 
@@ -260,7 +302,9 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "role_assignments": RoleAssignment, "admins": RoleAssignment, "guests": Guest,
         "groups": Group, "devices": Device, "licence_skus": LicenceSku,
         "bookings": BookingBusiness, "shared_channels": Channel, "teams_apps": TeamInstalledApp,
+        "site_lists": SiteList,
         "group_activity": GroupActivity,
+        "calendar_sharing": CalendarPermission,
     }[source]
     if model is GroupActivity:
         # Rows that are all "unknown" mean the sources weren't collected, not that nothing is stale.

@@ -1,0 +1,140 @@
+"""``/inventory/sharepoint``: role-gated, filtered, sorted and paged, on the demo seed."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import httpx
+import pytest_asyncio
+from asgi_lifespan import LifespanManager
+from sqlalchemy import func, select
+
+from api.auth import create_access_token
+from scripts.demo import clear_demo, seed_demo
+from shared.db import SessionLocal
+from shared.models import AppConfig
+from shared.site_models import Site, SiteList, SiteUsage
+
+ORG_GROUP = "org-group"
+NOW = datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc)
+SITES = "/inventory/sharepoint/sites"
+LISTS = "/inventory/sharepoint/lists"
+
+
+@pytest_asyncio.fixture
+async def client(monkeypatch):
+    import api.oidc as oidc
+    from api.main import app
+
+    async def _member(principal, group_id, session):
+        return group_id == ORG_GROUP and principal.object_id == "adoption-oid"
+
+    monkeypatch.setattr(oidc, "is_group_member", _member)
+    async with LifespanManager(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+
+def _as(oid: str) -> dict[str, str]:
+    token = create_access_token(f"{oid}@contoso.com", "viewer", oid=oid, upn=f"{oid}@contoso.com")
+    return {"Authorization": f"Bearer {token}"}
+
+
+ADOPTION = _as("adoption-oid")
+
+
+async def _config(seed: bool = False) -> None:
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP))
+        await s.commit()
+    if seed:
+        async with SessionLocal() as s:
+            await seed_demo(s, now=NOW)
+            await s.commit()
+
+
+async def test_requires_sign_in_and_the_adoption_role(client):
+    await _config()
+    for url in (SITES, LISTS):
+        assert (await client.get(url)).status_code == 401
+        assert (await client.get(url, headers=_as("someone"))).status_code == 403
+
+
+async def test_empty_before_collection(client):
+    await _config()
+    body = (await client.get(SITES, headers=ADOPTION)).json()
+    assert body["items"] == [] and body["total"] == 0 and body["summary"]["sites"] == 0
+    assert (await client.get(LISTS, headers=ADOPTION)).json()["total"] == 0
+
+
+async def test_sites_a_to_z_with_usage_and_summary(client):
+    await _config(seed=True)
+    body = (await client.get(SITES, headers=ADOPTION, params={"page_size": 200})).json()
+    items = body["items"]
+    assert body["total"] == len(items) > 10
+    names = [i["name"].lower() for i in items]
+    assert names == sorted(names)
+    assert body["summary"]["sites"] == body["total"]
+    assert body["summary"]["storage_used_bytes"] == sum(i["usage"]["storage_used_bytes"] for i in items if i["usage"])
+    assert body["summary"]["personal"] == sum(i["is_personal_site"] for i in items)
+    assert all(i["hub_name"] is None and i["sharing_capability"] is None for i in items)
+    assert body["tenant_settings"] is None and body["freshness"]["collected_at"]
+
+
+async def test_site_sorts_filters_and_pages(client):
+    await _config(seed=True)
+    r = (await client.get(SITES, headers=ADOPTION, params={"sort": "storage", "order": "desc", "page_size": 200})).json()
+    used = [i["usage"]["storage_used_bytes"] for i in r["items"] if i["usage"]]
+    assert used == sorted(used, reverse=True)
+    personal = (await client.get(SITES, headers=ADOPTION, params={"kind": "personal", "page_size": 200})).json()
+    assert personal["total"] > 0 and all(i["is_personal_site"] for i in personal["items"])
+    other = (await client.get(SITES, headers=ADOPTION, params={"kind": "site"})).json()
+    assert personal["total"] + other["total"] == r["total"]
+    with_group = (await client.get(SITES, headers=ADOPTION, params={"group": "yes", "page_size": 200})).json()
+    assert with_group["total"] > 0 and all(i["group_id"] for i in with_group["items"])
+    one = r["items"][0]
+    found = (await client.get(SITES, headers=ADOPTION, params={"q": one["name"][:5]})).json()
+    assert any(i["id"] == one["id"] for i in found["items"])
+    p2 = (await client.get(SITES, headers=ADOPTION, params={"page": 2, "page_size": 5})).json()
+    assert len(p2["items"]) == 5 and p2["page"] == 2
+
+
+async def test_lists_a_to_z_filter_by_template_and_site(client):
+    await _config(seed=True)
+    body = (await client.get(LISTS, headers=ADOPTION, params={"page_size": 200})).json()
+    items = body["items"]
+    assert body["total"] == len(items) > 10 and body["summary"]["lists"] == body["total"]
+    names = [i["name"].lower() for i in items]
+    assert names == sorted(names)
+    assert all(i["item_count"] is not None and i["site_name"] for i in items)
+    assert body["summary"]["counted"] == body["total"] and body["summary"]["large"] >= 1
+    big = (await client.get(LISTS, headers=ADOPTION, params={"large": "yes", "page_size": 200})).json()
+    assert big["total"] == body["summary"]["large"]
+    assert all(i["item_count"] >= 100_000 or i["item_count_capped"] for i in big["items"])
+    assert any(i["item_count_capped"] for i in big["items"])
+    concern = (await client.get(LISTS, headers=ADOPTION, params={"concern": "large_list"})).json()
+    assert concern["total"] == big["total"]
+    small = (await client.get(LISTS, headers=ADOPTION, params={"large": "no", "page_size": 200})).json()
+    assert small["total"] + big["total"] == body["total"]
+    top = (await client.get(LISTS, headers=ADOPTION, params={"sort": "items", "order": "desc"})).json()
+    assert top["items"][0]["item_count"] == 100_000
+    assert "documentLibrary" in body["templates"]
+    docs = (await client.get(LISTS, headers=ADOPTION, params={"template": "documentLibrary", "page_size": 200})).json()
+    assert docs["total"] > 0 and all(i["template"] == "documentLibrary" for i in docs["items"])
+    site = items[0]["site_id"]
+    mine = (await client.get(LISTS, headers=ADOPTION, params={"site_id": site, "page_size": 200})).json()
+    assert mine["total"] > 0 and all(i["site_id"] == site for i in mine["items"])
+    by_site = (await client.get(LISTS, headers=ADOPTION, params={"sort": "site", "order": "desc", "page_size": 200})).json()
+    sites = [i["site_name"].lower() for i in by_site["items"]]
+    assert sites == sorted(sites, reverse=True)
+
+
+async def test_clearing_demo_data_removes_the_sharepoint_rows(client):
+    await _config(seed=True)
+    async with SessionLocal() as s:
+        for model in (Site, SiteUsage, SiteList):
+            assert await s.scalar(select(func.count()).select_from(model)) > 0
+        await clear_demo(s)
+        await s.commit()
+        for model in (Site, SiteUsage, SiteList):
+            assert await s.scalar(select(func.count()).select_from(model)) == 0

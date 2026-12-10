@@ -22,7 +22,7 @@ def ids(check_id, rows, t=DEFAULTS, ctx=None):
 
 def test_catalogue_is_complete_and_consistent():
     keys = {s.key for s in EDITABLE}
-    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 22
+    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 24
     cats = {c for c, _ in C.CATEGORIES}
     for check in C.CHECKS:
         assert check.category in cats and check.severity in C.SEVERITIES
@@ -171,6 +171,18 @@ def test_licence_checks_follow_licence_health_and_skip_ignored():
     assert ids("licence_at_risk", rows, ctx=ctx) == ["eighty", "warn"]
     edited = effective({"licence_at_risk_percent": 85})
     assert ids("licence_at_risk", rows, edited, ctx=ctx) == ["warn"]
+
+
+def test_large_list_uses_the_capped_flag_and_the_100000_line():
+    rows = [
+        {"site_id": "s", "id": "capped", "display_name": "A", "item_count": 100_000, "item_count_capped": True},
+        {"site_id": "s", "id": "exact", "display_name": "B", "item_count": 100_000, "item_count_capped": False},
+        {"site_id": "s", "id": "small", "display_name": "C", "item_count": 99_999, "item_count_capped": False},
+        {"site_id": "s", "id": "uncounted", "display_name": "D", "item_count": None},
+    ]
+    assert ids("large_list", rows) == ["s|capped", "s|exact"]
+    f = C.run_check(C.CHECKS_BY_ID["large_list"], rows, DEFAULTS, NOW)[0]
+    assert f.evidence["capped"] is True and f.evidence["item_count"] == 100_000
 
 
 def test_bookings_named_after_organisation():
