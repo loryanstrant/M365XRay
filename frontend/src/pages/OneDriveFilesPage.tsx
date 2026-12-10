@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
@@ -28,7 +28,7 @@ interface FilesView {
   collected_at: string | null;
   private_index_ready: boolean | null;
   lists: string | null;
-  freshness: { last_run_reason: string | null };
+  freshness: { last_run_reason: string | null; last_run_status: string | null };
 }
 
 const COLUMNS: Column<FileItem>[] = [
@@ -101,14 +101,13 @@ export default function OneDriveFilesPage() {
 
       {empty && (
         <>
-          <EmptyState title="No Loop or Whiteboard data yet">
-            This page fills in once the Loop, Whiteboard and Lists files (<code className="font-mono text-xs">onedrive.files</code>)
-            collector has run. It needs the <code className="font-mono text-xs">Files.Read.All</code> permission and a
-            Microsoft Search region in Settings.
-            {data.freshness.last_run_reason && (
-              <span className="mt-2 block">Last run: {data.freshness.last_run_reason}</span>
-            )}
-          </EmptyState>
+          <CollectorNoData
+            collectorId="onedrive.files"
+            collectorTitle="Loop, Whiteboard and Lists files"
+            freshness={data.freshness}
+            empty
+            what="Loop, Whiteboard or Lists files"
+          />
           {demoLoaded === false && (
             <div className="flex flex-wrap gap-3">
               <LoadDemoDataButton />

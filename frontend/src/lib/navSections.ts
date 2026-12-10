@@ -7,9 +7,11 @@
 //
 // Every entry names the role it is for and is shown when the signed-in person
 // holds that role (see canSee). Entries with no audience are for everyone
-// signed in. Entries marked `ready: false` are pages whose collectors do not
-// exist yet: they stay hidden until the issue that builds them removes the
-// flag (and adds the route in App.tsx). The front end only hides what the
+// signed in. Entries marked `ready: false` are pages that are not built yet:
+// they are hidden unless the person turns on "Show pages that aren't built
+// yet" in Settings, and then they show greyed out and cannot be clicked. The
+// issue that builds the page removes the flag and swaps the placeholder route
+// in App.tsx for the real page. The front end only hides what the
 // server already refuses; this is a convenience, not access control
 // (docs/plan/access-model.md).
 //
@@ -70,7 +72,7 @@ export const NAV: NavSection[] = [
       { label: "Planner", to: "/planner", audience: "adoption" },
       { label: "Shared channels", to: "/shared-channels", audience: "adoption" },
       { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin" },
-      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
+      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
       { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption" },
       { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption" },
       { label: "Media files", to: "/media-files", audience: "admin" },
@@ -78,9 +80,9 @@ export const NAV: NavSection[] = [
       { label: "Loop and Whiteboard files", to: "/onedrive-files", audience: "admin" },
       { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin" },
       { label: "Bookings", to: "/bookings", audience: "adoption" },
-      { label: "Power Platform", to: "/power-platform", audience: "adoption" },
-      { label: "Power BI", to: "/power-bi", audience: "adoption" },
-      { label: "Activity", to: "/activity", audience: "adoption" },
+      { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
+      { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
+      { label: "Activity", to: "/activity", audience: "adoption", ready: false },
     ],
   },
   {
@@ -106,8 +108,8 @@ export const NAV: NavSection[] = [
     id: "you",
     label: "You",
     items: [
-      { label: "My footprint", to: "/me", audience: "person" },
-      { label: "My team", to: "/my-team", audience: "manager" },
+      { label: "My footprint", to: "/me", audience: "person", ready: false },
+      { label: "My team", to: "/my-team", audience: "manager", ready: false },
     ],
   },
   {
@@ -131,7 +133,7 @@ export const NAV: NavSection[] = [
 // directory identity, and the API refuses /me/* and /team/* without one.
 // (Admin implies adoption on the server, so admins still see adoption pages.)
 export function canSee(user: RoleFlags | null | undefined, entry: NavItem): boolean {
-  if (entry.ready === false || !user) return false;
+  if (!user) return false;
   switch (entry.audience) {
     case undefined:
       return true;
@@ -148,12 +150,28 @@ export function canSee(user: RoleFlags | null | undefined, entry: NavItem): bool
   }
 }
 
-/** The sections this person may see, with only the pages they may see. */
-export function navSections(user: RoleFlags | null | undefined): NavSection[] {
-  return NAV.map((s) => ({ ...s, items: s.items.filter((i) => canSee(user, i)) })).filter(
-    (s) => s.items.length > 0,
-  );
+/** True for a page that is not built yet (a placeholder). */
+export function isUnbuilt(entry: NavItem): boolean {
+  return entry.ready === false;
 }
+
+/**
+ * The sections this person may see, with only the pages they may see. Pages
+ * that are not built yet are left out unless `showUnbuilt` is on, and a section
+ * left with no pages disappears.
+ */
+export function navSections(
+  user: RoleFlags | null | undefined,
+  showUnbuilt = false,
+): NavSection[] {
+  return NAV.map((s) => ({
+    ...s,
+    items: s.items.filter((i) => canSee(user, i) && (showUnbuilt || !isUnbuilt(i))),
+  })).filter((s) => s.items.length > 0);
+}
+
+/** Where the "Show pages that aren't built yet" preference is kept. */
+export const SHOW_UNBUILT_KEY = "mxr_nav_show_unbuilt";
 
 /** The id of the section holding the page on screen, or null when none does. */
 export function sectionForPath(sections: NavSection[], pathname: string): string | null {

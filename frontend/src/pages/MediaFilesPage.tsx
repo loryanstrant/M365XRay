@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtBytes } from "../lib/bytes";
@@ -128,14 +128,13 @@ export default function MediaFilesPage() {
 
       {empty && (
         <>
-          <EmptyState title="No media file data yet">
-            This page fills in once the Media files (<code className="font-mono text-xs">sharepoint.media_files</code>)
-            collector has run. It needs the <code className="font-mono text-xs">Files.Read.All</code> permission and a
-            Microsoft Search region in Settings.
-            {data.freshness.last_run_reason && (
-              <span className="mt-2 block">Last run: {data.freshness.last_run_reason}</span>
-            )}
-          </EmptyState>
+          <CollectorNoData
+            collectorId="sharepoint.media_files"
+            collectorTitle="Media files"
+            freshness={data.freshness}
+            empty
+            what="media files"
+          />
           {demoLoaded === false && (
             <div className="flex flex-wrap gap-3">
               <LoadDemoDataButton />

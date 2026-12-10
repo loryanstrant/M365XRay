@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { SiteRow, SitesResponse } from "../api/sharepoint";
 import ChartCard from "../components/ChartCard";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -76,6 +76,7 @@ export default function SharePointSitesPage() {
   const [data, setData] = useState<SitesResponse | null>(null);
   const summary = data?.summary;
   const ts = data?.tenant_settings;
+  const noSites = !!data && !!summary && summary.sites === 0;
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -90,17 +91,15 @@ export default function SharePointSitesPage() {
         </div>
       </div>
 
-      <LastRunWarning freshness={data?.freshness} what="SharePoint sites" />
+      {!noSites && <LastRunWarning freshness={data?.freshness} what="SharePoint sites" />}
 
-      {data && summary && summary.sites === 0 && !data.freshness.last_run_status && (
-        <EmptyState title="No SharePoint sites collected yet">
-          This page fills in once the SharePoint sites collector has run. An administrator can run it from{" "}
-          <Link to="/run-history" className="font-semibold underline">
-            Run history
-          </Link>
-          .
-        </EmptyState>
-      )}
+      <CollectorNoData
+        collectorId="sharepoint.sites"
+        collectorTitle="SharePoint sites"
+        freshness={data?.freshness}
+        empty={noSites}
+        what="SharePoint sites"
+      />
 
       {summary && (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">

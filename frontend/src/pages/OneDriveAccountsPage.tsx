@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn, type ServerFilter } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -27,7 +27,7 @@ interface AccountRow {
 interface Summary {
   totals: { accounts: number; storage_used_bytes: number; files: number; active_files: number; matched: number; deleted: number };
   names_concealed: boolean;
-  freshness: { last_success_at: string | null; last_run_reason: string | null };
+  freshness: { last_success_at: string | null; last_run_reason: string | null; last_run_status: string | null };
 }
 
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString());
@@ -131,14 +131,13 @@ export default function OneDriveAccountsPage() {
 
       {empty && !summary.names_concealed && (
         <>
-          <EmptyState title="No OneDrive data yet">
-            This page fills in once the OneDrive accounts (<code className="font-mono text-xs">onedrive.accounts</code>)
-            collector has run. It needs the <code className="font-mono text-xs">Reports.Read.All</code> and{" "}
-            <code className="font-mono text-xs">ReportSettings.Read.All</code> permissions.
-            {summary.freshness.last_run_reason && (
-              <span className="mt-2 block">Last run: {summary.freshness.last_run_reason}</span>
-            )}
-          </EmptyState>
+          <CollectorNoData
+            collectorId="onedrive.accounts"
+            collectorTitle="OneDrive accounts"
+            freshness={summary.freshness}
+            empty
+            what="OneDrive accounts"
+          />
           {demoLoaded === false && (
             <div className="flex flex-wrap gap-3">
               <LoadDemoDataButton />

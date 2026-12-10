@@ -5,7 +5,7 @@ import { Mark, RUN_STATE } from "../components/AppBits";
 import ChartCard from "../components/ChartCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
-import EmptyState from "../components/EmptyState";
+import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -90,10 +90,13 @@ export default function CalendarSharingPage() {
 
       {summary && read === 0 && (
         <>
-          <EmptyState title="No calendar sharing yet">
-            This page fills in once Calendar sharing (<code className="font-mono text-xs">exchange.calendar_permissions</code>) has run
-            {demoLoaded === false ? ". You can also load fictional demo data to look around." : "."}
-          </EmptyState>
+          <CollectorNoData
+            collectorId="exchange.calendar_permissions"
+            collectorTitle="Calendar sharing"
+            freshness={fresh}
+            empty
+            what="calendar sharing records"
+          />
           {demoLoaded === false && <LoadDemoDataButton />}
         </>
       )}

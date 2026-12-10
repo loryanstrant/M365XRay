@@ -39,6 +39,7 @@ import WelcomePage from "./pages/WelcomePage";
 import MediaFilesPage from "./pages/MediaFilesPage";
 import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
 import OneDriveFilesPage from "./pages/OneDriveFilesPage";
+import NotBuiltPage from "./pages/NotBuiltPage";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -124,6 +125,19 @@ export default function App() {
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />
+        {/* Pages in the menu plan that are not built yet (ready: false in navSections.ts). */}
+        <Route path="/sharepoint" element={adoption(<NotBuiltPage title="SharePoint & OneDrive" />)} />
+        <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />
+        <Route path="/power-bi" element={adoption(<NotBuiltPage title="Power BI" />)} />
+        <Route path="/activity" element={adoption(<NotBuiltPage title="Activity" />)} />
+        <Route
+          path="/me"
+          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <NotBuiltPage title="My footprint" />)}
+        />
+        <Route
+          path="/my-team"
+          element={only(user.is_manager || user.is_adoption, <NotBuiltPage title="My team" />)}
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>
