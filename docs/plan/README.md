@@ -14,6 +14,8 @@ change the plan in the same pull request and add a dated entry to `DECISIONS.md`
 | [insights.md](insights.md) | Pages, concerns (governance checks), derived states, thresholds, cross-links |
 | [access-model.md](access-model.md) | The four roles and what each can see |
 | [phases.md](phases.md) | Phases 0–7, the definition of done, and how each phase is tested |
+| [../calculations.md](../calculations.md) | Every derived value and concern: exact rules, thresholds, Settings keys, source files |
+| [../collectors/](../collectors/) | One reference page per collector: endpoints, change detection, caps, identity resolution, skip reasons |
 
 ## The goal in one paragraph
 
