@@ -73,8 +73,9 @@ def test_service_principal_permission_checks_skip_microsoft():
     ]
     rows = C.sp_rows(sps, roles, grants, {})
     assert ids("sp_tenant_wide_permission", rows) == ["all"]
-    assert ids("sp_write_permission", rows) == ["deleg", "write"]
-    f = C.run_check(C.CHECKS_BY_ID["sp_write_permission"], rows, DEFAULTS, NOW)[0]
+    # Every grant counts, whoever consented: "clean" holds a per-user (Principal) write scope.
+    assert ids("sp_write_permission", rows) == ["clean", "deleg", "write"]
+    f = C.run_check(C.CHECKS_BY_ID["sp_write_permission"], rows, DEFAULTS, NOW)[1]
     assert f.evidence["permissions"] == ["Files.ReadWrite.All"]
 
 

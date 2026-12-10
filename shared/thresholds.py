@@ -7,9 +7,10 @@ in phase 2.
 from __future__ import annotations
 
 # --- Devices (entra.devices, issue #19) ------------------------------------
-#: A device whose approximate last sign-in is newer than this is **Active**.
+#: A device whose approximate last sign-in is newer than this many days is **Active**; at exactly
+#: this many days it is already **Stale** (and a stale-device concern).
 DEVICE_ACTIVE_DAYS = 90
-#: Older than ``DEVICE_ACTIVE_DAYS`` but newer than this is **Stale**; older is **Dormant**.
+#: At least ``DEVICE_ACTIVE_DAYS`` but under this many days is **Stale**; this many or more is **Dormant**.
 DEVICE_STALE_DAYS = 365
 
 # --- Guests (entra.guests, issue #16) --------------------------------------
@@ -19,7 +20,7 @@ GUEST_ACTIVE_DAYS = 90
 GUEST_STALE_DAYS = 365
 
 # --- Admin roles (entra.role_assignments, issue #24) -----------------------
-#: An admin (a user holding a role) whose last sign-in is older than this, or who has
+#: An admin (a user holding a role) whose last sign-in is this many days ago or more, or who has
 #: never signed in, is listed as **inactive**.
 ADMIN_INACTIVE_DAYS = 90
 # --- Licences (licences.skus, issues #13 and #91) --------------------------
@@ -37,10 +38,11 @@ LICENCE_AT_RISK_SEATS_LEFT = 5
 #: 5-seat SKU is not flagged.
 LICENCE_SEATS_RULE_MIN_RATIO = 0.50
 # --- Apps (entra.applications / entra.service_principals, issues #25 / #26) --
-#: An app registration whose newest credential ends within this many days is
-#: **Expiring**; one whose newest credential has already ended is **Expired**.
-APP_CREDENTIAL_WARN_DAYS = 30
-#: A service principal or app with no sign-in for this many days is **Unused**.
+#: An app registration whose soonest-expiring credential still ahead ends in under this many
+#: days is **Expiring** (exactly this many days left is Valid); one whose every credential has
+#: already ended (the newest end date is past) is **Expired**.
+APP_CREDENTIAL_WARN_DAYS = 90
+#: A non-Microsoft service principal with no sign-in for this many days (or more) is **Unused**.
 APP_UNUSED_DAYS = 90
 
 # --- Concerns (issue #29) ---------------------------------------------------
@@ -49,6 +51,15 @@ GUEST_NEVER_SIGNED_IN_GRACE_DAYS = 30
 #: How many failing objects one check keeps in ``concerns`` at most (a guard for a
 #: 330,000-user tenant; the count in ``run_metrics`` is always the full figure).
 CONCERNS_MAX_PER_CHECK = 100_000
+
+# --- Bookings (bookings.businesses, issue #121) -------------------------------
+#: A Bookings calendar whose last appointment was less than this many days ago is **Active**.
+BOOKINGS_ACTIVE_DAYS = 90
+#: At least ``BOOKINGS_ACTIVE_DAYS`` but under this many days is **Dormant**.
+BOOKINGS_DORMANT_DAYS = 180
+#: At least ``BOOKINGS_DORMANT_DAYS`` but under this many days is **Inactive**; this many or more
+#: (or no appointment in a window this long) is **Stale**.
+BOOKINGS_INACTIVE_DAYS = 365
 
 # --- Teams (teams.shared_channels, issue #34) --------------------------------
 #: A shared channel hosted here with at least this many people from other tenants is a concern.
@@ -103,14 +114,17 @@ class ThresholdSpec:
 
 
 EDITABLE: tuple[ThresholdSpec, ...] = (
-    ThresholdSpec("app_credential_warn_days", "Credential expiring within", "An app registration whose newest secret or certificate ends within this many days is Expiring.", "days", "Apps & access", APP_CREDENTIAL_WARN_DAYS, 1, 365),
+    ThresholdSpec("app_credential_warn_days", "Credential expiring within", "An app registration whose soonest-expiring secret or certificate (one still valid) ends in under this many days is Expiring.", "days", "Apps & access", APP_CREDENTIAL_WARN_DAYS, 1, 365),
     ThresholdSpec("app_unused_days", "Service principal unused after", "A non-Microsoft service principal with no sign-in for this many days is Unused.", "days", "Apps & access", APP_UNUSED_DAYS, 7, 730),
     ThresholdSpec("admin_inactive_days", "Admin inactive after", "A privileged role holder with no sign-in for this many days is an inactive admin.", "days", "Apps & access", ADMIN_INACTIVE_DAYS, 7, 730),
     ThresholdSpec("guest_never_signed_in_grace_days", "Guest never signed in, invited more than", "A guest who has never signed in is flagged once invited this many days ago.", "days", "Guests", GUEST_NEVER_SIGNED_IN_GRACE_DAYS, 1, 365),
     ThresholdSpec("guest_active_days", "Guest active within", "A guest who signed in within this many days is Active; older is Inactive.", "days", "Guests", GUEST_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("guest_stale_days", "Guest stale after", "A guest with no successful sign-in for this many days is Stale, and an inactive-guest concern.", "days", "Guests", GUEST_STALE_DAYS, 30, 1825),
-    ThresholdSpec("device_active_days", "Device stale after", "A device with no sign-in for this many days is no longer Active, and a stale-device concern.", "days", "Devices", DEVICE_ACTIVE_DAYS, 7, 730),
+    ThresholdSpec("device_active_days", "Device stale after", "A device with no sign-in for this many days or more is no longer Active, and a stale-device concern.", "days", "Devices", DEVICE_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("device_stale_days", "Device dormant after", "A device with no sign-in for this many days is Dormant.", "days", "Devices", DEVICE_STALE_DAYS, 30, 1825),
+    ThresholdSpec("bookings_active_days", "Bookings calendar active within", "A Bookings calendar with an appointment within this many days is Active; older is Dormant.", "days", "Bookings", BOOKINGS_ACTIVE_DAYS, 7, 365),
+    ThresholdSpec("bookings_dormant_days", "Bookings calendar dormant until", "A calendar whose last appointment is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Bookings", BOOKINGS_DORMANT_DAYS, 14, 365),
+    ThresholdSpec("bookings_inactive_days", "Bookings calendar stale after", "A calendar with no appointment for this many days is Stale. Appointments are read 365 days back, so a larger value is never reached.", "days", "Bookings", BOOKINGS_INACTIVE_DAYS, 30, 365),
     ThresholdSpec("shared_channel_external_members", "Shared channel with external members from", "A shared channel hosted here with at least this many members from other tenants is a concern.", "people", "Teams", SHARED_CHANNEL_EXTERNAL_MEMBERS, 1, 1000),
     ThresholdSpec("group_active_days", "Group active within", "A Microsoft 365 group with activity within this many days is Active; older is Dormant.", "days", "Groups", GROUP_ACTIVE_DAYS, 7, 730),
     ThresholdSpec("group_dormant_days", "Group dormant until", "A group whose latest activity is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Groups", GROUP_DORMANT_DAYS, 14, 1095),
@@ -130,6 +144,8 @@ EDITABLE_BY_KEY = {s.key: s for s in EDITABLE}
 ORDERED_PAIRS = (
     ("guest_active_days", "guest_stale_days", "Guest stale days must be more than guest active days."),
     ("device_active_days", "device_stale_days", "Device dormant days must be more than device stale days."),
+    ("bookings_active_days", "bookings_dormant_days", "Bookings dormant days must be more than active days."),
+    ("bookings_dormant_days", "bookings_inactive_days", "Bookings stale days must be more than dormant days."),
     ("group_active_days", "group_dormant_days", "Group dormant days must be more than group active days."),
     ("group_dormant_days", "group_inactive_days", "Group stale days must be more than group dormant days."),
     ("licence_at_risk_percent", "licence_nearly_exhausted_percent", "Nearly exhausted must be a higher share than at risk."),

@@ -73,3 +73,45 @@ def test_runner_and_report_agree_on_every_catalogued_permission(roles):
     for p in PERMISSIONS:
         assert has_permission(p.name, roles) == is_granted(p.name, roles), p.name
     assert COLLECTORS  # the catalogue is not empty
+
+
+def test_optional_permissions_do_not_block_the_start_gate():
+    """The gate and the readiness report both leave out what the module text calls optional."""
+    from worker.collectors.prereq import missing_optional_permissions, missing_permissions
+    from worker.collectors.registry import CollectorSpec
+
+    def spec(cid, *perms):
+        return CollectorSpec(id=cid, title=cid, source="graph", func=lambda ctx: None, permissions=perms)
+
+    sp = spec("entra.service_principals", "Application.Read.All", "Directory.Read.All", "AuditLog.Read.All")
+    assert missing_permissions(sp, ["Application.Read.All", "Directory.Read.All"]) == []
+    assert missing_optional_permissions(sp, ["Application.Read.All", "Directory.Read.All"]) == ["AuditLog.Read.All"]
+    assert missing_permissions(sp, ["Directory.Read.All"]) == []  # Directory.Read.All covers Application.Read.All
+    assert missing_permissions(sp, []) == ["Application.Read.All", "Directory.Read.All"]
+    usage = spec("groups.mailbox_activity", "Reports.Read.All", "ReportSettings.Read.All")
+    assert missing_permissions(usage, ["Reports.Read.All"]) == []
+    assert missing_permissions(usage, []) == ["Reports.Read.All"]
+    gd = spec("groups.details", "Group.Read.All", "Sites.Read.All")
+    assert missing_permissions(gd, ["Group.Read.All"]) == []
+    assert missing_optional_permissions(gd, ["Group.Read.All"]) == ["Sites.Read.All"]
+    extras = spec("users.profile_extras", "User.Read.All", "Tasks.Read.All")
+    assert missing_permissions(extras, ["User.Read.All"]) == []
+    assert missing_optional_permissions(extras, ["User.Read.All"]) == ["Tasks.Read.All"]
+    for cid in ("usage.mailbox", "sharepoint.sites", "onedrive.accounts"):
+        s = spec(cid, "Reports.Read.All", "ReportSettings.Read.All")
+        assert missing_permissions(s, ["Reports.Read.All"]) == [], cid
+    # Sites.Read.All is still required where it is the point of the collector.
+    assert missing_permissions(spec("sharepoint.lists", "Sites.Read.All"), []) == ["Sites.Read.All"]
+    report = {c["collector_id"]: c for c in collector_report(["Group.Read.All"])}
+    assert report["groups.details"]["ready"] is True
+
+
+def test_every_optional_permission_is_one_the_collector_declares_or_reads_itself():
+    """A collector's declared permissions that the catalogue marks optional are real names."""
+    from shared.permissions import optional_permission_names
+    from worker.collectors import load_collectors
+
+    names = {p.name for p in PERMISSIONS}
+    for spec in load_collectors().all():
+        if spec.source == "graph":
+            assert optional_permission_names(spec.id) <= names, spec.id

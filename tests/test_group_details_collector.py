@@ -161,7 +161,20 @@ async def test_deleted_group_retires_its_details():
     assert d[G[1]].deleted_at is not None and d[G[0]].deleted_at is None
 
 
-async def test_skipped_without_the_sites_permission():
+async def test_runs_without_the_sites_permission_and_records_what_was_skipped():
+    """Sites.Read.All is optional here: settings are read, the site link is not asked for."""
     await _seed()
-    row = await _run(FakeGraph(), roles=["Group.Read.All"])
-    assert row.status == "skipped" and "Sites.Read.All" in row.skip_reason
+    fake = FakeGraph()
+    row = await _run(fake, roles=["Group.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    assert row.detail["skipped_optional_permissions"] == ["Sites.Read.All"]
+    assert "Sites.Read.All" in row.detail["sites_skipped"]
+    assert not any("/sites/" in r["url"] for r in fake.items)
+    d = await _details()
+    assert d[G[0]].settings_status == "collected" and d[G[0]].site_web_url is None
+
+
+async def test_skipped_without_the_groups_permission():
+    await _seed()
+    row = await _run(FakeGraph(), roles=["Sites.Read.All"])
+    assert row.status == "skipped" and "Group.Read.All" in row.skip_reason

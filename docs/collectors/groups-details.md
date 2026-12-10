@@ -8,7 +8,7 @@ Source: `worker/collectors/groups_details.py`.
 |---|---|
 | Endpoints | `GET /v1.0/groups/{id}?$select=hideFromAddressLists,hideFromOutlookClients,allowExternalSenders,autoSubscribeNewMembers`; `GET /v1.0/groups/{id}/sites/root?$select=id,webUrl,displayName`. Both through `POST /v1.0/$batch` |
 | Version | v1.0 |
-| Application permissions | **`Group.Read.All`** and **`Sites.Read.All`**. The start gate requires both. The four settings are Exchange-backed: a token with `Directory.Read.All` but not `Group.Read.All` passes the gate (`Directory.Read.All` is treated as covering `Group.Read.All`) but Graph answers 403 for every settings call |
+| Application permissions | **`Group.Read.All`** and **`Sites.Read.All`**. The start gate requires `Group.Read.All`; `Sites.Read.All` is optional: without it the settings are read, the site link is not asked for, and the run detail says so (`sites_skipped`, `skipped_optional_permissions`). The four settings are Exchange-backed: a token with `Directory.Read.All` but not `Group.Read.All` passes the gate (`Directory.Read.All` is treated as covering `Group.Read.All`) but Graph answers 403 for every settings call |
 | Licence | None |
 | Depends on | `entra.groups` |
 | Default schedule | Weekly |

@@ -279,3 +279,21 @@ async def test_service_principals_partial_when_a_batch_item_fails():
     fake.item_status[f"a:{S2}"] = 500
     row = (await _run(fake, ["entra.applications", "entra.service_principals"]))["entra.service_principals"]
     assert row.status == "partial" and "could not be read for 1" in row.error
+
+
+async def test_service_principals_resume_after_the_checkpoint():
+    """A run that failed part-way resumes after the last finished chunk (issue #130)."""
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(CollectorState(
+            collector_id="entra.service_principals", enabled=True,
+            checkpoint={"run_id": 1, "data": {"after_id": S2, "resources": [GRAPH_SP]},
+                        "saved_at": NOW.isoformat()}))
+        await s.commit()
+    fake = FakeGraph()
+    row = (await _run(fake, ["entra.service_principals"]))["entra.service_principals"]
+    assert row.status == "succeeded", row.error or row.skip_reason
+    asked = [p for p in fake.batch_urls if p.endswith("/appRoleAssignments")]
+    assert not any(S1 in p or S2 in p for p in asked)
+    assert any(S3 in p for p in asked) and any(GRAPH_SP in p for p in asked)
+    assert row.detail["resumed_after"] == S2

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Thresholds and boundaries (#130, #139): app credential warning is now under 90 days on the soonest-expiring
+  valid credential; Bookings calendars get an activity state (90 / 180 / 365 days, editable); mailbox quota is
+  each mailbox's own. The admin, service principal and guest/device never-signed-in boundaries are inclusive,
+  and the device list filter now agrees with the device state at exactly 90 and 365 days.
+- Fix: guests are matched case-insensitively everywhere; the service principal write concern counts every
+  delegated grant; `entra.service_principals` saves a checkpoint per chunk; a collector no longer skips for a
+  missing optional permission (AuditLog, ReportSettings, Sites for group details, Tasks for profile extras) and
+  records what was skipped. Docs corrected to match.
+
 - Menu: the long Workloads group is split into headings that follow the Overview areas: People, Groups,
   Teams, SharePoint & OneDrive, Calendars & Bookings, Devices & licences, Apps & access, Power Platform &
   Power BI and Usage, with each area's overview page first.
