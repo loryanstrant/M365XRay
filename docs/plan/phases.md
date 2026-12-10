@@ -89,7 +89,7 @@ Issues #49–#53.
 
 Collectors: `powerplatform.environments`, `powerplatform.apps`, `powerplatform.flows`,
 `powerbi.inventory` (workspaces, items, access, data sources — scanner API),
-`powerbi.widely_shared`, `powerbi.item_access`. Pages: Power Platform, environment, Power BI
+`powerbi.widely_shared` (item access comes from the inventory scan). Pages: Power Platform, environment, Power BI
 workspaces, content explorer, permissions, data sources, widely shared, duplicates, Workspace 360.
 Both sources optional, with their own setup steps in the wizard and Setup guide.
 

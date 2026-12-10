@@ -308,3 +308,6 @@ from shared.files_models import (  # noqa: E402,F401  (issues #44, #45)
     MediaFile, MediaFileSummary, OneDriveAccount, OneDriveFile, OneDriveFileCount,
 )
 from shared.calendar_models import CalendarPermission, CalendarSharingCheck  # noqa: E402,F401  (issue #46)
+from shared.powerbi_models import (  # noqa: E402,F401  (issues #51, #52)
+    PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace,
+)

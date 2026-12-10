@@ -48,6 +48,8 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.onedrive",  # issue #45 (onedrive.accounts, onedrive.files)
     "worker.collectors.exchange_calendar",  # issue #46
     "worker.collectors.powerplatform",  # issues #49, #50
+    "worker.collectors.powerbi_inventory",  # issues #51, #52
+    "worker.collectors.powerbi_widely_shared",  # issue #52
 ]
 
 

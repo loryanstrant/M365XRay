@@ -57,7 +57,10 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
     # flags don't exist and the collectors are skipped. ``getattr`` lets those
     # columns plug in without changing this check.
     if spec.source == "powerbi":
-        if getattr(config, "powerbi_enabled", False):
+        # No separate switch: the Fabric tenant setting is the switch. With the Graph
+        # connection in place the collector tries, and ends as skipped with the reason
+        # when Power BI answers 401 (setting off or app not in the group).
+        if getattr(config, "powerbi_enabled", False) or _graph_configured(config):
             return None
         return Skip(
             "Power BI is an optional source and isn't set up. To include it, allow the "

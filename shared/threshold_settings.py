@@ -33,6 +33,7 @@ class Thresholds:
     group_dormant_days: int
     group_inactive_days: int
     calendar_mailboxes_per_run: int
+    powerbi_max_workspaces_per_run: int
     licence_at_risk_percent: int
     licence_nearly_exhausted_percent: int
     licence_at_risk_seats_left: int

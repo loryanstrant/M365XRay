@@ -40,6 +40,9 @@ _GUID_KINDS = {
     "team": "0007",
     "sku": "0008",
     "role": "0024",  # issue #24: admin role definitions
+    "pbi_workspace": "0b01",  # issues #51, #52: Power BI
+    "pbi_item": "0b02",
+    "pbi_datasource": "0b03",
 }
 
 DEPARTMENTS = [

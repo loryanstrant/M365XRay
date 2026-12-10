@@ -272,13 +272,19 @@ export default function SetupGuidePage() {
           <li>
             In the Fabric admin portal → Tenant settings → Admin API settings, turn on{" "}
             <span className="font-medium">Service principals can access read-only admin APIs</span>{" "}
-            for that group.
+            for that group (Specific security groups), then Apply. It can take up to 15 minutes.
           </li>
           <li>
-            Don&rsquo;t add Power BI permissions to the app registration: an app with
-            admin-consented Power BI permissions is refused by the admin APIs.
+            Don&rsquo;t grant Power BI API permissions on the app registration, including{" "}
+            <code className="font-mono text-xs">Tenant.Read.All</code>. That permission is for
+            signed-in (delegated) admins only. An app with admin-consented Power BI permissions is
+            refused by the admin APIs with 401, so adding it breaks access rather than granting it.
           </li>
         </ol>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          Until the setting is on, the Power BI collectors are skipped with this reason. Nothing else
+          needs switching on.
+        </p>
       </Card>
 
       <Card id="power-platform" title="Power Platform (optional)">
