@@ -6,11 +6,12 @@ Microsoft 365 geography code, stored as ``app_config.search_region``) and
 ``DECISIONS.md``):
 
 * ``size`` up to 500 per page (1,000 is refused with 400). Hits are paged with ``from``;
-  a live tenant accepted ``from`` past 1,000, but the fallback path caps its hits.
+  a live tenant accepted ``from`` past 1,000.
 * Hits can be enumerated past 1,000 by keyset paging on the index document ID (issue #134): sort
   by ``[DocId]`` ascending, request the ``indexdocid`` field and add ``AND indexdocid>{last}``
   to the query, 500 at a time (see :class:`Enumeration`). Sorting is sometimes refused or the
-  field not returned; the ``from`` / ``size`` path (capped) is the fallback.
+  field not returned (the ``list`` entity returns none, but accepts ``from`` past 1,000); the
+  ``from`` / ``size`` path is the fallback. With ``fields`` the resource holds only those fields.
 * Sorting works on sortable properties (``size``). Aggregations only on refinable ones
   (``fileType`` and ``size`` ranges are used here), and their counts are approximate.
 * App-only search sees shared content only unless
@@ -36,8 +37,11 @@ from worker.graph import GraphError, GraphPermissionError
 SEARCH_URL = "/search/query"
 #: Hits per page (the API refuses 1,000).
 PAGE = 500
-#: Hits read by the ``from`` / ``size`` fallback (the pre-keyset behaviour).
-OFFSET_CAP = 1000
+#: With ``fields`` a hit's resource holds ONLY those fields (checked live, 10 Dec 2026), so every
+#: field a transform reads must be listed here or keyset paging silently loses it.
+DRIVE_ITEM_FIELDS = ["id", "name", "size", "webUrl", "createdBy", "createdDateTime",
+                     "lastModifiedDateTime", "parentReference", "file", "folder"]
+LIST_FIELDS = ["id", "webUrl", "createdBy"]
 #: A safety stop for keyset paging (hits per enumeration); reaching it is reported as truncated.
 MAX_ENUMERATED = 250_000
 DOC_ID_SORT = [{"name": "[DocId]", "isDescending": "false"}]
@@ -94,7 +98,7 @@ class Enumeration:
     Keyset paging first: sort by ``[DocId]``, ask for ``indexdocid`` and continue with
     ``AND indexdocid>{last}``. If the first request is refused (HTTP 400, sorting not
     supported) or the hits carry no ``indexdocid``, it carries on with ``from`` / ``size``
-    paging, capped at ``offset_cap`` hits. Attributes, valid once :meth:`pages` has finished:
+    paging up to the total (or the safety limit). Attributes, valid once :meth:`pages` has finished:
 
     * ``total``: the index's total from the first request (approximate);
     * ``method``: ``"keyset"`` or ``"offset"``;
@@ -104,10 +108,11 @@ class Enumeration:
 
     def __init__(self, graph: Any, *, region: str, kql: str, entity: str = "driveItem",
                  private: bool = True, fields: list[str] | None = None,
-                 max_hits: int = MAX_ENUMERATED, offset_cap: int = OFFSET_CAP) -> None:
+                 max_hits: int = MAX_ENUMERATED) -> None:
         self.graph, self.region, self.kql, self.entity = graph, region, kql, entity
-        self.private, self.fields = private, ["indexdocid", *(fields or [])]
-        self.max_hits, self.offset_cap = max_hits, offset_cap
+        defaults = DRIVE_ITEM_FIELDS if entity == "driveItem" else LIST_FIELDS
+        self.private, self.fields = private, ["indexdocid", *(fields if fields is not None else defaults)]
+        self.max_hits = max_hits
         self.total = 0
         self.method = "keyset"
         self.truncated = False
@@ -184,7 +189,7 @@ class Enumeration:
                 yield first["hits"]
                 self.hits_read += len(first["hits"])
             start = len(first["hits"])
-        limit = min(self.total, self.offset_cap)
+        limit = min(self.total, self.max_hits)
         while start < limit and start > 0:
             self.requests += 1
             page = await search(self.graph, region=self.region, kql=self.kql, entity=self.entity,
@@ -196,6 +201,8 @@ class Enumeration:
             self.hits_read += len(page["hits"])
             start += len(page["hits"])
         self.truncated = self.total > start
+        if self.truncated:
+            self.note = (f"{self.note}; " if self.note else "") + f"stopped at {start:,} of {self.total:,} hits"
 
 
 async def search_probing_private(graph: Any, **kwargs: Any) -> tuple[dict[str, Any], bool]:

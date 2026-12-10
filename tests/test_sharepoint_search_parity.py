@@ -134,20 +134,42 @@ def test_visible_lists_carry_counts_only_for_the_lists_the_expand_could_count():
 
 
 # --- #133 admin list ---------------------------------------------------------
-def test_admin_item_maps_the_five_values_and_joins_on_the_bare_guid():
+def test_admin_item_maps_the_confirmed_live_field_names_and_joins_on_the_bare_guid():
     row = parse_admin_item({"fields": {
-        "SiteId": "{" + G1.upper() + "}", "SharingCapability": 3, "HubSiteId": G2,
-        "AllowGuestUserSignIn": "False", "CreatedBy": {"Email": "alex@contoso.example"}, "LockState": "NoAccess"}})
-    assert row == {"site_collection_id": G1, "sharing_capability": "existingExternalUserSharingOnly",
+        "SiteId": "{" + G1.upper() + "}", "ExternalSharing": "ExternalUserSharingOnly", "HubSiteId": G2,
+        "AllowGuestUserSignIn": False, "CreatedBy": "alex@contoso.example", "State": 1,
+        "ArchiveStatus": "NotArchived", "AnonymousLinkCount": 3, "CompanyLinkCount": 0}})
+    assert row == {"site_collection_id": G1, "sharing_capability": "ExternalUserSharingOnly",
                    "hub_site_id": G2, "allow_guest_sign_in": False, "created_by": "alex@contoso.example",
-                   "lock_state": "NoAccess"}
+                   "lock_state_code": 1, "admin_archive_status": "NotArchived",
+                   "anonymous_link_count": 3, "company_link_count": 0}
 
 
-def test_admin_item_hub_rules_and_missing_values():
-    hub = parse_admin_item({"fields": {"siteid": G2, "ishubsite": True}})
-    assert hub["hub_site_id"] == G2 and hub["sharing_capability"] is None and hub["allow_guest_sign_in"] is None
+def test_admin_item_state_stays_a_raw_code_and_a_hub_points_at_itself():
+    hub = parse_admin_item({"fields": {"SiteId": G2, "HubSiteId": G2, "State": "2"}})
+    assert hub["hub_site_id"] == hub["site_collection_id"] and hub["lock_state_code"] == 2
+    assert hub["sharing_capability"] is None and hub["allow_guest_sign_in"] is None
     none = parse_admin_item({"fields": {"SiteId": G1, "HubSiteId": "00000000-0000-0000-0000-000000000000"}})
-    assert none["hub_site_id"] is None and none["created_by"] is None and none["lock_state"] is None
+    assert none["hub_site_id"] is None and none["created_by"] is None and none["lock_state_code"] is None
     assert parse_admin_item({"fields": {"Title": "x"}}) is None
     assert parse_admin_item({"fields": {"SiteId": "not a guid"}}) is None
-    assert parse_admin_item({"fields": {"SiteId": G1, "SharingCapability": 9}})["sharing_capability"] is None
+    assert parse_admin_item({"fields": {"SiteId": G1, "ExternalSharing": 9}})["sharing_capability"] is None
+
+
+def test_requested_search_fields_cover_everything_the_transforms_read():
+    """With ``fields`` the hit's resource holds only those fields (live), so a field a transform
+    reads but the request omits would silently vanish under keyset paging."""
+    from worker.collectors.search_common import DRIVE_ITEM_FIELDS, LIST_FIELDS
+
+    full = {"hitId": "h", "resource": {
+        "id": "i1", "name": "a.mp4", "size": 5, "webUrl": "https://h/personal/a_x_com/Documents/a.mp4",
+        "createdDateTime": "2026-01-01T00:00:00Z", "lastModifiedDateTime": "2026-01-02T00:00:00Z",
+        "createdBy": {"user": {"displayName": "A", "email": "a@x.com"}}, "file": {"mimeType": "video/mp4"},
+        "parentReference": {"driveId": "d1", "siteId": f"h,{G1},w"}, "fileSystemInfo": {"x": 1},
+        "lastModifiedBy": {"user": {}}}}
+    only = {"hitId": "h", "resource": {k: v for k, v in full["resource"].items() if k in DRIVE_ITEM_FIELDS}}
+    assert transform_hit(only) == transform_hit(full)
+    lst = {"resource": {"id": "l1", "webUrl": "https://h/personal/a_x_com/Lists/T", "createdBy": {"user": {
+        "displayName": "SharePoint App", "email": "app@sharepoint"}}, "name": "T"}}
+    lst_only = {"resource": {k: v for k, v in lst["resource"].items() if k in LIST_FIELDS}}
+    assert user_list_site(lst_only) == user_list_site(lst) and is_system_created(lst_only)

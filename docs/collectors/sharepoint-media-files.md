@@ -32,6 +32,7 @@ size).
 | A: `size` 1 with two aggregations | `fileType` (top 20 by count) and `size` ranges (four bands). Counts only; there is no total-bytes aggregation |
 | A2: the same query with private content excluded | Only to decide `private_index_ready`: more hits with private content than without |
 | B: the whole query, **keyset paging** (issue #134): sort `[DocId]` ascending, `fields: ["indexdocid"]`, then `AND indexdocid>{last}`, **500** a page (a size of 1,000 is refused with 400) | Every media file. Counts above 1,000 match the search total. Each file adds to the total bytes and the per-creator totals; files over 100 MB are stored in `media_files` |
+| (fields) | Every keyset request lists the resource fields the transform reads (`DRIVE_ITEM_FIELDS`), because a request with `fields` returns only those |
 | B (fallback): query `AND size>104857600`, sorted by `size` descending, `from` paging | Used only when sorting on `[DocId]` is refused (400) or the hits carry no `indexdocid`: the largest 1,000 files. No totals are stored (`totals_complete` false) |
 
 Size bands (`SIZE_BANDS`): under 100 MB, 100 MB to 1 GB, 1 to 5 GB, over 5 GB (100 MB is 104,857,600

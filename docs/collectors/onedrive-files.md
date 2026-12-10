@@ -21,10 +21,14 @@ the number of lists in each personal OneDrive (system-created lists excluded). C
 * **Per kind** (`loop`, `fluid`, `whiteboard`, in that order), **every hit is enumerated** (issue #134) by
   keyset paging on the index document ID: sort `[DocId]` ascending, `fields: ["indexdocid"]`, then
   `AND indexdocid>{last}`, **500** a page (1,000 is refused). `hit_count` is the index's `total` from the first
-  request. If sorting is refused (400) or the hits carry no `indexdocid`, the collector falls back to `from` /
-  `size` paging, capped at **1,000** hits (`OFFSET_CAP`); `truncated` is then true when the total is larger, the
-  run is incomplete (nothing is swept) and `enumeration_notes` says why. A safety stop at 250,000 hits per kind
-  does the same. The probe `mxr-tools/probes/134.py` checks the behaviour on a tenant.
+  request. If sorting is refused (400) or the hits carry no `indexdocid` (the `list` entity returns none, live),
+  the collector falls back to `from` / `size` paging **with no 1,000 cap** (live, `from=1000` returns hits): it
+  pages to the total, the run stays complete when the total is reached, and `enumeration_notes` records the
+  fallback only. A safety stop at 250,000 hits per query sets `truncated` and makes the run incomplete (nothing is
+  swept). **`fields` matters:** with `fields` a hit's resource holds only those fields (live), so the request
+  lists everything the transforms read (`DRIVE_ITEM_FIELDS`: id, name, size, webUrl, createdBy,
+  createdDateTime, lastModifiedDateTime, parentReference, file, folder; lists: id, webUrl, createdBy), and a test
+  fails if one is dropped. `indexdocid` sits at `resource/listItem/fields/indexdocid`.
 * **SharePoint host (issue #148).** The personal-site host comes from `GET /sites/root`
   (`siteCollection.hostname`, e.g. `contoso.sharepoint.com`, giving `contoso-my.sharepoint.com`), so a tenant
   that renamed its SharePoint domain works. Only if that call fails (it needs `Sites.Read.All`, which this

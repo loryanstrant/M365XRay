@@ -436,11 +436,11 @@ async def _enable_admin_list() -> None:
 
 def _admin_items() -> list[dict]:
     return [
-        {"id": "1", "fields": {"SiteId": "{" + cid(1).upper() + "}", "SharingCapability": 2,
+        {"id": "1", "fields": {"SiteId": "{" + cid(1).upper() + "}", "ExternalSharing": "ExternalUserAndGuestSharing",
                                "HubSiteId": cid(2), "AllowGuestUserSignIn": True,
-                               "CreatedBy": "alex@contoso.example", "LockState": 2}},
-        {"id": "2", "fields": {"SiteId": cid(2), "IsHubSite": True, "SharingCapability": "disabled",
-                               "HubSiteId": "00000000-0000-0000-0000-000000000000"}},
+                               "CreatedBy": "alex@contoso.example", "State": 2, "ArchiveStatus": "NotArchived",
+                               "AnonymousLinkCount": 4, "CompanyLinkCount": 9}},
+        {"id": "2", "fields": {"SiteId": cid(2), "ExternalSharing": "Disabled", "HubSiteId": cid(2)}},
         {"id": "3", "fields": {"Title": "no site id"}},
     ]
 
@@ -453,7 +453,7 @@ async def test_the_admin_list_is_off_by_default_and_not_called():
     assert row.detail["admin_list"]["status"] == "skipped" and "Settings" in row.detail["admin_list"]["reason"]
     assert "/v1.0/sites/root" not in fake.calls and not any("DO_NOT_DELETE" in c for c in fake.calls)
     sites = {s.id: s for s in await _all(Site)}
-    assert all(s.sharing_capability is None and s.lock_state is None for s in sites.values())
+    assert all(s.sharing_capability is None and s.lock_state_code is None for s in sites.values())
 
 
 async def test_the_admin_list_fills_the_five_columns_when_on():
@@ -467,10 +467,11 @@ async def test_the_admin_list_fills_the_five_columns_when_on():
     assert d["status"] == "collected" and d["items_read"] == 3 and d["site_collections"] == 2
     sites = {s.id: s for s in await _all(Site)}
     one, two, three = sites[sid(1)], sites[sid(2)], sites[sid(3)]
-    assert one.sharing_capability == "externalUserAndGuestSharing" and one.lock_state == "ReadOnly"
+    assert one.sharing_capability == "ExternalUserAndGuestSharing" and one.lock_state_code == 2
+    assert (one.admin_archive_status, one.anonymous_link_count, one.company_link_count) == ("NotArchived", 4, 9)
     assert one.hub_site_id == cid(2) and one.hub_name == "Site 2" and one.allow_guest_sign_in is True
     assert one.created_by == "alex@contoso.example"
-    assert two.hub_site_id == cid(2) and two.sharing_capability == "disabled" and two.allow_guest_sign_in is None
+    assert two.hub_site_id == cid(2) and two.sharing_capability == "Disabled" and two.allow_guest_sign_in is None
     assert three.sharing_capability is None and three.hub_site_id is None
 
 
@@ -487,7 +488,7 @@ async def test_a_missing_admin_list_is_a_warning_and_keeps_what_was_known():
     assert row.detail["admin_list"]["status"] == "unavailable"
     assert "couldn't be read" in row.detail["admin_list"]["reason"]
     sites = {s.id: s for s in await _all(Site)}
-    assert sites[sid(1)].sharing_capability == "externalUserAndGuestSharing"
+    assert sites[sid(1)].sharing_capability == "ExternalUserAndGuestSharing"
 
 
 async def test_an_admin_list_without_recognisable_site_ids_lists_field_names_only():

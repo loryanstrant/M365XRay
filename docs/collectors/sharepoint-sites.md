@@ -25,7 +25,8 @@ and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 **Optional, undocumented source (issue #133).** With `app_config.sharepoint_admin_list_enabled` on (off by
 default; `PUT /admin/config`), step 6 reads the SharePoint admin site's hidden aggregated site-collection list
 and fills five values on `sites`: `sharing_capability`, `hub_site_id` (and `hub_name`, the hub's own display
-name), `allow_guest_sign_in`, `created_by` and `lock_state`. It needs no setup beyond the existing
+name), `allow_guest_sign_in`, `created_by` and `lock_state_code`, plus `admin_archive_status`,
+`anonymous_link_count` and `company_link_count`. It needs no setup beyond the existing
 `Sites.Read.All`, but it is **not a documented Microsoft API**: see `docs/plan/api-notes.md`. The columns stay
 empty when it is off.
 
@@ -50,9 +51,12 @@ empty when it is off.
    paged. Each item is joined to `sites` on the **site-collection GUID, lower case, braces removed**
    (`parse_admin_item`); every `sites` row of that collection gets the five values. Field names are matched
    case-insensitively against several candidates (the list is undocumented; the probe
-   `mxr-tools/probes/133-137.py` prints the real names): `SiteId`, `SharingCapability` (number or name),
-   `HubSiteId` / `IsHubSite` (a hub points at itself; the zero GUID is no hub), `AllowGuestUserSignIn`,
-   `CreatedBy`, `LockState` (number or name). **Fails soft:** any Graph error, a missing list or an
+   `mxr-tools/probes/133-137.py` prints the real names): `SiteId`, `ExternalSharing`,
+   `HubSiteId` (a hub's equals its own `SiteId`, which is how "is hub" is derived; the zero GUID is no hub),
+   `AllowGuestUserSignIn`, `CreatedBy`, `State` (the raw integer, kept as `lock_state_code`, shown as
+   "Unknown (n)": its values are not documented), `ArchiveStatus`, `AnonymousLinkCount`, `CompanyLinkCount`.
+   The names were confirmed live (there is no `IsHubSite` and no `LockState`); `ExternalSharing` is stored as
+   the string the list holds. **Fails soft:** any Graph error, a missing list or an
    unrecognisable shape is a warning in the run detail (`admin_list.status = "unavailable"` with the reason, and
    the field *names* seen), never a failed or partial run, and the columns keep whatever they held. Turning it
    off later leaves the last values in place.

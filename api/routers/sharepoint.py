@@ -129,7 +129,12 @@ def site_item(s: Site, u: SiteUsage | None) -> dict[str, Any]:
         "hub_site_id": s.hub_site_id,
         "allow_guest_sign_in": s.allow_guest_sign_in,
         "created_by": s.created_by,
-        "lock_state": s.lock_state,
+        "is_hub": bool(s.hub_site_id and s.hub_site_id == s.site_collection_id),
+        "lock_state_code": s.lock_state_code,
+        "lock_state": None if s.lock_state_code is None else f"Unknown ({s.lock_state_code})",
+        "admin_archive_status": s.admin_archive_status,
+        "anonymous_link_count": s.anonymous_link_count,
+        "company_link_count": s.company_link_count,
         "sensitivity_label_id": s.sensitivity_label_id,
         "usage": None if u is None else {
             "report_date": _iso(u.report_date),

@@ -1,7 +1,7 @@
 """SharePoint and search parity: admin-list site columns, media creator totals, OneDrive list counts.
 
 * ``app_config.sharepoint_admin_list_enabled`` (off by default) and ``sites.allow_guest_sign_in``,
-  ``created_by``, ``lock_state`` (issue #133).
+  ``created_by``, ``lock_state_code``, ``admin_archive_status``, link counts (issue #133).
 * ``media_creator_totals`` (issue #134).
 * ``onedrive_user_lists`` (issue #138).
 
@@ -31,7 +31,10 @@ def upgrade() -> None:
                                           server_default=sa.false(), nullable=False))
     op.add_column("sites", sa.Column("allow_guest_sign_in", sa.Boolean(), nullable=True))
     op.add_column("sites", sa.Column("created_by", sa.Text(), nullable=True))
-    op.add_column("sites", sa.Column("lock_state", sa.Text(), nullable=True))
+    op.add_column("sites", sa.Column("lock_state_code", sa.Integer(), nullable=True))
+    op.add_column("sites", sa.Column("admin_archive_status", sa.Text(), nullable=True))
+    op.add_column("sites", sa.Column("anonymous_link_count", sa.Integer(), nullable=True))
+    op.add_column("sites", sa.Column("company_link_count", sa.Integer(), nullable=True))
 
     op.create_table(
         "media_creator_totals",
@@ -71,7 +74,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("onedrive_user_lists")
     op.drop_table("media_creator_totals")
-    op.drop_column("sites", "lock_state")
+    op.drop_column("sites", "company_link_count")
+    op.drop_column("sites", "anonymous_link_count")
+    op.drop_column("sites", "admin_archive_status")
+    op.drop_column("sites", "lock_state_code")
     op.drop_column("sites", "created_by")
     op.drop_column("sites", "allow_guest_sign_in")
     op.drop_column("app_config", "sharepoint_admin_list_enabled")

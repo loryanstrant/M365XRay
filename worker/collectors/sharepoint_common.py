@@ -247,17 +247,19 @@ def visible_lists(site_id: str, items: list[Mapping[str, Any]], *, now: datetime
 ADMIN_LIST_NAME = "DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS"
 _SHARING = {0: "disabled", 1: "externalUserSharingOnly", 2: "externalUserAndGuestSharing",
             3: "existingExternalUserSharingOnly"}
-_LOCK = {0: "Unlock", 1: "NoAdditions", 2: "ReadOnly", 3: "NoAccess"}
-#: Candidate field names for each value, tried in order, case-insensitively. The list is
-#: undocumented, so several spellings are accepted; the probe script prints the real ones.
+#: Candidate field names for each value, confirmed names first (checked live, 10 Dec 2026: SiteId,
+#: ExternalSharing, HubSiteId, AllowGuestUserSignIn, CreatedBy, State, ArchiveStatus,
+#: AnonymousLinkCount, CompanyLinkCount; there is no IsHubSite and no LockState).
 _ADMIN_FIELDS = {
-    "site": ("SiteId", "SiteCollectionId", "SPSiteId"),
-    "sharing": ("SharingCapability", "ExternalSharing", "SharingState"),
-    "hub_id": ("HubSiteId", "HubSiteID"),
-    "is_hub": ("IsHubSite",),
-    "guest_sign_in": ("AllowGuestUserSignIn", "AllowGuestSignIn", "GuestSignInAllowed"),
-    "creator": ("CreatedBy", "Creator", "SiteCreator", "Owner"),
-    "lock": ("LockState", "SiteLockState"),
+    "site": ("SiteId", "SiteCollectionId"),
+    "sharing": ("ExternalSharing", "SharingCapability"),
+    "hub_id": ("HubSiteId",),
+    "guest_sign_in": ("AllowGuestUserSignIn",),
+    "creator": ("CreatedBy",),
+    "state": ("State",),
+    "archive": ("ArchiveStatus",),
+    "anonymous_links": ("AnonymousLinkCount",),
+    "company_links": ("CompanyLinkCount",),
 }
 _ZERO_GUID = "00000000-0000-0000-0000-000000000000"
 
@@ -279,6 +281,15 @@ def _as_bool(value: Any) -> bool | None:
     if isinstance(value, str) and value.strip().lower() in ("true", "false", "1", "0"):
         return value.strip().lower() in ("true", "1")
     return None
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value).strip()
+    return int(text) if text.lstrip("-").isdigit() else None
 
 
 def _enum(value: Any, names: Mapping[int, str]) -> str | None:
@@ -304,11 +315,12 @@ def _person(value: Any) -> str | None:
 
 
 def parse_admin_item(item: Mapping[str, Any]) -> dict[str, Any] | None:
-    """One item of the aggregated site-collection list → the five ``sites`` values.
+    """One item of the aggregated site-collection list → the values stored on ``sites``.
 
     Keyed on the site-collection GUID, lower case with braces removed. None when the item has
-    no usable site ID. ``hub_site_id`` is the hub's own site-collection GUID (a hub site points
-    at itself); a zero GUID means no hub.
+    no usable site ID. ``hub_site_id`` is the hub's own site-collection GUID (a hub's ``HubSiteId``
+    equals its ``SiteId``); a zero GUID means no hub. ``State`` is kept as the raw integer
+    ``lock_state_code``: Microsoft doesn't document its values, so it isn't mapped to a name.
     """
     fields = item.get("fields") if isinstance(item.get("fields"), Mapping) else item
     cid = normalise_object_id(str(_field(fields, "site") or ""))
@@ -317,13 +329,15 @@ def parse_admin_item(item: Mapping[str, Any]) -> dict[str, Any] | None:
     hub = normalise_object_id(str(_field(fields, "hub_id") or ""))
     if hub == _ZERO_GUID:
         hub = None
-    if hub is None and _as_bool(_field(fields, "is_hub")) is True:
-        hub = cid
+    archive = _field(fields, "archive")
     return {
         "site_collection_id": cid,
         "sharing_capability": _enum(_field(fields, "sharing"), _SHARING),
         "hub_site_id": hub,
         "allow_guest_sign_in": _as_bool(_field(fields, "guest_sign_in")),
         "created_by": _person(_field(fields, "creator")),
-        "lock_state": _enum(_field(fields, "lock"), _LOCK),
+        "lock_state_code": _int(_field(fields, "state")),
+        "admin_archive_status": str(archive).strip() or None if archive is not None else None,
+        "anonymous_link_count": _int(_field(fields, "anonymous_links")),
+        "company_link_count": _int(_field(fields, "company_links")),
     }

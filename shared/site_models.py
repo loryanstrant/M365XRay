@@ -57,13 +57,19 @@ class Site(ObjectMixin, Base):
     owner_display_name: Mapped[str | None] = mapped_column(Text)
     # Not available from Graph v1.0: NULL unless the optional, undocumented admin-list source
     # is on (``app_config.sharepoint_admin_list_enabled``, issue #133), which fills the first
-    # three of these and ``allow_guest_sign_in``, ``created_by`` and ``lock_state``.
+    # three of these and ``allow_guest_sign_in``, ``created_by``, ``lock_state_code``, ``admin_archive_status`` and the
+    # two link counts.
     hub_site_id: Mapped[str | None] = mapped_column(Text)
     hub_name: Mapped[str | None] = mapped_column(Text)
     sharing_capability: Mapped[str | None] = mapped_column(Text)
     allow_guest_sign_in: Mapped[bool | None] = mapped_column(Boolean)
     created_by: Mapped[str | None] = mapped_column(Text)
-    lock_state: Mapped[str | None] = mapped_column(Text)
+    # The list's raw ``State`` integer (undocumented values: shown as "Unknown (n)").
+    lock_state_code: Mapped[int | None] = mapped_column(Integer)
+    # The admin list's own ArchiveStatus text (``archive_status`` above is Graph's).
+    admin_archive_status: Mapped[str | None] = mapped_column(Text)
+    anonymous_link_count: Mapped[int | None] = mapped_column(Integer)
+    company_link_count: Mapped[int | None] = mapped_column(Integer)
     sensitivity_label_id: Mapped[str | None] = mapped_column(Text)
     # Counters written by sharepoint.lists.
     list_count: Mapped[int | None] = mapped_column(Integer)

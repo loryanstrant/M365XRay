@@ -147,6 +147,15 @@ class FakeSearch:
                 return self.kinds[kind]
         return []
 
+    @staticmethod
+    def _project(hit: dict, req: dict) -> dict:
+        """With ``fields`` the resource holds only those fields (plus the type and listItem)."""
+        wanted = req.get("fields")
+        if not wanted:
+            return hit
+        res = {k: v for k, v in hit["resource"].items() if k in wanted or k in ("@odata.type", "listItem")}
+        return {**hit, "resource": res}
+
     def _with_docids(self, data: list[dict]) -> list[tuple[int, dict]]:
         out = []
         for i, h in enumerate(data):
@@ -189,12 +198,13 @@ class FakeSearch:
             assert "indexdocid" in req.get("fields", ["indexdocid"])
             m = re.search(r"indexdocid>(\d+)", kql)
             last = int(m.group(1)) if m else 0
-            rows = [h for d, h in self._with_docids(data) if d > last]
+            rows = [self._project(h, req) for d, h in self._with_docids(data) if d > last]
             return json_response(200, _container(len(data), rows[req["from"]:req["from"] + req["size"]]))
         if req["size"] == 1 and "sortProperties" not in req:
             return json_response(200, _container(total))  # a count-only probe
         start = req["from"]
-        return json_response(200, _container(len(data), data[start:start + req["size"]]))
+        return json_response(200, _container(
+            len(data), [self._project(h, req) for h in data[start:start + req["size"]]]))
 
 
 # --- sharepoint.media_files ---------------------------------------------------
@@ -339,14 +349,26 @@ async def test_onedrive_files_enumerates_every_hit_past_1000():
     assert row.detail["enumeration"]["loop"] == "keyset"
 
 
-async def test_onedrive_files_fall_back_to_from_size_and_flag_the_cap_when_sorting_is_refused():
+async def test_onedrive_files_fall_back_to_from_size_with_no_cap_when_sorting_is_refused():
     await _seed()
     kinds = {"loop": [_hit(i, name=f"p{i}.loop") for i in range(1, 1201)], "fluid": [], "whiteboard": []}
     row = await _row(await _run("onedrive.files", FakeSearch(kinds=kinds, refuse_sort=True), FILES_ROLES))
     assert row.status == "succeeded", row.error
-    assert row.detail["enumeration"]["loop"] == "offset" and row.detail["truncated"] is True
-    assert len([f for f in await _all(OneDriveFile) if f.kind == "loop"]) == 1000
+    assert row.detail["enumeration"]["loop"] == "offset" and row.detail["truncated"] is False
+    assert len([f for f in await _all(OneDriveFile) if f.kind == "loop"]) == 1200  # past 1,000
     assert any("refused" in n for n in row.detail["enumeration_notes"])
+
+
+async def test_keyset_requests_ask_for_every_field_the_transforms_read():
+    await _seed()
+    fake = FakeSearch()
+    await _run("onedrive.files", fake, FILES_ROLES)
+    for r in fake.requests:
+        if r.get("sortProperties"):
+            want = {"indexdocid", "id", "webUrl", "createdBy"} if r["entityTypes"] == ["list"] else {
+                "indexdocid", "id", "name", "size", "webUrl", "createdBy", "createdDateTime",
+                "lastModifiedDateTime", "parentReference"}
+            assert want <= set(r["fields"]), r["entityTypes"]
 
 
 async def test_onedrive_files_fall_back_when_hits_carry_no_index_doc_id():

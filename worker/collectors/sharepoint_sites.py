@@ -184,18 +184,22 @@ async def _admin_list(ctx: CollectorContext) -> dict[str, Any]:
             "b_cid": r["site_collection_id"], "v_sharing": r["sharing_capability"],
             "v_hub": r["hub_site_id"], "v_hub_name": names.get(r["hub_site_id"] or ""),
             "v_guest": r["allow_guest_sign_in"], "v_created_by": r["created_by"],
-            "v_lock": r["lock_state"]} for r in parsed]
+            "v_lock": r["lock_state_code"], "v_archive": r["admin_archive_status"],
+            "v_anon": r["anonymous_link_count"], "v_company": r["company_link_count"]} for r in parsed]
         # Core table, not the ORM entity: the ORM would demand primary keys for an executemany update.
         stmt = (update(Site.__table__).where(Site.__table__.c.site_collection_id == bindparam("b_cid"))
                 .values(sharing_capability=bindparam("v_sharing"), hub_site_id=bindparam("v_hub"),
                         hub_name=bindparam("v_hub_name"), allow_guest_sign_in=bindparam("v_guest"),
-                        created_by=bindparam("v_created_by"), lock_state=bindparam("v_lock"))
+                        created_by=bindparam("v_created_by"), lock_state_code=bindparam("v_lock"),
+                        admin_archive_status=bindparam("v_archive"),
+                        anonymous_link_count=bindparam("v_anon"), company_link_count=bindparam("v_company"))
                 )
         for i in range(0, len(values), 1000):
             await session.execute(stmt, values[i:i + 1000])
         await session.commit()
     filled = {k: sum(1 for r in parsed if r[k] is not None) for k in
-              ("sharing_capability", "hub_site_id", "allow_guest_sign_in", "created_by", "lock_state")}
+              ("sharing_capability", "hub_site_id", "allow_guest_sign_in", "created_by", "lock_state_code",
+               "admin_archive_status", "anonymous_link_count", "company_link_count")}
     return {"status": "collected", "items_read": read, "site_collections": len(parsed), "filled": filled}
 
 
