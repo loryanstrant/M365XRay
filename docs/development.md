@@ -68,6 +68,17 @@ alembic upgrade head
 
 Stop the container afterwards with `docker stop mxr-migtest` (it removes itself).
 
+### Join coverage
+
+To see how well each cross-domain join resolves in a populated database (user to manager, group to
+owners, app to service principal, usage report to user, and so on), run
+`python -m scripts.join_coverage [--json /tmp/join_coverage.json]` inside the worker container
+(working directory `/app`). It prints a table of check, total rows, resolved rows, percentage and
+notes, and writes the same to the JSON file. It reports counts only and never prints a name, email,
+UPN or ID. Soft-deleted rows are ignored; a join the models have no key for is listed as "no key",
+and a failing check shows `error: <type>` without stopping the others. Use it to decide which joins
+are reliable enough to build pages and charts on.
+
 ## Demo data
 
 Demo data is a fictional "Contoso (demo)" tenant for trying the app and taking screenshots. It is

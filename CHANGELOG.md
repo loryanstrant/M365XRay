@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Correlation analysis (#121): `python -m scripts.join_coverage` measures how many rows of every
+  cross-area join (about 130 checks) find a partner, printing counts only. `docs/plan/pages-and-charts.md` is
+  the page and chart plan built from that measurement, with the joins each page relies on and their live
+  coverage.
 - Group activity (#145): a last-activity date for every connected surface of a Microsoft 365 group: Teams
   (team activity report), SharePoint site files and pages, SharePoint lists (newest item modified), the group
   mailbox and calendar, Planner and Viva Engage. The state (Active, Dormant, Inactive, Stale) uses the most
