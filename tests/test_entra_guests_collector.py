@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, unquote_plus, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -70,7 +70,7 @@ class FakeGraph:
         return {"id": req["id"], "status": 200, "headers": {}, "body": load(self.sponsors[gid])}
 
     def _list(self, url) -> httpx.Response:
-        q = unquote(url.query)
+        q = unquote_plus(url.query)  # the client form-encodes spaces as "+"
         assert "$filter=userType eq 'Guest'" in q
         assert "$expand=sponsors($select=id,displayName,mail,userPrincipalName)" in q or "skiptoken" in q
         ids = list(self.sponsors)  # the guests Graph knows
