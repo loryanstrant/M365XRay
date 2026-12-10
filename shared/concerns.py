@@ -676,7 +676,7 @@ CHECKS: tuple[Check, ...] = (
           eval_bookings_named_after_org),
     Check("large_list", "Large list", "sharepoint", LOW, "site_list", "SharePoint lists", "site_lists",
           ("sharepoint.lists",), "/sharepoint-lists", "SharePoint lists",
-          lambda t: f"A list or library holds {LARGE_LIST_ITEMS:,} items or more (counting stops there).",
+          lambda t: f"A list holds {LARGE_LIST_ITEMS:,} items or more (counting stops there). Document libraries are not checked.",
           "Check the list's views filter on indexed columns, and archive or split old items "
           "before it hits SharePoint's list view threshold and sync limits.",
           eval_large_list, phase=4),

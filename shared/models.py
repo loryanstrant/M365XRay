@@ -79,6 +79,11 @@ class AppConfig(Base):
     powerplatform_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
+    # Optional, undocumented source (issue #133): the SharePoint admin site's hidden aggregated
+    # site-collection list, for per-site sharing, hub, guest sign-in, creator and lock state.
+    sharepoint_admin_list_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -241,7 +246,7 @@ class Organisation(Base):
     multi_geo_enabled: Mapped[bool | None] = mapped_column(Boolean)
     partner_tenant_type: Mapped[str | None] = mapped_column(Text)
     # Denormalised from verified_domains for cheap reads (the SharePoint
-    # collector derives its host from the initial onmicrosoft.com domain).
+    # collectors ask sites/root for their host and use this only as a fallback).
     default_domain: Mapped[str | None] = mapped_column(Text)
     initial_domain: Mapped[str | None] = mapped_column(Text)
     verified_domain_count: Mapped[int | None] = mapped_column(Integer)

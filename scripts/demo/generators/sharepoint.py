@@ -71,6 +71,8 @@ def _build(ctx: DemoContext) -> tuple[list[dict[str, Any]], list[dict[str, Any]]
             # Mostly small; a few big ones, and the odd list that hit the 100,000 count cap.
             roll = rng.random()
             capped = roll > 0.97 or not lists  # the first list is always a capped one
+            if capped:
+                ltemplate = "genericList"  # the large-list check looks at generic lists only
             items = 100_000 if capped else int(rng.choice([3, 12, 40, 150, 900, 4_200, 30_000]) * (1 + roll))
             newest = datetime.combine(today - timedelta(days=rng.randint(0, 300)), datetime.min.time(), ctx.now.tzinfo)
             lists.append({

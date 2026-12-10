@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import require_adoption
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
-from shared.site_models import Site, SiteList, SiteUsage
+from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
 
 SITES_COLLECTOR = "sharepoint.sites"
 LISTS_COLLECTOR = "sharepoint.lists"
@@ -123,9 +123,13 @@ def site_item(s: Site, u: SiteUsage | None) -> dict[str, Any]:
         "owner_principal_name": s.owner_principal_name,
         "list_count": s.list_count,
         "lists_collected_at": _iso(s.lists_collected_at),
-        # Not in Graph v1.0 (SharePoint admin API, certificate sign-in): always null.
+        # Not in Graph v1.0: null unless the optional admin-list source is on (issue #133).
         "hub_name": s.hub_name,
         "sharing_capability": s.sharing_capability,
+        "hub_site_id": s.hub_site_id,
+        "allow_guest_sign_in": s.allow_guest_sign_in,
+        "created_by": s.created_by,
+        "lock_state": s.lock_state,
         "sensitivity_label_id": s.sensitivity_label_id,
         "usage": None if u is None else {
             "report_date": _iso(u.report_date),
@@ -196,9 +200,15 @@ def _list_base(query: Select) -> Select:
 
 def apply_list_filters(query: Select, *, q: str | None = None, template: str | None = None,
                        site_id: str | None = None, large: str | None = None,
-                       concern: str | None = None) -> Select:
+                       concern: str | None = None, libraries: bool = False) -> Select:
+    """``libraries`` includes document libraries and the other templates; by default only
+    generic lists are shown (issue #137), as is the large-list concern. An explicit
+    ``template`` always wins."""
     if concern == "large_list":
         large = "yes"
+        template = template or GENERIC_LIST
+    elif not libraries and not template:
+        template = GENERIC_LIST
     if large:
         is_large = or_(SiteList.item_count_capped.is_(True), SiteList.item_count >= LARGE_LIST_ITEMS)
         small = and_(SiteList.item_count_capped.is_(False),
@@ -245,14 +255,17 @@ async def list_lists(
     site_id: str | None = None,
     large: Literal["yes", "no"] | None = None,
     concern: str | None = None,
+    libraries: bool = Query(False, description="Include document libraries and other templates"),
     sort: ListSort = "name",
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Visible lists and libraries with their site and item count (up to 100,000)."""
-    filters = dict(q=q, template=template, site_id=site_id, large=large, concern=concern)
+    """Generic lists (or, with ``libraries``, every visible list and library) with their site and
+    item count (up to 100,000)."""
+    filters = dict(q=q, template=template, site_id=site_id, large=large, concern=concern,
+                   libraries=libraries)
     total = await session.scalar(apply_list_filters(_list_base(select(func.count())), **filters)) or 0
     col = _LIST_SORTS[sort]
     ordered = col.desc() if order == "desc" else col.asc()
@@ -260,12 +273,12 @@ async def list_lists(
         apply_list_filters(_list_base(select(SiteList, Site)), **filters), ordered, page, page_size,
         [SiteList.site_id, SiteList.id]
     ))).all()
-    agg = (await session.execute(_list_base(select(
+    agg = (await session.execute(apply_list_filters(_list_base(select(
         func.count(), func.count(func.distinct(SiteList.site_id)),
         func.count(SiteList.item_count), func.coalesce(func.sum(
             case((or_(SiteList.item_count_capped.is_(True), SiteList.item_count >= LARGE_LIST_ITEMS), 1),
                  else_=0)), 0),
-    )))).one()
+    )), libraries=libraries, template=template))).one()
     templates = (await session.scalars(
         select(SiteList.template).where(SiteList.deleted_at.is_(None), SiteList.template.is_not(None))
         .distinct().order_by(SiteList.template)
@@ -278,6 +291,8 @@ async def list_lists(
         "page_size": page_size,
         "summary": {"lists": agg[0], "sites": agg[1], "counted": agg[2], "large": int(agg[3])},
         "large_list_items": LARGE_LIST_ITEMS,
+        "include_libraries": libraries,
+        "default_template": GENERIC_LIST,
         "templates": list(templates),
         "freshness": await freshness(session, LISTS_COLLECTOR, collected),
     }

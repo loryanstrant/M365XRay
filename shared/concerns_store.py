@@ -35,7 +35,7 @@ from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.role_models import RoleAssignment, RoleDefinition
-from shared.site_models import Site, SiteList
+from shared.site_models import GENERIC_LIST, Site, SiteList
 from shared.team_models import Channel, SharedChannelMember, Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
@@ -238,7 +238,7 @@ async def _source_site_lists(session, ctx) -> AsyncIterator[list[dict[str, Any]]
         select(SiteList.site_id, SiteList.id, SiteList.display_name, SiteList.item_count,
                SiteList.item_count_capped, Site.display_name)
         .outerjoin(Site, Site.id == SiteList.site_id)
-        .where(SiteList.deleted_at.is_(None),
+        .where(SiteList.deleted_at.is_(None), SiteList.template == GENERIC_LIST,
                (SiteList.item_count_capped.is_(True)) | (SiteList.item_count >= C.LARGE_LIST_ITEMS))
         .order_by(SiteList.site_id, SiteList.id).limit(CONCERNS_MAX_PER_CHECK)
     )).all()

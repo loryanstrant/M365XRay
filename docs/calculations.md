@@ -63,7 +63,7 @@ Fixed values (not editable):
 | `MICROSOFT_TENANT_IDS` | `f8cdef31-a31e-4b4a-93e4-5f571e91255a`, `72f988bf-86f1-41af-91ab-2d7cd011db47` | `shared/app_risk.py` |
 | Mailbox quota | No fixed size: each mailbox is measured against its own quota from the mailbox usage report (`shared/mailbox_quota.py`): the Prohibit Send/Receive quota, else Prohibit Send, else Issue Warning, whichever is first above zero; no quota means no ratio | `shared/mailbox_quota.py` |
 | `ITEM_COUNT_CAP` | 100,000: SharePoint list item counting stops here and the row is flagged capped | `worker/collectors/sharepoint_common.py` |
-| `LARGE_LIST_ITEMS` | 100,000: a list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
+| `LARGE_LIST_ITEMS` | 100,000: a generic list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
 | `LARGE_BYTES` | 104,857,600 (100 MB): media files strictly larger are listed; first size-band boundary | `shared/files_search.py` |
 | `MAX_FILES`, `MAX_ENUMERATED` | 1,000 media files; 1,000 Loop, Fluid and Whiteboard hits per kind | `sharepoint_media_files.py`, `onedrive.py` |
 | Calendar refresh | Mailbox re-read after 7 days; no-mailbox re-checked after 30 days | `worker/collectors/exchange_calendar.py` |
@@ -437,7 +437,7 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `licence_nearly_exhausted` | Licence nearly exhausted | Medium | `licences.skus` | Licence health state is Nearly exhausted | `licence_nearly_exhausted_percent` 90, `licence_nearly_exhausted_seats_left` 2 | Licence SKU, Licences list |
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
 | `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
-| `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `item_count_capped` true or `item_count >= 100,000` | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
+| `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `template = genericList` and (`item_count_capped` true or `item_count >= 100,000`). Document libraries and other templates are not checked (issue #137) | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
 | `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
 
 Notes on the checks whose condition needs more than a line:
@@ -487,7 +487,10 @@ A role that is empty or `none` is not flagged. Evidence: the address, name, doma
 the calendar owner's UPN. Grants of the default entry are never concerns.
 
 **`large_list`** (`eval_large_list`; rows from `_source_site_lists`). Only visible lists of non-personal,
-non-archived sites are collected, so hidden lists and personal sites are never flagged. Because counting
+non-archived sites are collected, so hidden lists and personal sites are never flagged. Only
+`template = genericList` rows are read (issue #137): a large document library is not a concern, and the Lists
+read API (`GET /inventory/sharepoint/lists`) shows generic lists only unless `libraries=true`, so its default
+view and `?concern=large_list` agree with the check. Because counting
 stops at 100,000, a capped list shows as "100,000+". Evidence: item count, capped flag, site name and ID.
 
 **`bookings_named_after_organisation`** (`shared/bookings_naming.py`, `check_name`). Both the calendar
@@ -574,3 +577,20 @@ Rules of the loop:
 * Every step that uses a threshold loads the effective thresholds at that moment, so a Settings
   change takes effect on the next derive run, and states move with the calendar even when no
   collector ran for that data.
+
+## SharePoint and search parity values (issues #133, #134, #137, #138, #148)
+
+* **Lists, default view (#137).** `GET /inventory/sharepoint/lists` filters `site_lists.template = 'genericList'`
+  unless `libraries=true` (all visible templates) or an explicit `template` is given. The summary (lists,
+  sites, counted, large) follows the same filter. An item count below 200 comes from the `$expand` of the lists
+  call (exact); 200 or more is counted by paging, stopping at 100,000.
+* **Media totals (#134).** `media_creator_totals` `total` row: count and sum of `size` over every media file
+  enumerated by keyset paging; valid only when the run's `totals_complete` is true. Creator rows: group by
+  lower-cased `createdBy.user.email`, count and sum of `size`; the top 200 by count plus the top 200 by bytes
+  are stored.
+* **OneDrive lists per user (#138).** Hits of entity `list` under the personal host whose URL contains
+  `/Lists/` and whose creator is not `app@sharepoint`, grouped by lower-cased personal-site URL. The tenant
+  total (`onedrive_file_counts` kind `list`) is the sum of those groups, so it excludes system lists.
+* **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the optional admin list
+  (off by default), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
+  yet (the "anyone links" concern needs a page round and is not built here).

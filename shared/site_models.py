@@ -55,10 +55,15 @@ class Site(ObjectMixin, Base):
     group_id: Mapped[str | None] = mapped_column(Text)
     owner_principal_name: Mapped[str | None] = mapped_column(Text)
     owner_display_name: Mapped[str | None] = mapped_column(Text)
-    # Not available from Graph v1.0: left NULL until a source exists.
+    # Not available from Graph v1.0: NULL unless the optional, undocumented admin-list source
+    # is on (``app_config.sharepoint_admin_list_enabled``, issue #133), which fills the first
+    # three of these and ``allow_guest_sign_in``, ``created_by`` and ``lock_state``.
     hub_site_id: Mapped[str | None] = mapped_column(Text)
     hub_name: Mapped[str | None] = mapped_column(Text)
     sharing_capability: Mapped[str | None] = mapped_column(Text)
+    allow_guest_sign_in: Mapped[bool | None] = mapped_column(Boolean)
+    created_by: Mapped[str | None] = mapped_column(Text)
+    lock_state: Mapped[str | None] = mapped_column(Text)
     sensitivity_label_id: Mapped[str | None] = mapped_column(Text)
     # Counters written by sharepoint.lists.
     list_count: Mapped[int | None] = mapped_column(Integer)
@@ -88,6 +93,10 @@ class SiteUsage(ObjectMixin, Base):
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Names (URL, owner) were concealed by the tenant's report privacy setting.
     url_concealed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+
+
+#: ``list.template`` of a generic list: the default for the Lists view and the large-list check.
+GENERIC_LIST = "genericList"
 
 
 class SiteList(ObjectMixin, Base):

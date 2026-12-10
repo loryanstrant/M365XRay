@@ -80,3 +80,23 @@ with a token for `https://service.flow.microsoft.com/.default`. Needs the manage
 (`/environmentmanagement/environments`, `/powerapps/environments/{id}/apps`, `/powerautomate/environments/{id}/cloudFlows`,
 `/connectivity/environments/{id}/connections`, api-version 2024-10-01), which still 403s app-only live; the
 inventory API is delegated only. See `DECISIONS.md` ("Power Platform access").
+
+## SharePoint admin aggregated site-collection list (issue #133, UNDOCUMENTED)
+
+The SharePoint admin site (`https://<tenant>-admin.sharepoint.com`) holds a hidden list,
+`DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS`, with one item per site collection. It is readable
+with `Sites.Read.All` app-only: `GET /v1.0/sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items?$expand=fields`.
+It is **not a documented Microsoft API**: Microsoft may rename the list, change its columns or restrict it
+without notice. Field names are therefore matched against several candidates and the source is off by default
+(`app_config.sharepoint_admin_list_enabled`), fail-soft and labelled as undocumented in Settings and docs. The
+admin host comes from `GET /v1.0/sites/root` (`siteCollection.hostname`), not from the initial domain (issue
+#148). Probe: `mxr-tools/probes/133-137.py` prints the real field names.
+
+## Search keyset paging and list expand (issues #134, #137)
+
+* `POST /v1.0/search/query` can be enumerated beyond 1,000 hits by sorting on `[DocId]` ascending, requesting the
+  `indexdocid` field and adding `AND indexdocid>{last}` to the query, 500 per page. This comes from the
+  maintainer's original solution and is not described on Microsoft Learn; the `from` / `size` path is the
+  fallback. Probe: `mxr-tools/probes/134.py`.
+* `GET /v1.0/sites/{id}/lists?$expand=items($select=lastModifiedDateTime)` returns up to 200 items per list
+  (issue #137), so lists with fewer are counted without paging. Probe: `mxr-tools/probes/133-137.py`.

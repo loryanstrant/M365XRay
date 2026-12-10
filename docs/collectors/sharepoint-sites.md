@@ -22,6 +22,13 @@ needs certificate sign-in), so `hub_site_id`, `hub_name`, `sharing_capability` a
 `sensitivity_label_id` stay empty and are shown as "Not collected". Checked against Microsoft Learn
 and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 
+**Optional, undocumented source (issue #133).** With `app_config.sharepoint_admin_list_enabled` on (off by
+default; `PUT /admin/config`), step 6 reads the SharePoint admin site's hidden aggregated site-collection list
+and fills five values on `sites`: `sharing_capability`, `hub_site_id` (and `hub_name`, the hub's own display
+name), `allow_guest_sign_in`, `created_by` and `lock_state`. It needs no setup beyond the existing
+`Sites.Read.All`, but it is **not a documented Microsoft API**: see `docs/plan/api-notes.md`. The columns stay
+empty when it is off.
+
 ## How it runs
 
 1. **Concealed-names setting.** `admin/reportSettings` is read. If it cannot be read the value is
@@ -36,6 +43,19 @@ and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 5. **Tenant settings** (optional): `sharingCapability`, `sharingDomainRestrictionMode`,
    `isResharingByExternalUsersEnabled`, `isLoopEnabled`, `isMacSyncAppEnabled` and the counts of
    the three domain lists. These go in the run detail (`tenant_settings`) only; there is no table.
+6. **Admin list** (optional, undocumented, off by default). The admin host is built from the root site
+   (`GET /sites/root`, `siteCollection.hostname`, `contoso.sharepoint.com` becomes
+   `contoso-admin.sharepoint.com`; the initial domain is only a fallback). Then
+   `GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items?$expand=fields&$top=999`,
+   paged. Each item is joined to `sites` on the **site-collection GUID, lower case, braces removed**
+   (`parse_admin_item`); every `sites` row of that collection gets the five values. Field names are matched
+   case-insensitively against several candidates (the list is undocumented; the probe
+   `mxr-tools/probes/133-137.py` prints the real names): `SiteId`, `SharingCapability` (number or name),
+   `HubSiteId` / `IsHubSite` (a hub points at itself; the zero GUID is no hub), `AllowGuestUserSignIn`,
+   `CreatedBy`, `LockState` (number or name). **Fails soft:** any Graph error, a missing list or an
+   unrecognisable shape is a warning in the run detail (`admin_list.status = "unavailable"` with the reason, and
+   the field *names* seen), never a failed or partial run, and the columns keep whatever they held. Turning it
+   off later leaves the last values in place.
 
 ## Change detection
 
@@ -75,6 +95,7 @@ and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
   refused), `error` (any other Graph failure) or `collected`.
 
 Run detail: `sites`, `usage_rows`, `usage_error`, `names_concealed`, `errors`, `error_sample`,
-`tenant_settings`.
+`tenant_settings`, `admin_list` (`status` `skipped` when off with the Settings hint, `collected` with
+`items_read`, `site_collections` and `filled` per column, or `unavailable` with `reason`).
 
 Run it on its own: `python -m worker.run sharepoint.sites`.
