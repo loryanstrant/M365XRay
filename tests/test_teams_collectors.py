@@ -233,7 +233,8 @@ async def test_external_tenants_roll_up_names_and_profile_sharing():
     assert set(tenants) == {PART, PART2}
     p = tenants[PART]
     assert p.display_name == "Fabrikam Industries" and p.name_status == "found"  # looked up
-    assert (p.hosted_channel_count, p.incoming_channel_count, p.external_member_count) == (1, 1, 1)
+    # Pat directly and through the partner team (counted once), plus Quinn and Riley through it (#136)
+    assert (p.hosted_channel_count, p.incoming_channel_count, p.external_member_count) == (1, 1, 3)
     assert (p.inbound_profile_count, p.outbound_user_count) == (1, 1)
     assert not p.is_configured_partner
     n = tenants[PART2]
@@ -256,7 +257,7 @@ async def test_refused_beta_profiles_are_skipped_with_a_reason():
     assert row.detail["profile_sharing"].startswith("not available")
     assert row.detail["complete"] is False  # nothing is swept on the strength of a refused list
     tenants = {t.tenant_id: t for t in await _all(ExternalTenant)}
-    assert tenants[PART].inbound_profile_count is None and tenants[PART].external_member_count == 1
+    assert tenants[PART].inbound_profile_count is None and tenants[PART].external_member_count == 3
 
 
 async def test_missing_permission_skips_with_a_reason():
