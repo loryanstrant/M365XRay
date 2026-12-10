@@ -12,7 +12,7 @@ outside the organisation. Source: `worker/collectors/exchange_calendar.py`.
 | Depends on | `entra.users`. The external check also uses `verified_domains` from `tenant.organisation` |
 | Default schedule | Weekly |
 | Setting | `calendar_mailboxes_per_run` (Settings, Exchange): default **50,000**, range 100 to 400,000 |
-| Tables | `calendar_permissions` (key `user_id`, `permission_key`), `calendar_sharing_checks` (key `user_id`: `status`, `permission_count`, `external_count`, `default_role`, `collected_at`) |
+| Tables | `calendar_permissions` (key `user_id`, `permission_key`), `calendar_sharing_checks` (key `user_id`: `status`, `permission_count`, `external_count`, `default_role`, `collected_at`, `list_truncated`) |
 | API | `GET /inventory/calendar-sharing`, `/inventory/calendar-sharing/summary` (admin) |
 | Concern | `calendar_shared_externally` (see [calculations](../calculations.md#concern-checks)) |
 
@@ -38,8 +38,12 @@ A mailbox answered by throttling or a failure gets no check row, so it stays due
 ## Batch size, concurrency and the per-run cap
 
 * A page of 400 is 20 `$batch` calls of 20 requests, issued together under the Graph host gate (15 in
-  flight). One calendar, `$top=200`; a response with a `nextLink` is counted (`calendars_with_more_than_one_page`)
-  but not followed, so only the first 200 grants of such a calendar are kept.
+  flight). One calendar, `$top=200`. A response with an `@odata.nextLink` is **followed** (at most 20 more pages,
+  `MAX_EXTRA_PAGES`, one request at a time). A calendar whose list may still be cut short, because a full page of
+  200 came back with no link (the endpoint is not documented to page) or the page cap stopped the read, is
+  recorded per calendar in `calendar_sharing_checks.list_truncated`, counted in `detail.calendars_truncated`
+  and in `totals.calendars_truncated` of `/inventory/calendar-sharing/summary`. It does not make the run partial
+  (it would be partial forever).
 * **Cap:** the loop stops after `calendar_mailboxes_per_run` mailboxes (read from Settings at the start
   of the run). The cap can end inside a page: the page is cut and the checkpoint is the last mailbox read.
   The run is **not** partial at the cap; `pass_complete` is false and the rest waits for the next run.
@@ -53,8 +57,10 @@ A mailbox answered by throttling or a failure gets no check row, so it stays due
 * **Removed grants.** After each page, for every mailbox read with a definite answer (`collected`,
   `no_mailbox` or `out_of_scope`), grants of that user not seen in this run are soft-deleted
   (`_sweep`, by `last_seen_run_id`). Check rows are written with `track=False`.
-* **Not handled.** Grants of users who are no longer in the population (deleted, disabled, unlicensed)
-  are not retired by this collector; they stay until the user is read again.
+* **Retired.** Every run, after reading, grants of users who left the scanned population (deleted,
+  disabled, unlicensed or no longer a member) are soft-deleted (`deleted_at`), and so is their check row, with
+  `collected_at` cleared so that a user who comes back is read again at once (`retire_out_of_scope`,
+  `detail.retired_grants`). Only owners with live grants are examined, in chunks of 500.
 
 ## Identity resolution
 

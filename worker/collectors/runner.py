@@ -403,6 +403,12 @@ async def _run_one(
         finally:
             current_stats.reset(token)
 
+    if ctx is not None and spec.source == "graph":
+        # Optional permissions the token lacks: the collector ran with partial data.
+        skipped_optional = prereq.missing_optional_permissions(spec, roles)
+        if skipped_optional:
+            result.detail.setdefault("skipped_optional_permissions", skipped_optional)
+
     if result.status == "partial":
         result.complete = False
     result.api_calls = stats.api_calls
@@ -431,7 +437,8 @@ async def _run_one(
             session.add(state)
         if state is not None and ctx is not None:
             if result.status in _OK:
-                state.checkpoint = None
+                if not (result.status == "partial" and result.keep_checkpoint):
+                    state.checkpoint = None
                 state.last_success_run_id = run_id
                 state.last_success_at = finished
             if result.status == "succeeded" and ctx._delta_link_set:

@@ -47,9 +47,9 @@ restart starts over.
 
 `credential_summary` (`app_common.py`) counts `passwordCredentials` and `keyCredentials` and takes
 `credentials_latest_expiry` = the latest `endDateTime`, and `credentials_next_expiry` = the earliest
-end date that is not before the run time (`d >= now`). The state is judged on the *newest* end date
-by `shared.app_risk.credential_status`; see [calculations](../calculations.md#app-risk). The derive
-step reads `app_credential_warn_days` (Settings, default 30) and records
+end date that is not before the run time (`d >= now`). Expired is judged on the *newest* end date and Expiring on the
+soonest-expiring valid credential (`credentials_next_expiry`) by `shared.app_risk.credential_status`; see [calculations](../calculations.md#app-risk). The derive
+step reads `app_credential_warn_days` (Settings, default 90) and records
 `apps.credential_state` counts and `apps.without_owner` (`owner_count == 0`).
 
 ## Change detection

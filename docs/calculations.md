@@ -23,14 +23,17 @@ pages and the concern checks read the effective values through
 
 | Settings key | Default | Range | Used by |
 |---|---|---|---|
-| `app_credential_warn_days` | 30 days | 1 to 365 | App credential state; concerns `app_credential_expiring`, `app_credential_expired` |
-| `app_unused_days` | 90 days | 7 to 730 | Concern `sp_unused` |
-| `admin_inactive_days` | 90 days | 7 to 730 | Admin activity; concern `inactive_admin` |
+| `app_credential_warn_days` | 90 days | 1 to 365 | App credential state (Expiring when the soonest-expiring valid credential ends in under this many days); concerns `app_credential_expiring`, `app_credential_expired` |
+| `app_unused_days` | 90 days | 7 to 730 | Service principal Unused (no sign-in for this many days or more); concern `sp_unused` |
+| `admin_inactive_days` | 90 days | 7 to 730 | Admin activity (Inactive at or above it); concern `inactive_admin` |
 | `guest_never_signed_in_grace_days` | 30 days | 1 to 365 | Concern `guest_never_signed_in` |
 | `guest_active_days` | 90 days | 7 to 730 | Guest activity (Active below it) |
 | `guest_stale_days` | 365 days | 30 to 1,825 | Guest activity (Stale at or above it); concern `guest_inactive` |
 | `device_active_days` | 90 days | 7 to 730 | Device state (Active below it); concern `device_stale`. Labelled "Device stale after" in Settings |
 | `device_stale_days` | 365 days | 30 to 1,825 | Device state (Dormant at or above it). Labelled "Device dormant after" |
+| `bookings_active_days` | 90 days | 7 to 365 | Bookings activity (Active below it) |
+| `bookings_dormant_days` | 180 days | 14 to 365 | Bookings activity (Dormant below it) |
+| `bookings_inactive_days` | 365 days | 30 to 365 | Bookings activity (Stale at or above it) |
 | `shared_channel_external_members` | 1 person | 1 to 1,000 | Concern `shared_channel_external_members` |
 | `group_active_days` | 90 days | 7 to 730 | Group activity (Active below it) |
 | `group_dormant_days` | 180 days | 14 to 1,095 | Group activity (Dormant below it) |
@@ -46,7 +49,7 @@ pages and the concern checks read the effective values through
 
 Ordering rules (`ORDERED_PAIRS`; a stored set that breaks one falls back to the defaults for that
 pair, and Settings refuses to save it): `guest_active_days < guest_stale_days`,
-`device_active_days < device_stale_days`, `group_active_days < group_dormant_days < group_inactive_days`,
+`device_active_days < device_stale_days`, `bookings_active_days < bookings_dormant_days < bookings_inactive_days`, `group_active_days < group_dormant_days < group_inactive_days`,
 `licence_at_risk_percent < licence_nearly_exhausted_percent` (all strict), and
 `licence_nearly_exhausted_seats_left <= licence_at_risk_seats_left` (equal is allowed).
 
@@ -58,6 +61,7 @@ Fixed values (not editable):
 | `SUCCESSFUL_SIGN_IN_SINCE` | 1 December 2023 UTC: `lastSuccessfulSignInDateTime` exists only from this date | `shared/guest_activity.py` |
 | `CONCERNS_MAX_PER_CHECK` | 100,000 concern rows stored per check (counts stay exact) | `shared/thresholds.py` |
 | `MICROSOFT_TENANT_IDS` | `f8cdef31-a31e-4b4a-93e4-5f571e91255a`, `72f988bf-86f1-41af-91ab-2d7cd011db47` | `shared/app_risk.py` |
+| Mailbox quota | No fixed size: each mailbox is measured against its own quota from the mailbox usage report (`shared/mailbox_quota.py`): the Prohibit Send/Receive quota, else Prohibit Send, else Issue Warning, whichever is first above zero; no quota means no ratio | `shared/mailbox_quota.py` |
 | `ITEM_COUNT_CAP` | 100,000: SharePoint list item counting stops here and the row is flagged capped | `worker/collectors/sharepoint_common.py` |
 | `LARGE_LIST_ITEMS` | 100,000: a list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
 | `LARGE_BYTES` | 104,857,600 (100 MB): media files strictly larger are listed; first size-band boundary | `shared/files_search.py` |
@@ -142,7 +146,8 @@ last `_` before `#EXT#` if it contains a dot; else the domain of a UPN without `
 writes run metrics `guests.total`, `guests.activity` per state, `guests.without_sponsor`
 (`sponsor_count = 0`) and `guests.domains`. Guests whose `users` row is gone are soft-deleted.
 
-Boundary examples: exactly 90 days is `inactive` (`90.0 < 90` is false); exactly 365 days is `stale`.
+Boundary examples: exactly 90 days is `inactive` (`90.0 < 90` is false); exactly 365 days is `stale`. Guests are
+matched on `user_type` case-insensitively everywhere (the derive step, the concerns, the lists).
 Concern `guest_inactive` flags only `stale` guests (at or above `guest_stale_days`); the `inactive`
 band is shown on the page but is not a concern.
 
@@ -154,17 +159,17 @@ File: `shared/role_activity.py` (`admin_activity`), same sign-in date rule as gu
 |---|---|
 | User not known, or sign-in not collected | `unknown` (never flagged: missing data is not evidence) |
 | No sign-in date used | `never_signed_in` |
-| `(now - basis) / 86,400 s > admin_inactive_days` (90) | `inactive` (**strictly greater**) |
+| `(now - basis) / 86,400 s >= admin_inactive_days` (90) | `inactive` (**at or above**, like guests, devices and groups) |
 | otherwise | `active` |
 
-`is_inactive` is true for `inactive` and `never_signed_in`. Exactly 90 days is `active`; 90 days and
-one second is `inactive`. Contrast with guests, where exactly 90 days is no longer Active. Which
-roles count: see `inactive_admin`.
+`is_inactive` is true for `inactive` and `never_signed_in`. Exactly 90 days is `inactive`; 90 days
+less one second is `active`. (Before #130 the rule was strictly more than 90 days; the inclusive
+boundary now matches every other age rule.) Which roles count: see `inactive_admin`.
 
 ## Device state
 
 File: `api/routers/devices.py` (`device_state` for one device, `_state_expr` for list filters and
-counts). The input is `approximate_last_sign_in_date_time`.
+counts; both draw the lines from `device_cutoffs`). The input is `approximate_last_sign_in_date_time`.
 
 | Condition | State |
 |---|---|
@@ -173,9 +178,11 @@ counts). The input is `approximate_last_sign_in_date_time`.
 | `age < device_stale_days` (365) | `stale` |
 | otherwise | `dormant` |
 
-The list filter (`_state_expr`) uses `last_sign_in >= now - 90 days` for Active, so at *exactly* 90
-days the filter says Active while `device_state` says Stale; at every other instant they agree. The
-concern `device_stale` is separate: see below.
+The list filter (`_state_expr`) and `device_state` use the same cut-off dates (`device_cutoffs`): a
+sign-in strictly after `now - 90 days` is Active, so at *exactly* 90 days both say Stale, and at
+exactly 365 days both say Dormant (before #130 the filter said Active at exactly 90 days). The
+concern `device_stale` flags the same devices (every state but Active that has a sign-in date): see
+below.
 
 ## Licence health
 
@@ -245,6 +252,10 @@ if any scope is. `risk_level`: `high` when both `has_all` and `has_write`; `elev
 else `none`. (`reference.permissions` stores the same flags with `risk_flags`: `endswith(".All")`
 and `"Write"` or `"FullControl"` in the value.)
 
+**Granted, not requested.** The risk flags on a service principal come from what it has been
+**granted** (application permissions assigned to it and delegated grants), never from what its app
+registration asks for; the registration's own `required_*` flags describe the request.
+
 **Roll-ups.** Registration (`apps.applications`): `required_permission_count`, `required_has_all`,
 `required_has_write` over its current `application_permissions`. Service principal
 (`apps.service_principals`): `app_role_count`, `delegated_grant_count` (every current grant of that
@@ -255,20 +266,23 @@ grant with the flag).
 tenant IDs gives `microsoft`; equal to the configured tenant gives `this_tenant`; else
 `other_tenant`. Concerns treat everything that is not `microsoft` as third party.
 
-**Credential state** (`credential_status`), judged on the *newest* end date
-(`credentials_latest_expiry`, the maximum over secrets and certificates), so a rotated secret is not a
-problem:
+**Credential state** (`credential_status`). Expired means every credential has ended: the *newest*
+end date (`credentials_latest_expiry`, the maximum over secrets and certificates) is past, so a
+rotated secret is not a problem. Otherwise the warning is judged on the **soonest-expiring
+credential still valid** (`credentials_next_expiry`: the earliest end date not before the run time;
+if it has passed since the collection, the newest end date stands in; `soonest_expiry`):
 
 | Condition | State |
 |---|---|
 | No credentials | `none` |
 | `latest_end < now` | `expired` |
-| `latest_end < now + app_credential_warn_days` (30) | `expiring` |
+| `soonest_end < now + app_credential_warn_days` (90) | `expiring` |
 | otherwise | `valid` |
 
-Boundaries: an end date exactly equal to `now` is not `< now`, so it is `expiring`, not `expired`; an
-end date exactly 30 days ahead is `valid`. `credentials_next_expiry` (earliest end date not before
-now) is stored but not used for the state.
+Boundaries: an end date exactly equal to `now` is not `< now`, so it is `expiring`, not `expired`; a
+soonest end date exactly 90 days ahead is `valid` ("under 90 days" warns); one second less is
+`expiring`. The Apps list filter (`_cred_state_cond`) is the SQL twin and uses the same boundaries.
+Before #139 the warning was 30 days and judged on the newest credential.
 
 **Permission names.** `resolve_permission`: the name from the tenant's own copy of the resource
 (`appRoles`, `oauth2PermissionScopes`; entries with no value are skipped) first, then the
@@ -402,14 +416,14 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | Id | Title | Severity | Needs collectors | Condition | Threshold (Settings key, default) | Object and link |
 |---|---|---|---|---|---|---|
 | `app_credential_expired` | App credential expired | High | `entra.applications` | `credential_status = expired`: the newest secret or certificate end is before now | None | App registration, `/apps/{appId}` |
-| `app_credential_expiring` | App credential expiring | Medium | `entra.applications` | `credential_status = expiring`: newest end is not before now and before now plus the warning days | `app_credential_warn_days`, 30 | App registration, `/apps/{appId}` |
+| `app_credential_expiring` | App credential expiring | Medium | `entra.applications` | `credential_status = expiring`: some credential is still valid and the soonest-expiring one ends before now plus the warning days (the newest credential may be far off) | `app_credential_warn_days`, 90 | App registration, `/apps/{appId}` |
 | `app_without_owners` | App without owners | Medium | `entra.applications` | `owner_count = 0` exactly (`NULL` means owners not read) | None | App registration, `/apps/{appId}` |
 | `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all` | None | Service principal, `/apps/{appId}` |
-| `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or a delegated grant with **consent type `AllPrincipals`** has a write scope | None | Service principal, `/apps/{appId}` |
+| `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or **any** current delegated grant of the client (whatever the consent type, as `has_write_scope`) has a write scope | None | Service principal, `/apps/{appId}` |
 | `sp_unused` | Unused service principal | Low | `entra.service_principals` | See below | `app_unused_days`, 90 | Service principal, `/apps/{appId}` |
 | `inactive_admin` | Inactive admin | High | `entra.role_assignments`, `entra.users` | See below | `admin_inactive_days`, 90 | User, `/users/{id}` |
 | `permanent_privileged_assignment` | Permanent privileged assignment | Medium | `entra.role_assignments` | Assignment `kind = active`, `permanent` true, and the role's `is_privileged` is not false | None | Role assignment (name "principal, role"); `/users/{id}` when the principal is a user, else the Admin roles list |
-| `guest_never_signed_in` | Guest never signed in | Low | `entra.users`, `entra.guests` | Sign-in collected, no sign-in date used (see Guest activity) and `created_date_time` strictly older than the grace period | `guest_never_signed_in_grace_days`, 30 | User, `/users/{id}` |
+| `guest_never_signed_in` | Guest never signed in | Low | `entra.users`, `entra.guests` | Sign-in collected, no sign-in date used (see Guest activity) and `created_date_time` at least the grace period ago (age >= 30 days) | `guest_never_signed_in_grace_days`, 30 | User, `/users/{id}` |
 | `guest_inactive` | Inactive guest | Medium | `entra.users`, `entra.guests` | Sign-in collected, a sign-in date exists and `days >= guest_stale_days` | `guest_stale_days`, 365 | User, `/users/{id}` |
 | `guest_without_sponsor` | Guest without sponsor | Low | `entra.guests` | `sponsor_count = 0` exactly (`NULL` means sponsors not read) | None | User, `/users/{id}` |
 | `group_without_owners` | Group without owners | High | `entra.groups` | `group_type` is `m365` or `security`, `owners_supported` is not false, and `owner_count = 0` exactly | None | Group, `/groups/{id}` |
@@ -433,10 +447,15 @@ activity has been collected at all (`app_sign_in_activity` has any row, otherwis
 judge), the principal's type is `Application` (a missing type counts as `Application`; managed
 identities and others are skipped), and `account_enabled` is not false. Then:
 
-* if the app has a last sign-in: flagged when `last_sign_in < now - app_unused_days` (**strictly
-  older**: exactly 90 days is not flagged);
-* if it has never signed in: flagged only when `created_date_time < now - app_unused_days`; a
+* if the app has a last sign-in: flagged when `last_sign_in <= now - app_unused_days` (no sign-in
+  for 90 days or more: exactly 90 days is flagged, and the Service principals list uses the same
+  line);
+* if it has never signed in: flagged only when `created_date_time <= now - app_unused_days`; a
   newer app, or one with no created date, is not.
+
+This is narrower than "no sign-in for 90 days" alone: Microsoft first-party principals, managed
+identities and other non-`Application` types, disabled principals, and every principal while
+sign-in activity is not available are never flagged.
 
 The last sign-in is `last_sign_in_date_time` of `app_sign_in_activity` joined on `appId`.
 
@@ -445,12 +464,12 @@ The last sign-in is `last_sign_in_date_time` of `app_sign_in_activity` joined on
 `users` row is current. Of their roles only **privileged** ones count: `is_privileged` is not false,
 so a role whose privilege is unknown counts ("missing a privileged admin is worse than one extra
 row"). Both active and eligible assignments count. The user is flagged when `admin_activity` is
-`inactive` (more than `admin_inactive_days` since the sign-in date used) or `never_signed_in`; `unknown`
+`inactive` (`admin_inactive_days` or more since the sign-in date used) or `never_signed_in`; `unknown`
 is not flagged. Evidence lists up to 10 role names and whether every held role is only eligible.
 
 **`device_stale`** (`eval_device_stale`). With a last sign-in: not flagged while
 `floor(days since) < device_active_days`, so flagged at 90 whole days or more. With none: flagged only
-if `registration_date_time` is strictly older than `device_active_days`; with neither date it is not
+if `registration_date_time` is `device_active_days` or more ago; with neither date it is not
 flagged. (A device that never signed in is state `never` on the Devices page.)
 
 **`teams_app_rsc_write`** (`teams_app_rows`). The population is catalogue apps plus sideloaded installs
@@ -487,10 +506,10 @@ places) and the reasons.
 
 | Check | Flagged when | Exactly the threshold |
 |---|---|---|
-| `app_credential_expiring` | `end < now + 30 days` and `end >= now` | 30 days ahead: not flagged |
-| `sp_unused` | `last sign-in < now - 90 days` | 90 days ago: not flagged |
-| `inactive_admin` | `days > 90` | 90 days: not flagged |
-| `guest_never_signed_in` | `created < now - 30 days` | 30 days: not flagged |
+| `app_credential_expiring` | soonest valid `end < now + 90 days` and `latest >= now` | 90 days ahead: not flagged |
+| `sp_unused` | `last sign-in <= now - 90 days` | 90 days ago: flagged |
+| `inactive_admin` | `days >= 90` | 90 days: flagged |
+| `guest_never_signed_in` | `created <= now - 30 days` | 30 days: flagged |
 | `guest_inactive` | `days >= 365` | 365 days: flagged |
 | `device_stale` | `floor(days) >= 90` | 90 days: flagged |
 | `group_stale` | `floor(days) >= 365` | 365 days: flagged |

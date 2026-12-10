@@ -64,3 +64,5 @@ class CalendarSharingCheck(ObjectMixin, Base):
     external_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     #: The role of the "My Organization" default entry (freeBusyRead, none, read ...).
     default_role: Mapped[str | None] = mapped_column(Text)
+    #: The grant list may be incomplete (a full page with no next link, or the page cap was hit).
+    list_truncated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

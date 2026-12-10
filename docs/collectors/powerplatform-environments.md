@@ -33,15 +33,18 @@ access".
 The live test tenant had both steps done: the app registered as a management app
 (`adminApplications/{clientId}`, tenant-wide, a Power Platform administrator or Global Administrator does
 it) and the tenant-scope **Power Platform Reader** role assigned to the app's service principal.
-`DECISIONS.md` records that the admin route needs only the registration today and that the Reader
-assignment is kept for the Power Platform API route; the code agrees: its refusal text for the admin
+To be plain about which step does what: **the admin route the code uses today needs the management-app
+registration, and that is all it needs.** The tenant **Reader** role is assigned for the
+`api.powerplatform.com` route, which currently refuses app-only callers, so today it changes nothing.
+`DECISIONS.md` records the same; the code agrees: its refusal text for the admin
 route always names the management-app registration (`NOT_REGISTERED`), and the text about a missing role
 (`NO_ROLE`) is used only when `ROUTE = "platform"`. There are no Graph application permissions to grant.
 
 ## How it runs
 
 One list call per run, following `nextLink` (or `@odata.nextLink`) until there is none, at most **200
-pages** (`MAX_PAGES`; reaching it stops silently, there is no flag). Environments are therefore listed
+pages** (`MAX_PAGES`). Reaching it makes the run **partial** with a reason and `detail.truncated = true`, and
+nothing is swept. Environments are therefore listed
 on every run, so a new environment is found without anyone touching it. There is no batching or
 concurrency (one request).
 
@@ -58,9 +61,9 @@ is not available on this route.
 * **Full list each run, no delta.** Upsert on `id`; change is judged on `display_name`, `type`, `state`
   and `security_group_id`.
 * **Deletions.** `pp_environments` is swept after a succeeded, complete run: an environment missing from
-  the list is soft-deleted. This run has no partial path (a refusal skips it; any other error fails it),
-  so a finished run is always complete.
-* **Caps.** 200 pages per list.
+  the list is soft-deleted. A refusal skips the run and any other error fails it; the only partial
+  path is the 200-page cap, which sweeps nothing.
+* **Caps.** 200 pages per list; reaching it is partial with a reason.
 
 ## Identity resolution
 
@@ -90,7 +93,8 @@ Run it on its own: `python -m worker.run powerplatform.environments`.
 * **Which environments.** Current (not soft-deleted) rows of `pp_environments`, in ascending ID order. If
   there are none the collector is skipped: "No Power Platform environments are collected yet. Run Power
   Platform environments first".
-* **Paging.** `nextLink`, at most 200 pages per environment per resource, silently. No `$top` is sent on
+* **Paging.** `nextLink`, at most 200 pages per environment per resource. Reaching the cap makes that environment's list
+  incomplete: the run is **partial** with a reason, `environments_truncated` names up to 20 of them, and nothing is swept. No `$top` is sent on
   the admin route.
 * **Concurrency.** 4 environments at a time (`ENV_CHUNK`); the hosts get the default gate of 4
   concurrent requests (`HOST_CONCURRENCY`). Each environment's pages are read in sequence.

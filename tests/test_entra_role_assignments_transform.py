@@ -85,7 +85,8 @@ def _u(days, collected=True, **kw):
 
 def test_admin_activity_states():
     assert admin_activity(_u(5), now=NOW)[0] == "active"
-    assert admin_activity(_u(90), now=NOW)[0] == "active"   # "more than 90 days" is inactive
+    assert admin_activity(_u(89), now=NOW)[0] == "active"
+    assert admin_activity(_u(90), now=NOW)[0] == "inactive"   # "90 days or more" is inactive
     assert admin_activity(_u(91), now=NOW)[0] == "inactive"
     assert admin_activity(_u(None), now=NOW) == ("never_signed_in", None)
     assert admin_activity(_u(5, collected=False), now=NOW) == ("unknown", None)

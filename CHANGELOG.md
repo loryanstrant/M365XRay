@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next
+  run, finishes the full scan, and only then advances the modifiedSince watermark. It also never starts more
+  than 450 getInfo calls in a rolling hour (the limit is 500).
+- Fix: Power Platform lists cut off at 200 pages, and Power BI widely shared lists past 100 pages, now make the
+  run partial with a reason instead of stopping silently or failing.
+- Fix: `sharepoint.sites` no longer blanks a known group link when `groups.details` hasn't collected anything.
+- Fix: calendar sharing retires the grants of people who were deleted, disabled or unlicensed, follows pages
+  of grants past 200, and flags calendars whose list may still be cut short (migration 0038).
+- Fix: the Power BI "not set up" message points to the Power BI tenant setting and the security group, not a
+  Settings switch.
+- Docs: the collector plan no longer has stale duplicate Phase 4 rows, the Power Platform rows name the legacy
+  admin endpoints, and the admin route's need for the management-app registration (and what the Reader role is
+  for) is stated plainly.
+- Thresholds and boundaries (#130, #139): app credential warning is now under 90 days on the soonest-expiring
+  valid credential; Bookings calendars get an activity state (90 / 180 / 365 days, editable); mailbox quota is
+  each mailbox's own. The admin, service principal and guest/device never-signed-in boundaries are inclusive,
+  and the device list filter now agrees with the device state at exactly 90 and 365 days.
+- Fix: guests are matched case-insensitively everywhere; the service principal write concern counts every
+  delegated grant; `entra.service_principals` saves a checkpoint per chunk; a collector no longer skips for a
+  missing optional permission (AuditLog, ReportSettings, Sites for group details, Tasks for profile extras) and
+  records what was skipped. Docs corrected to match.
+
 - Fix: `powerbi.widely_shared` stored nothing on live data because the service returns `ArtifactAccessEntities`
   (PascalCase) where the docs show `artifactAccessEntities`. Both casings are now read, for the continuation
   token too.

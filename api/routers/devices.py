@@ -48,27 +48,40 @@ def mdm_name(app_id: str | None) -> str:
     return MDM_NAMES.get(app_id.lower(), app_id)
 
 
+def device_cutoffs(now: datetime, *, active_days: int = DEVICE_ACTIVE_DAYS,
+                   stale_days: int = DEVICE_STALE_DAYS) -> tuple[datetime, datetime]:
+    """``(active_after, stale_after)``: the one place the state lines are drawn.
+
+    A sign-in strictly after ``active_after`` is Active, strictly after ``stale_after`` is Stale,
+    otherwise Dormant. So a device at exactly ``active_days`` is already Stale, and at exactly
+    ``stale_days`` already Dormant. :func:`device_state` and the list filter both use it.
+    """
+    return now - timedelta(days=active_days), now - timedelta(days=stale_days)
+
+
 def device_state(last_sign_in: datetime | None, now: datetime, *,
                  active_days: int = DEVICE_ACTIVE_DAYS, stale_days: int = DEVICE_STALE_DAYS) -> str:
-    """Active < 90 days, Stale < 365, Dormant ≥ 365, or Never signed in."""
+    """Active < 90 days, Stale 90 to under 365, Dormant >= 365, or Never signed in."""
     if last_sign_in is None:
         return "never"
     if last_sign_in.tzinfo is None:
         last_sign_in = last_sign_in.replace(tzinfo=timezone.utc)
-    age = now - last_sign_in
-    if age < timedelta(days=active_days):
+    active_after, stale_after = device_cutoffs(now, active_days=active_days, stale_days=stale_days)
+    if last_sign_in > active_after:
         return "active"
-    if age < timedelta(days=stale_days):
+    if last_sign_in > stale_after:
         return "stale"
     return "dormant"
 
 
 def _state_expr(now: datetime, t: Thresholds = DEFAULTS):
     col = Device.approximate_last_sign_in_date_time
+    active_after, stale_after = device_cutoffs(
+        now, active_days=t.device_active_days, stale_days=t.device_stale_days)
     return case(
         (col.is_(None), "never"),
-        (col >= now - timedelta(days=t.device_active_days), "active"),
-        (col >= now - timedelta(days=t.device_stale_days), "stale"),
+        (col > active_after, "active"),
+        (col > stale_after, "stale"),
         else_="dormant",
     )
 

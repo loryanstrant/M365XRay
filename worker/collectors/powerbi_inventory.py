@@ -12,8 +12,12 @@ getArtifactUsers on; datasetSchema and datasetExpressions off, so no model conte
 * **Personal workspaces are included** (``excludePersonalWorkspaces=false``): the correlation with
   users needs each person's own content. Their owner is the workspace's Admin user in the scan.
 * **Rate limits:** at most ``powerbi_max_workspaces_per_run`` workspaces a run (a Settings threshold,
-  default 30,000; 500 getInfo calls an hour is the limit), 4
-  scans in flight (16 is the limit), polling with a pause. 429 is handled by the shared client.
+  default 30,000), 4 scans in flight (16 is the limit), polling with a pause. 429 is handled by the
+  shared client. getInfo is limited to 500 calls an hour: every call's timestamp is kept in the run
+  detail, and a run never starts more than 450 in any rolling hour (about 10% headroom).
+* **Resumable:** a run stopped by the cap or the hourly budget is ``partial`` and keeps its checkpoint
+  (position, scan mode, start time, failed batches), so the next run continues from it, finishes the
+  full scan and only then advances the modifiedSince watermark and sweeps.
 * **Skipped when the tenant setting is off:** a 401 (PowerBINotAuthorizedException) ends the run as
   skipped with the Setup guide steps.
 """
@@ -23,7 +27,9 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select  # noqa: F401  (kept for symmetry with sibling collectors)
+from sqlalchemy import select
+
+from shared.models import CollectorRun
 
 from shared.powerbi_models import (
     PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWorkspace,
@@ -47,6 +53,10 @@ POLL_LIMIT = 180  # about 15 minutes
 FULL_EVERY = timedelta(days=7)
 MAX_SINCE = timedelta(days=29)
 MIN_SINCE = timedelta(minutes=31)
+#: getInfo allows 500 calls an hour; stay about 10% under it.
+HOURLY_LIMIT = 500
+HOURLY_BUDGET = 450
+HOUR = timedelta(hours=1)
 GETINFO_PARAMS = {
     "lineage": "true", "datasourceDetails": "true", "getArtifactUsers": "true",
     "datasetSchema": "false", "datasetExpressions": "false",
@@ -103,6 +113,39 @@ async def scan_batch(pbi: PowerBIClient, ids: list[str]) -> dict[str, Any]:
     raise GraphError(f"scan {scan_id} did not finish in time")
 
 
+def calls_in_window(stamps: list[Any], now: datetime) -> list[str]:
+    """The getInfo call timestamps (ISO strings) that fall in the last hour."""
+    out = []
+    for st in stamps:
+        t = parse_time(st)
+        if t is not None and now - HOUR < t <= now + timedelta(minutes=1):
+            out.append(st)
+    return out
+
+
+def batches_allowed(wanted: int, max_batches: int, used: int, budget: int | None = None) -> tuple[int, str | None]:
+    """How many batches this run may start, and why it is fewer than ``wanted`` (cap / budget)."""
+    room = max(0, (HOURLY_BUDGET if budget is None else budget) - used)
+    n = min(wanted, max_batches, room)
+    if n >= wanted:
+        return n, None
+    return n, "budget" if room < min(wanted, max_batches) else "cap"
+
+
+async def _recent_calls(ctx: CollectorContext, now: datetime) -> list[str]:
+    """getInfo calls made in the last hour, read from this collector's recent runs."""
+    async with ctx.session_factory() as session:
+        rows = (await session.execute(
+            select(CollectorRun.detail).where(
+                CollectorRun.collector_id == COLLECTOR_ID,
+                CollectorRun.started_at >= now - HOUR - timedelta(minutes=5)))).scalars().all()
+    stamps: list[Any] = []
+    for d in rows:
+        if isinstance(d, dict) and isinstance(d.get("getinfo_calls"), list):
+            stamps += d["getinfo_calls"]
+    return calls_in_window(stamps, now)
+
+
 async def _store(ctx: CollectorContext, resolver: Resolver, scan: dict[str, Any],
                  stats: dict[str, int]) -> None:
     now = datetime.now(timezone.utc)
@@ -127,9 +170,17 @@ async def _store(ctx: CollectorContext, resolver: Resolver, scan: dict[str, Any]
     stats["data_sources"] += len(sources)
 
 
-async def _apps(ctx: CollectorContext, pbi: PowerBIClient, resolver: Resolver) -> int:
-    data = await pbi.request("admin/apps", params={"$top": 5000})
+APPS_TOP = 5000
+
+
+async def _apps(ctx: CollectorContext, pbi: PowerBIClient, resolver: Resolver,
+                result: CollectorResult | None = None) -> int:
+    """``admin/apps`` is one call with ``$top`` (maximum 5000) and no documented ``$skip`` or paging,
+    so a tenant with more apps than that cannot be listed in full; flagged in the run detail."""
+    data = await pbi.request("admin/apps", params={"$top": APPS_TOP})
     apps = [a for a in (data or {}).get("value") or [] if isinstance(a, dict)]
+    if result is not None and len(apps) >= APPS_TOP:
+        result.detail["apps_may_be_truncated"] = True
     async with ctx.session_factory() as session:
         resolved = await resolver.resolve(
             session, [a["publishedBy"] for a in apps if isinstance(a.get("publishedBy"), str)])
@@ -170,36 +221,54 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         started = parse_time(cp.get("started")) or started
     else:
         full, since = plan_scan(stored, started)
+    stop: str | None = None
+    failed_ids: list[str] = []
+    calls = await _recent_calls(ctx, datetime.now(timezone.utc))
+    result.detail["getinfo_calls"] = calls
     try:
         ids = await list_modified(pbi, since)
         done = int(cp.get("done") or 0)
-        batches = [ids[i:i + BATCH] for i in range(0, len(ids), BATCH)]
-        todo = batches[done // BATCH:]
+        retry = [i for i in cp.get("failed") or [] if isinstance(i, str)]
+        todo = ([(retry[i:i + BATCH], True) for i in range(0, len(retry), BATCH)]
+                + [(ids[i:i + BATCH], False) for i in range(done, len(ids), BATCH)])
         async with ctx.session_factory() as session:
             max_ws = (await load_thresholds(session)).powerbi_max_workspaces_per_run
-        max_batches = max(1, max_ws // BATCH)
-        capped = len(todo) > max_batches
-        todo = todo[:max_batches]
+        n, stop = batches_allowed(len(todo), max(1, max_ws // BATCH), len(calls))
+        capped = stop is not None
+        todo = todo[:n]
+
+        def position() -> dict[str, Any]:
+            return {"done": done, "since": since.isoformat() if since else None,
+                    "since_mode": "full" if full else "incremental",
+                    "started": started.isoformat(), "failed": failed_ids}
+
+        failed_ids = list(retry)
+        if capped:
+            await ctx.save_checkpoint(position())
         for start in range(0, len(todo), PARALLEL):
             group = todo[start:start + PARALLEL]
-            outcomes = await asyncio.gather(*(scan_batch(pbi, b) for b in group), return_exceptions=True)
-            for batch, scan in zip(group, outcomes):
+            stamp = datetime.now(timezone.utc).isoformat()
+            calls += [stamp] * len(group)
+            result.detail["getinfo_calls"] = calls
+            outcomes = await asyncio.gather(*(scan_batch(pbi, b) for b, _ in group), return_exceptions=True)
+            for (batch, was_retry), scan in zip(group, outcomes):
                 if isinstance(scan, BaseException):
                     if is_not_authorised(scan):
                         raise scan
                     stats["errors"] += 1
                     samples.append(str(scan)[:200])
+                    failed_ids += [] if was_retry else batch
                     continue
+                if was_retry:
+                    failed_ids = [i for i in failed_ids if i not in set(batch)]
                 await _store(ctx, resolver, scan, stats)
                 ctx.add_items(len(batch))
                 stats["batches"] += 1
-            done += sum(len(b) for b in group)
-            await ctx.save_checkpoint({"done": done, "since": since.isoformat() if since else None,
-                                       "since_mode": "full" if full else "incremental",
-                                       "started": started.isoformat()})
-        if full:
+            done += sum(len(b) for b, r in group if not r)
+            await ctx.save_checkpoint(position())
+        if full and not capped:
             try:
-                stats["apps"] = await _apps(ctx, pbi, resolver)
+                stats["apps"] = await _apps(ctx, pbi, resolver, result)
             except GraphError as exc:
                 if is_not_authorised(exc):
                     raise
@@ -211,8 +280,13 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         raise
     if capped:
         result.status = "partial"
-        result.error = (f"Only {max_batches * BATCH} workspaces were scanned this run to stay inside "
-                        "the getInfo limit of 500 an hour; run again to continue.")
+        result.keep_checkpoint = True
+        if stop == "budget":
+            result.error = ("Stopped to stay inside the Power BI getInfo limit of 500 calls an hour "
+                            f"(this run keeps to {HOURLY_BUDGET}); the next run continues where this one stopped.")
+        else:
+            result.error = (f"Only {n * BATCH} workspaces were scanned this run (the Settings cap); "
+                            "the next run continues where this one stopped.")
     elif stats["errors"]:
         result.status = "partial"
         result.error = f"{stats['errors']} Power BI request(s) failed."
@@ -227,6 +301,8 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         "access_rows": stats["access"], "access_unresolved": stats["unresolved_access"],
         "data_sources": stats["data_sources"], "batches": stats["batches"],
         "errors": stats["errors"], "error_sample": samples[:10],
+        "stopped_by": stop, "resumes": bool(capped),
+        "getinfo_calls_last_hour": len(calls),
         "principals": resolver.telemetry(),
     })
     return result

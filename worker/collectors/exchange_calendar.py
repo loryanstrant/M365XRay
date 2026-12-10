@@ -15,6 +15,11 @@ Scale (330k users): licensed, enabled member users only; one call per mailbox th
 after every page. A mailbox is read again after ``REFRESH_DAYS``; one with no mailbox (404,
 ``MailboxNotEnabledForRESTAPI``) is re-checked after ``NO_MAILBOX_RECHECK_DAYS``. One run reads
 at most ``calendar_mailboxes_per_run`` mailboxes (Settings) and carries on at the next run.
+A calendar with more than 200 grants is followed through ``@odata.nextLink`` (at most
+``MAX_EXTRA_PAGES`` more pages); when the endpoint returns a full page with no link, or the page
+cap stops the read, the check row is marked ``list_truncated`` and the count is shown in the run
+detail and the summary. Grants of people who left the scanned population (deleted, disabled,
+unlicensed or no longer a member) are soft-deleted every run, with their check row.
 A 403 on one mailbox (an Application Access Policy or RBAC scope) marks that mailbox
 ``out_of_scope``; if every call on the first page is refused the permission is missing and
 the collector skips with a reason.
@@ -47,6 +52,8 @@ REFRESH_DAYS = 7
 NO_MAILBOX_RECHECK_DAYS = 30
 #: A page that comes back full this often may have more (the endpoint isn't documented to page).
 TOP = 200
+#: Extra pages followed for one calendar through ``@odata.nextLink``.
+MAX_EXTRA_PAGES = 20
 
 
 # ---------------------------------------------------------------------------
@@ -89,10 +96,23 @@ def transform_permission(
     }
 
 
+def continuation(response: BatchResponse | None) -> str | None:
+    """The ``@odata.nextLink`` of a successful first page, if any."""
+    if response is not None and response.ok and isinstance(response.body, dict):
+        link = response.body.get("@odata.nextLink")
+        return link if isinstance(link, str) and link else None
+    return None
+
+
 def read_mailbox(
-    user_id: str, response: BatchResponse | None, verified_domains: set[str], now: datetime
+    user_id: str, response: BatchResponse | None, verified_domains: set[str], now: datetime,
+    extra: list[Any] | None = None, more: bool = False,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
     """One mailbox's batch response -> (check row or None, permission rows, truncated).
+
+    ``extra`` holds the items of any further pages that were followed and ``more`` says the page
+    cap stopped that read. Without paging, a full page (``TOP`` items) or a link left over means
+    the list may be cut short.
 
     ``None`` for the check row means "try again next run" (throttled or failed): no row is
     written, so the mailbox stays due.
@@ -100,16 +120,22 @@ def read_mailbox(
     if response is None:
         return None, [], False
     base = {"user_id": user_id, "collected_at": now, "permission_count": 0,
-            "external_count": 0, "default_role": None}
+            "external_count": 0, "default_role": None, "list_truncated": False}
     if response.ok:
         body = response.body if isinstance(response.body, dict) else {}
-        rows = [r for r in (transform_permission(user_id, i, verified_domains)
-                            for i in body.get("value") or []) if r]
+        first = body.get("value") or []
+        rows = {r["permission_key"]: r for r in (transform_permission(user_id, i, verified_domains)
+                                                 for i in [*first, *(extra or [])]) if r}
+        rows = list(rows.values())
+        if extra is not None:
+            truncated = more
+        else:
+            truncated = bool(body.get("@odata.nextLink")) or len(first) >= TOP
         default = next((r for r in rows if r["is_default_entry"]), None)
         check = {**base, "status": "collected", "permission_count": len(rows),
                  "external_count": sum(1 for r in rows if r["is_external"]),
-                 "default_role": default["role"] if default else None}
-        return check, rows, bool(body.get("@odata.nextLink"))
+                 "default_role": default["role"] if default else None, "list_truncated": truncated}
+        return check, rows, truncated
     if response.status == 404:  # MailboxNotEnabledForRESTAPI, ResourceNotFound: no mailbox
         return {**base, "status": "no_mailbox"}, [], False
     if response.status == 403:
@@ -186,6 +212,56 @@ async def _sweep(ctx: CollectorContext, user_ids: list[str]) -> None:
         await session.commit()
 
 
+async def _follow_pages(ctx: CollectorContext, link: str) -> tuple[list[Any], bool]:
+    """Further pages of one calendar's grants: (items, the page cap stopped the read)."""
+    items: list[Any] = []
+    nxt: str | None = link
+    pages = 0
+    while nxt and pages < MAX_EXTRA_PAGES:
+        body = await ctx.graph.request(nxt)
+        items += (body.get("value") or []) if isinstance(body, dict) else []
+        nxt = body.get("@odata.nextLink") if isinstance(body, dict) else None
+        pages += 1
+    return items, bool(nxt)
+
+
+async def retire_out_of_scope(ctx: CollectorContext) -> int:
+    """Soft-delete the grants (and the check row) of people no longer in the scanned population.
+
+    The population is licensed, enabled member users that are not deleted: someone who was
+    deleted, disabled, unlicensed or changed to a guest would otherwise keep showing live grants
+    that are never read again. Their check row is retired with ``collected_at`` cleared, so the
+    mailbox is read again at once if the person comes back.
+    """
+    now = datetime.now(timezone.utc)
+    retired = 0
+    async with ctx.session_factory() as session:
+        owners = (await session.scalars(
+            select(CalendarPermission.user_id).where(CalendarPermission.deleted_at.is_(None)).distinct()
+        )).all()
+        for i in range(0, len(owners), 500):
+            chunk = owners[i:i + 500]
+            eligible = {uid for uid, skus in (await session.execute(
+                select(User.id, User.assigned_sku_ids).where(
+                    User.id.in_(chunk), User.deleted_at.is_(None), User.user_type == "Member",
+                    User.account_enabled.is_(True), User.assigned_sku_ids.is_not(None)))).all() if skus}
+            gone = [u for u in chunk if u not in eligible]
+            if not gone:
+                continue
+            res = await session.execute(
+                update(CalendarPermission)
+                .where(CalendarPermission.user_id.in_(gone), CalendarPermission.deleted_at.is_(None))
+                .values(deleted_at=now).execution_options(synchronize_session=False))
+            retired += res.rowcount or 0
+            await session.execute(
+                update(CalendarSharingCheck)
+                .where(CalendarSharingCheck.user_id.in_(gone), CalendarSharingCheck.deleted_at.is_(None))
+                .values(deleted_at=now, collected_at=None).execution_options(synchronize_session=False))
+        await session.commit()
+    ctx.result.rows_deleted += retired
+    return retired
+
+
 @collector(
     id=COLLECTOR_ID,
     title="Calendar sharing",
@@ -239,7 +315,13 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
                 perms: list[dict[str, Any]] = []
                 swept: list[str] = []
                 for uid in ids:
-                    check, rows, truncated = read_mailbox(uid, responses.get(uid), domains, now)
+                    resp = responses.get(uid)
+                    link = continuation(resp)
+                    if link:
+                        extra, more = await _follow_pages(ctx, link)
+                        check, rows, truncated = read_mailbox(uid, resp, domains, now, extra, more)
+                    else:
+                        check, rows, truncated = read_mailbox(uid, resp, domains, now)
                     if check is None:
                         stats["retry"] += 1
                         continue
@@ -271,6 +353,7 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
     except GraphError as exc:
         result.status = "partial"
         result.error = f"Calendar sharing was not all read: {exc}"
+    stats["retired"] = await retire_out_of_scope(ctx)
     if finished:
         await ctx.save_checkpoint({"after_id": ""})  # next run starts a fresh pass
     if stats["retry"] and result.status == "succeeded":
@@ -285,6 +368,8 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
         "permissions": stats["permissions"],
         "external_grants": stats["external"],
         "calendars_with_more_than_one_page": stats["truncated"],
+        "calendars_truncated": stats["truncated"],
+        "retired_grants": stats["retired"],
         "per_run_cap": cap,
         "pass_complete": finished,
         "note": "Published calendar links and group calendars are not collected (not available "

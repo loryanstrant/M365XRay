@@ -91,23 +91,45 @@ def risk_level(has_all: bool, has_write: bool) -> str:
     return "none"
 
 
+def soonest_expiry(
+    latest_end: datetime | None, next_end: datetime | None, *, now: datetime
+) -> datetime | None:
+    """The end date of the soonest-expiring credential that is still valid.
+
+    ``next_end`` is the soonest end date still ahead when the app was collected. If it has
+    passed since, the credentials ending after it are unknown, so the newest end date stands in
+    (it is the soonest of those left). ``None`` when no credential is still valid.
+    """
+    if latest_end is None or latest_end < now:
+        return None
+    if next_end is not None:
+        if next_end.tzinfo is None:
+            next_end = next_end.replace(tzinfo=timezone.utc)
+        if now <= next_end <= latest_end:
+            return next_end
+    return latest_end
+
+
 def credential_status(
     latest_end: datetime | None, *, now: datetime | None = None,
-    warn_days: int = APP_CREDENTIAL_WARN_DAYS,
+    warn_days: int = APP_CREDENTIAL_WARN_DAYS, next_end: datetime | None = None,
 ) -> str:
-    """``none`` | ``expired`` | ``expiring`` | ``valid`` from the newest credential end date.
+    """``none`` | ``expired`` | ``expiring`` | ``valid``.
 
-    Judged on the *newest* end date, so an app that has rotated its secret (an
-    old one lapsing while a newer one is good) is not reported as a problem.
+    **Expired** when every credential has ended (the newest end date is past), so an app that
+    rotated its secret is not reported for the old one. Otherwise the soonest-expiring credential
+    still valid (``next_end``, else the newest end date) decides: **Expiring** when it ends in
+    under ``warn_days`` days, **Valid** at exactly ``warn_days`` days or more.
     """
     if latest_end is None:
         return "none"
     now = now or datetime.now(timezone.utc)
     if latest_end.tzinfo is None:
         latest_end = latest_end.replace(tzinfo=timezone.utc)
-    if latest_end < now:
+    soonest = soonest_expiry(latest_end, next_end, now=now)
+    if soonest is None:
         return "expired"
-    if latest_end < now + timedelta(days=warn_days):
+    if soonest < now + timedelta(days=warn_days):
         return "expiring"
     return "valid"
 

@@ -54,8 +54,11 @@ and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 
 * **Site to group.** `sites.group_id` is set when `group_details.site_id` equals the site's composite
   ID (the group's root site, from `groups.details`). It is `NULL` for sites that are not a group's
-  root site, and `NULL` for every site if `groups.details` has not run yet. The column is part of the
-  compare set, so a run before `groups.details` clears values an earlier run set.
+  root site. `sharepoint.sites` does **not** depend on `groups.details` (so a skipped `groups.details`
+  cannot block it). When `groups.details` has collected nothing (not run, or skipped) the run leaves
+  `group_id` out of the upsert, so a known value is kept instead of being overwritten with `NULL`
+  (`group_link_source = false` in the run detail). Once `groups.details` has data the link is
+  authoritative, so a site that is no longer a group's root site gets `NULL`.
 * **Site to usage.** `site_usage.site_id` equals `sites.site_collection_id` (the middle part of the
   composite ID, lower-cased). A site with no usage row has `NULL` owner columns.
 * **Owner.** `owner_principal_name` and `owner_display_name` are copied from the usage report as text.

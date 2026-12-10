@@ -61,6 +61,9 @@ class CollectorResult:
     error: str | None = None
     skip_reason: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
+    #: Opt-in: a ``partial`` run that stopped on purpose (a cap, a rate budget) keeps its
+    #: checkpoint so the next run continues from it. Every other run clears it.
+    keep_checkpoint: bool = False
 
     def add_counts(self, counts: UpsertCounts) -> None:
         self.rows_inserted += counts.inserted

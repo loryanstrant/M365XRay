@@ -27,7 +27,8 @@ ENDPOINTS = (
 )
 
 
-async def read_all(pbi: PowerBIClient, path: str) -> list[dict[str, Any]]:
+async def read_all(pbi: PowerBIClient, path: str) -> tuple[list[dict[str, Any]], bool]:
+    """The entries, and whether the page cap stopped the read with more still to come."""
     entries: list[dict[str, Any]] = []
     token: str | None = None
     for _ in range(MAX_PAGES):
@@ -38,8 +39,8 @@ async def read_all(pbi: PowerBIClient, path: str) -> list[dict[str, Any]]:
         entries += [e for e in page if isinstance(e, dict)]
         token = data.get("continuationToken") or data.get("ContinuationToken")
         if not token:
-            return entries
-    raise GraphError(f"{path} has more than {MAX_PAGES} pages")
+            return entries, False
+    return entries, True
 
 
 @collector(
@@ -58,9 +59,12 @@ async def collect_widely_shared(ctx: CollectorContext) -> CollectorResult:
     resolver = Resolver()
     ctx.track(PowerBIWidelyShared)
     counts: dict[str, int] = {}
+    truncated: list[str] = []
     try:
         for kind, path in ENDPOINTS:
-            entries = await read_all(pbi, path)
+            entries, cut = await read_all(pbi, path)
+            if cut:
+                truncated.append(kind)
             lookups = [v for e in entries if isinstance(e.get("sharer"), dict)
                        and not guid(e["sharer"].get("graphId")) for v in principal_values(e["sharer"])]
             async with ctx.session_factory() as session:
@@ -74,6 +78,11 @@ async def collect_widely_shared(ctx: CollectorContext) -> CollectorResult:
         if is_not_authorised(exc):
             ctx.skip(SKIP_REASON, setup_anchor=ANCHOR_POWER_BI)
         raise
-    result.detail.update({"published_to_web": counts.get("published_to_web", 0),
+    if truncated:
+        result.status = "partial"
+        result.complete = False
+        result.error = (f"The {', '.join(truncated)} list has more than {MAX_PAGES} pages, so only the "
+                        "first pages were read. Nothing was marked as deleted.")
+    result.detail.update({"truncated": truncated, "published_to_web": counts.get("published_to_web", 0),
                           "org_links": counts.get("org_link", 0), "principals": resolver.telemetry()})
     return result

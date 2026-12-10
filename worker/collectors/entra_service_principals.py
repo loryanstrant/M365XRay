@@ -310,10 +310,20 @@ async def _chunk_responses(ctx: CollectorContext, reqs: list[BatchRequest]) -> d
 async def _assignments_and_owners(
     ctx: CollectorContext, light: list[dict[str, Any]], stats: dict[str, Any]
 ) -> set[str]:
-    """Stage 2: app role assignments and owners. Returns the resource IDs seen."""
+    """Stage 2: app role assignments and owners. Returns the resource IDs seen.
+
+    Chunks run in ID order and a checkpoint (the last ID done and the resources seen so far) is
+    saved after each, so a run that fails resumes after the last finished chunk.
+    """
     resources: set[str] = set()
     now = datetime.now(timezone.utc)
     samples: list[str] = stats["error_sample"]
+    cp = ctx.checkpoint if isinstance(ctx.checkpoint, dict) else {}
+    after = str(cp.get("after_id") or "")
+    if after:
+        resources.update(str(r) for r in cp.get("resources") or ())
+        stats["resumed_after"] = after
+    light = sorted((r for r in light if r["id"] > after), key=lambda r: r["id"])
     for start in range(0, len(light), CHUNK):
         chunk = light[start:start + CHUNK]
         ids = [r["id"] for r in chunk]
@@ -364,6 +374,7 @@ async def _assignments_and_owners(
         stats["owners"] += len(owner_rows)
         stats["batch_errors"] += len(failed) + len(outcome.errors)
         samples.extend((failed + outcome.errors)[: max(0, 10 - len(samples))])
+        await ctx.save_checkpoint({"after_id": chunk[-1]["id"], "resources": sorted(resources)})
     return resources
 
 

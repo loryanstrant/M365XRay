@@ -76,6 +76,10 @@ class Permission:
     #: Optional permissions are listed for completeness but don't block a
     #: collector's readiness (it degrades instead).
     optional: bool = False
+    #: Collectors for which this permission is optional even though it is required by others
+    #: (or is not marked ``optional`` for everyone). They run without it, with partial data,
+    #: and the run detail lists what was skipped.
+    optional_for: tuple[str, ...] = ()
     notes: str = field(default="")
 
 
@@ -169,6 +173,7 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "AuditLog.Read.All", 1, ["entra.users", "entra.service_principals"],
         "Reads last sign-in dates, so inactive accounts and unused apps can be found.",
+        optional_for=("entra.users", "entra.service_principals"),
         notes="Needed with User.Read.All for signInActivity, which also needs "
         "Entra ID P1 or P2. Without the licence the sign-in columns are skipped. "
         "Also the least privileged permission for the beta service principal and "
@@ -249,6 +254,7 @@ PERMISSIONS: list[Permission] = [
         "Sites.Read.All", 3,
         ["groups.details", "sharepoint.sites", "sharepoint.lists", "sharepoint.sharing"],
         "Reads SharePoint sites and lists, and links groups to their sites.",
+        optional_for=("groups.details",),
     ),
     Permission(
         "Team.ReadBasic.All", 3, ["teams.teams"],
@@ -303,6 +309,9 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
         "Reads Planner plans, buckets and task counts, and each user's Microsoft To Do lists and task counts.",
+        # Profile extras reads photo presence without it (the collector skips itself when it has
+        # neither this nor ProfilePhoto.Read.All).
+        optional_for=("users.profile_extras",),
     ),
     Permission(
         "Reports.Read.All", 3,
@@ -312,6 +321,7 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "ReportSettings.Read.All", 3, ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", *_USAGE],
         "Checks whether usage reports conceal names, so joins can be explained.",
+        optional_for=("groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", *_USAGE),
     ),
     Permission(
         "SharePointTenantSettings.Read.All", 4, ["sharepoint.sites"],
@@ -428,13 +438,29 @@ def required_up_to(phase: int, *, resource: str | None = None) -> list[Permissio
 
 
 def permissions_for(collector_id: str, *, include_optional: bool = False) -> list[Permission]:
-    """The Graph permissions one collector needs, in catalogue order."""
+    """The Graph permissions one collector needs, in catalogue order.
+
+    Permissions with ``optional_for`` are still listed here (the readiness report shows them and
+    full data needs them); the start gate alone lets the collector run without them."""
     return [
         p for p in PERMISSIONS
         if collector_id in p.collectors
         and p.resource == "graph"
         and (include_optional or not p.optional)
     ]
+
+
+def is_optional_for(p: Permission, collector_id: str) -> bool:
+    """True when the collector runs without ``p`` (it degrades and says what was skipped)."""
+    return p.optional or collector_id in p.optional_for
+
+
+def optional_permission_names(collector_id: str) -> frozenset[str]:
+    """The Graph permissions the catalogue marks optional for this collector."""
+    return frozenset(
+        p.name for p in PERMISSIONS
+        if p.resource == "graph" and collector_id in p.collectors and is_optional_for(p, collector_id)
+    )
 
 
 def collector(collector_id: str) -> PlannedCollector | None:
