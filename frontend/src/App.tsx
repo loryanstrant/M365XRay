@@ -40,6 +40,11 @@ import MediaFilesPage from "./pages/MediaFilesPage";
 import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
 import OneDriveFilesPage from "./pages/OneDriveFilesPage";
 import NotBuiltPage from "./pages/NotBuiltPage";
+import SharePointOverviewPage from "./pages/sharepoint/SharePointOverviewPage";
+import SharePointStoragePage from "./pages/sharepoint/SharePointStoragePage";
+import SharePointHubsPage from "./pages/sharepoint/SharePointHubsPage";
+import SharePointSite360Page from "./pages/sharepoint/SharePointSite360Page";
+import TeamsStoragePage from "./pages/sharepoint/TeamsStoragePage";
 import ClassicIndexPage from "./pages/classic/ClassicIndexPage";
 import ClassicRoute from "./pages/classic/ClassicRoute";
 
@@ -131,7 +136,11 @@ export default function App() {
         <Route path="/classic" element={adoption(<ClassicIndexPage />)} />
         <Route path="/classic/:slug" element={<ClassicRoute />} />
         {/* Pages in the menu plan that are not built yet (ready: false in navSections.ts). */}
-        <Route path="/sharepoint" element={adoption(<NotBuiltPage title="SharePoint & OneDrive" />)} />
+        <Route path="/sharepoint" element={adoption(<SharePointOverviewPage />)} />
+        <Route path="/sharepoint-sites/:id" element={adoption(<SharePointSite360Page />)} />
+        <Route path="/sharepoint-storage" element={adoption(<SharePointStoragePage />)} />
+        <Route path="/sharepoint-hubs" element={adoption(<SharePointHubsPage />)} />
+        <Route path="/teams-storage" element={adoption(<TeamsStoragePage />)} />
         <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />
         <Route path="/power-bi" element={adoption(<NotBuiltPage title="Power BI" />)} />
         <Route path="/activity" element={adoption(<NotBuiltPage title="Activity" />)} />

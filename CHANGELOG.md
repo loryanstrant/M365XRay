@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- SharePoint & OneDrive pages (#47, #165): the `/sharepoint` overview (activity with a separate Never active state,
+  page-view and file-count histograms, whole-word "test" sites, storage with the quota total labelled as the sum of
+  site quotas), Site 360, SharePoint storage, team and channel storage and a hub explorer (only with the admin-list
+  source). No migration. #158 stays open: the tenant storage pool needs a certificate token.
+
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

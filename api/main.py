@@ -180,6 +180,9 @@ def _register_routers() -> None:
     from api.routers import sharepoint  # issues #42, #43: /inventory/sharepoint (pages are /sharepoint-*)
 
     app.include_router(sharepoint.router)
+    from api.routers import sharepoint_overview  # issues #47, #165: overview, storage, hubs, Site 360
+
+    app.include_router(sharepoint_overview.router)
     from api.routers import powerplatform  # issue #50: /inventory/power-platform
 
     app.include_router(powerplatform.router)
