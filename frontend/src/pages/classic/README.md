@@ -34,7 +34,7 @@ and tell the lead.
 `audience` is `person`, `manager`, `adoption` or `admin` (the menu roles; omit for everyone).
 The route checks it, and the server must still gate the data.
 
-`areas/overview-people/ExamplePage.tsx` is the worked example: copy it, then delete it
+The worked example has been removed; copy any page in `areas/overview-people/` as a starting point.
 (and its entry in that area's `index.ts`).
 
 ## Slicers and cross-filtering
