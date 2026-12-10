@@ -13,14 +13,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, case, func, or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import Select, case, exists, func, literal, null, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
-from shared.powerplatform_models import PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector
+from shared.powerplatform_models import (
+    PpApp, PpConnection, PpCustomConnector, PpDlpPolicy, PpEnvironment, PpFlow, PpResourceConnector,
+)
 from shared.user_models import User
 
 MAX_PAGE_SIZE = 200
@@ -422,4 +424,310 @@ async def list_connections(
         "items": [connection_item(*r) for r in rows],
         "total": total, "page": page, "page_size": page_size,
         "freshness": await freshness(session, "powerplatform.connections", PpConnection),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Apps and flows in one list, the overview and Environment 360 (issue #52 pages)
+# ---------------------------------------------------------------------------
+_ITEM_SORTS = ("name", "kind", "environment", "owner", "created", "modified", "connectors")
+_STOPPED = ("stopped", "suspended")
+
+
+def _has_premium(kind: str, model: Any) -> Any:
+    PC = PpResourceConnector
+    return exists().where(PC.resource_type == kind, PC.resource_id == model.id, PC.tier == "premium",
+                          PC.deleted_at.is_(None))
+
+
+def _item_branch(kind: str, model: Any, *, q: str | None, environment_id: str | None, owner: str | None,
+                 unresolved: bool | None, state: str | None, connector: str | None,
+                 premium: str | None) -> Select:
+    is_app = kind == "app"
+    query = (select(
+        literal(kind).label("kind"), model.id.label("id"), model.display_name.label("display_name"),
+        model.environment_id.label("environment_id"), PpEnvironment.display_name.label("environment_name"),
+        model.owner_object_id.label("owner_object_id"),
+        (func.coalesce(User.display_name, model.owner_name) if is_app else User.display_name).label("owner_name"),
+        (func.coalesce(User.user_principal_name, model.owner_upn) if is_app
+         else User.user_principal_name).label("owner_upn"),
+        model.created_date_time.label("created_date_time"),
+        model.last_modified_date_time.label("last_modified_date_time"),
+        model.connectors.label("connectors"), func.coalesce(model.connector_count, 0).label("connector_count"),
+        (null() if is_app else model.state).label("state"),
+        (model.app_type if is_app else null()).label("app_type"),
+        _has_premium(kind, model).label("has_premium_connector"),
+    ).select_from(model).outerjoin(PpEnvironment, PpEnvironment.id == model.environment_id)
+        .outerjoin(User, User.id == model.owner_object_id).where(model.deleted_at.is_(None)))
+    query = _filters(query, model, q=q, environment_id=environment_id, owner=owner, unresolved=unresolved)
+    if state:
+        query = query.where(func.lower(model.state) == state.strip().lower()) if not is_app else query.where(literal(False))
+    if connector:
+        PC = PpResourceConnector
+        query = query.where(exists().where(PC.resource_type == kind, PC.resource_id == model.id,
+                                           func.lower(PC.connector_id) == connector.strip().lower(),
+                                           PC.deleted_at.is_(None)))
+    if premium:
+        want = premium.strip().lower() == "yes"
+        query = query.where(_has_premium(kind, model) if want else ~_has_premium(kind, model))
+    return query
+
+
+@router.get("/items")
+async def list_items(
+    q: str | None = Query(None, description="Search name, owner and environment"),
+    kind: Literal["app", "flow"] | None = None,
+    environment_id: str | None = None,
+    owner: str | None = Query(None, description="Owner's Entra object ID"),
+    unresolved: bool | None = None,
+    state: str | None = None,
+    connector: str | None = Query(None, description="Connector ID, e.g. shared_sql"),
+    premium: Literal["yes", "no"] | None = None,
+    sort: Literal["name", "kind", "environment", "owner", "created", "modified", "connectors"] = "name",
+    order: Order = "asc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Apps and flows as one list (kind, environment, owner, dates, connectors)."""
+    common = dict(q=q, environment_id=environment_id, owner=owner, unresolved=unresolved, state=state,
+                  connector=connector, premium=premium)
+    branches = []
+    if kind in (None, "app"):
+        branches.append(_item_branch("app", PpApp, **common))
+    if kind in (None, "flow"):
+        branches.append(_item_branch("flow", PpFlow, **common))
+    sub = union_all(*branches).subquery()
+    c = sub.c
+    sorts = {"name": func.lower(c.display_name), "kind": c.kind, "environment": func.lower(c.environment_name),
+             "owner": func.lower(c.owner_name), "created": c.created_date_time,
+             "modified": c.last_modified_date_time, "connectors": c.connector_count}
+    total = await session.scalar(select(func.count()).select_from(sub)) or 0
+    rows = (await session.execute(
+        select(sub).order_by(*_order(sorts[sort], order, c.id)).offset((page - 1) * page_size).limit(page_size)
+    )).all()
+    states = (await session.scalars(
+        select(PpFlow.state).where(PpFlow.deleted_at.is_(None), PpFlow.state.is_not(None)).distinct())).all()
+    return {
+        "items": [{
+            "kind": r.kind, "id": r.id, "display_name": r.display_name, "environment_id": r.environment_id,
+            "environment_name": r.environment_name, "owner_object_id": r.owner_object_id,
+            "owner_name": r.owner_name, "owner_upn": r.owner_upn, "owner_resolved": r.owner_object_id is not None,
+            "created_date_time": _iso(r.created_date_time),
+            "last_modified_date_time": _iso(r.last_modified_date_time),
+            "connectors": r.connectors or [], "connector_count": r.connector_count or 0,
+            "state": r.state, "app_type": r.app_type, "has_premium_connector": bool(r.has_premium_connector),
+        } for r in rows],
+        "total": total, "page": page, "page_size": page_size, "states": sorted(states),
+        "freshness": await freshness(session, "powerplatform.apps", PpApp),
+    }
+
+
+def _makers(apps: list[Any], flows: list[Any]) -> list[dict[str, Any]]:
+    """Distinct makers with their app and flow counts. ``apps``/``flows`` are (owner id, name, upn) tuples."""
+    out: dict[tuple[str | None, str | None], dict[str, Any]] = {}
+    for key, rows in (("apps", apps), ("flows", flows)):
+        for oid, name, upn in rows:
+            entry = out.setdefault((oid, upn if oid is None else None), {
+                "owner_object_id": oid, "name": name, "upn": upn, "apps": 0, "flows": 0})
+            entry[key] += 1
+            entry["name"] = entry["name"] or name
+            entry["upn"] = entry["upn"] or upn
+    return sorted(out.values(), key=lambda m: (-(m["apps"] + m["flows"]), (m["name"] or m["upn"] or "~").lower()))
+
+
+async def _owner_rows(session: AsyncSession, model: Any, *where: Any) -> list[Any]:
+    name = func.coalesce(User.display_name, model.owner_name) if model is PpApp else User.display_name
+    upn = func.coalesce(User.user_principal_name, model.owner_upn) if model is PpApp else User.user_principal_name
+    return (await session.execute(
+        select(model.owner_object_id, name, upn).select_from(model).outerjoin(User, User.id == model.owner_object_id)
+        .where(model.deleted_at.is_(None), model.owner_object_id.is_not(None), *where))).all()
+
+
+@router.get("/summary")
+async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    live = lambda m: m.deleted_at.is_(None)  # noqa: E731
+
+    async def count(model: Any, *where: Any) -> int:
+        return await session.scalar(select(func.count()).select_from(model).where(live(model), *where)) or 0
+
+    async def by(col: Any, model: Any) -> dict[str, int]:
+        return {(k or "Unknown"): n for k, n in (await session.execute(
+            select(col, func.count()).where(live(model)).group_by(col))).all()}
+
+    makers = _makers(await _owner_rows(session, PpApp), await _owner_rows(session, PpFlow))
+    top_envs = (await session.execute(
+        select(PpEnvironment.id, PpEnvironment.display_name,
+               select(func.count()).where(PpApp.environment_id == PpEnvironment.id, live(PpApp)).scalar_subquery(),
+               select(func.count()).where(PpFlow.environment_id == PpEnvironment.id, live(PpFlow)).scalar_subquery())
+        .where(live(PpEnvironment)))).all()
+    top_envs = sorted(top_envs, key=lambda r: (-(r[2] + r[3]), (r[1] or "").lower()))[:10]
+    return {
+        "environments": await count(PpEnvironment),
+        "environments_by_type": await by(PpEnvironment.type, PpEnvironment),
+        "apps": await count(PpApp), "flows": await count(PpFlow), "connections": await count(PpConnection),
+        "makers": len(makers),
+        "premium_apps": await count(PpApp, PpApp.has_premium_connector.is_(True)),
+        "flows_stopped": await count(PpFlow, func.lower(PpFlow.state).in_(_STOPPED)),
+        "flows_by_state": await by(PpFlow.state, PpFlow),
+        "custom_connectors": await count(PpCustomConnector),
+        "dlp_policies": await count(PpDlpPolicy),
+        "top_makers": makers[:10],
+        "top_environments": [{"id": i, "name": n, "apps": a, "flows": f} for i, n, a, f in top_envs],
+        "freshness": {
+            "environments": await freshness(session, "powerplatform.environments", PpEnvironment),
+            "apps": await freshness(session, "powerplatform.apps", PpApp),
+            "flows": await freshness(session, "powerplatform.flows", PpFlow),
+            "connections": await freshness(session, "powerplatform.connections", PpConnection),
+            "custom_connectors": await freshness(session, "powerplatform.custom_connectors", PpCustomConnector),
+            "dlp": await freshness(session, "powerplatform.dlp", PpDlpPolicy),
+        },
+    }
+
+
+def custom_connector_item(c: PpCustomConnector, env_name: str | None, creator_name: str | None,
+                          creator_upn: str | None) -> dict[str, Any]:
+    return {
+        "id": c.id, "environment_id": c.environment_id, "environment_name": env_name,
+        "display_name": c.display_name, "publisher": c.publisher, "description": c.description,
+        "created_by_id": c.created_by_id, "created_by_object_id": c.created_by_object_id,
+        "created_by_name": creator_name or c.created_by_name, "created_by_upn": creator_upn or c.created_by_upn,
+        "creator_resolved": c.created_by_object_id is not None,
+        "created_date_time": _iso(c.created_date_time),
+        "last_modified_date_time": _iso(c.last_modified_date_time),
+    }
+
+
+def _custom_query() -> Select:
+    return (select(PpCustomConnector, PpEnvironment.display_name, User.display_name, User.user_principal_name)
+            .select_from(PpCustomConnector)
+            .outerjoin(PpEnvironment, PpEnvironment.id == PpCustomConnector.environment_id)
+            .outerjoin(User, User.id == PpCustomConnector.created_by_object_id)
+            .where(PpCustomConnector.deleted_at.is_(None)))
+
+
+@router.get("/custom-connectors")
+async def list_custom_connectors(
+    q: str | None = Query(None, description="Search connector, publisher, creator and environment"),
+    environment_id: str | None = None,
+    sort: Literal["name", "environment", "creator", "created", "modified", "publisher"] = "name",
+    order: Order = "asc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    C = PpCustomConnector
+    query = _custom_query()
+    if q:
+        like = f"%{q.strip().lower()}%"
+        query = query.where(or_(func.lower(C.display_name).like(like), func.lower(C.publisher).like(like),
+                                func.lower(User.display_name).like(like), func.lower(C.created_by_name).like(like),
+                                func.lower(PpEnvironment.display_name).like(like)))
+    if environment_id:
+        query = query.where(C.environment_id == environment_id.strip())
+    sorts = {"name": func.lower(C.display_name), "environment": func.lower(PpEnvironment.display_name),
+             "creator": func.lower(func.coalesce(User.display_name, C.created_by_name)),
+             "created": C.created_date_time, "modified": C.last_modified_date_time,
+             "publisher": func.lower(C.publisher)}
+    total, rows = await _page(session, query, sorts[sort], order, C.id, page, page_size)
+    return {"items": [custom_connector_item(*r) for r in rows], "total": total, "page": page,
+            "page_size": page_size, "freshness": await freshness(session, "powerplatform.custom_connectors", C)}
+
+
+def dlp_item(p: PpDlpPolicy) -> dict[str, Any]:
+    return {
+        "id": p.id, "display_name": p.display_name, "scope": p.scope, "environment_type": p.environment_type,
+        "environment_count": p.environment_count or 0, "created_by": p.created_by,
+        "created_date_time": _iso(p.created_date_time), "last_modified_by": p.last_modified_by,
+        "last_modified_date_time": _iso(p.last_modified_date_time),
+        "business_count": p.business_count or 0, "non_business_count": p.non_business_count or 0,
+        "blocked_count": p.blocked_count or 0, "default_classification": p.default_classification,
+        # A policy that covers every environment is the tenant-wide default.
+        "is_default_policy": (p.environment_type or "").lower() == "allenvironments",
+    }
+
+
+@router.get("/dlp-policies")
+async def list_dlp_policies(
+    q: str | None = None,
+    scope: Literal["tenant", "environment"] | None = None,
+    sort: Literal["name", "created", "modified", "business", "non_business", "blocked", "environments"] = "name",
+    order: Order = "asc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    P = PpDlpPolicy
+    query = select(P).where(P.deleted_at.is_(None))
+    if q:
+        query = query.where(func.lower(P.display_name).like(f"%{q.strip().lower()}%"))
+    if scope:
+        query = query.where(P.scope == scope)
+    sorts = {"name": func.lower(P.display_name), "created": P.created_date_time,
+             "modified": P.last_modified_date_time, "business": P.business_count,
+             "non_business": P.non_business_count, "blocked": P.blocked_count,
+             "environments": P.environment_count}
+    total = await session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = (await session.scalars(query.order_by(*_order(sorts[sort], order, P.id))
+                                  .offset((page - 1) * page_size).limit(page_size))).all()
+    return {"items": [dlp_item(p) for p in rows], "total": total, "page": page, "page_size": page_size,
+            "freshness": await freshness(session, "powerplatform.dlp", P)}
+
+
+@router.get("/dlp-policies/{policy_id}")
+async def dlp_policy_detail(policy_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    p = await session.get(PpDlpPolicy, policy_id.strip().lower()) or await session.get(PpDlpPolicy, policy_id.strip())
+    if p is None or p.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="DLP policy not found.")
+    groups = p.connector_groups or {}
+    names = dict((await session.execute(select(PpEnvironment.id, PpEnvironment.display_name))).all())
+    return {
+        "policy": dlp_item(p),
+        "connector_groups": {k: groups.get(k) or [] for k in ("business", "non_business", "blocked")},
+        "environments": [{"id": e.get("id"), "name": names.get(e.get("id")) or e.get("name")}
+                         for e in (p.environments or []) if isinstance(e, dict)],
+    }
+
+
+@router.get("/environments/{environment_id}")
+async def environment_detail(environment_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """Environment 360: the environment with its apps, flows, connections, makers and connectors."""
+    env = await session.get(PpEnvironment, environment_id.strip())
+    if env is None or env.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Power Platform environment not found.")
+    eid = env.id
+    apps = (await session.execute(
+        _filters(_joined(PpApp), PpApp, q=None, environment_id=eid, owner=None, unresolved=None)
+        .order_by(func.lower(PpApp.display_name), PpApp.id))).all()
+    flows = (await session.execute(
+        _filters(_joined(PpFlow), PpFlow, q=None, environment_id=eid, owner=None, unresolved=None)
+        .order_by(func.lower(PpFlow.display_name), PpFlow.id))).all()
+    conns = (await session.execute(
+        select(PpConnection, PpEnvironment.display_name, User.display_name, User.user_principal_name)
+        .select_from(PpConnection).outerjoin(PpEnvironment, PpEnvironment.id == PpConnection.environment_id)
+        .outerjoin(User, User.id == PpConnection.created_by_object_id)
+        .where(PpConnection.deleted_at.is_(None), PpConnection.environment_id == eid)
+        .order_by(func.lower(PpConnection.display_name), PpConnection.id))).all()
+    PC = PpResourceConnector
+    n_apps = func.sum(case((PC.resource_type == "app", 1), else_=0))
+    n_flows = func.sum(case((PC.resource_type == "flow", 1), else_=0))
+    connectors = (await session.execute(
+        select(PC.connector_id, func.max(PC.connector_name), func.max(PC.tier), n_apps, n_flows)
+        .where(PC.environment_id == eid, PC.deleted_at.is_(None)).group_by(PC.connector_id)
+        .order_by(func.lower(PC.connector_id)))).all()
+    customs = (await session.execute(
+        _custom_query().where(PpCustomConnector.environment_id == eid)
+        .order_by(func.lower(PpCustomConnector.display_name), PpCustomConnector.id))).all()
+    makers = _makers(
+        [(a[0].owner_object_id, a[2] or a[0].owner_name, a[3] or a[0].owner_upn) for a in apps],
+        [(f[0].owner_object_id, f[2], f[3]) for f in flows])
+    n_app, n_flow = len(apps), len(flows)
+    return {
+        "environment": environment_item(env, n_app, n_flow),
+        "apps": [app_item(*r) for r in apps], "flows": [flow_item(*r) for r in flows],
+        "connections": [connection_item(*r) for r in conns], "makers": makers,
+        "connectors": [{"connector_id": cid, "connector_name": name, "tier": tier, "app_count": int(a or 0),
+                        "flow_count": int(f or 0)} for cid, name, tier, a, f in connectors],
+        "custom_connectors": [custom_connector_item(*r) for r in customs],
+        "freshness": await freshness(session, "powerplatform.environments", PpEnvironment),
     }

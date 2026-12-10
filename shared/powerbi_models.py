@@ -40,12 +40,14 @@ class PowerBIWorkspace(ObjectMixin, Base):
     semantic_model_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     dataflow_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     dashboard_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    #: Excel workbooks (scanner ``workbooks``, issue #159).
+    workbook_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     user_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PowerBIItem(ObjectMixin, Base):
-    """A report, semantic model, dataflow, dashboard, datamart or app."""
+    """A report, semantic model, dataflow, dashboard, datamart, workbook or app."""
 
     __tablename__ = "powerbi_items"
     __object_type__ = "powerbi_item"

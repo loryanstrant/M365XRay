@@ -103,3 +103,10 @@ Run detail: `scan` (`full` or `incremental`), `modified_since`, `workspaces`, `i
 `getinfo_calls_last_hour`, `apps_may_be_truncated`, `principals`.
 
 Run it on its own: `python -m worker.run powerbi.inventory`.
+
+## Workbooks (issue #159)
+
+Excel workbooks that the scanner returns under a workspace (`workbooks`) are stored as `powerbi_items` rows with
+`item_type = workbook` and counted in `powerbi_workspaces.workbook_count`. The scanner documents a workbook as a name
+and `datasourceUsages`; when no ID is given a stable one is derived (see [calculations](../calculations.md#power-bi-workbooks-issue-159)).
+The page shows them as an item type. **Not verified on a live tenant** (the lab has none): check one with workbooks.

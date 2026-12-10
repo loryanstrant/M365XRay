@@ -126,6 +126,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
     PlannedCollector("powerplatform.flows", "Power Automate flows", 5, "powerplatform"),
     PlannedCollector("powerplatform.connections", "Power Platform connections", 5, "powerplatform"),
+    PlannedCollector("powerplatform.custom_connectors", "Power Platform custom connectors", 5, "powerplatform"),
     PlannedCollector("powerbi.inventory", "Power BI inventory", 5, "powerbi"),
     PlannedCollector("powerbi.widely_shared", "Power BI widely shared", 5, "powerbi"),
     # Phase 6 — usage reports

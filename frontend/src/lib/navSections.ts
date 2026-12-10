@@ -127,8 +127,8 @@ export const NAV: NavSection[] = [
     id: "power-platform-bi",
     label: "Power Platform & Power BI",
     items: [
-      { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
-      { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
+      { label: "Power Platform", to: "/power-platform", audience: "adoption" },
+      { label: "Power BI", to: "/power-bi", audience: "adoption" },
     ],
   },
   {
