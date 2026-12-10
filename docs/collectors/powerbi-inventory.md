@@ -15,7 +15,7 @@ read through the admin scanner API. Source: `worker/collectors/powerbi_inventory
 | Licence | None for the API; Power BI content must exist |
 | Depends on | `entra.users` |
 | Default schedule | Daily (`source = powerbi`) |
-| Setting | `powerbi_max_workspaces_per_run` (Settings, Power BI): default **30,000**, range 100 to 50,000 |
+| Setting | `powerbi_max_workspaces_per_run` (Settings, Power BI): default **30,000**, range 100 to 50,000. The hourly budget (450) is a constant, not a setting |
 | Tables | `powerbi_workspaces`, `powerbi_items`, `powerbi_item_access`, `powerbi_data_sources` |
 | API | `GET /inventory/powerbi/summary`, `/workspaces`, `/items`, `/data-sources` (adoption); `/access` (admin) |
 
@@ -35,29 +35,37 @@ call, 500 calls an hour, 16 at once; `scanResult` 500 an hour and kept 24 hours.
    seconds up to 180 times (about 15 minutes), then `scanResult`. `datasetSchema` and
    `datasetExpressions` are off, so no model tables, measures or queries are read. `429`/`503` and
    `Retry-After` are handled by the shared client.
-4. **Apps** (full scans only): `admin/apps?$top=5000`, one call, no paging (a tenant with more than 5,000 apps
-   would be truncated), stored as items of type `app`. App users are not read. An incremental run does not
-   refresh apps.
+4. **Apps** (once, when a full scan finishes): `admin/apps?$top=5000`. It is one call: Microsoft documents `$top`
+   (maximum 5,000) and no `$skip` or continuation, so it cannot be paged. A tenant with 5,000 apps or more may
+   be cut short; the run detail then has `apps_may_be_truncated = true`. Apps are stored as items of type `app`.
+   App users are not read. An incremental run does not refresh apps.
 
-## Per-run cap and the 500-an-hour limit
+## Per-run cap, the 500-an-hour budget and resuming
 
-The cap is `powerbi_max_workspaces_per_run` workspaces (default 30,000), applied as
-`max(1, cap // 100)` batches, so 300 `getInfo` calls by default and 500 (the hourly limit) at the maximum
-setting of 50,000. The code does not count calls across runs or per hour: the cap is the only guard, plus
-the shared client's handling of 429.
-
-When more batches are due than the cap allows the run ends **partial** ("Only N workspaces were scanned
-this run ... run again to continue"), and the watermark is **not** advanced.
+* **Cap.** `powerbi_max_workspaces_per_run` workspaces (default 30,000), applied as `max(1, cap // 100)` batches.
+* **Hourly budget.** `getInfo` is limited to 500 calls an hour. Every call's timestamp is written to the run
+  detail (`getinfo_calls`); a run reads the timestamps of this collector's runs in the last hour and never
+  starts more than **450** (`HOURLY_BUDGET`, about 10% headroom) in any rolling hour. When the budget is used
+  the run stops as **partial**, "continues next run" (`stopped_by = budget`). A run that cannot start a batch
+  at all (budget already used) still keeps its place. The budget counts batches started, not 429 retries,
+  which the headroom absorbs. The count is lost if the worker dies before the run row is written.
+* **Resuming.** A run stopped by the cap or the budget is `partial` with `resumes = true` and keeps its
+  checkpoint (`CollectorResult.keep_checkpoint`, opt-in in the runner; every other collector still has it
+  cleared). The checkpoint is `{done, since, since_mode, started, failed}`. The next run reuses the mode,
+  `since` and `started`, re-lists the modified workspaces (sorted IDs) and carries on from `done`, so a
+  full scan of a large tenant completes over several runs without repeating or missing a workspace. Batches
+  that failed are listed in `failed` and tried again first. Only the run that finishes advances the
+  watermark (`started` of the first run) and sweeps (`complete`).
 
 ## Change detection
 
 * **Incremental by `modifiedSince`**, with the watermark above, stored (as the delta link) only when the
-  run is `succeeded`; a capped or errored run leaves it alone.
+  run is `succeeded`; a capped, budget-stopped or errored run leaves it alone.
 * **Full scan every 7 days**, because an incremental round cannot see items deleted inside a scanned
   workspace.
-* **Checkpoint** after every group of four batches: `{done, since, since_mode, started}`. After a crash or
-  a failed run the next run reuses `since`, the mode and `started`, re-lists the modified workspaces and
-  skips the first `done` of them.
+* **Checkpoint** after every group of four batches (see above). After a crash, a failed run or a run stopped
+  by the cap or budget, the next run reuses `since`, the mode and `started`, re-lists the modified workspaces
+  and skips the first `done` of them.
 * **Deletions.** A workspace the scanner reports in state `Deleted` or `Removing` is soft-deleted at once
   (even on an incremental run) and nothing else of it is stored. All four tables are swept only after a
   **full** scan that ended `succeeded` (`complete = full and succeeded`): incremental runs sweep nothing,
@@ -86,18 +94,12 @@ this run ... run again to continue"), and the watermark is **not** advanced.
 
 * A 401/403 from `api.powerbi.com` on any call ends the run **skipped** with the tenant-setting steps and a
   link to the Setup guide (`power-bi`).
-* **Partial** when the cap is reached, or when a batch or the apps call fails with anything else
+* **Partial** when the cap or the hourly budget is reached (the next run continues), or when a batch or the apps call fails with anything else
   (`errors`, ten samples in `error_sample`).
 * A partial run is never complete, so nothing is swept.
 
 Run detail: `scan` (`full` or `incremental`), `modified_since`, `workspaces`, `items`, `apps`,
-`access_rows`, `access_unresolved`, `data_sources`, `batches`, `errors`, `error_sample`, `principals`.
+`access_rows`, `access_unresolved`, `data_sources`, `batches`, `errors`, `error_sample`, `stopped_by` (`cap`, `budget` or empty), `resumes`, `getinfo_calls`,
+`getinfo_calls_last_hour`, `apps_may_be_truncated`, `principals`.
 
 Run it on its own: `python -m worker.run powerbi.inventory`.
-
-## Known gap
-
-The checkpoint is cleared by the runner when a run ends `succeeded` or `partial`, and a capped run is
-partial. The next run therefore starts again with `done = 0` and the same watermark, re-lists the same
-sorted IDs and scans the same first `cap` workspaces. Workspaces beyond the cap in ID order are not
-reached by "run again to continue". The checkpoint only helps after a crash or a `failed` run.

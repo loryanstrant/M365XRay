@@ -37,13 +37,14 @@ from worker.collectors.groups_planner import parse_time
 from worker.collectors.prereq import ANCHOR_POWER_PLATFORM
 from worker.collectors.registry import collector
 from worker.graph import GraphError, GraphPermissionError
+from worker import powerplatform_client as _ppc
 from worker.powerplatform_client import (  # noqa: F401  (re-exported for tests)
     apps_url,
     connections_url,
     environments_url,
     flows_url,
     items_of,
-    list_all,
+    list_pages,
     next_link,
     refusal_reason,
 )
@@ -427,10 +428,15 @@ def _refused(exc: GraphPermissionError) -> str:
 async def collect_environments(ctx: CollectorContext) -> CollectorResult:
     ctx.track(PpEnvironment)
     try:
-        items = await list_all(ctx.graph, environments_url())
+        items, truncated = await list_pages(ctx.graph, environments_url())
     except GraphPermissionError as exc:
         ctx.skip(_refused(exc), setup_anchor=ANCHOR_POWER_PLATFORM)
     ctx.add_items(len(items))
+    if truncated:
+        ctx.result.status = "partial"
+        ctx.result.complete = False
+        ctx.result.error = (f"The environment list was cut off at {_ppc.MAX_PAGES} pages, so some environments "
+                            "may be missing. Nothing was marked as deleted.")
     rows = [r for r in (transform_environment(i) for i in items) if r]
     if rows:
         await ctx.upsert(PpEnvironment, rows, key=["id"],
@@ -439,6 +445,7 @@ async def collect_environments(ctx: CollectorContext) -> CollectorResult:
         "environments": len(rows),
         "with_dataverse": sum(1 for r in rows if r["dataverse_id"]),
         "default_environments": sum(1 for r in rows if r["is_default"]),
+        "truncated": truncated,
     })
     return ctx.result
 
@@ -472,11 +479,16 @@ async def _collect_per_environment(ctx: CollectorContext, *, model: Any, url_for
              "objects": 0, "owners_unresolved": 0}
     samples: list[str] = []
 
+    truncated_envs: list[str] = []
+
     async def read(env_id: str) -> tuple[str, list[dict[str, Any]] | None, str | None]:
         try:
             if fetch is not None:
                 return env_id, await fetch(ctx, env_id), None
-            return env_id, await list_all(ctx.graph, url_for(env_id)), None
+            items, cut = await list_pages(ctx.graph, url_for(env_id))
+            if cut:
+                truncated_envs.append(env_id)
+            return env_id, items, None
         except GraphPermissionError as exc:
             return env_id, None, f"refused:{_refused(exc)}"
         except GraphError as exc:
@@ -518,17 +530,24 @@ async def _collect_per_environment(ctx: CollectorContext, *, model: Any, url_for
     if stats["refused"] and not stats["environments"] and not stats["gone"] and not stats["no_dataverse"]:
         ctx.skip(samples[0] if samples else refusal_reason(),
                  setup_anchor=ANCHOR_POWER_PLATFORM)
+    reasons: list[str] = []
     if stats["refused"] or stats["errors"]:
+        reasons.append(f"{label.capitalize()} could not be read for "
+                       f"{stats['refused'] + stats['errors']} environment(s).")
+    if truncated_envs:
+        reasons.append(f"{len(truncated_envs)} environment(s) have more than {_ppc.MAX_PAGES} pages of "
+                       f"{label}, so only the first {_ppc.MAX_PAGES} pages were read.")
+    if reasons:
         result.status = "partial"
         result.complete = False
-        result.error = (f"{label.capitalize()} could not be read for "
-                        f"{stats['refused'] + stats['errors']} environment(s).")
+        result.error = " ".join(reasons)
     result.detail.update({
         "environments_read": stats["environments"],
         "environments_gone": stats["gone"],
         "environments_without_dataverse": stats["no_dataverse"],
         "environments_refused": stats["refused"],
         "environments_failed": stats["errors"],
+        "environments_truncated": sorted(truncated_envs)[:20],
         label: stats["objects"],
         "owners_unresolved": stats["owners_unresolved"],
         "error_sample": samples,

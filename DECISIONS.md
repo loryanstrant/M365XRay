@@ -1413,8 +1413,10 @@ setup steps). Live results override the docs. **No single documented route works
   itself. (2) A tenant-scope Power Platform RBAC **Reader** assignment, `POST
   https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01` (role
   `c886ad2e-27f7-4874-8381-5849b8d8a090`, the enterprise app's object ID, principalType `ApplicationUser`,
-  scope `/tenants/{tenantId}`; 409 means already assigned). Step 2 is not needed by the admin route today but
-  is kept so the Power Platform API route works the moment it answers. **No application permissions.**
+  scope `/tenants/{tenantId}`; 409 means already assigned). **To be plain: the admin route the code uses
+  needs step 1 (the management-app registration) and nothing else. Step 2 (the tenant Reader role) is
+  assigned for the `api.powerplatform.com` route, which currently refuses app-only callers, so today it
+  changes nothing;** it is kept so that route works the moment it answers. **No application permissions.**
 - **Test connection** (`POST /admin/powerplatform/test-connection`) checks the switch, a token, listing
   environments, then apps, flows and connections in the first one, and says "not registered as a Power
   Platform management app" on a 401/403.
@@ -1549,3 +1551,30 @@ setup steps). Live results override the docs. **No single documented route works
 - Header whitespace is collapsed before matching (the live Teams device report has `Used  Chrome OS`).
 - Added `usage.email_activity`, `usage.email_apps` and `usage.m365_active_users`, the three live reports
   with no ID in the old catalogue.
+
+## 2026-12-10 — Collector gaps found by the docs pass
+
+- **Resumable capped Power BI scan.** A capped `powerbi.inventory` run is partial and the runner cleared the
+  checkpoint on partial runs, so the next run restarted at `done = 0` and never reached workspaces beyond the
+  cap. `CollectorResult.keep_checkpoint` is a new opt-in: a partial run that stopped on purpose keeps its
+  checkpoint (`done`, mode, `since`, `started`, failed batches), the next run continues from it and only the
+  finishing run advances the watermark and sweeps. Every other collector is unchanged. *Lesson: when a
+  runner rule (clear on partial) is right for most collectors, add an opt-in for the one that differs rather
+  than changing it for all.*
+- **getInfo hourly budget.** Calls are timestamped in the run detail (no new table or column); a run counts
+  those of the last hour from this collector's recent runs and stops at 450 of the 500 an hour (about 10%
+  headroom), partial, "continues next run". `admin/apps` is one call with `$top` up to 5000 and no `$skip`, so it
+  cannot be paged; a result of 5000 sets `apps_may_be_truncated` in the run detail. *Lesson: keep a rolling
+  rate budget where the data already is (run detail) before adding schema.*
+- **Page caps are partial, not silent or fatal.** Power Platform lists (200 pages) and `powerbi.widely_shared`
+  (100 pages) now end partial with a reason and sweep nothing, instead of stopping silently or failing the run.
+- **`sharepoint.sites` group_id.** No dependency on `groups.details` was added: a dependency that can be
+  skipped would block sites. Instead, when `groups.details` has collected nothing the upsert leaves `group_id`
+  out, so a known value is never overwritten with NULL. *Lesson: an optional join source must not be a
+  dependency; make the consumer tolerate its absence.*
+- **Calendar permissions.** Grants (and the check row, with `collected_at` cleared so a returning user is read
+  at once) of people who left the scanned population are soft-deleted every run. `nextLink` is followed (20
+  extra pages at most); a calendar still possibly cut short is flagged in `calendar_sharing_checks.list_truncated`
+  (migration 0038) and counted in the run detail and the summary, without making the run partial forever.
+- **Power BI skip message** now names the tenant setting and the security group (Setup guide) instead of a
+  Settings switch that does not exist.

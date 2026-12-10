@@ -21,8 +21,9 @@ Sequential: both endpoints are read in full, one after the other, paged by `cont
 no batching and no concurrency. Per entry the item ID (`artifactId`, lower-cased), type, display name,
 access right, share type and sharer are kept.
 
-**Cap.** At most **100 pages** per endpoint (`MAX_PAGES`). Exceeding it raises an error ("has more than 100
-pages") and the run **fails**; it is not marked partial and nothing is swept.
+**Cap.** At most **100 pages** per endpoint (`MAX_PAGES`). Reaching it makes the run **partial** with a reason
+("The ... list has more than 100 pages, so only the first pages were read"), `detail.truncated` lists the
+endpoints affected, the rows read are kept and nothing is swept.
 
 **Response casing (live fact, PR #171).** The live service returns the top-level list as
 `ArtifactAccessEntities` (PascalCase) although the documentation shows `artifactAccessEntities`. PR #171
@@ -34,8 +35,8 @@ camelCase names, so until #171 merges a PascalCase answer reads as zero entries.
 
 * **Full read each run, no delta, no watermark, no checkpoint.**
 * **Deletions.** The table is swept after a succeeded run (the collector never marks itself incomplete), so
-  an item no longer widely shared disappears at the next run. Because a failed endpoint fails the run, a
-  half-read list is never swept.
+  an item no longer widely shared disappears at the next run. A failed endpoint fails the run and a list
+  cut off at the page cap makes it partial, so a half-read list is never swept.
 
 ## Identity resolution
 

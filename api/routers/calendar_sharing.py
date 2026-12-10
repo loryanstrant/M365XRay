@@ -116,6 +116,8 @@ async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any
     status_rows = (await session.execute(
         select(K.status, func.count()).where(K.deleted_at.is_(None)).group_by(K.status))).all()
     by_status = {s: int(c) for s, c in status_rows}
+    truncated = await session.scalar(
+        select(func.count()).select_from(K).where(K.deleted_at.is_(None), K.list_truncated.is_(True)))
     live = (P.deleted_at.is_(None), P.is_default_entry.is_(False))
     grants, external, owners_external, owners = (await session.execute(
         select(func.count(), n(P.is_external.is_(True)),
@@ -134,6 +136,7 @@ async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any
             "mailboxes_read": by_status.get("collected", 0),
             "no_mailbox": by_status.get("no_mailbox", 0),
             "out_of_scope": by_status.get("out_of_scope", 0),
+            "calendars_truncated": int(truncated or 0),
             "grants": int(grants or 0),
             "external_grants": int(external or 0),
             "calendars_shared_externally": int(owners_external or 0),

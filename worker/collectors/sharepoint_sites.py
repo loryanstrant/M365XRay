@@ -165,7 +165,8 @@ async def collect_sites(ctx: CollectorContext) -> CollectorResult:
                              compare=[c for c in chunk[0] if c not in ("site_id", "report_date")])
         ctx.track(SiteUsage)
 
-    # 2. The site-to-group link that groups.details collected (best effort).
+    # 2. The site-to-group link that groups.details collected (best effort; not a dependency, so
+    #    a skipped groups.details cannot block sites, and an empty link table never blanks group_id).
     async with ctx.session_factory() as session:
         group_by_site = {
             sid: gid for sid, gid in (await session.execute(
@@ -188,8 +189,13 @@ async def collect_sites(ctx: CollectorContext) -> CollectorResult:
         rows: list[dict[str, Any]] = []
         for item in items:
             try:
-                rows.append(transform_site(item, now=now, group_by_site=group_by_site,
-                                           usage_by_collection=usage))
+                row = transform_site(item, now=now, group_by_site=group_by_site,
+                                     usage_by_collection=usage)
+                if not group_by_site:
+                    # groups.details has not collected anything (not run, or skipped): leave any
+                    # known group_id alone rather than overwriting it with NULL.
+                    row.pop("group_id", None)
+                rows.append(row)
             except TransformError as exc:
                 stats["errors"] += 1
                 if len(samples) < 10:
@@ -213,6 +219,7 @@ async def collect_sites(ctx: CollectorContext) -> CollectorResult:
         "usage_rows": len(usage),
         "usage_error": usage_error,
         "names_concealed": concealed,
+        "group_link_source": bool(group_by_site),
         "errors": stats["errors"],
         "error_sample": samples,
         "tenant_settings": await _tenant_settings(ctx),

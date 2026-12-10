@@ -431,7 +431,8 @@ async def _run_one(
             session.add(state)
         if state is not None and ctx is not None:
             if result.status in _OK:
-                state.checkpoint = None
+                if not (result.status == "partial" and result.keep_checkpoint):
+                    state.checkpoint = None
                 state.last_success_run_id = run_id
                 state.last_success_at = finished
             if result.status == "succeeded" and ctx._delta_link_set:

@@ -131,14 +131,20 @@ def items_of(body: Any) -> list[dict[str, Any]]:
     return [i for i in body.get("value") or [] if isinstance(i, dict)]
 
 
-async def list_all(graph: Any, url: str) -> list[dict[str, Any]]:
-    """Every item across pages (``graph`` is the shared client; retries and gates apply)."""
+async def list_pages(graph: Any, url: str, *, max_pages: int | None = None) -> tuple[list[dict[str, Any]], bool]:
+    """Every item across pages, and whether the page cap stopped the read with more still to come."""
     items: list[dict[str, Any]] = []
     nxt: str | None = url
     pages = 0
-    while nxt and pages < MAX_PAGES:
+    max_pages = MAX_PAGES if max_pages is None else max_pages
+    while nxt and pages < max_pages:
         body = await graph.request(nxt)
         items.extend(items_of(body))
         nxt = next_link(body)
         pages += 1
-    return items
+    return items, bool(nxt)
+
+
+async def list_all(graph: Any, url: str) -> list[dict[str, Any]]:
+    """Every item across pages (``graph`` is the shared client; retries and gates apply)."""
+    return (await list_pages(graph, url))[0]

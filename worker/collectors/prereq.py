@@ -63,9 +63,9 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
         if getattr(config, "powerbi_enabled", False) or _graph_configured(config):
             return None
         return Skip(
-            "Power BI is an optional source and isn't set up. To include it, allow the "
-            "app's service principal to use the read-only admin APIs and turn Power BI on "
-            "in Settings.",
+            "Power BI is an optional source and isn't set up. To include it, turn on the Power BI "
+            "tenant setting \"Service principals can access read-only admin APIs\" for a security "
+            "group that contains the app (see the Setup guide).",
             ANCHOR_POWER_BI,
         )
     if spec.source == "powerplatform":
