@@ -22,13 +22,14 @@ needs certificate sign-in), so `hub_site_id`, `hub_name`, `sharing_capability` a
 `sensitivity_label_id` stay empty and are shown as "Not collected". Checked against Microsoft Learn
 and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 
-**Optional, undocumented source (issue #133).** With `app_config.sharepoint_admin_list_enabled` on (off by
-default; `PUT /admin/config`), step 6 reads the SharePoint admin site's hidden aggregated site-collection list
+**Undocumented Microsoft list, on by default (issues #133, #180).** With `app_config.sharepoint_admin_list_enabled` on (the
+default; a switch in Settings → Schedule and data, or `PUT /admin/config`), step 6 reads the SharePoint admin site's hidden aggregated site-collection list
 and fills five values on `sites`: `sharing_capability`, `hub_site_id` (and `hub_name`, the hub's own display
 name), `allow_guest_sign_in`, `created_by` and `lock_state_code`, plus `admin_archive_status`,
 `anonymous_link_count` and `company_link_count`. It needs no setup beyond the existing
-`Sites.Read.All`, but it is **not a documented Microsoft API**: see `docs/plan/api-notes.md`. The columns stay
-empty when it is off.
+`Sites.Read.All` (application, works app-only), but it is **not a documented Microsoft API**: see
+`docs/plan/api-notes.md`. It falls back to the Graph-only fields if the list is missing or refused, and the columns
+stay empty when it is off.
 
 ## How it runs
 
@@ -44,7 +45,7 @@ empty when it is off.
 5. **Tenant settings** (optional): `sharingCapability`, `sharingDomainRestrictionMode`,
    `isResharingByExternalUsersEnabled`, `isLoopEnabled`, `isMacSyncAppEnabled` and the counts of
    the three domain lists. These go in the run detail (`tenant_settings`) only; there is no table.
-6. **Admin list** (optional, undocumented, off by default). The admin host is built from the root site
+6. **Admin list** (undocumented Microsoft list, on by default; skipped when switched off in Settings). The admin host is built from the root site
    (`GET /sites/root`, `siteCollection.hostname`, `contoso.sharepoint.com` becomes
    `contoso-admin.sharepoint.com`; the initial domain is only a fallback). Then
    `GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items?$expand=fields&$top=999`,

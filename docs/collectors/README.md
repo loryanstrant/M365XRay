@@ -36,6 +36,7 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [teams-channels.md](teams-channels.md) | `teams.channels` (Channels) |
 | [teams-external-tenants.md](teams-external-tenants.md) | `teams.external_tenants` (External tenants) |
 | [teams-installed-apps.md](teams-installed-apps.md) | `teams.installed_apps` (Teams installed apps) |
+| [teams-user-apps.md](teams-user-apps.md) | `teams.user_apps` (Teams apps per person) |
 | [teams-shared-channels.md](teams-shared-channels.md) | `teams.shared_channels` (Shared channels) |
 | [teams-teams.md](teams-teams.md) | `teams.teams` (Teams) |
 | [tenant-organisation.md](tenant-organisation.md) | `tenant.organisation` (Organisation) |

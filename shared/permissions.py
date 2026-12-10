@@ -108,6 +108,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("teams.external_tenants", "External tenants", 3),
     PlannedCollector("teams.apps_catalogue", "Teams app catalogue", 3),
     PlannedCollector("teams.installed_apps", "Teams installed apps", 3),
+    PlannedCollector("teams.user_apps", "Teams apps per person", 3),
     PlannedCollector("groups.planner", "Planner", 3),
     PlannedCollector("groups.onenote", "OneNote", 3, "unavailable"),
     PlannedCollector("groups.mailbox_activity", "Group mailbox activity", 3),
@@ -296,6 +297,13 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "TeamsAppInstallation.ReadForTeam.All", 3, ["teams.installed_apps"],
         "Reads the apps installed in each team.",
+    ),
+    Permission(
+        "TeamsAppInstallation.ReadForUser.All", 3, ["teams.user_apps"],
+        "Reads the Teams apps each person has installed.",
+        notes="Least privileged for GET /users/{id}/teamwork/installedApps. "
+        "TeamsAppInstallation.Read.All also works and is accepted (a live token holding it read every "
+        "member), as do the ReadWrite...ForUser.All permissions.",
     ),
     Permission(
         "Calendars.ReadBasic", 4, ["exchange.calendar_permissions"],
@@ -513,6 +521,13 @@ ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
         "TeamsAppInstallation.ReadWriteAndConsentForTeam.All",
         "TeamsAppInstallation.ReadWriteAndConsentSelfForTeam.All",
         "TeamsAppInstallation.ManageSelectedForTeam.All",
+    ),
+    # users/{id}/teamwork/installedApps (issue #181): Read.All is the one a live token held.
+    "TeamsAppInstallation.ReadForUser.All": (
+        "TeamsAppInstallation.Read.All", "TeamsAppInstallation.ReadWriteForUser.All",
+        "TeamsAppInstallation.ReadWriteSelfForUser.All",
+        "TeamsAppInstallation.ReadWriteAndConsentForUser.All",
+        "TeamsAppInstallation.ReadWriteAndConsentSelfForUser.All",
     ),
 }
 

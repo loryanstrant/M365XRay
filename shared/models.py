@@ -79,10 +79,11 @@ class AppConfig(Base):
     powerplatform_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
-    # Optional, undocumented source (issue #133): the SharePoint admin site's hidden aggregated
-    # site-collection list, for per-site sharing, hub, guest sign-in, creator and lock state.
+    # On by default (issues #133, #180): the SharePoint admin site's hidden aggregated
+    # site-collection list (an undocumented Microsoft list), for per-site sharing, hub, guest
+    # sign-in, lock and archive state. Fails soft; a Settings switch turns it off.
     sharepoint_admin_list_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=false()
+        Boolean, default=True, server_default=true()
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -303,6 +304,7 @@ from shared.powerplatform_models import (  # noqa: E402,F401  (issue #50)
     PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector,
 )
 from shared.profile_extras_models import UserProfileExtras  # noqa: E402,F401  (issue #59)
+from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount  # noqa: E402,F401  (issue #181)
 from shared.secure_score_models import SecureScore, SecureScoreControl  # noqa: E402,F401  (issue #61)
 from shared.group_activity_models import GroupReportActivity  # noqa: E402,F401  (issue #38)
 from shared.group_activity_state_models import GroupActivity  # noqa: E402,F401  (issue #39)

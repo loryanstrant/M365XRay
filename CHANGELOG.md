@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
+  fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
+  and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.
+- New collector `teams.user_apps` (#181, migration 0044): the Teams apps each member has installed
+  (`TeamsAppInstallation.Read.All` or `.ReadForUser.All`), per-person counts, the non-Microsoft apps by person and
+  per-app install counts. Feeds the classic Teams app visuals that were "not available".
 - Classic report pages scaffold (#167): shared page, chart, slicer and drill-through components, a page registry with `/classic` and `/classic/:slug`, one "Classic reports" menu link, and an empty `/api/classic` router package for the five areas.
 - Correlation analysis (#121): `python -m scripts.join_coverage` measures how many rows of every
   cross-area join (about 130 checks) find a partner, printing counts only. `docs/plan/pages-and-charts.md` is

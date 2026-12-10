@@ -44,6 +44,23 @@ def publisher(distribution_method: Any) -> str:
     return "sideloaded"
 
 
+def is_builtin(catalogue_distribution: str | None) -> bool:
+    """Whether an app installed by a person is "built in" (issue #181).
+
+    ``catalogue_distribution`` is the app's ``distribution_method`` in the Teams app catalogue
+    (``teams_apps``), or ``None`` when the catalogue does not list it. Built in means the catalogue lists
+    it as ``store``. ``organization`` (the organisation's own app) and not listed (sideloaded apps never
+    appear in the catalogue) are "other". The catalogue has no publisher, so a store app from another
+    publisher also counts as built in.
+    """
+    return str(catalogue_distribution or "").strip().lower() == "store"
+
+
+def other_distribution(catalogue_distribution: str | None) -> str:
+    """``organization`` or ``sideloaded`` for an app that is not built in."""
+    return "organization" if str(catalogue_distribution or "").strip().lower() == "organization" else "sideloaded"
+
+
 def rsc_is_write(name: str | None) -> bool:
     """Whether an RSC permission name (``ChannelMessage.Send.Group``) can change data."""
     parts = str(name or "").split(".")

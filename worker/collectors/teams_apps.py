@@ -25,8 +25,8 @@ checkpointed, so this collector runs without the ``teams.teams`` collector; it
 can switch to that table later (change :func:`_next_teams`). One team costs two
 batch items: 100,000 teams are 10,000 ``$batch`` calls.
 
-Per-user installed apps (``users/{id}/teamwork/installedApps``) are **not**
-collected: see ``DECISIONS.md`` (2026-12-09).
+Per-user installed apps (``users/{id}/teamwork/installedApps``) are read by the
+separate collector ``teams.user_apps`` (issue #181, ``worker/collectors/teams_user_apps.py``).
 
 Run on their own::
 
@@ -218,7 +218,7 @@ def batch_requests(team_ids: Sequence[str]) -> list[BatchRequest]:
 # ---------------------------------------------------------------------------
 _CATALOGUE_COMPARE = [c for c in TeamsApp.__table__.c.keys() if c not in (
     "id", "raw_json", "first_seen_run_id", "last_seen_run_id", "deleted_at", "updated_at",
-    "install_count", "installs_collected_at",
+    "install_count", "installs_collected_at", "user_install_count", "user_installs_collected_at",
 )]
 
 

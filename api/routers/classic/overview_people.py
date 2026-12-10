@@ -36,6 +36,8 @@ from shared.powerbi_models import PowerBIItem, PowerBIWorkspace
 from shared.powerplatform_models import PpApp, PpEnvironment, PpFlow
 from shared.profile_extras_models import UserProfileExtras
 from shared.site_models import Site, SiteList, SiteUsage
+from shared.teams_app_models import TeamsApp
+from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount
 from shared.usage_models import UsageReportRow
 from shared.user_models import User
 
@@ -48,6 +50,8 @@ TOP = 10
 #: "Hasn't used it" threshold for the activity counts (a count below this).
 LOW_ACTIVITY = 30
 GB = 1024 ** 3
+#: Labels for the Teams apps that are not built in (``user_teams_apps.distribution_method``).
+TEAMS_APP_TYPES = {"organization": "Your organisation", "sideloaded": "Sideloaded"}
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -393,6 +397,12 @@ MEASURES: tuple[Measure, ...] = (
             uid_col=UserProfileExtras.user_id, value=func.sum(UserProfileExtras.todo_default_open_task_count),
             avail_model=UserProfileExtras,
             avail_where=(_live(UserProfileExtras), UserProfileExtras.todo_status == "collected")),
+    Measure("teams_apps", "Teams apps installed", "count",
+            reason="Teams apps per person have not been collected (collector teams.user_apps).",
+            build=_sql(UserTeamsAppCount.user_id, func.sum(UserTeamsAppCount.total_installs),
+                       where=(_live(UserTeamsAppCount),)),
+            uid_col=UserTeamsAppCount.user_id, value=func.sum(UserTeamsAppCount.total_installs),
+            avail_model=UserTeamsAppCount, avail_where=(_live(UserTeamsAppCount),)),
     _usage("engage_posts", "Viva Engage posts", "engage_user", _num("posted")),
     _usage("sharepoint_synced", "Files synced from SharePoint", "sharepoint_activity", _num("synced_files")),
     _usage("sharepoint_viewed", "Files viewed or edited in SharePoint", "sharepoint_activity",
@@ -406,9 +416,6 @@ UNAVAILABLE_MEASURES = [
     {"key": "forms_created", "label": "Forms created",
      "missing": "Microsoft Forms created per person",
      "why": "Microsoft Graph has no Forms API, and the Forms usage report is not collected."},
-    {"key": "teams_apps", "label": "Teams apps",
-     "missing": "Teams apps per person",
-     "why": "X-Ray reads Teams apps installed in teams, not per person."},
 ]
 
 
@@ -713,6 +720,22 @@ async def person_detail(
                    select(BookingStaffMember.business_id).where(
                        BookingStaffMember.user_id == uid, _live(BookingStaffMember))))
         .order_by(func.lower(BookingBusiness.display_name), BookingBusiness.id).limit(LIMIT))).all()
+    teams_apps = None
+    app_counts = await session.get(UserTeamsAppCount, uid)
+    if app_counts is not None and app_counts.deleted_at is None:
+        other_apps = (await session.execute(
+            select(UserTeamsApp.teams_app_id, func.coalesce(TeamsApp.display_name, UserTeamsApp.display_name),
+                   UserTeamsApp.distribution_method, UserTeamsApp.version)
+            .outerjoin(TeamsApp, TeamsApp.id == UserTeamsApp.teams_app_id)
+            .where(UserTeamsApp.user_id == uid, _live(UserTeamsApp))
+            .order_by(func.lower(func.coalesce(TeamsApp.display_name, UserTeamsApp.display_name)),
+                      UserTeamsApp.teams_app_id).limit(LIMIT))).all()
+        teams_apps = {
+            "total": app_counts.total_installs, "builtin": app_counts.builtin_installs,
+            "other": app_counts.other_installs, "collected_at": _iso(app_counts.collected_at),
+            "apps": [{"id": i, "name": n or i, "type": TEAMS_APP_TYPES.get(m, m), "version": v}
+                     for i, n, m, v in other_apps],
+        }
     account = await session.scalar(
         select(OneDriveAccount).where(OneDriveAccount.user_id == uid, _live(OneDriveAccount),
                                       OneDriveAccount.is_deleted.is_(False))
@@ -743,13 +766,14 @@ async def person_detail(
         "bookings": [{"id": i, "name": n, "created": _iso(c), "appointments_past_90_days": a}
                      for i, n, c, a in calendars],
         "onedrive": onedrive,
+        "teams_apps": teams_apps,
     }
 
 
 # ---------------------------------------------------------------------------
 # Who owns
 # ---------------------------------------------------------------------------
-OwnerKind = Literal["group", "power_app", "flow", "power_bi_app", "power_bi_model", "bookings"]
+OwnerKind = Literal["group", "power_app", "flow", "power_bi_app", "power_bi_model", "bookings", "teams_app"]
 
 
 async def _owner_rows(session: AsyncSession, kind: str) -> tuple[bool, list[tuple[str, str | None, str | None, str | None, str | None]]]:
@@ -786,6 +810,21 @@ async def _owner_rows(session: AsyncSession, kind: str) -> tuple[bool, list[tupl
             .where(_live(PowerBIItem), PowerBIItem.item_type == item_type)
             .order_by(func.lower(PowerBIItem.name), PowerBIItem.id).limit(LIMIT * 5))).all()
         return await _exists(session, PowerBIWorkspace, _live(PowerBIWorkspace)), [tuple(r) for r in rows]
+    if kind == "teams_app":
+        # Teams has no app owner: the people who have each non-built-in app installed stand in for one.
+        app_name = func.coalesce(TeamsApp.display_name, UserTeamsApp.display_name)
+        rows = (await session.execute(
+            select(UserTeamsApp.teams_app_id, app_name, UserTeamsApp.user_id,
+                   func.coalesce(User.display_name, User.user_principal_name, UserTeamsApp.user_id),
+                   case((UserTeamsApp.distribution_method == "organization", TEAMS_APP_TYPES["organization"]),
+                        else_=TEAMS_APP_TYPES["sideloaded"]))
+            .select_from(UserTeamsApp)
+            .outerjoin(TeamsApp, TeamsApp.id == UserTeamsApp.teams_app_id)
+            .outerjoin(User, User.id == UserTeamsApp.user_id)
+            .where(_live(UserTeamsApp))
+            .order_by(func.lower(app_name), UserTeamsApp.teams_app_id, func.lower(User.display_name))
+            .limit(LIMIT * 5))).all()
+        return await _exists(session, UserTeamsAppCount, _live(UserTeamsAppCount)), [tuple(r) for r in rows]
     rows = (await session.execute(
         select(BookingBusiness.id, BookingBusiness.display_name, BookingStaffMember.user_id,
                func.coalesce(User.display_name, BookingStaffMember.display_name, BookingStaffMember.email_address),

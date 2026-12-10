@@ -73,6 +73,10 @@ class TeamsApp(ObjectMixin, Base):
     # until it has run.
     install_count: Mapped[int | None] = mapped_column(Integer)
     installs_collected_at: Mapped[datetime | None] = mapped_column(_TS)
+    # Written by teams.user_apps (issue #181): how many people have it installed, built-in apps
+    # included. NULL until that collector has run.
+    user_install_count: Mapped[int | None] = mapped_column(Integer)
+    user_installs_collected_at: Mapped[datetime | None] = mapped_column(_TS)
 
 
 class TeamInstalledApp(ObjectMixin, Base):

@@ -15,8 +15,9 @@ interface Owned {
 type Owner = Owned["items"][number]["owners"][number];
 
 /** One panel: pick an object, see who owns it. The pick is in the URL as ?<param>=. */
-function Panel({ kind, param, title, noun, detailHeader, missing, why }: {
+function Panel({ kind, param, title, noun, detailHeader, missing, why, ownerLabel = "Owner", ownersTitle = "Owners of" }: {
   kind: string; param: string; title: string; noun: string; detailHeader?: string; missing: string; why: string;
+  ownerLabel?: string; ownersTitle?: string;
 }) {
   const { data, loading, error } = useApi<Owned>(`${BASE}/owners/${kind}`);
   const [picked, setPicked] = useSlicer(param);
@@ -29,7 +30,7 @@ function Panel({ kind, param, title, noun, detailHeader, missing, why }: {
   const current = data.items.find((i) => i.id === picked[0]) ?? null;
   const columns: Column<Owner>[] = [
     {
-      key: "name", header: "Owner", accessor: (o) => o.name,
+      key: "name", header: ownerLabel, accessor: (o) => o.name,
       render: (o) => (o.id ? <DrillLink slug="user-details" params={{ user: o.id }} carry={false}>{o.name ?? o.id}</DrillLink> : <>{o.name ?? "—"}</>),
     },
     ...(detailHeader ? [{ key: "detail", header: detailHeader, filter: "select" as const, accessor: (o: Owner) => o.detail }] : []),
@@ -48,7 +49,7 @@ function Panel({ kind, param, title, noun, detailHeader, missing, why }: {
       </label>
       {current && (
         <ClassicTable
-          title={`Owners of ${current.name}`} subtitle={current.detail ?? undefined} columns={columns} rows={current.owners.filter((o) => o.name || o.id)}
+          title={`${ownersTitle} ${current.name}`} subtitle={current.detail ?? undefined} columns={columns} rows={current.owners.filter((o) => o.name || o.id)}
           getRowKey={(o, i) => `${o.id}-${i}`} className="" maxBodyHeight="14rem" emptyMessage="Nobody is recorded as an owner."
         />
       )}
@@ -59,9 +60,11 @@ function Panel({ kind, param, title, noun, detailHeader, missing, why }: {
 export default function WhoOwns() {
   return (
     <ClassicPage title="Who owns" subtitle="Pick a group, app, flow, model or calendar to see who owns it.">
-      <NotAvailable
-        title="Teams apps" className="col-span-12 md:col-span-6 xl:col-span-4" missing="Who owns each Teams app"
-        why="Microsoft 365 records who published a Teams app, not who owns it, and X-Ray does not collect publishers per app."
+      {/* Teams records no owner for an app: the people who installed each app that is not built in stand in. */}
+      <Panel
+        kind="teams_app" param="teamsapp" title="Teams app" noun="an app" detailHeader="Type" ownerLabel="Installed by"
+        ownersTitle="Installed by people:" missing="Who has installed each Teams app"
+        why="The Teams apps per person collector (teams.user_apps) has not run. Teams records who published an app, not who owns it, so X-Ray lists who installed each app that is not built in."
       />
       <Panel kind="group" param="group" title="Group" noun="a group" detailHeader="Owner type" missing="Groups and owners" why="The Entra ID groups collector has not run." />
       <Panel kind="power_app" param="app" title="Power App" noun="an app" detailHeader="Environment" missing="Power Apps and owners" why="The Power Platform collectors have not run." />

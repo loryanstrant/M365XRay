@@ -18,6 +18,7 @@ from shared.models import AppConfig, AppUser
 from shared.powerplatform_models import PpApp, PpEnvironment, PpFlow
 from shared.profile_extras_models import UserProfileExtras
 from shared.security import hash_password
+from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount
 from shared.usage_models import UsageReportRow
 from shared.user_models import User
 
@@ -93,6 +94,12 @@ async def _world() -> None:
                               todo_default_open_task_count=0),
             OneDriveAccount(site_id="s1", user_id=U1, storage_used_bytes=2 * GB,
                             storage_allocated_bytes=4 * GB, file_count=10, active_file_count=3),
+            UserTeamsAppCount(user_id=U1, total_installs=70, builtin_installs=68, other_installs=2),
+            UserTeamsAppCount(user_id=U2, total_installs=66, builtin_installs=66, other_installs=0),
+            UserTeamsApp(user_id=U1, teams_app_id="app-org", display_name="Intranet links",
+                         distribution_method="organization"),
+            UserTeamsApp(user_id=U1, teams_app_id="app-side", display_name="Field bot",
+                         distribution_method="sideloaded"),
         ])
         await s.commit()
 
@@ -170,12 +177,14 @@ async def test_measures_rank_people_and_withhold_devices_from_adoption(client):
     assert admin["onedrive_gb"]["top"][0]["value"] == 2.0
     assert admin["power_apps"]["top"][0]["value"] == 1 and admin["todo_tasks"]["total"] == 4
     assert admin["engage_posts"]["top"] == [{"id": U1, "name": "Adele Vance", "value": 3}]
+    assert admin["teams_apps"]["available"] and admin["teams_apps"]["total"] == 136
+    assert admin["teams_apps"]["top"][0] == {"id": U1, "name": "Adele Vance", "value": 70}
     # Sources that were never collected say so instead of returning zeros.
     assert not admin["loop_files"]["available"] and admin["loop_files"]["reason"]
     body = (await client.get(BASE + "/people/measures", headers=_as("adoption-oid"))).json()
     devices = next(m for m in body["measures"] if m["key"] == "devices")
     assert devices["available"] is False and "administrators" in devices["reason"]
-    assert {u["key"] for u in body["unavailable"]} == {"forms_created", "teams_apps"}
+    assert {u["key"] for u in body["unavailable"]} == {"forms_created"}
 
 
 async def test_gaps_count_members_and_follow_the_slicers(client):
@@ -207,6 +216,7 @@ async def test_managers_and_their_direct_reports(client):
     assert adele["values"]["devices"] == 2 and adele["values"]["power_apps"] == 1
     assert adele["values"]["mailbox_gb"] == 5.0 and bob["values"]["todo_tasks"] == 0
     assert adele["photo_status"] == "none" and bob["photo_status"] == "present"
+    assert adele["values"]["teams_apps"] == 70 and bob["values"]["teams_apps"] == 66
     # Unavailable sources show as null, not zero.
     assert adele["values"]["loop_files"] is None
     adoption = (await client.get(f"{BASE}/people/by-manager?manager_id={MGR}", headers=_as("adoption-oid"))).json()
@@ -226,6 +236,12 @@ async def test_person_detail(client):
         ("Approve", "Power Automate flow", "Default"), ("Leave app", "Power App", "Default")]
     assert body["onedrive"] == {"used_gb": 2.0, "allocated_gb": 4.0, "used_percent": 50.0,
                                 "files": 10, "active_files": 3}
+    assert values["teams_apps"]["value"] == 70
+    assert body["teams_apps"]["builtin"] == 68 and body["teams_apps"]["other"] == 2
+    assert [(a["name"], a["type"]) for a in body["teams_apps"]["apps"]] == [
+        ("Field bot", "Sideloaded"), ("Intranet links", "Your organisation")]
+    bob = (await client.get(f"{BASE}/people/{U2}", headers=ADMIN)).json()
+    assert bob["teams_apps"]["apps"] == [] and bob["teams_apps"]["total"] == 66
     adoption = (await client.get(f"{BASE}/people/{U1}", headers=_as("adoption-oid"))).json()
     assert adoption["devices"] is None
     assert (await client.get(f"{BASE}/people/{GUEST[:-1]}9", headers=ADMIN)).status_code == 404
@@ -241,5 +257,9 @@ async def test_who_owns(client):
     assert next(g for g in groups["items"] if g["name"] == "Alpha team")["owners"] == []
     apps = (await client.get(BASE + "/owners/power_app", headers=_as("adoption-oid"))).json()
     assert apps["items"][0]["name"] == "Leave app" and apps["items"][0]["owners"][0]["name"] == "Adele Vance"
+    teams = (await client.get(BASE + "/owners/teams_app", headers=_as("adoption-oid"))).json()
+    assert teams["collected"] is True
+    assert [(t["name"], [o["name"] for o in t["owners"]], t["owners"][0]["detail"]) for t in teams["items"]] == [
+        ("Field bot", ["Adele Vance"], "Sideloaded"), ("Intranet links", ["Adele Vance"], "Your organisation")]
     assert (await client.get(BASE + "/owners/bookings", headers=_as("adoption-oid"))).json()["collected"] is False
     assert (await client.get(BASE + "/owners/nope", headers=_as("adoption-oid"))).status_code == 422
