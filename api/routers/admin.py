@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api import runs
@@ -30,9 +30,12 @@ from api.schemas import (
 )
 from shared.crypto import encrypt
 from shared.db import get_session
-from shared.models import AppConfig, CollectionRun
+from shared.app_models import Application
+from shared.concerns import own_credential_state
+from shared.models import AppConfig, CollectionRun, CollectorRun
 from shared.permissions import MAX_PHASE, catalogue, normalise_search_region
 from shared.setup_script import build_setup_script
+from shared.threshold_settings import load_thresholds
 from worker.connection import check_graph_connection, check_powerplatform_connection
 
 logger = logging.getLogger("api.admin")
@@ -235,6 +238,41 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
         if runs.JOB_STATUS_STATE.get(r.status) == "failed" and started >= now - timedelta(days=7):
             failures_7d += 1
 
+    limits = await load_thresholds(session)
+    # X-Ray's own app credential (issue #132): the application whose app ID is the client ID.
+    client_id = ((cfg.client_id if cfg else None) or "").strip().lower()
+    app = (
+        await session.scalar(
+            select(Application).where(func.lower(Application.app_id) == client_id,
+                                      Application.deleted_at.is_(None)).limit(1)
+        )
+        if client_id else None
+    )
+    latest_end = app.credentials_latest_expiry if app else None
+    if latest_end is not None and latest_end.tzinfo is None:
+        latest_end = latest_end.replace(tzinfo=timezone.utc)
+    own_state = own_credential_state(latest_end, now=now, warn_days=limits.own_credential_warn_days)
+    own_credential = {
+        "state": own_state if app else "not_collected",
+        "display_name": app.display_name if app else None,
+        "expires_at": latest_end.isoformat() if latest_end else None,
+        "days_left": (latest_end - now).days if latest_end else None,
+        "warn_days": limits.own_credential_warn_days,
+    }
+    # Failed or stale runs (issue #132), from the collector run history.
+    last_ok = await session.scalar(
+        select(func.max(CollectorRun.finished_at)).where(CollectorRun.status.in_(("succeeded", "partial"))))
+    ever_ran = await session.scalar(select(CollectorRun.id).limit(1)) is not None
+    if last_ok is not None and last_ok.tzinfo is None:
+        last_ok = last_ok.replace(tzinfo=timezone.utc)
+    if not ever_ran:
+        run_state = "none"
+    elif last_ok is None or last_ok <= now - timedelta(days=limits.run_stale_days):
+        run_state = "stale"
+    else:
+        run_state = "fresh"
+    freshness = {"state": run_state, "last_success_at": last_ok.isoformat() if last_ok else None, "stale_days": limits.run_stale_days}
+
     def _set(value: str | None) -> bool:
         return bool((value or "").strip())
 
@@ -261,6 +299,8 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict:
             }
         ],
         "failures_last_7_days": failures_7d,
+        "own_credential": own_credential,
+        "run_freshness": freshness,
     }
 
 

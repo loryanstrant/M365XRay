@@ -43,10 +43,13 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("bookings", "Bookings"),
     ("sharepoint", "SharePoint"),
     ("exchange", "Exchange"),
+    ("collection", "Collection"),
 )
 #: A list with this many items or more is large (item counts stop at 100,000: "100,000+").
 LARGE_LIST_ITEMS = 100_000
 CATEGORY_LABELS = dict(CATEGORIES)
+#: A collector that fails this many runs in a row is a concern.
+FAILING_RUNS = 2
 
 #: Run metric names (``run_metrics``), dimension = check ID / severity.
 METRIC_CHECK = "concerns.check"
@@ -527,6 +530,53 @@ def eval_calendar_shared_externally(row, t, now, ctx):
         severity=CALENDAR_ROLE_SEVERITY.get(role, MEDIUM), link="/calendar-sharing")
 
 
+
+# ---------------------------------------------------------------------------
+# X-Ray itself (issue #132): its own app credential and its own runs
+# ---------------------------------------------------------------------------
+def own_credential_state(latest: Any, *, now: datetime, warn_days: int) -> str:
+    """State of X-Ray's own app registration: ``unknown`` (no end date read), ``expired``,
+    ``expiring`` (ends in under ``warn_days`` days) or ``ok``."""
+    end = aware(latest)
+    if end is None:
+        return "unknown"
+    if end <= aware(now):
+        return "expired"
+    return "expiring" if end < aware(now) + timedelta(days=warn_days) else "ok"
+
+
+def eval_own_app_credential(row, t, now, ctx):
+    state = own_credential_state(row.get("credentials_latest_expiry"), now=now,
+                                 warn_days=t.own_credential_warn_days)
+    if state not in ("expired", "expiring"):
+        return None
+    end = aware(row.get("credentials_latest_expiry"))
+    n = days_since(end, now)
+    ev = {"state": state, "latest_credential_end": iso(end), "warn_days": t.own_credential_warn_days,
+          "client_id": row.get("app_id")}
+    ev["days_since_end" if state == "expired" else "days_left"] = n if state == "expired" else -n
+    return Finding(row["id"], row.get("display_name"), ev, link=_app_link(row))
+
+
+def eval_collector_failing(row, t, now, ctx):
+    """The collector's last two finished runs both failed (skipped runs do not count)."""
+    recent = list(row.get("recent_statuses") or [])[:FAILING_RUNS]
+    if len(recent) < FAILING_RUNS or any(s != "failed" for s in recent):
+        return None
+    return Finding(row["id"], row.get("title") or row["id"],
+                   {"consecutive_failures": FAILING_RUNS, "last_error": row.get("last_error"),
+                    "last_started_at": iso(row.get("last_started_at"))})
+
+
+def eval_collection_stale(row, t, now, ctx):
+    """Runs exist, but none succeeded for ``run_stale_days`` days."""
+    last = aware(row.get("last_success_at"))
+    if last is not None and last > aware(now) - timedelta(days=t.run_stale_days):
+        return None
+    return Finding("collection", "Collection",
+                   {"last_success_at": iso(last), "days_since_success": days_since(last, now),
+                    "stale_days": t.run_stale_days})
+
 # ---------------------------------------------------------------------------
 # The catalogue
 # ---------------------------------------------------------------------------
@@ -680,6 +730,23 @@ CHECKS: tuple[Check, ...] = (
           "Check the list's views filter on indexed columns, and archive or split old items "
           "before it hits SharePoint's list view threshold and sync limits.",
           eval_large_list, phase=4),
+    Check("own_app_credential", "X-Ray's own app credential ending", "apps", HIGH, "application",
+          "app registrations", "own_app", (APPS,), "/admin-overview", "Admin overview",
+          lambda t: f"The newest secret or certificate of the app registration X-Ray collects with "
+                    f"(matched on the configured client ID) ends in under {t.own_credential_warn_days} days, "
+                    "or has ended. Every collector fails once it does.",
+          "Add a new client secret or certificate to the app registration, then enter it in Settings.",
+          eval_own_app_credential, ("own_credential_warn_days",), 5),
+    Check("collector_failing", "Collector failing", "collection", MEDIUM, "collector",
+          "collectors", "runs_collectors", (), "/run-history", "Run history",
+          lambda t: f"The collector's last {FAILING_RUNS} finished runs both failed (skipped runs are ignored).",
+          "Open Run history for the error. A missing permission or an expired secret is the usual cause.",
+          eval_collector_failing, (), 5),
+    Check("collection_stale", "No recent successful run", "collection", HIGH, "collection",
+          "collections", "runs_overall", (), "/run-history", "Run history",
+          lambda t: f"Collector runs exist, but none succeeded in the last {t.run_stale_days} days.",
+          "Check the schedule is running and that the app registration's credentials are valid.",
+          eval_collection_stale, ("run_stale_days",), 5),
 )
 CHECKS_BY_ID = {c.id: c for c in CHECKS}
 

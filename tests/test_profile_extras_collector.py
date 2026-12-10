@@ -47,16 +47,20 @@ class FakeGraph:
         if parts[2:4] == ["todo", "lists"] and len(parts) == 4:
             if uid == U[2]:
                 return err(404)
-            return ok({"value": {U[0]: [{"id": "a"}, {"id": "b"}], U[1]: [{"id": "a"}]}.get(
-                uid, [{"id": "a"}])})
+            default = {"id": "a", "wellknownListName": "defaultList"}
+            flagged = {"id": "f", "wellknownListName": "flaggedEmails"}
+            user = {"id": "b", "wellknownListName": "none"}
+            return ok({"value": {U[0]: [default, user, flagged], U[1]: [default]}.get(uid, [default])})
         if parts[-1] == "tasks":
             lid = parts[4]
+            assert lid != "f"  # the flagged-email list is never read
+            assert "status ne 'completed'" in unquote(req["url"]) and "$count=true" in req["url"]
             if uid == U[0]:
-                return ok({"value": [{"id": "1", "status": "completed"}, {"id": "2"}] if lid == "a"
-                           else [{"id": "3"}]})
+                return ok({"@odata.count": 1, "value": [{"id": "2", "status": "notStarted"}]})
             if uid == U[5]:
-                return ok({"value": [{"id": str(i)} for i in range(100)], "@odata.nextLink": "n"})
-            return ok({"value": []})
+                return ok({"@odata.count": 250, "value": [{"id": str(i)} for i in range(100)],
+                           "@odata.nextLink": "n"})
+            return ok({"@odata.count": 0, "value": []})
         raise AssertionError(req["url"])
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -115,10 +119,12 @@ async def test_licensed_members_only_with_photo_and_todo_counts():
     d = await _rows()
     assert set(d) == {U[0], U[1], U[2], U[5]}  # no guest, no unlicensed user
     assert d[U[0]].photo_status == "present" and d[U[0]].photo_width == 240
-    assert (d[U[0]].todo_list_count, d[U[0]].todo_task_count, d[U[0]].todo_open_task_count) == (2, 3, 2)
-    assert d[U[1]].photo_status == "none" and d[U[1]].todo_task_count == 0
+    assert (d[U[0]].todo_list_count, d[U[0]].todo_open_task_count) == (1, 2)
+    assert (d[U[0]].todo_default_open_task_count, d[U[0]].todo_user_open_task_count) == (1, 1)
+    assert d[U[1]].photo_status == "none" and d[U[1]].todo_open_task_count == 0
     assert d[U[2]].todo_status == "no_mailbox" and d[U[2]].todo_list_count is None
-    assert d[U[5]].todo_tasks_capped is True and d[U[5]].todo_task_count == 100
+    # An @odata.count is uncapped: 250 open tasks are reported in full, not capped at one page.
+    assert d[U[5]].todo_tasks_capped is False and d[U[5]].todo_open_task_count == 250
     # The image itself is never requested.
     assert not any("$value" in i["url"] for i in fake.items)
     assert row.detail["users_read"] == 4 and row.detail["users_without_mailbox"] == 1
@@ -132,7 +138,7 @@ async def test_photo_is_skipped_with_a_reason_without_the_permission():
     assert row.status == "succeeded"
     d = await _rows()
     assert {r.photo_status for r in d.values()} == {"skipped"}
-    assert d[U[0]].todo_task_count == 3
+    assert d[U[0]].todo_open_task_count == 2
     assert not any(i["url"].endswith("/photo") for i in fake.items)
     assert "ProfilePhoto.Read.All" in row.detail["photo_note"]
 

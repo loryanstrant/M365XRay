@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Parity (#132): X-Ray's own app credential is read from its application (matched on the configured client ID).
+  The Admin overview shows a banner and a KPI, and a High concern is raised when it ends in under 30 days
+  (`own_credential_warn_days`, editable) or has ended. Failed or stale runs: concerns `collector_failing` (last two
+  runs failed) and `collection_stale` (no success for `run_stale_days`, default 3, editable), and a stale banner.
+  The webhook or email notification is not built (see DECISIONS).
+- Parity (#147): deleted and soft-deleted Power Platform environments are stored as `Deleted` and skipped by the
+  apps, flows and connections collectors.
+- Parity (#149): To Do open tasks use `$filter=status ne 'completed'` with `$count` per list, so they are not
+  capped; the default list, user-created lists and `flaggedEmails` are told apart by `wellknownListName`
+  (migration 0039). `todo_task_count` is no longer collected.
+
 - Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next
   run, finishes the full scan, and only then advances the modifiedSince watermark. It also never starts more
   than 450 getInfo calls in a rolling hour (the limit is 500).

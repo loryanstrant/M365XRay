@@ -45,3 +45,5 @@ run.
 `principals`. `NULL` when unresolved (counted in `owners_unresolved`). `created_by_id` is not resolved.
 
 Run it on its own: `python -m worker.run powerplatform.flows`.
+
+Environments whose state is `Deleted` (deleted or soft-deleted, see `powerplatform.environments`) are skipped: no call is made for them and nothing in them is counted (issue #147).

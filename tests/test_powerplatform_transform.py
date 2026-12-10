@@ -11,6 +11,7 @@ from worker.collectors.powerplatform import (
     app_type,
     connector_rows,
     connectors_of,
+    is_deleted_environment,
     owner_identifiers,
     transform_app,
     transform_connection,
@@ -154,3 +155,17 @@ def test_connector_rows_join_table():
     assert {(r["resource_type"], r["connector_id"]) for r in links} == {
         ("app", "shared_sharepointonline"), ("app", "shared_sql"), ("flow", "shared_office365")}
     assert all(r["environment_id"] == ENV for r in links)
+
+
+def test_deleted_environments_are_recognised_in_both_shapes():
+    bap = {"name": ENV, "properties": {"displayName": "Gone", "environmentSku": "Sandbox",
+                                       "states": {"runtime": {"id": "Enabled"}, "management": {"id": "Deleted"}}}}
+    soft = {"name": ENV, "properties": {"displayName": "Gone", "provisioningState": "Soft deleted"}}
+    timed = {"name": ENV, "properties": {"displayName": "Gone", "deletedTime": "2026-11-01T00:00:00Z"}}
+    flat = {"id": ENV, "displayName": "Gone", "type": "Sandbox", "state": "Deleted"}
+    for item in (bap, soft, timed, flat):
+        assert is_deleted_environment(item), item
+        assert transform_environment(item)["state"] == "Deleted"
+    live = {"name": ENV, "properties": {"displayName": "Live", "states": {"runtime": {"id": "Enabled"}}}}
+    assert not is_deleted_environment(live) and transform_environment(live)["state"] == "Enabled"
+    assert not is_deleted_environment({"id": ENV, "state": "Ready"})

@@ -24,6 +24,8 @@ pages and the concern checks read the effective values through
 | Settings key | Default | Range | Used by |
 |---|---|---|---|
 | `app_credential_warn_days` | 90 days | 1 to 365 | App credential state (Expiring when the soonest-expiring valid credential ends in under this many days); concerns `app_credential_expiring`, `app_credential_expired` |
+| `own_credential_warn_days` | 30 days | 1 to 365 | X-Ray's own app credential: Admin overview banner and concern `own_app_credential` when the newest credential ends in under this many days (or has ended) |
+| `run_stale_days` | 3 days | 1 to 90 | Admin overview and concern `collection_stale`: no collector run succeeded or was partial for this many days |
 | `app_unused_days` | 90 days | 7 to 730 | Service principal Unused (no sign-in for this many days or more); concern `sp_unused` |
 | `admin_inactive_days` | 90 days | 7 to 730 | Admin activity (Inactive at or above it); concern `inactive_admin` |
 | `guest_never_signed_in_grace_days` | 30 days | 1 to 365 | Concern `guest_never_signed_in` |
@@ -417,6 +419,9 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 |---|---|---|---|---|---|---|
 | `app_credential_expired` | App credential expired | High | `entra.applications` | `credential_status = expired`: the newest secret or certificate end is before now | None | App registration, `/apps/{appId}` |
 | `app_credential_expiring` | App credential expiring | Medium | `entra.applications` | `credential_status = expiring`: some credential is still valid and the soonest-expiring one ends before now plus the warning days (the newest credential may be far off) | `app_credential_warn_days`, 90 | App registration, `/apps/{appId}` |
+| `own_app_credential` | X-Ray's own app credential ending | High | `entra.applications` | The application whose `app_id` equals the configured client ID (case-insensitive) has `credentials_latest_expiry` before now plus the warning days, or already past (evidence `state` = `expiring` or `expired`). No end date or no matching application: no finding. The Admin overview shows the same state (`ok`, `expiring`, `expired`, `unknown`, `not_collected`) and a banner | `own_credential_warn_days`, 30 | Application, `/apps/{appId}`; list is Admin overview |
+| `collector_failing` | Collector failing | Medium | none (reads run history) | The collector's last 2 finished runs (`succeeded`, `partial`, `failed`; skipped and running are ignored) both `failed` | None | Collector (id), `/run-history` |
+| `collection_stale` | No recent successful run | High | none (reads run history) | At least one finished run exists, and the latest `succeeded` or `partial` run finished at least `run_stale_days` ago (or there never was one). No runs at all: no finding | `run_stale_days`, 3 | Collection, `/run-history` |
 | `app_without_owners` | App without owners | Medium | `entra.applications` | `owner_count = 0` exactly (`NULL` means owners not read) | None | App registration, `/apps/{appId}` |
 | `sp_tenant_wide_permission` | Service principal with tenant-wide permission | High | `entra.service_principals` | Publisher is not `microsoft`, and at least one current application permission (app role) has `is_all` | None | Service principal, `/apps/{appId}` |
 | `sp_write_permission` | Service principal with write permission | Medium | `entra.service_principals` | Publisher is not `microsoft`, and at least one app role has `is_write`, or **any** current delegated grant of the client (whatever the consent type, as `has_write_scope`) has a write scope | None | Service principal, `/apps/{appId}` |
@@ -538,7 +543,7 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
 | Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
 | Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
-| To Do counts | Lists (at most 10) and tasks (first 100 per list); open tasks are those with status other than `completed`; `todo_tasks_capped` marks a lower bound | `users_profile_extras.py` |
+| To Do counts | Lists identified by `wellknownListName`: `defaultList` is the default list, `flaggedEmails` is ignored, everything else is user-created (`todo_list_count` counts those). Open tasks are `status ne 'completed'` from `@odata.count` per list (uncapped), split into `todo_default_open_task_count` and `todo_user_open_task_count`; at most 10 lists; `todo_tasks_capped` marks a lower bound (no count returned, or more lists) | `users_profile_extras.py` |
 | Secure Score percent | `round(100 * current_score / max_score, 1)`; `NULL` when either is missing or max is 0 | `api/routers/secure_score.py` |
 | Secure Score date | The UTC date of `createdDateTime`; the control state is the newest `controlStateUpdates` entry by `updatedDateTime` | `security_secure_score.py` |
 

@@ -43,7 +43,7 @@ _SORTS = {
     "photo": UserProfileExtras.photo_status,
     "todo_status": UserProfileExtras.todo_status,
     "lists": UserProfileExtras.todo_list_count,
-    "tasks": UserProfileExtras.todo_task_count,
+    "tasks": UserProfileExtras.todo_open_task_count,
     "open_tasks": UserProfileExtras.todo_open_task_count,
     "collected": UserProfileExtras.collected_at,
 }
@@ -70,8 +70,8 @@ def apply_filters(query: Select, *, q: str | None = None, photo: str | None = No
     if todo:
         query = query.where(UserProfileExtras.todo_status == todo)
     if has_tasks is not None:
-        query = query.where(UserProfileExtras.todo_task_count > 0 if has_tasks
-                            else UserProfileExtras.todo_task_count == 0)
+        query = query.where(UserProfileExtras.todo_open_task_count > 0 if has_tasks
+                            else UserProfileExtras.todo_open_task_count == 0)
     return query
 
 
@@ -85,8 +85,10 @@ def item(e: UserProfileExtras, name: str | None, upn: str | None) -> dict[str, A
         "photo_height": e.photo_height,
         "todo_status": e.todo_status,
         "todo_list_count": e.todo_list_count,
-        "todo_task_count": e.todo_task_count,
+        "todo_task_count": e.todo_task_count,  # no longer collected (issue #149); always null
         "todo_open_task_count": e.todo_open_task_count,
+        "todo_default_open_task_count": e.todo_default_open_task_count,
+        "todo_user_open_task_count": e.todo_user_open_task_count,
         "todo_tasks_capped": bool(e.todo_tasks_capped),
         "collected_at": _iso(e.collected_at),
     }
@@ -124,16 +126,18 @@ async def _summary(session: AsyncSession) -> dict[str, int]:
         .group_by(UserProfileExtras.todo_status))).all())
     tasks = (await session.execute(
         select(func.coalesce(func.sum(UserProfileExtras.todo_list_count), 0),
-               func.coalesce(func.sum(UserProfileExtras.todo_task_count), 0),
-               func.coalesce(func.sum(UserProfileExtras.todo_open_task_count), 0))
+               func.coalesce(func.sum(UserProfileExtras.todo_open_task_count), 0),
+               func.coalesce(func.sum(UserProfileExtras.todo_default_open_task_count), 0),
+               func.coalesce(func.sum(UserProfileExtras.todo_user_open_task_count), 0))
         .where(live))).one()
     with_tasks = await session.scalar(
-        select(func.count()).where(live, UserProfileExtras.todo_task_count > 0))
+        select(func.count()).where(live, UserProfileExtras.todo_open_task_count > 0))
     return {
         "users": sum(by_photo.values()),
         **{f"photo_{s}": by_photo.get(s, 0) for s in PHOTO_STATUSES},
         **{f"todo_{s}": by_todo.get(s, 0) for s in TODO_STATUSES},
-        "todo_lists": int(tasks[0]), "todo_tasks": int(tasks[1]), "todo_open_tasks": int(tasks[2]),
+        "todo_lists": int(tasks[0]), "todo_open_tasks": int(tasks[1]),
+        "todo_default_open_tasks": int(tasks[2]), "todo_user_open_tasks": int(tasks[3]),
         "users_with_tasks": with_tasks or 0,
     }
 

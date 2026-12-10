@@ -285,6 +285,9 @@ SOURCES = {
     "bookings": _source_bookings,
     "teams_apps": _source_teams_apps,
     "calendar_sharing": _source_calendar_sharing,
+    "own_app": _source_own_app,
+    "runs_collectors": _source_runs_collectors,
+    "runs_overall": _source_runs_overall,
 }
 
 
@@ -305,6 +308,7 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "site_lists": SiteList,
         "group_activity": GroupActivity,
         "calendar_sharing": CalendarPermission,
+        "own_app": Application,
     }[source]
     if model is GroupActivity:
         # Rows that are all "unknown" mean the sources weren't collected, not that nothing is stale.

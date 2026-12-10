@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Own credential, failed and stale runs, deleted environments, To Do counts (#132, #147, #149)
+
+- **Own credential:** read from `applications` by `app_id` = the configured client ID, using
+  `credentials_latest_expiry` (the newest end, so a rotated-in secret clears the warning). New editable
+  threshold `own_credential_warn_days` (30). Surfaced on the Admin overview (banner, KPI) and as a High concern
+  `own_app_credential`. The banner is on the Admin overview only, not every page, so it never needs a new
+  data fetch in the shell; revisit if admins miss it.
+- **Failed or stale runs:** concerns from `collector_runs`: `collector_failing` (last 2 finished runs failed,
+  skipped ignored) and `collection_stale` (`run_stale_days`, default 3, editable). These read the run history, so
+  they need no collector and are never "not collected". The optional webhook or email notification is not built:
+  X-Ray has no outbound notification channel yet, and the concerns and banner cover the in-app need.
+- **Deleted environments:** stored as `state = Deleted` rather than dropped, so the list can show them; the
+  per-environment collectors skip them. The exact deleted marker in the BAP payload is not documented, so the
+  check accepts any of runtime or management state, `provisioningState`, flat `state` or a `deletedTime`.
+- **To Do:** open tasks from `$filter` and `$count` per list (the issue asks for it; Learn does not confirm
+  `$count` for To Do, so a page-count fallback and `probes/149.py` exist). Total tasks are no longer collected.
+  Lesson: count with the server, never from a capped page.
+
 ## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
 
 Decision: maintainer defaults: app credential warning under 90 days on the soonest-expiring valid credential
