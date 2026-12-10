@@ -20,6 +20,17 @@
 
 - Power BI and Power Platform pages (#52): `/power-bi` (overview, six tabs, Workspace 360) and `/power-platform` (overview, tabs, Environment 360), with new read APIs, three Power BI concerns (published to the web, workspace without admin users, duplicate semantic models grouped on the normalised full name, #162) and Excel workbooks stored as an item type (#159, migration 0048).
 - New collectors `powerplatform.custom_connectors` (#151) and `powerplatform.dlp` (#65, migration 0048): custom connector inventory and DLP policies with connector classification; both skip with a reason when the admin endpoint answers 401, 403 or 404.
+- Trends page and longer history (#140, migration 0050): a Trends page (`/trends`) with a line chart and a sortable,
+  filterable table of growth over time per object type (members, guests, groups, teams, devices, licence seats,
+  SharePoint sites and storage, OneDrive accounts and storage, Power Platform apps and flows, Power BI items, Teams apps,
+  Planner plans, app registrations, Bookings) over 3 months, 6 months, 1 year, 2 years or all history, from new
+  `/metrics/trends` endpoints. A new derive step records OneDrive accounts and storage and SharePoint storage. History
+  retention now defaults to 104 weeks (was 26), editable 4 to 260 in Settings. The classic Growth trends page draws the
+  same inventories instead of "not available".
+- Optional Forms usage collector `usage.forms` (#142, migration 0050): the beta Forms user activity report (forms created and
+  answered per person), off by default with a Settings switch, skipped with a reason when Graph answers 400, 403 or 404.
+- Loop workspaces (#64): decided not to build; app-only Graph can't list Microsoft's Loop containers. Recorded in
+  `DECISIONS.md` and `docs/plan/open-questions.md`.
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

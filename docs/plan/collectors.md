@@ -108,13 +108,14 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `usage.engage_community` | `getYammerGroupsActivityDetail` | display name only, no ID (0 rows on the test tenant) |
 | `usage.m365_apps` | `getM365AppUserDetail` | UPN (114) |
 | `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN (126) |
+| `usage.forms` | **beta** `getFormsUserActivityUserDetail` (v1.0 answers 400). Optional: off until `forms_usage_enabled` is on in Settings; skipped with a reason on 400, 403 or 404 | UPN |
 
 **Covered by an existing collector (no second collector):** `getOneDriveUsageAccountDetail`
 (`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`),
 `getOffice365GroupsActivityDetail` (`groups.mailbox_activity`; `groups.activity` reads that).
-**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows) and
-`getFormsUserActivityUserDetail` (400, not on v1.0). The old IDs `usage.sharepoint_site`,
-`usage.m365_groups` and `usage.forms` no longer exist. See `DECISIONS.md`.
+**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows). Forms
+(`getFormsUserActivityUserDetail`, 400 on v1.0) is the optional beta collector `usage.forms` (#142). The old IDs
+`usage.sharepoint_site` and `usage.m365_groups` no longer exist. See `DECISIONS.md`.
 
 | ID | Source |
 |---|---|
@@ -129,6 +130,8 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `powerplatform.agents` | Dataverse `bots` table per environment as an application user ⚠ verify |
 | `loop.workspaces` | SharePoint Embedded containers — likely admin PowerShell only |
 | `powerplatform.dlp` | `GET https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/v2/apiPolicies?api-version=2016-11-01` (falls back to `.../admin/apiPolicies` on 404); same access as the other Power Platform collectors | Built (#65), **endpoint not yet verified live**: skips with a reason on 401, 403 or 404. Writes `pp_dlp_policies` (scope, environments, connector classification counts and lists). Weekly |
+| `loop.workspaces` | SharePoint Embedded containers — **not built, decided (#64):** app-only Graph can't list Microsoft's Loop container type; see `DECISIONS.md` and `open-questions.md` |
+| `powerplatform.dlp` | DLP policies via Power Platform API / `pac admin dlp-policy list` |
 
 ### Power Platform collectors as built (#50)
 

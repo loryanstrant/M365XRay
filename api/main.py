@@ -167,6 +167,9 @@ def _register_routers() -> None:
     from api.routers import managers, overview
 
     app.include_router(overview.router)
+    from api.routers import trends as trends_routes  # issue #140: /metrics/trends
+
+    app.include_router(trends_routes.router)
     app.include_router(managers.router)
     app.include_router(managers.team_router)
     from api.routers import guests  # issue #16: /inventory/guests (never /guests, a SPA route)

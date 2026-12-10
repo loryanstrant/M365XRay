@@ -71,6 +71,7 @@ Fixed values (not editable):
 | Calendar refresh | Mailbox re-read after 7 days; no-mailbox re-checked after 30 days | `worker/collectors/exchange_calendar.py` |
 | SharePoint lists refresh | A site's lists re-read after 30 days or when the site changed; a list recounted when its own modified time moved | `worker/collectors/sharepoint_sites.py` |
 | Power BI scan | Full scan every 7 days; incremental watermark older than 29 days forces a full scan; `modifiedSince` at least 31 minutes back | `worker/collectors/powerbi_inventory.py` |
+| History retention | `app_config.retention_weeks`: 104 weeks by default (was 26), editable 4 to 260 in Settings; `run_metrics` and `object_changes` older than this are pruned after every run (`worker/retention.py`) | `shared/history.py` |
 | `app_config.search_region` | Microsoft 365 geography code for Microsoft Search (media and OneDrive files collectors); empty skips them | Settings |
 | Bookings acronyms | `app_config.bookings_name_acronyms`, up to 20 entries of up to 40 characters (Settings) | `shared/bookings_naming.py` |
 
@@ -416,6 +417,24 @@ File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`
 - **Team and channel storage:** one row per team for the team site (storage shown once), one row per channel.
   Standard channels show no storage of their own; private and shared channels join `channels.files_site_id` to a
   site (by site id or collection id); incoming channels are hosted by another tenant and have none.
+## Trends (issue #140)
+
+File: `shared/trends.py`; derive step `metrics.trends` (order 940); API `GET /metrics/trends` and
+`/metrics/trends/types` (adoption); page `/trends`. Only current (not soft-deleted) rows count.
+
+| Series | Rule | Source metric |
+|---|---|---|
+| Members, guests, groups, teams, devices, licence seats assigned and purchased, Bookings calendars | The Overview figures above, with their fallbacks | `overview.*` (groups, devices and Bookings fall back to `objects.current`) |
+| SharePoint sites, Power Platform environments, Power Apps, Power Automate flows, Power BI workspaces and items, Teams apps (catalogue), Planner plans, app registrations, service principals | Count of current rows of the tracked object type (SharePoint sites include OneDrive personal sites) | `objects.current`, dimension = object type, written by `metrics.objects` |
+| OneDrive accounts | Count of `onedrive_accounts` rows that are current and not deleted in the report | `trends.count`, dimension `onedrive_accounts` |
+| OneDrive storage used | Sum of `storage_used_bytes` over those accounts; no figure when no account has one | `trends.storage_bytes`, dimension `onedrive` |
+| SharePoint storage used | Sum of `storage_used_bytes` over current, not-deleted `site_usage` rows (site collections, from the site usage report); no figure when the sum is null | `trends.storage_bytes`, dimension `sites` |
+
+**Series** (`build_trend_series`): the same rule as the Overview trends (`build_series`) without the
+12-run cap: every run in the range that has a value, ordered by run start then ID. A run with
+neither the metric nor its fallback is a gap, not a zero, so a source that was never collected has an
+empty series and the page says so. **Range** is the last 13, 26, 52 or 104 weeks by run start, or
+everything kept; it can never reach past retention (default 104 weeks, editable 4 to 260 in Settings).
 
 ## Principal resolution
 
@@ -617,6 +636,7 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | Power Platform app type | `canvas` unless `type` or `properties.appType` says model-driven | `powerplatform.py` |
 | Flow state | Text from the API lower-cased; integer codes 0 draft, 1 started, 2 suspended | `powerplatform.py` |
 | Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
+| Forms usage (beta, `usage.forms`) | Same framework and totals as the other usage reports (`FORMS_SPEC`); columns `forms_created`, `forms_responded`, `responses_received` are read by header or alias and are `NULL` when the report lacks them. The Forms report is requested only when `app_config.forms_usage_enabled` is on | `shared/usage_reports.py` |
 | Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
 | Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
 | To Do counts | Lists identified by `wellknownListName`: `defaultList` is the default list, `flaggedEmails` is ignored, everything else is user-created (`todo_list_count` counts those). Open tasks are `status ne 'completed'`, counted by paging each list (100 per page, at most 10 pages), split into `todo_default_open_task_count` and `todo_user_open_task_count`; at most 10 lists; `todo_tasks_capped` marks a lower bound (the page cap was hit, or more than 10 lists) | `users_profile_extras.py` |
@@ -642,6 +662,7 @@ called by the scheduler and by `python -m worker.run`) and executes steps by `(o
 | 910 | `metrics.changes` | `worker/derive.py` | Change counts for the run |
 | 920 | `metrics.principals` | `worker/derive.py` | Distinct objects per principal type |
 | 930 | `metrics.overview` | `worker/derive.py` | The Overview KPIs |
+| 940 | `metrics.trends` | `worker/derive.py` | OneDrive account count and SharePoint and OneDrive storage, for the Trends page |
 
 Rules of the loop:
 

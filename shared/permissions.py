@@ -142,6 +142,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("usage.engage_community", "Viva Engage community activity", 6),
     PlannedCollector("usage.m365_apps", "Microsoft 365 apps usage", 6),
     PlannedCollector("usage.m365_active_users", "Microsoft 365 active users", 6),
+    PlannedCollector("usage.forms", "Forms activity (beta)", 6),
     PlannedCollector("users.profile_extras", "Profile photo and To Do", 6),
     # Phase 7 — later
     PlannedCollector("security.secure_score", "Secure Score", 7),

@@ -44,6 +44,7 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [tenant-organisation.md](tenant-organisation.md) | `tenant.organisation` (Organisation) |
 | [usage-email-activity.md](usage-email-activity.md) | `usage.email_activity` (Email activity) |
 | [usage-email-apps.md](usage-email-apps.md) | `usage.email_apps` (Email app usage) |
+| [usage-forms.md](usage-forms.md) | `usage.forms` (Forms activity, beta, optional) |
 | [usage-engage-community.md](usage-engage-community.md) | `usage.engage_community` (Viva Engage community activity) |
 | [usage-engage-user.md](usage-engage-user.md) | `usage.engage_user` (Viva Engage user activity) |
 | [usage-m365-active-users.md](usage-m365-active-users.md) | `usage.m365_active_users` (Microsoft 365 active users) |
@@ -57,4 +58,4 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [usage-teams-user.md](usage-teams-user.md) | `usage.teams_user` (Teams user activity) |
 | [users-profile-extras.md](users-profile-extras.md) | `users.profile_extras` (Profile photo and To Do) |
 
-The twelve `usage.*` collectors share [usage-reports.md](usage-reports.md); their own pages list only the report's endpoint, columns and join key.
+The twelve v1.0 `usage.*` collectors (and the optional beta `usage.forms`) share [usage-reports.md](usage-reports.md); their own pages list only the report's endpoint, columns and join key.

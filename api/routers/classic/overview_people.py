@@ -9,6 +9,8 @@ Added only where no existing endpoint gives a page the shape it needs:
 * ``GET /people/managers`` and ``GET /people/by-manager``: managers, and their direct reports with measures.
 * ``GET /people/{user_id}``: one person's measures and related items (User Details).
 * ``GET /owners/{kind}``: objects with their owners (Who owns).
+* ``GET /growth``: run-by-run series for the inventories (Growth trends), from the same
+  ``run_metrics`` history as the Trends page.
 
 Every list is A-Z by default and limited. A measure whose source was never collected says so
 (``available: false`` and a reason) instead of returning zeros. Device data is administrator only,
@@ -34,6 +36,7 @@ from shared.group_models import Group, GroupOwner
 from shared.planner_models import PlannerPlan
 from shared.powerbi_models import PowerBIItem, PowerBIWorkspace
 from shared.powerplatform_models import PpApp, PpEnvironment, PpFlow
+from shared import trends as trends_lib
 from shared.profile_extras_models import UserProfileExtras
 from shared.site_models import Site, SiteList, SiteUsage
 from shared.teams_app_models import TeamsApp
@@ -797,6 +800,29 @@ async def owners_of(kind: OwnerKind, session: AsyncSession = Depends(get_session
         elif detail and not obj["detail"]:
             obj["detail"] = detail
     return {"kind": kind, "collected": collected, "items": list(objects.values())}
+
+
+# ---------------------------------------------------------------------------
+# Growth trends
+# ---------------------------------------------------------------------------
+#: The inventory series the Growth trends page adds to the people counts it already draws.
+GROWTH_KEYS = (
+    "sites", "onedrive_accounts", "sites_storage", "onedrive_storage", "pp_apps", "pp_flows",
+    "powerbi_items", "teams_apps", "planner_plans",
+)
+
+
+@router.get("/growth")
+async def growth(
+    weeks: int | None = Query(default=None, ge=4, le=260),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Series for the SharePoint, OneDrive, Power Platform, Power BI, Teams app and Planner counts.
+
+    A series with no points means that source has never been collected (a gap, not a zero).
+    """
+    series = await trends_lib.series_for(session, GROWTH_KEYS, weeks=weeks)
+    return {"weeks": weeks, "series": series}
 
 
 __all__ = ["router", "MEASURES", "age_band", "measure_values"]
