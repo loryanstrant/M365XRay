@@ -52,6 +52,15 @@
   beyond the 90 days Microsoft holds) and the control profiles. New permission `SecurityEvents.Read.All`.
   API `/inventory/secure-score` and `/inventory/secure-score/controls` (admin). Migration 0036, demo
   data. No page yet.
+- Usage reports (#54, #55): a table-driven framework and twelve `usage.*` collectors (Teams user, team
+  and device activity, mailbox usage, email activity and app usage, OneDrive and SharePoint activity,
+  Viva Engage user and community activity, Microsoft 365 apps usage and active users), D30, one call
+  each. The latest snapshot per object per report goes to `usage_report_rows`, tenant totals per report
+  date to `usage_report_totals`; UPNs resolve to the Entra object ID at ingest (unresolved rows are kept
+  and counted). Concealed names: reports with an ID column still join and drop the names, the rest keep
+  totals only and the run is partial with a reason. Read API `/inventory/usage-reports`. The groups,
+  OneDrive and SharePoint site reports stay with their existing collectors; Skype for Business and Forms
+  are dropped. Migration 0033. No page, chart or nav entry yet. No new Graph permission.
 
 ## 0.4.0 — 2026-12-10
 

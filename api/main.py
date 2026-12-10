@@ -211,6 +211,9 @@ def _register_routers() -> None:
 
     app.include_router(profile_extras.router)
     app.include_router(secure_score.router)
+    from api.routers import usage_reports as usage_reports_routes  # issues #54, #55: /inventory/usage-reports
+
+    app.include_router(usage_reports_routes.router)
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)

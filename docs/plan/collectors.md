@@ -55,7 +55,7 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 | `groups.onenote` | — | — | — | **Dropped (decided 9 Dec 2026, #37).** The OneNote API no longer supports app-only auth (31 Mar 2025) and the groups activity report has no OneNote column. No collector, no `onenote_notebooks` table; shown as unavailable. See `DECISIONS.md` |
 | `groups.mailbox_activity` | `GET /v1.0/reports/getOffice365GroupsActivityDetail(period='D180')` (302 to a CSV; one call for the tenant), `GET /v1.0/admin/reportSettings` | `Reports.Read.All`, `ReportSettings.Read.All` (checked 9 Dec 2026) | `entra.groups` | Built (#38). Report chosen over per-group `conversations`: it has `Group Id`, so rows join by object ID even when names are concealed. It gives **one** `Last Activity Date` per group (latest of mail, SharePoint files, Engage) and per-workload counts over 180 days, **not** a per-workload date; the mailbox signal is `mailbox_active` (mail received in the period) plus counts. Stored in `group_report_activity` for #39. `Group-Conversation.Read.All` is no longer requested. Rows with no usable ID and a concealed name are counted and make the run partial |
 | `groups.activity` (derive step, not a collector) | none: reads `groups`, `group_report_activity`, `planner_plans`, `teams`, `channels` | none | `groups.mailbox_activity` for states older than the Active window | Built (#39). Rebuilds `group_activity` after every run: state from the newest of report date, Planner task, channel created, renewal, creation; Unknown when the report was never collected. See DECISIONS 2026-12-10 |
-| `groups.activity` | derived | — | all of the above, `usage.m365_groups` | Composite last activity and state |
+| `groups.activity` | derived | — | all of the above, `groups.mailbox_activity` | Composite last activity and state |
 
 ## Phase 4 — SharePoint and OneDrive
 
@@ -86,23 +86,43 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 
 ## Phase 6 — usage reports (no Copilot)
 
-All `Reports.Read.All`, period D7 (or D30 where the original used it), appended per report date.
-Check `admin/reportSettings` first and record whether names are concealed.
+Built (#54, #55) on one table-driven framework (`shared/usage_reports.py`: a spec per report with the
+function name, period, columns kept and their types, and the join key; collectors in
+`worker/collectors/usage_reports.py`, one registered collector per report, each runnable on its own).
+All `Reports.Read.All` (the report: 302 to a CSV, one call per run, 14 requests per 10 minutes per
+report) and `ReportSettings.Read.All` (`admin/reportSettings` `displayConcealedNames`; optional, the
+hashes are detected from the names if it can't be read). Period **D30**, checked live 10 Dec 2026. Latest
+snapshot per object per report in `usage_report_rows` (`metrics` JSON, typed per spec), tenant totals per
+report date appended to `usage_report_totals`. UPNs resolve to the Entra object ID through the principals
+lookup at ingest: the UPN is kept and unresolved rows are counted in the run detail. Read API
+`/inventory/usage-reports` (adoption role). Concealed names: a report with an ID column (`User Id`,
+`Team Id`) still joins by ID and the names are dropped; a report keyed on a UPN or a name keeps tenant
+totals only and the run is *partial* with the reason in `detail.partial_reason`.
 
-| ID | Report |
+| ID | Report | Join key (live rows, 10 Dec 2026) |
+|---|---|---|
+| `usage.teams_user` | `getTeamsUserActivityUserDetail` | `User Id` (115) |
+| `usage.teams_team` | `getTeamsTeamActivityDetail` | `Team Id` = group ID (57) |
+| `usage.teams_device` | `getTeamsDeviceUsageUserDetail` (header is `Used  Chrome OS`, two spaces: whitespace is collapsed) | `User Id` (115) |
+| `usage.mailbox` | `getMailboxUsageDetail` | UPN (117) |
+| `usage.email_activity` | `getEmailActivityUserDetail` | UPN (114) |
+| `usage.email_apps` | `getEmailAppUsageUserDetail` | UPN (114) |
+| `usage.onedrive_activity` | `getOneDriveActivityUserDetail` | UPN (120) |
+| `usage.sharepoint_activity` | `getSharePointActivityUserDetail` | UPN (120) |
+| `usage.engage_user` | `getYammerActivityUserDetail` (Viva Engage keeps the **Yammer** names on v1.0; `getVivaEngage*` return 400) | UPN (119) |
+| `usage.engage_community` | `getYammerGroupsActivityDetail` | display name only, no ID (0 rows on the test tenant) |
+| `usage.m365_apps` | `getM365AppUserDetail` | UPN (114) |
+| `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN (126) |
+
+**Covered by an existing collector (no second collector):** `getOneDriveUsageAccountDetail`
+(`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`),
+`getOffice365GroupsActivityDetail` (`groups.mailbox_activity`; `groups.activity` reads that).
+**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows) and
+`getFormsUserActivityUserDetail` (400, not on v1.0). The old IDs `usage.sharepoint_site`,
+`usage.m365_groups` and `usage.forms` no longer exist. See `DECISIONS.md`.
+
+| ID | Source |
 |---|---|
-| `usage.teams_user` | `getTeamsUserActivityUserDetail` |
-| `usage.teams_team` | `getTeamsTeamActivityDetail` |
-| `usage.teams_device` | `getTeamsDeviceUsageUserDetail` |
-| `usage.mailbox` | `getMailboxUsageDetail` |
-| `usage.onedrive_activity` | `getOneDriveActivityUserDetail` |
-| `usage.sharepoint_activity` | `getSharePointActivityUserDetail` |
-| `usage.sharepoint_site` | `getSharePointSiteUsageDetail` (shared with `sharepoint.sites`) |
-| `usage.forms` | `getFormsUserActivityUserDetail` (⚠ verify v1.0 availability) |
-| `usage.engage_user` | `getYammerActivityUserDetail` (⚠ verify name) |
-| `usage.engage_community` | `getYammerGroupsActivityDetail` (⚠ verify name) |
-| `usage.m365_apps` | `getM365AppUserDetail` |
-| `usage.m365_groups` | `getOffice365GroupsActivityDetail` |
 | `users.profile_extras` | `GET /v1.0/users/{id}/photo` (**metadata only**, never `/photo/$value`), `GET /v1.0/users/{id}/todo/lists?$select=id&$top=100`, and per list `GET …/lists/{id}/tasks?$select=id,status&$top=100`; all through `$batch` (20 per call), 100 licensed member users per checkpointed page | `Tasks.Read.All` (To Do, app-only works: live 200, 404 = no mailbox), `ProfilePhoto.Read.All` (**optional**: live, `User.Read.All` alone gets 403 on `photo` for every user) | `entra.users` | **Built (#59), decision recorded (DECISIONS 2026-12-10).** Writes `user_profile_extras` (photo present / none / skipped, To Do list count, task count, open tasks, capped flag). Photo is **skipped with a reason**, never recorded as "no photo", when the permission is missing; a 404 or the 1x1 placeholder means no photo. Learn documents no `$count` for To Do tasks, so a list is counted from one page of up to 100 tasks and flagged `todo_tasks_capped` beyond that (a lower bound); at most 10 lists per user. **Cost:** about 3 to 4 batch items per user, so a full pass at 330,000 users is about a million items (55,000 `$batch` calls). Hence a per-user refresh every 7 days and a per-run cap of 20,000 users, both settings (Settings, Collection: `profile_extras_refresh_days`, `profile_extras_per_run`). Read API `/inventory/profile-extras` (adoption). Daily |
 
 ## Phase 7 — later

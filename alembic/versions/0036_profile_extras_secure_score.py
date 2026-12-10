@@ -5,7 +5,7 @@ collectors. Carry the object-table columns (``shared.history_models.ObjectMixin`
 the integrator can re-chain it.
 
 Revision ID: 0036
-Revises: 0029
+Revises: 0035
 Create Date: 2026-12-10
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0036"
-down_revision: str | None = "0029"
+down_revision: str | None = "0035"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

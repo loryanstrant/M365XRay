@@ -1503,3 +1503,38 @@ setup steps). Live results override the docs. **No single documented route works
   state only.
 - **Access:** profile extras is per-user inventory, so adoption (admin implies adoption); Secure Score is
   security posture, so admin only. Neither has a page yet (collect first, analyse, then design pages).
+
+## Usage-report framework and collectors (#54, #55, 10 Dec 2026)
+
+- **One table-driven framework, one collector per report.** A `ReportSpec` per report (function name,
+  period, columns and types, join key) and one shared parser; each report is registered as its own
+  `usage.*` collector so it can be run, scheduled and fail on its own. Twelve reports, all D30 (the live
+  findings were taken at D30; one call per report per run because reports are throttled to 14 requests
+  per 10 minutes).
+- **Storage:** a generic `usage_report_rows` table (latest snapshot per `report_id` + object) with the
+  typed columns in a `metrics` JSON column, rather than twelve wide tables, so adding a report is a spec
+  entry and no migration. Per-run aggregates go to `usage_report_totals` (per report date, appended)
+  rather than `run_metrics`, because the history module only lets the derive step write `run_metrics`
+  and the totals must exist even when rows can't be stored.
+- **Join key and resolution:** `User Id` / `Team Id` reports key on the object ID. UPN-only reports key on
+  the lower-cased UPN and resolve it to `object_id` through the principals lookup at ingest; the UPN is
+  kept and unresolved rows are counted (they are not a failure: guests and removed accounts appear).
+  Viva Engage communities have no ID in the report and are keyed on the lower-cased name.
+- **Concealed names:** detection reuses `admin/reportSettings` (`names_concealed` from
+  `groups.mailbox_activity`) and `shared.principals.is_concealed`; nothing is duplicated. A report with an
+  ID column still joins by ID, so its rows are stored with names dropped (as `groups.mailbox_activity`
+  does); a report keyed on a UPN or name can't be joined, so only tenant totals are kept and the run is
+  *partial* with a reason. This refines the brief's blanket "totals only" because ID-keyed rows lose
+  nothing by being kept.
+- **Already collected, not repeated:** `getOneDriveUsageAccountDetail` (`onedrive.accounts`),
+  `getSharePointSiteUsageDetail` (`sharepoint.sites`), `getOffice365GroupsActivityDetail`
+  (`groups.mailbox_activity`). `usage.sharepoint_site` and `usage.m365_groups` are removed from the
+  catalogue.
+- **Dropped:** Skype for Business (`getSkypeForBusinessActivityUserDetail`: retired product, 0 rows) and
+  Forms (`getFormsUserActivityUserDetail` returns 400, not on v1.0; beta not tried). `usage.forms` is
+  removed.
+- **Viva Engage uses the Yammer report names** (`getYammerActivityUserDetail`,
+  `getYammerGroupsActivityDetail`): the `getVivaEngage*` names return 400 on v1.0.
+- Header whitespace is collapsed before matching (the live Teams device report has `Used  Chrome OS`).
+- Added `usage.email_activity`, `usage.email_apps` and `usage.m365_active_users`, the three live reports
+  with no ID in the old catalogue.

@@ -5,7 +5,7 @@ item access, data sources and widely shared items. Each carries the object-table
 (``shared.history_models.ObjectMixin``). Self-contained so the integrator can re-chain it.
 
 Revision ID: 0035
-Revises: 0029
+Revises: 0034
 Create Date: 2026-12-10
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0035"
-down_revision: str | None = "0029"
+down_revision: str | None = "0034"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

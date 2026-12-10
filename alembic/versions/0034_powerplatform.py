@@ -7,7 +7,7 @@ optional-source switch; off by default). Object tables carry the object columns
 re-chain it.
 
 Revision ID: 0034
-Revises: 0029
+Revises: 0033
 Create Date: 2026-12-10
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0034"
-down_revision: str | None = "0029"
+down_revision: str | None = "0033"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
