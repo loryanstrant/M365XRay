@@ -20,11 +20,17 @@ name: CI
 # The tsc step earns its place: `npm run build` is only `vite build`, which
 # strips TypeScript types without checking them.
 
+# Manual only for now (2026-12-10): with many agents pushing PRs at once, running
+# the full suite on every push and every merge queued the single homelab runner
+# for hours. CI is started on purpose, once per PR when it is ready to merge
+# (mxr-tools/ci_run.sh, or Actions -> CI -> Run workflow, or
+# POST /repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches {"ref": "<branch>"}).
+# Restore the pull_request and push triggers below when the build settles.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
+  # pull_request:
+  # push:
+  #   branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
