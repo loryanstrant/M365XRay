@@ -1,0 +1,77 @@
+# Collector: `sharepoint.sites` (SharePoint sites)
+
+Every SharePoint site in the tenant, including OneDrive personal sites, with the owner, storage, file
+and page-view figures from the site usage report and the Microsoft 365 group behind the site.
+Source: `worker/collectors/sharepoint_sites.py` (collector), `worker/collectors/sharepoint_common.py`
+(pure transforms).
+
+| | |
+|---|---|
+| Endpoints | `GET /v1.0/sites/getAllSites?$select=id,name,displayName,webUrl,isPersonalSite,createdDateTime,lastModifiedDateTime,siteCollection,root,sharepointIds&$top=999`; `GET /v1.0/reports/getSharePointSiteUsageDetail(period='D30')` (302 to a CSV); `GET /v1.0/admin/reportSettings`; optional `GET /v1.0/admin/sharepoint/settings` |
+| Version | v1.0 (`$select` and `$top` on `getAllSites` are not documented but are honoured) |
+| Application permissions | **`Sites.Read.All`**, **`Reports.Read.All`**, **`ReportSettings.Read.All`**. The start gate requires all three. Optional: `SharePointTenantSettings.Read.All` (tenant sharing settings; skipped with a reason when not granted) |
+| Licence | None |
+| Depends on | `entra.groups` |
+| Default schedule | Weekly |
+| Tables | `sites` (key `id`, the composite `host,siteCollectionId,webId`), `site_usage` (key `site_id`, the site-collection GUID) |
+| Change log | `sites`: `display_name`, `web_url`, `archive_status` |
+| API | `GET /inventory/sharepoint/sites` (adoption) |
+
+Hub, per-site sharing capability and sensitivity label are not in Graph v1.0 (SharePoint admin REST
+needs certificate sign-in), so `hub_site_id`, `hub_name`, `sharing_capability` and
+`sensitivity_label_id` stay empty and are shown as "Not collected". Checked against Microsoft Learn
+and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
+
+## How it runs
+
+1. **Concealed-names setting.** `admin/reportSettings` is read. If it cannot be read the value is
+   unknown and concealment is detected per row (a 32-hex-digit owner name).
+2. **Usage report.** One call, parsed in memory and upserted into `site_usage` in chunks of 2,000.
+   Rows are keyed on `Site Id`, the site-collection GUID, never on the URL. A failure here
+   (other than a permission refusal) does not stop the site list but makes the run partial.
+3. **Group link.** `group_details` rows with a site (`site_id`, `group_id`, not soft-deleted) are
+   loaded into a map from composite site ID to group ID.
+4. **`getAllSites`**, one page at a time (999 requested), following `@odata.nextLink`. One request is
+   in flight at a time; `429`/`503` and `Retry-After` are handled by the shared client.
+5. **Tenant settings** (optional): `sharingCapability`, `sharingDomainRestrictionMode`,
+   `isResharingByExternalUsersEnabled`, `isLoopEnabled`, `isMacSyncAppEnabled` and the counts of
+   the three domain lists. These go in the run detail (`tenant_settings`) only; there is no table.
+
+## Change detection
+
+* **Full enumeration every run.** There is no delta query (`sites/delta` is not used) and no
+  watermark. Rows are upserted and only changes to non-key columns other than `collected_at` count as
+  an update, so an unchanged site is not written again.
+* **Checkpoint** after every page that has a next link: `{next_link}`. A restarted run resumes from
+  that link (the usage report is downloaded again first), and sweeps from the run the enumeration
+  began in, so rows seen before the restart survive.
+* **Deletions.** `sites` and `site_usage` are swept by the runner (rows not seen are soft-deleted),
+  but only after a run that ends `succeeded` and complete. A run with unreadable sites or a missing
+  usage report is partial and sweeps nothing.
+* **Caps.** None: no per-run limit and no page limit.
+
+## Identity resolution
+
+* **Site to group.** `sites.group_id` is set when `group_details.site_id` equals the site's composite
+  ID (the group's root site, from `groups.details`). It is `NULL` for sites that are not a group's
+  root site, and `NULL` for every site if `groups.details` has not run yet. The column is part of the
+  compare set, so a run before `groups.details` clears values an earlier run set.
+* **Site to usage.** `site_usage.site_id` equals `sites.site_collection_id` (the middle part of the
+  composite ID, lower-cased). A site with no usage row has `NULL` owner columns.
+* **Owner.** `owner_principal_name` and `owner_display_name` are copied from the usage report as text.
+  They are not resolved to an Entra object ID. When names are concealed the URL and owner columns of
+  `site_usage` are dropped and `url_concealed` is set; the join still works because it is on `Site Id`.
+
+## Skipped and partial
+
+* Skipped by the start gate when any of the three Graph permissions is missing, or at run time when
+  Graph answers 401/403 on the usage report or `getAllSites` (permission or licence refusal).
+* Partial when a `getAllSites` item has no `id` (`errors`, up to ten samples in the run detail) or the
+  usage report failed or had no `Site Id` column (`usage_error`).
+* The tenant-settings call never fails the run: `status` is `skipped` (permission not granted or
+  refused), `error` (any other Graph failure) or `collected`.
+
+Run detail: `sites`, `usage_rows`, `usage_error`, `names_concealed`, `errors`, `error_sample`,
+`tenant_settings`.
+
+Run it on its own: `python -m worker.run sharepoint.sites`.

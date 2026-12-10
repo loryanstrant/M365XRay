@@ -35,6 +35,10 @@ pages and the concern checks read the effective values through
 | `group_active_days` | 90 days | 7 to 730 | Group activity (Active below it) |
 | `group_dormant_days` | 180 days | 14 to 1,095 | Group activity (Dormant below it) |
 | `group_inactive_days` | 365 days | 30 to 1,825 | Group activity (Stale at or above it); concern `group_stale` |
+| `calendar_mailboxes_per_run` | 50,000 mailboxes | 100 to 400,000 | Calendar sharing collector: most mailboxes read per run ([page](collectors/exchange-calendar-permissions.md)) |
+| `powerbi_max_workspaces_per_run` | 30,000 workspaces | 100 to 50,000 | Power BI inventory collector: most workspaces scanned per run, in batches of 100 ([page](collectors/powerbi-inventory.md)) |
+| `profile_extras_refresh_days` | 7 days | 1 to 90 | Profile photo and To Do collector: a user is read again after this many days |
+| `profile_extras_per_run` | 20,000 users | 100 to 500,000 | Profile photo and To Do collector: most users read per run ([page](collectors/users-profile-extras.md)) |
 | `licence_at_risk_percent` | 75 % | 1 to 100 | Licence health |
 | `licence_nearly_exhausted_percent` | 90 % | 1 to 100 | Licence health |
 | `licence_at_risk_seats_left` | 5 seats | 0 to 1,000 | Licence health |
@@ -54,6 +58,14 @@ Fixed values (not editable):
 | `SUCCESSFUL_SIGN_IN_SINCE` | 1 December 2023 UTC: `lastSuccessfulSignInDateTime` exists only from this date | `shared/guest_activity.py` |
 | `CONCERNS_MAX_PER_CHECK` | 100,000 concern rows stored per check (counts stay exact) | `shared/thresholds.py` |
 | `MICROSOFT_TENANT_IDS` | `f8cdef31-a31e-4b4a-93e4-5f571e91255a`, `72f988bf-86f1-41af-91ab-2d7cd011db47` | `shared/app_risk.py` |
+| `ITEM_COUNT_CAP` | 100,000: SharePoint list item counting stops here and the row is flagged capped | `worker/collectors/sharepoint_common.py` |
+| `LARGE_LIST_ITEMS` | 100,000: a list at or above this, or capped, is a `large_list` concern | `shared/concerns.py` |
+| `LARGE_BYTES` | 104,857,600 (100 MB): media files strictly larger are listed; first size-band boundary | `shared/files_search.py` |
+| `MAX_FILES`, `MAX_ENUMERATED` | 1,000 media files; 1,000 Loop, Fluid and Whiteboard hits per kind | `sharepoint_media_files.py`, `onedrive.py` |
+| Calendar refresh | Mailbox re-read after 7 days; no-mailbox re-checked after 30 days | `worker/collectors/exchange_calendar.py` |
+| SharePoint lists refresh | A site's lists re-read after 30 days or when the site changed; a list recounted when its own modified time moved | `worker/collectors/sharepoint_sites.py` |
+| Power BI scan | Full scan every 7 days; incremental watermark older than 29 days forces a full scan; `modifiedSince` at least 31 minutes back | `worker/collectors/powerbi_inventory.py` |
+| `app_config.search_region` | Microsoft 365 geography code for Microsoft Search (media and OneDrive files collectors); empty skips them | Settings |
 | Bookings acronyms | `app_config.bookings_name_acronyms`, up to 20 entries of up to 40 characters (Settings) | `shared/bookings_naming.py` |
 
 ## Group activity
@@ -360,7 +372,7 @@ Bookings `email`), stores `NULL` for the resolved column, and the count goes in 
 `principals`: `identifiers`, `resolved`, `unresolved`, `concealed`, `empty` and up to 20 unresolved
 samples. Resolver results are cached for the run.
 
-Used by: `bookings.businesses` (calendar mailbox owner and staff). `entra.groups` and `entra.users`
+Used by: `bookings.businesses` (calendar mailbox owner and staff), the usage-report collectors (UPN-keyed reports), `powerplatform.*` (owners and creators), `powerbi.inventory` and `powerbi.widely_shared` (when `graphId` is missing). `onedrive.accounts`, the media and Loop files collectors and `exchange.calendar_permissions` match against `users` directly and do not use `principals`. `entra.groups` and `entra.users`
 write the rows. The groups activity report resolves by group ID and display name in
 `shared/group_activity_report.py` (`resolve_rows`), not through `principals`; see
 [its page](collectors/groups-mailbox-activity.md#identity-resolution-resolve_rows).
@@ -410,6 +422,8 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `licence_exhausted` | Licence exhausted | High | `licences.skus` | Licence health state is Exhausted | See Licence health | Licence SKU, Licences list |
 | `licence_nearly_exhausted` | Licence nearly exhausted | Medium | `licences.skus` | Licence health state is Nearly exhausted | `licence_nearly_exhausted_percent` 90, `licence_nearly_exhausted_seats_left` 2 | Licence SKU, Licences list |
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
+| `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
+| `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `item_count_capped` true or `item_count >= 100,000` | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
 | `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
 
 Notes on the checks whose condition needs more than a line:
@@ -445,6 +459,18 @@ current `team_permission_grants` with `is_write` and a `client_app_id`. Apps wit
 be judged. Evidence: up to 10 permission names, the count, number of teams and the publisher.
 Severity is High unless the publisher is `store`.
 
+**`calendar_shared_externally`** (`eval_calendar_shared_externally`, `shared/concerns.py`; rows from
+`_source_calendar_sharing`). `is_external` is set by the collector: `isInsideOrganization` is false, the entry
+is not the default ("My Organization") entry, and the grant's address domain is not one of the tenant's
+verified domains. Severity follows the role: `freeBusyRead` Low; `limitedRead`, `read`, `custom` and any
+unknown role Medium; `write`, `delegateWithoutPrivateEventAccess` and `delegateWithPrivateEventAccess` High.
+A role that is empty or `none` is not flagged. Evidence: the address, name, domain, role and its label, and
+the calendar owner's UPN. Grants of the default entry are never concerns.
+
+**`large_list`** (`eval_large_list`; rows from `_source_site_lists`). Only visible lists of non-personal,
+non-archived sites are collected, so hidden lists and personal sites are never flagged. Because counting
+stops at 100,000, a capped list shows as "100,000+". Evidence: item count, capped flag, site name and ID.
+
 **`bookings_named_after_organisation`** (`shared/bookings_naming.py`, `check_name`). Both the calendar
 name and the organisation name are folded (lower case, accents removed, punctuation to single
 spaces). The organisation name loses bracketed text and trailing legal words (`pty`, `ltd`, `inc`,
@@ -468,6 +494,34 @@ places) and the reasons.
 | `guest_inactive` | `days >= 365` | 365 days: flagged |
 | `device_stale` | `floor(days) >= 90` | 90 days: flagged |
 | `group_stale` | `floor(days) >= 365` | 365 days: flagged |
+
+## Values fed by the SharePoint, OneDrive, Power Platform, Power BI, usage and extras collectors
+
+Rules the code applies when it stores or serves these collectors' data. Per-collector detail is in
+[collectors/](collectors/).
+
+| Value | Rule | File |
+|---|---|---|
+| OneDrive account state | In the accounts API filter: `deleted` when `is_deleted` is true; `active` when not deleted and `active_file_count > 0`; `inactive` when not deleted and `active_file_count` is 0 or `NULL`. "Matched" means `user_id` is set | `api/routers/files.py` |
+| OneDrive owner match | UPN equals `users.user_principal_name` (case-insensitive), else the personal-site URL segment equals the UPN with `@` and `.` turned into `_`; otherwise `none` (row kept, `user_id` `NULL`). Rows with hashed owner names are not stored | `shared/onedrive_report.py` |
+| Media and Loop file owner | Only files in a personal OneDrive (`-my.sharepoint.` or `/personal/` in the URL) are attributed, by the same URL-segment rule; team-site files have no owner | `shared/files_search.py`, `search_common.py` |
+| Media size bands | Under 100 MB, 100 MB to 1 GB, 1 to 5 GB, over 5 GB (bounds 104,857,600, 1,073,741,824, 5,368,709,120 bytes); counts are the search index's approximate aggregation | `shared/files_search.py` |
+| Large video file | `size > 104,857,600` bytes; the largest 1,000 are stored | `sharepoint_media_files.py` |
+| Site to group | `sites.group_id` is the group whose `group_details.site_id` equals the site's composite ID; `NULL` otherwise | `sharepoint_sites.py` |
+| Site usage join | `site_usage.site_id` equals `sites.site_collection_id` (the middle GUID of the composite site ID) | `sharepoint_common.py` |
+| External calendar grant | See concern `calendar_shared_externally` | `exchange_calendar.py` |
+| Power BI workspace owner | First user with `groupUserAccessRight = Admin` and principal type `User` (null counts as User); object ID from `graphId`, else the principals lookup | `powerbi_common.py` |
+| Power BI access `resolved` | True when an Entra object ID was found, or the principal type is `None` (whole organisation) | `powerbi_common.py` |
+| Power BI item counts on a workspace | Counts of reports, datasets (semantic models), dataflows and dashboards in the scan; `user_count` is the number of users listed | `powerbi_common.py` |
+| Power Platform premium | `has_premium_connector` is true when any connector of the app has tier `premium`; `connector_count` is distinct connectors | `powerplatform.py` |
+| Power Platform app type | `canvas` unless `type` or `properties.appType` says model-driven | `powerplatform.py` |
+| Flow state | Text from the API lower-cased; integer codes 0 draft, 1 started, 2 suspended | `powerplatform.py` |
+| Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
+| Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
+| Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
+| To Do counts | Lists (at most 10) and tasks (first 100 per list); open tasks are those with status other than `completed`; `todo_tasks_capped` marks a lower bound | `users_profile_extras.py` |
+| Secure Score percent | `round(100 * current_score / max_score, 1)`; `NULL` when either is missing or max is 0 | `api/routers/secure_score.py` |
+| Secure Score date | The UTC date of `createdDateTime`; the control state is the newest `controlStateUpdates` entry by `updatedDateTime` | `security_secure_score.py` |
 
 ## Derive step order
 
