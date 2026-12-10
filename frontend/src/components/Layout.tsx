@@ -9,8 +9,10 @@ import {
 } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth, type User } from "../auth/AuthContext";
+import { useShowUnbuilt } from "../hooks/useShowUnbuilt";
 import {
   NAV_OPEN_KEY,
+  isUnbuilt,
   navSections,
   readOpenSections,
   sectionForPath,
@@ -28,6 +30,24 @@ function navClass({ isActive }: { isActive: boolean }, nested = false): string {
       ? "bg-brand-600 text-white"
       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white",
   ].join(" ");
+}
+
+/** A page that is not built yet: greyed out, not a link, with shape plus word. */
+function UnbuiltItem({ label, nested }: { label: string; nested: boolean }) {
+  return (
+    <div
+      aria-disabled="true"
+      title="Not built yet"
+      className={`flex cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2 text-slate-400 dark:text-slate-500 ${
+        nested ? "text-[13px]" : "text-sm"
+      }`}
+    >
+      <span className="min-w-0 truncate">{label}</span>
+      <span className="flex shrink-0 items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-[10px] uppercase tracking-wide dark:border-slate-600">
+        <span aria-hidden>{"◇"}</span> Not built yet
+      </span>
+    </div>
+  );
 }
 
 function BrandMark() {
@@ -112,10 +132,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
 
+  const [showUnbuilt] = useShowUnbuilt();
   const sections = useMemo(
-    () => navSections(user),
+    () => navSections(user, showUnbuilt),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user],
+    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user, showUnbuilt],
   );
   const activeSection = sectionForPath(sections, pathname);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);
@@ -229,9 +250,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               const only = section.items[0];
               return (
                 <div key={section.id} className="pt-2">
-                  <NavLink to={only.to} className={navClass}>
-                    {only.label}
-                  </NavLink>
+                  {isUnbuilt(only) ? (
+                    <UnbuiltItem label={only.label} nested={false} />
+                  ) : (
+                    <NavLink to={only.to} className={navClass}>
+                      {only.label}
+                    </NavLink>
+                  )}
                 </div>
               );
             }
@@ -248,15 +273,19 @@ export default function Layout({ children }: { children: ReactNode }) {
                 />
                 {/* Hidden rather than removed, so aria-controls always points at something. */}
                 <div id={panelId} hidden={!open} className="space-y-1 pb-1 pl-5 pt-1">
-                  {section.items.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className={(state) => navClass(state, true)}
-                    >
-                      {item.label}
-                    </NavLink>
-                  ))}
+                  {section.items.map((item) =>
+                    isUnbuilt(item) ? (
+                      <UnbuiltItem key={item.to} label={item.label} nested />
+                    ) : (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={(state) => navClass(state, true)}
+                      >
+                        {item.label}
+                      </NavLink>
+                    ),
+                  )}
                 </div>
               </div>
             );

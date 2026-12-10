@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Menu: pages that aren't built yet (SharePoint & OneDrive, Power Platform, Power BI, Activity, My footprint,
+  My team) are hidden. Settings has a "Show pages that aren't built yet" switch that shows them greyed out with
+  a "Not built yet" label; their routes show a "Not built yet" page.
+- Inventory pages (SharePoint sites and lists, Media files, OneDrive accounts, Loop and Whiteboard files,
+  Calendar sharing) now say why they are empty: not run yet, not set up, skipped (with the reason), failed or
+  found nothing, with a Run button for administrators.
+
 - Fix: `onedrive.accounts` stored no rows on live data because usage reports blank `Site URL`. Rows are now
   keyed on `Site Id` (migration 0033), the URL is filled from `sites`, and the owner is matched by UPN first.
 - Fix: `sharepoint.media_files` found no videos because `AND isDocument=true` returns nothing for driveItem
