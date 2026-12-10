@@ -35,7 +35,6 @@ and tell the lead.
 The route checks it, and the server must still gate the data.
 
 The worked example has been removed; copy any page in `areas/overview-people/` as a starting point.
-(and its entry in that area's `index.ts`).
 
 ## Slicers and cross-filtering
 
