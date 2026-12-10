@@ -40,6 +40,8 @@ import MediaFilesPage from "./pages/MediaFilesPage";
 import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
 import OneDriveFilesPage from "./pages/OneDriveFilesPage";
 import NotBuiltPage from "./pages/NotBuiltPage";
+import ClassicIndexPage from "./pages/classic/ClassicIndexPage";
+import ClassicRoute from "./pages/classic/ClassicRoute";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -125,6 +127,9 @@ export default function App() {
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route path="/users/:id" element={adoption(<UserPage />)} />
+        {/* Classic report pages (issue #167): driven by pages/classic/registry.ts; audience is checked in ClassicRoute. */}
+        <Route path="/classic" element={adoption(<ClassicIndexPage />)} />
+        <Route path="/classic/:slug" element={<ClassicRoute />} />
         {/* Pages in the menu plan that are not built yet (ready: false in navSections.ts). */}
         <Route path="/sharepoint" element={adoption(<NotBuiltPage title="SharePoint & OneDrive" />)} />
         <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />

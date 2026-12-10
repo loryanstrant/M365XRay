@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Classic report pages scaffold (#167): shared page, chart, slicer and drill-through components, a page registry with `/classic` and `/classic/:slug`, one "Classic reports" menu link, and an empty `/api/classic` router package for the five areas.
 - Correlation analysis (#121): `python -m scripts.join_coverage` measures how many rows of every
   cross-area join (about 130 checks) find a partner, printing counts only. `docs/plan/pages-and-charts.md` is
   the page and chart plan built from that measurement, with the joins each page relies on and their live

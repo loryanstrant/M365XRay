@@ -145,6 +145,11 @@ export const NAV: NavSection[] = [
     ],
   },
   {
+    id: "classic",
+    label: "Classic reports",
+    items: [{ label: "Classic reports", to: "/classic", audience: "adoption" }],
+  },
+  {
     id: "administration",
     label: "Administration",
     items: [
