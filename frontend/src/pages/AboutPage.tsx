@@ -76,7 +76,7 @@ export default function AboutPage() {
           Teams, SharePoint and OneDrive, devices, licences, apps and admin roles, Bookings,
           Power Platform and Power BI — and reports on it in a connected way: who owns what,
           how active it is, how it is linked, what has changed and what needs attention. It
-          replaces the Power Platform and Power BI solution <em>M365 Insights</em> and runs
+          replaces an earlier Power Platform and Power BI solution and runs
           anywhere Docker runs, or in Azure.
         </p>
       </div>

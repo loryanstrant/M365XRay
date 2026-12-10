@@ -25,7 +25,7 @@ Dated entries, newest first. Each records the decision, why, and a one-line reus
   (`usage_report_rows`); only tenant totals per report date are appended (`usage_report_totals`). Trends therefore
   show the organisation, never one individual, and storage does not grow with people times report dates.
   *Lesson: keep the head of a distribution over time and only the latest row of the long tail.*
-- **Newest group conversation (#156, migration 0049) is optional and capped.** `groups.mailbox_activity` may, with
+- **Newest group conversation (#156, migration 0046) is optional and capped.** `groups.mailbox_activity` may, with
   `Group.Read.All`, read `conversations?$orderby=lastDeliveredDateTime desc&$top=1` through `$batch` for Microsoft 365
   groups whose mailbox the report shows as active: at most 500 groups per run, each read again after 6 days. A 400,
   405 or 501 falls back to the first page and takes the newest date. The date is the exact mailbox surface date.
@@ -1765,7 +1765,7 @@ setup steps). Live results override the docs. **No single documented route works
   as that history does. Only what no metric covered is added by the new derive step `metrics.trends`
   (order 940): the OneDrive account count and SharePoint and OneDrive storage (`trends.count`,
   `trends.storage_bytes`). A source never collected writes nothing, so its line has gaps, never a zero.
-- **Retention default is 104 weeks (#140, migration 0050).** It was 26. The bounds (4 to 260) and the
+- **Retention default is 104 weeks (#140, migration 0047).** It was 26. The bounds (4 to 260) and the
   Settings card are unchanged. The migration moves rows still at 26 to 104: a 26 chosen on purpose can't be
   told from the old default, so it is raised too and can be set again in Settings. The prune is the same
   and applies to `run_metrics` and `object_changes` only; current-state tables and Run history are never

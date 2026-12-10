@@ -4,7 +4,7 @@ Tables ``pp_dlp_policies`` and ``pp_custom_connectors`` (object columns, see
 ``shared.history_models.ObjectMixin``) and ``powerbi_workspaces.workbook_count``. Self-contained so the
 integrator can re-chain it.
 
-Revision ID: 0048
+Revision ID: 0045
 Revises: 0044
 Create Date: 2026-12-11
 """
@@ -16,7 +16,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0048"
+revision: str = "0045"
 down_revision: str | None = "0044"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

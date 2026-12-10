@@ -18,21 +18,21 @@
   site quotas), Site 360, SharePoint storage, team and channel storage and a hub explorer (only with the admin-list
   source). No migration. #158 stays open: the tenant storage pool needs a certificate token.
 
-- Power BI and Power Platform pages (#52): `/power-bi` (overview, six tabs, Workspace 360) and `/power-platform` (overview, tabs, Environment 360), with new read APIs, three Power BI concerns (published to the web, workspace without admin users, duplicate semantic models grouped on the normalised full name, #162) and Excel workbooks stored as an item type (#159, migration 0048).
-- New collectors `powerplatform.custom_connectors` (#151) and `powerplatform.dlp` (#65, migration 0048): custom connector inventory and DLP policies with connector classification; both skip with a reason when the admin endpoint answers 401, 403 or 404.
-- Trends page and longer history (#140, migration 0050): a Trends page (`/trends`) with a line chart and a sortable,
+- Power BI and Power Platform pages (#52): `/power-bi` (overview, six tabs, Workspace 360) and `/power-platform` (overview, tabs, Environment 360), with new read APIs, three Power BI concerns (published to the web, workspace without admin users, duplicate semantic models grouped on the normalised full name, #162) and Excel workbooks stored as an item type (#159, migration 0045).
+- New collectors `powerplatform.custom_connectors` (#151) and `powerplatform.dlp` (#65, migration 0045): custom connector inventory and DLP policies with connector classification; both skip with a reason when the admin endpoint answers 401, 403 or 404.
+- Trends page and longer history (#140, migration 0047): a Trends page (`/trends`) with a line chart and a sortable,
   filterable table of growth over time per object type (members, guests, groups, teams, devices, licence seats,
   SharePoint sites and storage, OneDrive accounts and storage, Power Platform apps and flows, Power BI items, Teams apps,
   Planner plans, app registrations, Bookings) over 3 months, 6 months, 1 year, 2 years or all history, from new
   `/metrics/trends` endpoints. A new derive step records OneDrive accounts and storage and SharePoint storage. History
   retention now defaults to 104 weeks (was 26), editable 4 to 260 in Settings. The classic Growth trends page draws the
   same inventories instead of "not available".
-- Optional Forms usage collector `usage.forms` (#142, migration 0050): the beta Forms user activity report (forms created and
+- Optional Forms usage collector `usage.forms` (#142, migration 0047): the beta Forms user activity report (forms created and
   answered per person), off by default with a Settings switch, skipped with a reason when Graph answers 400, 403 or 404.
 - Loop workspaces (#64): decided not to build; app-only Graph can't list Microsoft's Loop containers. Recorded in
   `DECISIONS.md` and `docs/plan/open-questions.md`.
 - Groups, Bookings, Devices, Guests and Planner additions (#153, #154, #155, #160, #161, #163): Bookings charts (most used calendars, calendars by activity); Groups filters for hidden from address lists, hidden from Outlook, has a description, has shared channels and contains guests; devices per person, median days since guest sign-in, plans per group and a tasks-per-plan histogram; a link from each device to the Entra admin centre; the About the data page (Help) recording what is not collected and why; the distinct-person rule for "Users in external shared channels" as pure functions.
-- Group mailbox: optional newest delivered conversation per group (#156, migration 0049): `groups.mailbox_activity` can read each active Microsoft 365 group's newest `lastDeliveredDateTime` (`Group.Read.All`, capped at 500 groups per run) and uses it as the exact date of the group mailbox surface.
+- Group mailbox: optional newest delivered conversation per group (#156, migration 0046): `groups.mailbox_activity` can read each active Microsoft 365 group's newest `lastDeliveredDateTime` (`Group.Read.All`, capped at 500 groups per run) and uses it as the exact date of the group mailbox surface.
 
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule

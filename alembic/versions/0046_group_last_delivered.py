@@ -3,8 +3,8 @@
 Two nullable columns for the optional per-group conversations call of ``groups.mailbox_activity``.
 Self-contained so the integrator can re-chain it.
 
-Revision ID: 0049
-Revises: 0044
+Revision ID: 0046
+Revises: 0045
 Create Date: 2026-12-11
 """
 from __future__ import annotations
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0049"
-down_revision: str | None = "0044"
+revision: str = "0046"
+down_revision: str | None = "0045"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -226,6 +226,8 @@ async def team_storage(session: AsyncSession = Depends(get_session)) -> dict[str
         by_key[s.id] = (s, u)
         if s.site_collection_id:
             by_key.setdefault(s.site_collection_id, (s, u))
+        if s.web_url:  # Graph rarely returns a channel folder's site ID app-only; the site URL is reliable
+            by_key.setdefault("url:" + s.web_url.rstrip("/").lower(), (s, u))
         if s.group_id:
             team_site.setdefault(s.group_id, (s, u))
     teams = {t.id: t for t in (await session.scalars(select(Team).where(Team.deleted_at.is_(None)))).all()}
@@ -252,7 +254,7 @@ async def team_storage(session: AsyncSession = Depends(get_session)) -> dict[str
         elif c.membership_type == "standard":
             items.append({**base, "location": "Team site", **figures(None)})
         else:
-            pair = by_key.get(c.files_site_id or "")
+            pair = by_key.get(c.files_site_id or "") or by_key.get("url:" + (c.files_site_url or "").rstrip("/").lower())
             items.append({**base, "location": "Own channel site" if pair else "Channel site not collected",
                           **figures(pair)})
     items.sort(key=lambda i: (i["team"].lower(), (i["channel"] or "").lower(), i["team_id"]))

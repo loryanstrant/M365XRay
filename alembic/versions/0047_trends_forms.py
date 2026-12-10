@@ -6,8 +6,8 @@
 * ``app_config.forms_usage_enabled`` (off by default): the beta Forms usage report is only requested
   when an administrator turns it on.
 
-Revision ID: 0050
-Revises: 0044
+Revision ID: 0047
+Revises: 0046
 Create Date: 2026-12-11
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0050"
-down_revision: str | None = "0044"
+revision: str = "0047"
+down_revision: str | None = "0046"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

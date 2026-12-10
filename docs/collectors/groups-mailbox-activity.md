@@ -14,7 +14,7 @@ report for the last 180 days. It is one input to the group activity state (see
 | Licence | None |
 | Depends on | `entra.groups` |
 | Default schedule | Weekly |
-| Tables | `group_report_activity` (key `group_id`; `last_delivered_at` and `last_delivered_checked_at` from migration 0049) |
+| Tables | `group_report_activity` (key `group_id`; `last_delivered_at` and `last_delivered_checked_at` from migration 0046) |
 | Change log | None (`group_report_activity` declares no object type) |
 
 Checked against Microsoft Learn on 9 December 2026, and the report columns against a live tenant
