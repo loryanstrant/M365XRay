@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import { useAuth } from "./auth/AuthContext";
 import SetupGate from "./components/SetupGate";
 import AboutPage from "./pages/AboutPage";
+import AboutDataPage from "./pages/AboutDataPage";
 import AdminOverviewPage from "./pages/AdminOverviewPage";
 import LicencesPage from "./pages/LicencesPage";
 import DevicesPage from "./pages/DevicesPage";
@@ -15,6 +16,7 @@ import CrossTenantPage from "./pages/CrossTenantPage";
 import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
 import GroupActivityPage from "./pages/GroupActivityPage";
+import ActivityPage from "./pages/ActivityPage";
 import PlannerPage from "./pages/PlannerPage";
 import SharePointSitesPage from "./pages/SharePointSitesPage";
 import SharePointListsPage from "./pages/SharePointListsPage";
@@ -29,9 +31,12 @@ import TeamsAppsPage from "./pages/TeamsAppsPage";
 import CalendarSharingPage from "./pages/CalendarSharingPage";
 import UsersByManagerPage from "./pages/UsersByManagerPage";
 import UserPage from "./pages/UserPage";
+import MyFootprintPage from "./pages/MyFootprintPage";
+import MyTeamPage from "./pages/MyTeamPage";
 import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
+import TrendsPage from "./pages/TrendsPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import SetupGuidePage from "./pages/SetupGuidePage";
@@ -40,6 +45,15 @@ import MediaFilesPage from "./pages/MediaFilesPage";
 import OneDriveAccountsPage from "./pages/OneDriveAccountsPage";
 import OneDriveFilesPage from "./pages/OneDriveFilesPage";
 import NotBuiltPage from "./pages/NotBuiltPage";
+import SharePointOverviewPage from "./pages/sharepoint/SharePointOverviewPage";
+import SharePointStoragePage from "./pages/sharepoint/SharePointStoragePage";
+import SharePointHubsPage from "./pages/sharepoint/SharePointHubsPage";
+import SharePointSite360Page from "./pages/sharepoint/SharePointSite360Page";
+import TeamsStoragePage from "./pages/sharepoint/TeamsStoragePage";
+import PowerBiPage from "./pages/PowerBiPage";
+import PowerBiWorkspacePage from "./pages/PowerBiWorkspacePage";
+import PowerPlatformPage from "./pages/PowerPlatformPage";
+import PowerPlatformEnvironmentPage from "./pages/PowerPlatformEnvironmentPage";
 import ClassicIndexPage from "./pages/classic/ClassicIndexPage";
 import ClassicRoute from "./pages/classic/ClassicRoute";
 
@@ -76,11 +90,13 @@ export default function App() {
       <Routes>
         <Route path="/" element={user.is_adoption ? <OverviewPage /> : <WelcomePage />} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />
+        <Route path="/trends" element={adoption(<TrendsPage />)} />
         <Route path="/licences" element={adoption(<LicencesPage />)} />
         <Route path="/help" element={admin(<SetupGuidePage />)} />
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
         <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
         <Route path="/about" element={<AboutPage />} />
+        <Route path="/about/data" element={<AboutDataPage />} />
         <Route path="/concerns" element={admin(<ConcernsPage />)} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
@@ -126,22 +142,34 @@ export default function App() {
         <Route path="/admin-roles" element={admin(<AdminRolesPage />)} />
         {/* Users inventory (issue #15): adoption and admin (docs/plan/insights.md, Page access). */}
         <Route path="/users" element={adoption(<UsersPage />)} />
-        <Route path="/users/:id" element={adoption(<UserPage />)} />
+        <Route
+          path="/users/:id"
+          element={only(
+            user.is_adoption || user.is_manager || !!(user as { has_person_view?: boolean }).has_person_view,
+            <UserPage />,
+          )}
+        />
         {/* Classic report pages (issue #167): driven by pages/classic/registry.ts; audience is checked in ClassicRoute. */}
         <Route path="/classic" element={adoption(<ClassicIndexPage />)} />
         <Route path="/classic/:slug" element={<ClassicRoute />} />
         {/* Pages in the menu plan that are not built yet (ready: false in navSections.ts). */}
-        <Route path="/sharepoint" element={adoption(<NotBuiltPage title="SharePoint & OneDrive" />)} />
-        <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />
-        <Route path="/power-bi" element={adoption(<NotBuiltPage title="Power BI" />)} />
-        <Route path="/activity" element={adoption(<NotBuiltPage title="Activity" />)} />
+        <Route path="/sharepoint" element={adoption(<SharePointOverviewPage />)} />
+        <Route path="/sharepoint-sites/:id" element={adoption(<SharePointSite360Page />)} />
+        <Route path="/sharepoint-storage" element={adoption(<SharePointStoragePage />)} />
+        <Route path="/sharepoint-hubs" element={adoption(<SharePointHubsPage />)} />
+        <Route path="/teams-storage" element={adoption(<TeamsStoragePage />)} />
+        <Route path="/activity" element={adoption(<ActivityPage />)} />
+        <Route path="/power-platform" element={adoption(<PowerPlatformPage />)} />
+        <Route path="/power-platform/environments/:id" element={adoption(<PowerPlatformEnvironmentPage />)} />
+        <Route path="/power-bi" element={adoption(<PowerBiPage />)} />
+        <Route path="/power-bi/workspaces/:id" element={adoption(<PowerBiWorkspacePage />)} />
         <Route
           path="/me"
-          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <NotBuiltPage title="My footprint" />)}
+          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <MyFootprintPage />)}
         />
         <Route
           path="/my-team"
-          element={only(user.is_manager || user.is_adoption, <NotBuiltPage title="My team" />)}
+          element={only(user.is_manager || user.is_adoption, <MyTeamPage />)}
         />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

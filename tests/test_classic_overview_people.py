@@ -117,7 +117,7 @@ async def test_empty_database_reports_nothing_collected(client):
         s.add(AppConfig(id=1, adoption_group_id=ADOPTION_GROUP))
         await s.commit()
     tenant = (await client.get(BASE + "/tenant", headers=_as("adoption-oid"))).json()
-    assert tenant["users"] == {"members": 0, "guests": 0, "collected": False}
+    assert tenant["users"] == {"members": 0, "guests": 0, "collected": False, "licensed_enabled": 0}
     assert tenant["groups"]["collected"] is False and tenant["devices"]["by_state"] is None
     measures = (await client.get(BASE + "/people/measures", headers=_as("adoption-oid"))).json()
     assert all(not m["available"] and m["top"] == [] and m["reason"] for m in measures["measures"])
@@ -126,7 +126,8 @@ async def test_empty_database_reports_nothing_collected(client):
 async def test_tenant_counts_and_device_states_are_admin_only(client):
     await _world()
     admin = (await client.get(BASE + "/tenant", headers=ADMIN)).json()
-    assert admin["users"] == {"members": 3, "guests": 1, "collected": True}
+    # Nobody in the test world is enabled and licensed, so the headcount figure is 0.
+    assert admin["users"] == {"members": 3, "guests": 1, "collected": True, "licensed_enabled": 0}
     assert admin["groups"]["total"] == 3 and admin["groups"]["teams"] == 1 and admin["groups"]["m365"] == 2
     assert admin["devices"]["total"] == 2
     assert {s["name"]: s["value"] for s in admin["devices"]["by_state"]}["active"] == 1
@@ -189,21 +190,31 @@ async def test_measures_rank_people_and_withhold_devices_from_adoption(client):
 
 async def test_gaps_count_members_and_follow_the_slicers(client):
     await _world()
-    body = (await client.get(BASE + "/people/gaps", headers=_as("adoption-oid"))).json()
+    # The default population is the licensed, enabled members: nobody in this world.
+    default = (await client.get(BASE + "/people/gaps", headers=_as("adoption-oid"))).json()
+    assert default["members"] == 0 and default["population"] == "licensed_enabled"
+    assert default["threshold"] == 30
+    body = (await client.get(BASE + "/people/gaps?population=members", headers=_as("adoption-oid"))).json()
     assert body["members"] == 3
     gaps = {g["key"]: g for g in body["gaps"]}
-    assert gaps["no_power_apps"]["count"] == 2 and gaps["no_power_apps"]["base"] == 3
+    # Every denominator is the population; people absent from a collected report count as zero.
+    assert all(g["base"] == 3 for g in gaps.values())
+    assert gaps["no_power_apps"]["count"] == 2
     assert gaps["no_flows"]["count"] == 2
-    assert gaps["no_photo"]["count"] == 1 and gaps["no_photo"]["base"] == 2
-    assert gaps["no_todo_tasks"]["count"] == 1
-    assert gaps["engage_not_posted"]["count"] == 1 and gaps["engage_not_posted"]["base"] == 2
-    assert gaps["engage_read_low"]["count"] == 1 and gaps["engage_not_liked"]["count"] == 1
+    assert gaps["no_photo"]["count"] == 1 and gaps["no_photo"]["unknown"] == 1
+    assert gaps["no_todo_tasks"]["count"] == 1 and gaps["no_todo_tasks"]["unknown"] == 1
+    assert gaps["engage_not_posted"]["count"] == 2
+    assert gaps["engage_read_low"]["count"] == 2 and gaps["engage_not_liked"]["count"] == 2
     assert gaps["no_loops"]["available"] is False and gaps["no_loops"]["count"] is None
     assert gaps["sharepoint_synced_low"]["available"] is False
-    sliced = (await client.get(BASE + "/people/gaps?country=AU&company=Contoso",
+    sliced = (await client.get(BASE + "/people/gaps?population=members&country=AU&company=Contoso",
                                headers=_as("adoption-oid"))).json()
     assert sliced["members"] == 2
     assert {g["key"]: g for g in sliced["gaps"]}["no_power_apps"]["count"] == 1
+    # Changing N changes the "fewer than N" cards.
+    low = (await client.get(BASE + "/people/gaps?population=members&n=5", headers=_as("adoption-oid"))).json()
+    assert low["threshold"] == 5
+    assert {g["key"]: g for g in low["gaps"]}["engage_read_low"]["count"] == 1
 
 
 async def test_managers_and_their_direct_reports(client):
@@ -263,3 +274,24 @@ async def test_who_owns(client):
         ("Field bot", ["Adele Vance"], "Sideloaded"), ("Intranet links", ["Adele Vance"], "Your organisation")]
     assert (await client.get(BASE + "/owners/bookings", headers=_as("adoption-oid"))).json()["collected"] is False
     assert (await client.get(BASE + "/owners/nope", headers=_as("adoption-oid"))).status_code == 422
+
+
+async def test_growth_series_cover_the_inventories_and_are_empty_when_never_collected(client):
+    from shared.models import CollectionRun, RunMetric
+
+    await _world()
+    async with SessionLocal() as s:
+        runs = [CollectionRun(job_name="manual", status="succeeded", started_at=NOW - timedelta(days=d))
+                for d in (14, 7, 0)]
+        s.add_all(runs)
+        await s.commit()
+        s.add_all([RunMetric(run_id=r.id, metric="objects.current", dimension="pp_app", value=i + 2)
+                   for i, r in enumerate(runs)])
+        await s.commit()
+    body = (await client.get(BASE + "/growth", headers=_as("adoption-oid"))).json()
+    by_key = {x["key"]: x for x in body["series"]}
+    assert [v["value"] for v in by_key["pp_apps"]["points"]] == [2, 3, 4]
+    assert by_key["sites"]["points"] == [] and by_key["sites_storage"]["unit"] == "bytes"
+    assert len(by_key) == 9
+    assert (await client.get(BASE + "/growth?weeks=1", headers=_as("adoption-oid"))).status_code == 422
+    assert (await client.get(BASE + "/growth")).status_code in (401, 403)

@@ -24,6 +24,7 @@ from shared.app_risk import credential_status, soonest_expiry
 from shared.bookings_naming import check_name
 from shared.dates import SENTINEL_BEFORE_YEAR
 from shared.guest_activity import activity_basis
+from shared.powerbi_names import duplicate_models
 from shared.licence_health import AT_RISK, EXHAUSTED, INACTIVE, NEARLY_EXHAUSTED, sku_health
 from shared.role_activity import admin_activity, is_inactive
 from shared.threshold_settings import Thresholds
@@ -44,6 +45,7 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("bookings", "Bookings"),
     ("sharepoint", "SharePoint"),
     ("exchange", "Exchange"),
+    ("power_bi", "Power BI"),
     ("collection", "Collection"),
 )
 #: A list with this many items or more is large (item counts stop at 100,000: "100,000+").
@@ -539,6 +541,43 @@ def eval_calendar_shared_externally(row, t, now, ctx):
 
 
 # ---------------------------------------------------------------------------
+# Power BI (issues #52, #162)
+# ---------------------------------------------------------------------------
+def eval_powerbi_published_to_web(row, t, now, ctx):
+    if row.get("share_kind") != "published_to_web":
+        return None
+    return Finding(row["artifact_id"], row.get("display_name"),
+                   {"artifact_type": row.get("artifact_type"), "shared_by": row.get("sharer_display_name"),
+                    "shared_by_email": row.get("sharer_email")}, link="/power-bi?tab=widely-shared")
+
+
+def eval_powerbi_workspace_without_admin(row, t, now, ctx):
+    kind = (row.get("workspace_type") or "").lower()
+    if kind.startswith("personal") or (row.get("state") or "").lower() in ("deleted", "removing"):
+        return None
+    if row.get("admin_users"):
+        return None
+    return Finding(row["id"], row.get("name"),
+                   {"workspace_type": row.get("workspace_type"), "users": row.get("user_count")},
+                   link=f"/power-bi/workspaces/{row['id']}")
+
+
+def semantic_model_rows(models: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Only the semantic models that share a normalised full name with another (issue #162)."""
+    return duplicate_models(models)
+
+
+def eval_powerbi_duplicate_model(row, t, now, ctx):
+    if (row.get("group_size") or 0) < 2:
+        return None
+    return Finding(row["id"], row.get("name"),
+                   {"normalised_name": row.get("normalised_name"), "copies": row["group_size"],
+                    "workspace": row.get("workspace_name"), "workspace_id": row.get("workspace_id"),
+                    "owner": row.get("owner"), "created": iso(row.get("created_date_time"))},
+                   link="/power-bi?tab=duplicates")
+
+
+# ---------------------------------------------------------------------------
 # X-Ray itself (issue #132): its own app credential and its own runs
 # ---------------------------------------------------------------------------
 def own_credential_state(latest: Any, *, now: datetime, warn_days: int) -> str:
@@ -738,6 +777,28 @@ CHECKS: tuple[Check, ...] = (
           "Check the list's views filter on indexed columns, and archive or split old items "
           "before it hits SharePoint's list view threshold and sync limits.",
           eval_large_list, phase=4),
+    Check("powerbi_published_to_web", "Power BI item published to the web", "power_bi", HIGH,
+          "powerbi_item", "Power BI items", "powerbi_widely_shared", ("powerbi.widely_shared",),
+          "/power-bi", "Power BI",
+          lambda t: "A Power BI report is published to the web: anyone with the link can open it without "
+                    "signing in.",
+          "Check the report holds nothing sensitive, then remove the publish-to-web link in the "
+          "Power BI admin portal.",
+          eval_powerbi_published_to_web, phase=5),
+    Check("powerbi_workspace_without_admin", "Power BI workspace without admin users", "power_bi", MEDIUM,
+          "powerbi_workspace", "Power BI workspaces", "powerbi_workspaces", ("powerbi.inventory",),
+          "/power-bi", "Power BI",
+          lambda t: "A shared (not personal) Power BI workspace has no user with the Admin role, so nobody "
+                    "is accountable for it.",
+          "Give the workspace at least one named administrator.",
+          eval_powerbi_workspace_without_admin, phase=5),
+    Check("powerbi_duplicate_models", "Duplicate semantic models", "power_bi", LOW,
+          "powerbi_item", "semantic models", "powerbi_models", ("powerbi.inventory",),
+          "/power-bi", "Power BI",
+          lambda t: "Two or more semantic models have the same name after trimming, ignoring case and "
+                    "removing copy suffixes such as \" (1)\" and \" - Copy\". One finding per model.",
+          "Keep one certified model, point the reports at it and delete the copies.",
+          eval_powerbi_duplicate_model, phase=5),
     Check("own_app_credential", "X-Ray's own app credential ending", "apps", HIGH, "application",
           "app registrations", "own_app", (APPS,), "/admin-overview", "Admin overview",
           lambda t: f"The newest secret or certificate of the app registration X-Ray collects with "

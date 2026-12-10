@@ -436,6 +436,10 @@ async def _run_one(
             state = CollectorState(collector_id=spec.id, enabled=True)
             session.add(state)
         if state is not None and ctx is not None:
+            if result.status == "skipped":
+                # A skipped run collected nothing worth resuming; a kept checkpoint would make the
+                # next run start past it and report success without reading anything.
+                state.checkpoint = None
             if result.status in _OK:
                 if not (result.status == "partial" and result.keep_checkpoint):
                     state.checkpoint = None

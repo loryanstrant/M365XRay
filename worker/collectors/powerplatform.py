@@ -30,7 +30,9 @@ from typing import Any
 
 from sqlalchemy import func, select
 
-from shared.powerplatform_models import PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector
+from shared.powerplatform_models import (
+    PpApp, PpConnection, PpCustomConnector, PpDlpPolicy, PpEnvironment, PpFlow, PpResourceConnector,
+)
 from shared.principals import Resolver, normalise_object_id
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.groups_planner import parse_time
@@ -41,6 +43,8 @@ from worker import powerplatform_client as _ppc
 from worker.powerplatform_client import (  # noqa: F401  (re-exported for tests)
     apps_url,
     connections_url,
+    custom_connectors_url,
+    dlp_policies_url,
     environments_url,
     flows_url,
     items_of,
@@ -630,3 +634,174 @@ async def collect_connections(ctx: CollectorContext) -> CollectorResult:
         label="connections", who=CREATOR_KEYS,
         compare=["display_name", "status", "created_by_object_id", "connector_id"],
     )
+
+
+# ---------------------------------------------------------------------------
+# Custom connectors (issue #151)
+# ---------------------------------------------------------------------------
+def transform_custom_connector(environment_id: str, item: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One ``apis`` entry → a ``pp_custom_connectors`` row; ``None`` for a Microsoft (non-custom) API.
+
+    Only name, publisher, description, creator and dates are read: never the connection parameters,
+    the OpenAPI definition or any host or credential detail. The creator is read from
+    ``properties.createdBy`` or ``properties.creator`` (an object, or a bare ID).
+    """
+    api_id = _text(item.get("name")) or _tail(item.get("id"))
+    if not api_id:
+        return None
+    props = item.get("properties") if isinstance(item.get("properties"), Mapping) else {}
+    custom = props.get("isCustomApi")
+    if custom is False or (isinstance(custom, str) and custom.lower() == "false"):
+        return None
+    creator = _first(props.get("createdBy"), props.get("creator"), item.get("createdBy"))
+    creator_map = creator if isinstance(creator, Mapping) else {}
+    return {
+        "id": api_id,
+        "environment_id": environment_id,
+        "display_name": _text(props.get("displayName")),
+        "publisher": _text(props.get("publisher")),
+        "description": _text(props.get("description")),
+        "created_by_id": _principal_id(creator),
+        "created_by_upn": _text(creator_map.get("userPrincipalName")) or _text(creator_map.get("email")),
+        "created_by_name": _text(creator_map.get("displayName")),
+        "created_by_object_id": None,
+        "created_date_time": parse_time(props.get("createdTime")),
+        "last_modified_date_time": parse_time(_first(props.get("changedTime"), props.get("lastModifiedTime"))),
+        "raw_json": {"id": api_id},
+    }
+
+
+@collector(
+    id="powerplatform.custom_connectors",
+    title="Power Platform custom connectors",
+    source="powerplatform",
+    depends_on=["powerplatform.environments", "entra.users"],
+    default_schedule="weekly",
+    phase=5,
+    description="Custom connectors in every environment: name, publisher, creator and dates (no definitions or secrets).",
+)
+async def collect_custom_connectors(ctx: CollectorContext) -> CollectorResult:
+    result = await _collect_per_environment(
+        ctx, model=PpCustomConnector, url_for=custom_connectors_url, transform=transform_custom_connector,
+        label="custom_connectors", who=CREATOR_KEYS,
+        compare=["display_name", "publisher", "created_by_object_id", "last_modified_date_time"],
+    )
+    detail = result.detail
+    if not detail.get("environments_read") and detail.get("environments_gone"):
+        ctx.skip("The custom connector list returned 404 (not found) in every environment, so this admin "
+                 "endpoint may not be available to the app. Nothing was collected; check the endpoint in "
+                 "docs/collectors/powerplatform-custom-connectors.md.", setup_anchor=ANCHOR_POWER_PLATFORM)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# DLP policies (issue #65)
+# ---------------------------------------------------------------------------
+_CLASSIFICATIONS = {
+    "confidential": "business", "business": "business", "hbi": "business",
+    "general": "non_business", "nonbusiness": "non_business", "lbi": "non_business",
+    "blocked": "blocked",
+}
+
+
+def _classification(value: Any) -> str | None:
+    key = (_text(value) or "").replace("_", "").replace("-", "").replace(" ", "").lower()
+    return _CLASSIFICATIONS.get(key)
+
+
+def _connector_entries(apis: Any) -> list[dict[str, Any]]:
+    out = []
+    for a in apis or []:
+        if not isinstance(a, Mapping):
+            continue
+        cid = _tail(_first(a.get("id"), a.get("name")))
+        if cid:
+            out.append({"id": cid, "name": _text(a.get("name")) if _text(a.get("name")) != cid else None,
+                        "type": _text(a.get("type"))})
+    return sorted(out, key=lambda c: c["id"].lower())
+
+
+def transform_dlp_policy(item: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One DLP policy → a ``pp_dlp_policies`` row, from the v2 shape (``connectorGroups``) or the
+    older one (``definition.apiGroups.hbi|lbi``). Connectors go in business, non-business or blocked."""
+    pid = _text(item.get("name")) or _tail(item.get("id"))
+    if not pid:
+        return None
+    props = item.get("properties") if isinstance(item.get("properties"), Mapping) else {}
+    groups: dict[str, list[dict[str, Any]]] = {"business": [], "non_business": [], "blocked": []}
+    for g in props.get("connectorGroups") or []:
+        kind = _classification(g.get("classification")) if isinstance(g, Mapping) else None
+        if kind:
+            groups[kind] += _connector_entries(g.get("connectors"))
+    definition = props.get("definition") if isinstance(props.get("definition"), Mapping) else {}
+    api_groups = definition.get("apiGroups") if isinstance(definition.get("apiGroups"), Mapping) else {}
+    for key, g in api_groups.items():
+        kind = _classification(key)
+        if kind and isinstance(g, Mapping):
+            groups[kind] += _connector_entries(g.get("apis"))
+    envs_raw = props.get("environments") or definition.get("environments") or []
+    envs = [{"id": _tail(_first(e.get("name"), e.get("id"))), "name": _text(e.get("displayName"))}
+            for e in envs_raw if isinstance(e, Mapping) and _first(e.get("name"), e.get("id"))]
+    env_type = _text(props.get("environmentType"))
+    scope = "environment" if (env_type or "").lower() == "onlyenvironments" else "tenant"
+    default = _classification(_first(props.get("defaultConnectorsClassification"),
+                                     definition.get("defaultApiGroup")))
+    created_by = props.get("createdBy") if isinstance(props.get("createdBy"), Mapping) else {}
+    changed_by = props.get("lastModifiedBy") if isinstance(props.get("lastModifiedBy"), Mapping) else {}
+    return {
+        "id": normalise_object_id(pid) or pid,
+        "display_name": _text(props.get("displayName")),
+        "scope": scope,
+        "environment_type": env_type,
+        "environments": envs,
+        "environment_count": len(envs),
+        "created_by": _text(created_by.get("displayName")) or _text(created_by.get("userPrincipalName")),
+        "created_date_time": parse_time(props.get("createdTime")),
+        "last_modified_by": _text(changed_by.get("displayName")) or _text(changed_by.get("userPrincipalName")),
+        "last_modified_date_time": parse_time(_first(props.get("lastModifiedTime"), props.get("changedTime"))),
+        "default_classification": default,
+        "connector_groups": groups,
+        "business_count": len(groups["business"]),
+        "non_business_count": len(groups["non_business"]),
+        "blocked_count": len(groups["blocked"]),
+        "raw_json": {"id": pid},
+    }
+
+
+@collector(
+    id="powerplatform.dlp",
+    title="Power Platform DLP policies",
+    source="powerplatform",
+    default_schedule="weekly",
+    phase=7,
+    description="Data loss prevention policies and how each classifies connectors (business, non-business, blocked).",
+)
+async def collect_dlp(ctx: CollectorContext) -> CollectorResult:
+    ctx.track(PpDlpPolicy)
+    try:
+        try:
+            items, truncated = await list_pages(ctx.graph, dlp_policies_url(True))
+        except GraphError as exc:
+            if exc.status != 404 or isinstance(exc, GraphPermissionError):
+                raise
+            items, truncated = await list_pages(ctx.graph, dlp_policies_url(False))
+    except GraphPermissionError as exc:
+        ctx.skip(_refused(exc), setup_anchor=ANCHOR_POWER_PLATFORM)
+    except GraphError as exc:
+        if exc.status == 404:
+            ctx.skip("The DLP policy list returned 404 (not found), so this admin endpoint may not be "
+                     "available to the app. Nothing was collected.", setup_anchor=ANCHOR_POWER_PLATFORM)
+        raise
+    ctx.add_items(len(items))
+    rows = [r for r in (transform_dlp_policy(i) for i in items) if r]
+    if rows:
+        await ctx.upsert(PpDlpPolicy, rows, key=["id"],
+                         compare=["display_name", "business_count", "non_business_count", "blocked_count"])
+    if truncated:
+        ctx.result.status = "partial"
+        ctx.result.complete = False
+        ctx.result.error = "The DLP policy list was cut off at the page cap. Nothing was marked as deleted."
+    ctx.result.detail.update({"policies": len(rows),
+                              "tenant_policies": sum(1 for r in rows if r["scope"] == "tenant"),
+                              "environment_policies": sum(1 for r in rows if r["scope"] == "environment")})
+    return ctx.result

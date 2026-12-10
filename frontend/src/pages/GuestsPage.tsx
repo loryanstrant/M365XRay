@@ -78,6 +78,9 @@ interface GuestSummary extends GuestStatus {
     sponsors_not_read: number;
     domains: number;
   };
+  /** Median whole days since the last successful sign-in, among guests who have one; null when none. */
+  median_days_since_sign_in: number | null;
+  guests_with_sign_in: number;
   activity: { state: GuestActivity; count: number }[];
   by_domain: { domain: string | null; count: number; other?: number }[];
   domains: { domain: string | null; count: number }[];
@@ -359,7 +362,17 @@ export default function GuestsPage() {
             </EmptyState>
           )}
 
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+            <KpiCard
+              label="Median days since sign-in"
+              value={
+                summary.median_days_since_sign_in === null
+                  ? "—"
+                  : summary.median_days_since_sign_in.toLocaleString()
+              }
+              hint={`${summary.guests_with_sign_in.toLocaleString()} guests have signed in`}
+              info="The middle value of the days since each guest's last successful sign-in. Guests who have never signed in aren't counted. Shows a dash when sign-in activity isn't available."
+            />
             <KpiCard
               label="Guests"
               value={total.toLocaleString()}

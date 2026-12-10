@@ -4,6 +4,8 @@ import { api, ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
+import BarList from "../components/BarList";
+import ChartCard from "../components/ChartCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
@@ -114,6 +116,15 @@ function activity(row: BookingBusinessRow): { mark: string; word: string; tone: 
   if (d <= 30) return { mark: "●", word: "Active", tone: TONE.good };
   if (d <= 90) return { mark: "◐", word: "Quiet", tone: TONE.warn };
   return { mark: "○", word: "Dormant", tone: TONE.bad };
+}
+
+/** The page's activity bands, in the order the chart lists them. */
+const BAND_ORDER = ["Active", "Quiet", "Dormant", "None in the window", "Not read"] as const;
+
+/** Chart band label: the "None in N days" word is shown as one band whatever the window. */
+function bandOf(row: BookingBusinessRow): (typeof BAND_ORDER)[number] {
+  const word = activity(row).word;
+  return word.startsWith("None in") ? "None in the window" : (word as (typeof BAND_ORDER)[number]);
 }
 
 const STAFF_COLUMNS: Column<StaffMember>[] = [
@@ -320,6 +331,24 @@ export default function BookingsPage() {
     [],
   );
 
+  const topCalendars = useMemo(
+    () =>
+      [...(data?.businesses ?? [])]
+        .filter((b) => (b.appointments_past_90_days ?? 0) > 0)
+        .sort(
+          (a, b) =>
+            (b.appointments_past_90_days ?? 0) - (a.appointments_past_90_days ?? 0) ||
+            (a.display_name ?? a.id).localeCompare(b.display_name ?? b.id),
+        )
+        .slice(0, 5),
+    [data],
+  );
+  const bandCounts = useMemo(() => {
+    const counts: Record<string, number> = Object.fromEntries(BAND_ORDER.map((b) => [b, 0]));
+    for (const b of data?.businesses ?? []) counts[bandOf(b)] += 1;
+    return counts;
+  }, [data]);
+
   const s = data?.summary;
   const naming = data?.naming;
   const chosen = data?.businesses.find((b) => b.id === selected) ?? null;
@@ -398,6 +427,34 @@ export default function BookingsPage() {
               hint="Naming check"
               info="Calendars whose name contains the organisation's name or one of the acronyms set in Settings."
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ChartCard
+              title="Most used calendars"
+              subtitle="Top 5 by appointments in the last 90 days"
+              info="Calendars ranked by appointments in the last 90 days. Calendars with none in that time aren't listed."
+            >
+              <BarList
+                empty="No appointments in the last 90 days."
+                onPick={(k) => setSelected((cur) => (cur === k ? null : k))}
+                active={selected ?? undefined}
+                rows={topCalendars.map((b) => ({
+                  key: b.id,
+                  label: b.display_name ?? b.id,
+                  value: b.appointments_past_90_days ?? 0,
+                }))}
+              />
+            </ChartCard>
+            <ChartCard
+              title="Calendars by activity"
+              info="Active: last appointment within 30 days. Quiet: within 90 days. Dormant: longer ago. None in the window: no appointment in the days the collector reads. Not read: the appointments couldn't be read."
+            >
+              <BarList
+                total={data.businesses.length}
+                rows={BAND_ORDER.map((b) => ({ key: b, label: b, value: bandCounts[b] }))}
+              />
+            </ChartCard>
           </div>
 
           <div className="card p-4">

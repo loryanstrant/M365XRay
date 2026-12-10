@@ -36,7 +36,9 @@ const COLUMNS: ServerColumn<SiteRow>[] = [
     sort: "name",
     render: (s) => (
       <>
-        <span className="font-medium">{s.name ?? "(No name)"}</span>
+        <Link to={`/sharepoint-sites/${encodeURIComponent(s.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
+          {s.name ?? "(No name)"}
+        </Link>
         <div className="max-w-xs truncate text-xs text-slate-400 dark:text-slate-500" title={s.web_url ?? undefined}>
           {s.is_personal_site ? "OneDrive · " : ""}
           {s.web_url ?? "—"}

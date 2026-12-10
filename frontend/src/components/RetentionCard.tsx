@@ -6,7 +6,7 @@ import { api, ApiError } from "../api/client";
 // the API's validation; the server is what actually enforces them.
 const MIN_WEEKS = 4;
 const MAX_WEEKS = 260;
-const DEFAULT_WEEKS = 26;
+const DEFAULT_WEEKS = 104;
 const PRESETS = [13, 26, 52, 104];
 
 interface RetentionConfig {

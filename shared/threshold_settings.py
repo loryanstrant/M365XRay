@@ -45,6 +45,7 @@ class Thresholds:
     licence_nearly_exhausted_percent: int
     licence_at_risk_seats_left: int
     licence_nearly_exhausted_seats_left: int
+    adoption_gap_threshold: int
 
     @property
     def licence_at_risk_ratio(self) -> float:

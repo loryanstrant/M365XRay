@@ -104,6 +104,7 @@ async def test_empty_before_the_first_run(client):
     await _config()
     body = (await client.get("/inventory/devices/summary", headers=ADMIN)).json()
     assert body["total"] == 0 and body["top_users"] == []
+    assert body["devices_per_person"] is None
     assert body["freshness"]["last_run_status"] is None
     page = (await client.get("/inventory/devices", headers=ADMIN)).json()
     assert page == {"total": 0, "page": 1, "page_size": 50, "items": []}
@@ -127,6 +128,11 @@ async def test_summary_counts_and_bands(client):
                                     "user_principal_name": None, "devices": 2}
     assert body["top_users"][1]["devices"] == 1
     assert body["without_owner"] == 1
+    # Issue #155: devices per person.
+    assert body["people_with_devices"] == len(body["top_users"])
+    assert body["devices_with_people"] >= 2
+    assert body["devices_per_person"] == round(
+        body["devices_with_people"] / body["people_with_devices"], 1)
 
 
 async def test_list_filters_and_owners(client):

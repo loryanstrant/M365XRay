@@ -21,10 +21,13 @@ from typing import Any
 
 from shared.principals import Resolver
 from shared.usage_models import UsageReportRow, UsageReportTotals
-from shared.usage_reports import SPECS, ReportSpec, build, parse_report, upns_to_resolve
+from shared.usage_reports import (
+    FORMS_SPEC, SPECS, ReportSpec, build, headers_of, parse_report, upns_to_resolve,
+)
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.groups_mailbox_activity import names_concealed
 from worker.collectors.registry import collector
+from worker.graph import GraphError
 
 PERMISSIONS = ["Reports.Read.All", "ReportSettings.Read.All"]
 _CHUNK = 1000
@@ -48,6 +51,9 @@ async def collect_report(spec: ReportSpec, ctx: CollectorContext) -> CollectorRe
     text = await ctx.graph.download_report(spec.url)
     parsed = parse_report(spec, text)
     ctx.add_items(len(parsed))
+    if spec.beta:
+        # A beta report's columns are not guaranteed: show what it really had.
+        result.detail["report_headers"] = headers_of(text)[:60]
 
     resolver = Resolver()
     resolved: dict[str, str] = {}
@@ -124,3 +130,50 @@ def register(spec: ReportSpec) -> None:
 
 for _spec in SPECS:
     register(_spec)
+
+
+# ---------------------------------------------------------------------------
+# Forms (issue #142): optional, beta only
+# ---------------------------------------------------------------------------
+FORMS_OFF_REASON = (
+    "The Forms usage report is off. It exists only on the beta Graph endpoint, which Microsoft does "
+    "not support for production use, so it is optional. Turn on \"Forms usage report (beta)\" in "
+    "Settings to collect it."
+)
+
+
+def forms_skip_reason(status: int | None, detail: str) -> str:
+    """The plain-language reason a refused Forms report call is skipped, not failed."""
+    return (
+        f"The beta Forms usage report was refused (HTTP {status}): {detail[:200]}. "
+        "Microsoft can remove or change a beta report without notice, and some tenants don't have it. "
+        "Nothing else is affected; turn the switch off in Settings to stop asking."
+    )
+
+
+async def collect_forms(ctx: CollectorContext) -> CollectorResult:
+    """``usage.forms``: the beta Forms report, only when switched on, skipped when refused."""
+    if not getattr(ctx.config, "forms_usage_enabled", False):
+        ctx.skip(FORMS_OFF_REASON)
+    try:
+        result = await collect_report(FORMS_SPEC, ctx)
+    except GraphError as exc:
+        # 400 (no such function on this tenant), 403 and 404 (not served) end as skipped.
+        if exc.status in (400, 403, 404):
+            ctx.skip(forms_skip_reason(exc.status, str(exc)))
+        raise
+    result.detail["beta"] = True
+    return result
+
+
+def register_forms() -> None:
+    """Register ``usage.forms``. It stays out of ``SPECS`` (the twelve v1.0 reports)."""
+    collector(
+        id=FORMS_SPEC.collector_id, title=FORMS_SPEC.title, source="graph", depends_on=["entra.users"],
+        permissions=PERMISSIONS, default_schedule="weekly", phase=6,
+        description=f"{FORMS_SPEC.description} From {FORMS_SPEC.function} on the beta endpoint "
+                    "(last 30 days). Optional: off until switched on in Settings.",
+    )(collect_forms)
+
+
+register_forms()

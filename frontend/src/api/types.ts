@@ -423,6 +423,11 @@ export interface DeviceSummary {
   disabled: number;
   in_mdm: number;
   without_owner: number;
+  /** Distinct devices with a person as registered owner or user. */
+  devices_with_people: number;
+  people_with_devices: number;
+  /** devices_with_people / people_with_devices, one decimal; null when nobody owns a device. */
+  devices_per_person: number | null;
   demo: boolean;
   thresholds: { active_days: number; stale_days: number };
   by_state: { name: DeviceState; value: number }[];
@@ -555,6 +560,8 @@ export interface OverviewView {
       trend: TrendPoint[];
     };
     bookings: OverviewCount & { published: number };
+    /** Enabled members with at least one licence (shared.population). */
+    licensed_enabled_members: { value: number };
   };
   changes: OverviewChange[];
   freshness: CollectorFreshness[];
@@ -608,6 +615,8 @@ export interface TeamMember extends PersonSummary {
     operating_system: string | null;
     last_sign_in: string | null;
   }[];
+  /** Footprint figures by column key (api/footprint.py); null is "not collected". */
+  footprint?: import("./footprint").FootprintValues;
 }
 
 /** GET /inventory/managers/{id|me}/team (manager or adoption). */
@@ -635,4 +644,6 @@ export interface TeamView {
   facets: { departments: string[]; levels: number[]; sign_in: SignInState[] };
   sign_in_activity: { available: boolean; reason: string | null };
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
+  footprint_columns?: import("./footprint").FootprintColumn[];
+  footprint_summary?: import("./footprint").FootprintSummary;
 }

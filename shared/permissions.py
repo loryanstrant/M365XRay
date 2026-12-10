@@ -126,6 +126,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
     PlannedCollector("powerplatform.flows", "Power Automate flows", 5, "powerplatform"),
     PlannedCollector("powerplatform.connections", "Power Platform connections", 5, "powerplatform"),
+    PlannedCollector("powerplatform.custom_connectors", "Power Platform custom connectors", 5, "powerplatform"),
     PlannedCollector("powerbi.inventory", "Power BI inventory", 5, "powerbi"),
     PlannedCollector("powerbi.widely_shared", "Power BI widely shared", 5, "powerbi"),
     # Phase 6 — usage reports
@@ -141,6 +142,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("usage.engage_community", "Viva Engage community activity", 6),
     PlannedCollector("usage.m365_apps", "Microsoft 365 apps usage", 6),
     PlannedCollector("usage.m365_active_users", "Microsoft 365 active users", 6),
+    PlannedCollector("usage.forms", "Forms activity (beta)", 6),
     PlannedCollector("users.profile_extras", "Profile photo and To Do", 6),
     # Phase 7 — later
     PlannedCollector("security.secure_score", "Secure Score", 7),
@@ -181,12 +183,14 @@ PERMISSIONS: list[Permission] = [
         "credential sign-in reports; without it app sign-in dates show as not available.",
     ),
     Permission(
-        "Group.Read.All", 1, ["entra.groups", "groups.details"],
-        "Reads every group, its settings, owners and member counts.",
+        "Group.Read.All", 1, ["entra.groups", "groups.details", "groups.mailbox_activity"],
+        "Reads every group, its settings, owners and member counts, and the date of a group's newest conversation.",
+        optional_for=("groups.mailbox_activity",),
         notes="Covers groups/delta, owners and members/$count. GroupMember.Read.All "
         "is not asked for as well: Group.Read.All already includes it. The Exchange-backed "
         "settings (hidden from address lists, external senders) need Group.Read.All "
-        "itself: Directory.Read.All was refused for them in a live check.",
+        "itself: Directory.Read.All was refused for them in a live check. Group mailbox "
+        "activity uses it only for the optional newest-conversation date of each group.",
     ),
     Permission(
         "Device.Read.All", 1, ["entra.devices"],

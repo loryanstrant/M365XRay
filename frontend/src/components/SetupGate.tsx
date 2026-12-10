@@ -7,10 +7,10 @@ import { useSetupStatus } from "../hooks/useSetupStatus";
 import EmptyState from "./EmptyState";
 
 /** Pages an administrator can use before Microsoft 365 is connected. */
-const SETUP_PATHS = ["/settings", "/help", "/setup-guide", "/about"];
+const SETUP_PATHS = ["/settings", "/help", "/setup-guide", "/about", "/about/data"];
 
 /** Pages anyone can use while setup is pending. */
-const ALWAYS_OPEN = ["/about"];
+const ALWAYS_OPEN = ["/about", "/about/data"];
 
 /**
  * First-run intercept (UI standard §7.3).

@@ -2,6 +2,41 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — SharePoint overview rules; tenant storage pool stays out (#47, #165, #158)
+
+- **Rules (#165)** live in the pure `shared/sharepoint_states.py`: Active under 180 days, Stale otherwise, Never
+  active (reported, no date) separate, Unknown (no usage row) separate; zero page views is a reported 0, blank is
+  "Not reported"; whole-word case-insensitive "test"; bins 0, 1-10, 11-100, 101-1,000, 1,001-5,000, over 5,000 with
+  inclusive upper bounds. The classic page's own helpers are untouched (they fold Never active into Stale).
+- **Tenant storage pool (#158) is not implemented.** The pool comes from SharePoint REST with a certificate token;
+  X-Ray has no certificate sign-in and Graph does not return it. The storage views show the sum of per-site quotas,
+  labelled "Sum of site quotas", plus used and quota minus used. The issue stays open for a future certificate option.
+- **Standard channels do not repeat storage.** They share the team site, so the team's own row carries it once.
+- Lesson: label a derived total with what it sums, never with the name of the figure you could not get.
+## 2026-12-11 — Groups, Bookings, Devices, Guests and Planner additions; what is not collected, in the product (#153-#156, #160, #161, #163)
+
+- **About the data (#161).** A page under Help (`/about/data`) lists what X-Ray deliberately does not collect and
+  why, rendered from `frontend/src/data/notCollected.json` (one entry per decision; adding an entry is how a new
+  loss is recorded). It covers OneNote (Microsoft removed app-only access), Copilot usage (the sibling usage
+  reporting tool covers it, including per-app last use filtered by country, company, department, office and job
+  title), per-person usage history, Forms, flow run history, published calendars, message content, premium
+  Planner plans, the Bookings creator and the exact group mailbox date. About links to it.
+- **Per-person usage history is not kept.** Each usage report is read as one current snapshot per person
+  (`usage_report_rows`); only tenant totals per report date are appended (`usage_report_totals`). Trends therefore
+  show the organisation, never one individual, and storage does not grow with people times report dates.
+  *Lesson: keep the head of a distribution over time and only the latest row of the long tail.*
+- **Newest group conversation (#156, migration 0046) is optional and capped.** `groups.mailbox_activity` may, with
+  `Group.Read.All`, read `conversations?$orderby=lastDeliveredDateTime desc&$top=1` through `$batch` for Microsoft 365
+  groups whose mailbox the report shows as active: at most 500 groups per run, each read again after 6 days. A 400,
+  405 or 501 falls back to the first page and takes the newest date. The date is the exact mailbox surface date.
+  It has not been run against a live tenant: see `docs/plan/open-questions.md`.
+- **Distinct people in external shared channels (#163).** The planned concern counts one finding per person with an
+  outbound profile, with the number of partner tenants as evidence; the pure functions are in
+  `shared/concerns_external_users.py` and the check is registered with the Concerns work.
+- **Small figures (#155).** Devices per person divides distinct devices with a person owner or user by those people;
+  the Guests median counts only guests who have signed in; Planner shows plans per group and a tasks-per-plan
+  histogram (0, 1 to 10, 11 to 100, 101 to 200, over 200).
+
 ## 2026-12-10 — SharePoint admin list on by default; Teams apps per person (#180, #181)
 
 - **Admin list on by default (#180, migration 0043).** It works app-only with `Sites.Read.All` and, live, filled
@@ -1247,7 +1282,7 @@ the tenant in every collector is what makes large tenants slow.*
 **History as run metrics plus a change log, not full snapshots.** At 330,000 users, weekly full
 snapshots of every object would grow quickly; aggregates per run give trend charts and a change
 log gives "what changed" and per-object history. Current-state rows carry first-seen, last-seen
-and soft-delete markers. Retention is an admin setting (default 26 weeks). Re-assess with the
+and soft-delete markers. Retention is an admin setting (default 104 weeks since #140; it was 26). Re-assess with the
 scale simulator in phase 2. *Lesson: store what the charts need, not everything the API returned.*
 
 **One identity key.** Everything that refers to a person resolves to the Entra object ID at
@@ -1720,3 +1755,39 @@ setup steps). Live results override the docs. **No single documented route works
   first label. A refused or failed root call falls back to the initial-domain guess and says so
   (`personal_host_source`), because `onedrive.files` does not otherwise need `Sites.Read.All`.
 
+
+## 2026-12-11: Trends, Forms usage and Loop workspaces (#140, #142, #64)
+
+- **Trends reads `run_metrics`; no new history table (#140).** Counts of tracked object types
+  (sites, Power Platform environments, apps and flows, Power BI workspaces and items, Teams apps, Planner
+  plans, app registrations, service principals) were already recorded every run as `objects.current`
+  by the generic derive step, so the Trends page reads them from there and the series reach back as far
+  as that history does. Only what no metric covered is added by the new derive step `metrics.trends`
+  (order 940): the OneDrive account count and SharePoint and OneDrive storage (`trends.count`,
+  `trends.storage_bytes`). A source never collected writes nothing, so its line has gaps, never a zero.
+- **Retention default is 104 weeks (#140, migration 0047).** It was 26. The bounds (4 to 260) and the
+  Settings card are unchanged. The migration moves rows still at 26 to 104: a 26 chosen on purpose can't be
+  told from the old default, so it is raised too and can be set again in Settings. The prune is the same
+  and applies to `run_metrics` and `object_changes` only; current-state tables and Run history are never
+  pruned. Larger retention costs `run_metrics` rows only (about 30 metrics per run), which is small.
+- **Forms usage is optional, beta, and not in `SPECS` (#142).** `getFormsUserActivityUserDetail` is beta
+  only (v1.0 answers 400) and Microsoft does not support beta for production, so `usage.forms` is
+  off until `app_config.forms_usage_enabled` is turned on in Settings, and ends as skipped (not failed) on a
+  400, 403 or 404. It is registered beside the twelve v1.0 collectors but kept out of `SPECS`, so the v1.0
+  list, its counts and the inventory listing keep meaning "the v1.0 reports"; its rows still land in
+  `usage_report_rows` (`report_id = forms`) and can be read by the same measure helpers. The column headers
+  come from Microsoft Learn and are unverified live: unknown headers give `NULL` and the run detail lists
+  the real ones.
+- **Loop workspaces (#64): not built, decided.** Loop workspaces are SharePoint Embedded containers owned
+  by Microsoft's Loop application. The Graph way to list them app-only is
+  `GET /storage/fileStorage/containers?$filter=containerTypeId eq <id>`, which needs the
+  `FileStorageContainer.Selected` application permission **and** the calling app to hold access to that
+  container type. Container-type access is granted by the type's owning application (here a Microsoft
+  first-party app) to a registered guest app, and Microsoft has no route for a customer's app registration
+  to be given it. The Loop container type ID is also not published as a stable, documented value. So there is
+  no app-only listing a third-party app can rely on, and the collector would only ever be "skipped". The
+  supported admin route is SharePoint admin PowerShell (`Get-SPOContainer -OwningApplicationId
+  a187e399-0c36-4b98-8f04-1edc167a0996`), which is a delegated sign-in, not something a scheduled
+  collector can do. `loop.workspaces` stays in the catalogue as `unavailable`; Loop *files* in OneDrive and
+  team sites are still counted by `onedrive.files`. Not tested live. Reopen if Microsoft documents app-only
+  access for Loop containers. See `docs/plan/open-questions.md`.

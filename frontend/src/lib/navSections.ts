@@ -53,6 +53,7 @@ export const NAV: NavSection[] = [
     label: "At a glance",
     items: [
       { label: "Overview", to: "/overview", audience: "adoption" },
+      { label: "Trends", to: "/trends", audience: "adoption" },
       { label: "Concerns", to: "/concerns", audience: "admin" },
     ],
   },
@@ -88,8 +89,10 @@ export const NAV: NavSection[] = [
     id: "sharepoint-onedrive",
     label: "SharePoint & OneDrive",
     items: [
-      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
+      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
       { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption" },
+      { label: "SharePoint storage", to: "/sharepoint-storage", audience: "adoption" },
+      { label: "Team and channel storage", to: "/teams-storage", audience: "adoption" },
       { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption" },
       { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption" },
       { label: "Media files", to: "/media-files", audience: "admin" },
@@ -127,21 +130,21 @@ export const NAV: NavSection[] = [
     id: "power-platform-bi",
     label: "Power Platform & Power BI",
     items: [
-      { label: "Power Platform", to: "/power-platform", audience: "adoption", ready: false },
-      { label: "Power BI", to: "/power-bi", audience: "adoption", ready: false },
+      { label: "Power Platform", to: "/power-platform", audience: "adoption" },
+      { label: "Power BI", to: "/power-bi", audience: "adoption" },
     ],
   },
   {
     id: "usage",
     label: "Usage",
-    items: [{ label: "Activity", to: "/activity", audience: "adoption", ready: false }],
+    items: [{ label: "Activity", to: "/activity", audience: "adoption" }],
   },
   {
     id: "you",
     label: "You",
     items: [
-      { label: "My footprint", to: "/me", audience: "person", ready: false },
-      { label: "My team", to: "/my-team", audience: "manager", ready: false },
+      { label: "My footprint", to: "/me", audience: "person" },
+      { label: "My team", to: "/my-team", audience: "manager" },
     ],
   },
   {
@@ -162,7 +165,10 @@ export const NAV: NavSection[] = [
   {
     id: "help",
     label: "Help",
-    items: [{ label: "About", to: "/about" }],
+    items: [
+      { label: "About", to: "/about" },
+      { label: "About the data", to: "/about/data" },
+    ],
   },
 ];
 

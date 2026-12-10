@@ -167,6 +167,9 @@ def _register_routers() -> None:
     from api.routers import managers, overview
 
     app.include_router(overview.router)
+    from api.routers import trends as trends_routes  # issue #140: /metrics/trends
+
+    app.include_router(trends_routes.router)
     app.include_router(managers.router)
     app.include_router(managers.team_router)
     from api.routers import guests  # issue #16: /inventory/guests (never /guests, a SPA route)
@@ -180,6 +183,9 @@ def _register_routers() -> None:
     from api.routers import sharepoint  # issues #42, #43: /inventory/sharepoint (pages are /sharepoint-*)
 
     app.include_router(sharepoint.router)
+    from api.routers import sharepoint_overview  # issues #47, #165: overview, storage, hubs, Site 360
+
+    app.include_router(sharepoint_overview.router)
     from api.routers import powerplatform  # issue #50: /inventory/power-platform
 
     app.include_router(powerplatform.router)
@@ -214,6 +220,9 @@ def _register_routers() -> None:
     from api.routers import usage_reports as usage_reports_routes  # issues #54, #55: /inventory/usage-reports
 
     app.include_router(usage_reports_routes.router)
+    from api.routers import activity as activity_routes  # issue #56: /inventory/activity (never /activity)
+
+    app.include_router(activity_routes.router)
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)
@@ -229,6 +238,10 @@ def _register_routers() -> None:
     from api.routers import classic as classic_routes  # issue #167: /api/classic/... (one package, five area files)
 
     app.include_router(classic_routes.router)
+    from api.routers import footprint as footprint_routes  # issues #57, #157, #164: /me/footprint, /inventory/users/{id}/footprint
+
+    app.include_router(footprint_routes.me_router)
+    app.include_router(footprint_routes.user_router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

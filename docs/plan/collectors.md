@@ -75,6 +75,7 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 | `powerplatform.environments` | `GET https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity` (legacy admin API; `api.powerplatform.com` refuses app-only callers, checked live 10 Dec 2026) | Management-app registration of the app (`adminApplications/{clientId}`); no Graph permissions. The tenant Power Platform Reader role is assigned for the `api.powerplatform.com` route only | — | Region, type, default, created by, Dataverse URL, security group, protection level, capacity. Built (#50) |
 | `powerplatform.apps` | `GET https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps?api-version=2016-11-01` | as above | `powerplatform.environments`, `entra.users` | Built (#50). Paged by `nextLink`; a list cut off at 200 pages makes the run partial |
 | `powerplatform.flows` | `GET https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows?api-version=2016-11-01` | as above | `powerplatform.environments`, `entra.users` | Built (#50). A 404 means the environment has no Dataverse database |
+| `powerplatform.custom_connectors` | `GET https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apis?api-version=2016-11-01&$filter=environment eq '{env}' and isCustomApi eq 'True'` | as above | `powerplatform.environments`, `entra.users` | Built (#151). Name, publisher, creator, dates only; no definitions or parameters. Needs a live check of the endpoint. Weekly |
 | `powerbi.inventory` | Scanner API: `admin/workspaces/modified` (30/hour; `modifiedSince` 30 min to 30 days) → `POST admin/workspaces/getInfo?lineage=true&datasourceDetails=true&getArtifactUsers=true&datasetSchema=false&datasetExpressions=false` (≤100 workspaces, 500/hour, 16 concurrent) → `scanStatus` → `scanResult`; apps from `admin/apps` | SP in the read-only admin API security group (tenant setting on; **no** Power BI permissions on the app) | `entra.users` | Workspaces, items (report, semantic model, dataflow, dashboard, datamart, app), item access (users and groups, Entra object ID from `graphId`; replaces the separate `powerbi.item_access`, same scan), data sources (type and connection details, never credentials). Incremental via `modifiedSince`, full weekly. Skipped with a reason on 401 |
 | `powerbi.widely_shared` | `admin/widelySharedArtifacts/publishedToWeb`, `…/linksSharedToWholeOrganization` (200/hour each, `continuationToken`) | as above | `powerbi.inventory` | Item, type, share type, sharer (Entra object ID) |
 
@@ -107,13 +108,14 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `usage.engage_community` | `getYammerGroupsActivityDetail` | display name only, no ID (0 rows on the test tenant) |
 | `usage.m365_apps` | `getM365AppUserDetail` | UPN (114) |
 | `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN (126) |
+| `usage.forms` | **beta** `getFormsUserActivityUserDetail` (v1.0 answers 400). Optional: off until `forms_usage_enabled` is on in Settings; skipped with a reason on 400, 403 or 404 | UPN |
 
 **Covered by an existing collector (no second collector):** `getOneDriveUsageAccountDetail`
 (`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`),
 `getOffice365GroupsActivityDetail` (`groups.mailbox_activity`; `groups.activity` reads that).
-**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows) and
-`getFormsUserActivityUserDetail` (400, not on v1.0). The old IDs `usage.sharepoint_site`,
-`usage.m365_groups` and `usage.forms` no longer exist. See `DECISIONS.md`.
+**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows). Forms
+(`getFormsUserActivityUserDetail`, 400 on v1.0) is the optional beta collector `usage.forms` (#142). The old IDs
+`usage.sharepoint_site` and `usage.m365_groups` no longer exist. See `DECISIONS.md`.
 
 | ID | Source |
 |---|---|
@@ -127,6 +129,8 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `sharepoint.sharing` | Usage-report link counts first; per-item `driveItem/permissions` with delta only if needed |
 | `powerplatform.agents` | Dataverse `bots` table per environment as an application user ⚠ verify |
 | `loop.workspaces` | SharePoint Embedded containers — likely admin PowerShell only |
+| `powerplatform.dlp` | `GET https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/v2/apiPolicies?api-version=2016-11-01` (falls back to `.../admin/apiPolicies` on 404); same access as the other Power Platform collectors | Built (#65), **endpoint not yet verified live**: skips with a reason on 401, 403 or 404. Writes `pp_dlp_policies` (scope, environments, connector classification counts and lists). Weekly |
+| `loop.workspaces` | SharePoint Embedded containers — **not built, decided (#64):** app-only Graph can't list Microsoft's Loop container type; see `DECISIONS.md` and `open-questions.md` |
 | `powerplatform.dlp` | DLP policies via Power Platform API / `pac admin dlp-policy list` |
 
 ### Power Platform collectors as built (#50)

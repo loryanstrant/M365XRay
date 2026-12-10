@@ -76,8 +76,8 @@ function InventoryKpis({ k }: { k: OverviewView["kpis"] }) {
       <KpiCard
         label="Users"
         value={n(k.members.value)}
-        hint="Members of your organisation"
-        info="Entra ID user accounts that are not guests (userType Member), enabled or disabled. Soft-deleted accounts are left out."
+        hint={`${n(k.licensed_enabled_members.value)} licensed, enabled`}
+        info="Entra ID user accounts that are not guests (userType Member), enabled or disabled. Soft-deleted accounts are left out. The line below counts the members whose account is enabled and who hold at least one licence: the headcount the Activity page uses by default."
         footer={<Sparkline points={k.members.trend} label="Users" />}
       />
       <KpiCard

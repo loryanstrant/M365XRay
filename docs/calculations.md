@@ -71,6 +71,7 @@ Fixed values (not editable):
 | Calendar refresh | Mailbox re-read after 7 days; no-mailbox re-checked after 30 days | `worker/collectors/exchange_calendar.py` |
 | SharePoint lists refresh | A site's lists re-read after 30 days or when the site changed; a list recounted when its own modified time moved | `worker/collectors/sharepoint_sites.py` |
 | Power BI scan | Full scan every 7 days; incremental watermark older than 29 days forces a full scan; `modifiedSince` at least 31 minutes back | `worker/collectors/powerbi_inventory.py` |
+| History retention | `app_config.retention_weeks`: 104 weeks by default (was 26), editable 4 to 260 in Settings; `run_metrics` and `object_changes` older than this are pruned after every run (`worker/retention.py`) | `shared/history.py` |
 | `app_config.search_region` | Microsoft 365 geography code for Microsoft Search (media and OneDrive files collectors); empty skips them | Settings |
 | Bookings acronyms | `app_config.bookings_name_acronyms`, up to 20 entries of up to 40 characters (Settings) | `shared/bookings_naming.py` |
 
@@ -88,7 +89,7 @@ Each surface keeps its own last-activity date, so the Group / Team 360 page can 
 | `teams_usage` | Teams | `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) | `usage_report_rows`, report `usage.teams_team` ([page](collectors/usage-teams-team.md)) |
 | `files` | SharePoint site files and pages | `last_activity_date` of the group's site in the site usage report (newest if several) | `sites.group_id` joined to `site_usage` (`sharepoint.sites`, [page](collectors/sharepoint-sites.md)) |
 | `lists` | SharePoint lists | Newest `last_item_modified_at` across the group's site's lists. Libraries, hidden and system lists are excluded (libraries are files, already in the site report) | `site_lists` (`sharepoint.lists`, [page](collectors/sharepoint-lists.md)) |
-| `mailbox` | Group mailbox and calendar | The groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
+| `mailbox` | Group mailbox and calendar | The newest delivered conversation (`last_delivered_at`, the optional per-group call, [page](collectors/groups-mailbox-activity.md)) when it was read; otherwise the groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
 | `planner` | Planner | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
 | `engage` | Viva Engage | `Last Activity Date` of the community report row, for a community connected to Microsoft 365: matched on the group ID where the report resolved one, else on the lower-cased name with `office365_connected` true. Empty on many tenants: the surface shows "No data" | `usage_report_rows`, report `usage.engage_community` ([page](collectors/usage-engage-community.md)) |
 | `report` | (unattributed) | `last_activity_date` of the groups activity report, the latest of mail, files and Viva Engage; kept as a source so a mailbox-or-files day still counts when the surface cannot be told | `group_report_activity` |
@@ -394,6 +395,47 @@ left out.
 `STALE_AFTER`: daily 2 days, weekly 9 days, fortnightly 16 days, monthly 34 days (an unknown
 schedule uses the weekly value). The comparison is strictly greater than.
 
+## SharePoint overview (#47, #165)
+
+File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`/inventory/sharepoint/overview`,
+`/storage`, `/hubs`, `/team-storage`, `/site-360/{id}`). Sites are non-personal; usage joins on
+`sites.site_collection_id = site_usage.site_id`.
+
+- **Site activity:** *Active* when the last activity date is under 180 days ago, otherwise *Stale*. A site in the
+  usage report with no last activity date is *Never active* (its own state, not Stale). A site with no usage row is
+  *Unknown*.
+- **Zero page views:** a reported `page_view_count = 0`. A blank count is "Not reported" and is shown apart, never
+  as 0.
+- **Test-named:** case-insensitive whole-word match on "test" in the title (letters and digits are word characters,
+  so "Contest" and "Tests" don't match; "site-test" and "Test_2" do).
+- **Histograms (page views, file counts):** 0, 1 to 10, 11 to 100, 101 to 1,000, 1,001 to 5,000, over 5,000. Each
+  upper bound is inclusive, so every reported value lands in exactly one bin (15 page views: "11 to 100").
+- **Storage:** used = sum of `storage_used_bytes`; **sum of site quotas** = sum of `storage_allocated_bytes` (not
+  the tenant's pool, see DECISIONS, #158); remaining = quota sum minus used. Sites with no quota are counted apart.
+- **Hubs** (optional admin-list source only): sites grouped by `hub_site_id`; the hub's name is the title of the site
+  whose collection id equals the hub id. With the source off, hubs, sharing and guest columns are "Not collected".
+- **Team and channel storage:** one row per team for the team site (storage shown once), one row per channel.
+  Standard channels show no storage of their own; private and shared channels join `channels.files_site_id` to a
+  site (by site id or collection id); incoming channels are hosted by another tenant and have none.
+## Trends (issue #140)
+
+File: `shared/trends.py`; derive step `metrics.trends` (order 940); API `GET /metrics/trends` and
+`/metrics/trends/types` (adoption); page `/trends`. Only current (not soft-deleted) rows count.
+
+| Series | Rule | Source metric |
+|---|---|---|
+| Members, guests, groups, teams, devices, licence seats assigned and purchased, Bookings calendars | The Overview figures above, with their fallbacks | `overview.*` (groups, devices and Bookings fall back to `objects.current`) |
+| SharePoint sites, Power Platform environments, Power Apps, Power Automate flows, Power BI workspaces and items, Teams apps (catalogue), Planner plans, app registrations, service principals | Count of current rows of the tracked object type (SharePoint sites include OneDrive personal sites) | `objects.current`, dimension = object type, written by `metrics.objects` |
+| OneDrive accounts | Count of `onedrive_accounts` rows that are current and not deleted in the report | `trends.count`, dimension `onedrive_accounts` |
+| OneDrive storage used | Sum of `storage_used_bytes` over those accounts; no figure when no account has one | `trends.storage_bytes`, dimension `onedrive` |
+| SharePoint storage used | Sum of `storage_used_bytes` over current, not-deleted `site_usage` rows (site collections, from the site usage report); no figure when the sum is null | `trends.storage_bytes`, dimension `sites` |
+
+**Series** (`build_trend_series`): the same rule as the Overview trends (`build_series`) without the
+12-run cap: every run in the range that has a value, ordered by run start then ID. A run with
+neither the metric nor its fallback is a gap, not a zero, so a source that was never collected has an
+empty series and the page says so. **Range** is the last 13, 26, 52 or 104 weeks by run start, or
+everything kept; it can never reach past retention (default 104 weeks, editable 4 to 260 in Settings).
+
 ## Principal resolution
 
 File: `shared/principals.py`. The `principals` table maps every known identifier to an Entra object
@@ -490,6 +532,9 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
 | `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
 | `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `template = genericList` and (`item_count_capped` true or `item_count >= 100,000`). Document libraries and other templates are not checked (issue #137) | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
+| `powerbi_published_to_web` | Power BI item published to the web | High | `powerbi.widely_shared` | Current `powerbi_widely_shared` row with `share_kind = published_to_web`; one finding per item (`artifact_id`) | None | Item, key `{artifact id}`, `/power-bi?tab=widely-shared` |
+| `powerbi_workspace_without_admin` | Power BI workspace without admin users | Medium | `powerbi.inventory` | Current workspace that is not personal (type starting `Personal`) and not deleted, with no workspace-level access row where `access_right = Admin` and principal type is User (null counts as User) | None | Workspace, key `{workspace id}`, `/power-bi/workspaces/{id}` |
+| `powerbi_duplicate_models` | Duplicate semantic models | Low | `powerbi.inventory` | Two or more current semantic models whose normalised full name is the same; one finding per model (issue #162). See below | None | Semantic model, key `{item id}`, `/power-bi?tab=duplicates` |
 | `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
 
 Notes on the checks whose condition needs more than a line:
@@ -586,11 +631,12 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | External calendar grant | See concern `calendar_shared_externally` | `exchange_calendar.py` |
 | Power BI workspace owner | First user with `groupUserAccessRight = Admin` and principal type `User` (null counts as User); object ID from `graphId`, else the principals lookup | `powerbi_common.py` |
 | Power BI access `resolved` | True when an Entra object ID was found, or the principal type is `None` (whole organisation) | `powerbi_common.py` |
-| Power BI item counts on a workspace | Counts of reports, datasets (semantic models), dataflows and dashboards in the scan; `user_count` is the number of users listed | `powerbi_common.py` |
+| Power BI item counts on a workspace | Counts of reports, datasets (semantic models), dataflows, dashboards and workbooks in the scan; `user_count` is the number of users listed | `powerbi_common.py` |
 | Power Platform premium | `has_premium_connector` is true when any connector of the app has tier `premium`; `connector_count` is distinct connectors | `powerplatform.py` |
 | Power Platform app type | `canvas` unless `type` or `properties.appType` says model-driven | `powerplatform.py` |
 | Flow state | Text from the API lower-cased; integer codes 0 draft, 1 started, 2 suspended | `powerplatform.py` |
 | Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
+| Forms usage (beta, `usage.forms`) | Same framework and totals as the other usage reports (`FORMS_SPEC`); columns `forms_created`, `forms_responded`, `responses_received` are read by header or alias and are `NULL` when the report lacks them. The Forms report is requested only when `app_config.forms_usage_enabled` is on | `shared/usage_reports.py` |
 | Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
 | Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
 | To Do counts | Lists identified by `wellknownListName`: `defaultList` is the default list, `flaggedEmails` is ignored, everything else is user-created (`todo_list_count` counts those). Open tasks are `status ne 'completed'`, counted by paging each list (100 per page, at most 10 pages), split into `todo_default_open_task_count` and `todo_user_open_task_count`; at most 10 lists; `todo_tasks_capped` marks a lower bound (the page cap was hit, or more than 10 lists) | `users_profile_extras.py` |
@@ -616,6 +662,7 @@ called by the scheduler and by `python -m worker.run`) and executes steps by `(o
 | 910 | `metrics.changes` | `worker/derive.py` | Change counts for the run |
 | 920 | `metrics.principals` | `worker/derive.py` | Distinct objects per principal type |
 | 930 | `metrics.overview` | `worker/derive.py` | The Overview KPIs |
+| 940 | `metrics.trends` | `worker/derive.py` | OneDrive account count and SharePoint and OneDrive storage, for the Trends page |
 
 Rules of the loop:
 
@@ -646,3 +693,95 @@ Rules of the loop:
 * **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
   (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).
+
+## Licensed, enabled members and the Activity page (issues #56, #144, #166)
+
+* **Licensed, enabled members (#144).** `shared.population.population_conditions("licensed_enabled")`: a current
+  (not soft-deleted) user whose `user_type` is Member (a missing type counts as a member), whose
+  `account_enabled` is true (unknown is not enabled) and who has at least one current row in `user_licences`.
+  One definition behind the Users "Licensed" sub-figure (`totals.licensed_enabled_members` on
+  `/inventory/users/facets`), the Overview Users figure (`kpis.licensed_enabled_members`), the Tenant overview
+  (`users.licensed_enabled`) and the Activity page. Wider populations: `members` (every current member) and
+  `all` (every current user, guests too), selected with `population=`.
+* **People per tab.** For a population and the filters (department, company, country, office, licence), every
+  Activity tab row is a person from `users`, left-joined by `object_id` to the latest `usage_report_rows`. A
+  person with no row in a **collected** report counts as zero (numbers 0, flags false, dates empty). A report is
+  collected when it has stored rows; a report with none is "Not collected" (and, when `usage_report_totals`
+  says its names are concealed, joins only as tenant totals): its figures are `null`, never zero.
+* **Active in a workload.** The workload's last-activity date (`usage.m365_active_users`) lies in the
+  `period_days` ending at the report refresh date. "People who ..." counts are the people in the population with
+  a figure above zero (or a flag set) in the report.
+* **Mailbox % of quota.** Storage used divided by the mailbox's own binding quota: prohibit send and receive,
+  else prohibit send, else issue warning; empty when no quota is set.
+* **Adoption gaps (#166).** Over the population (so every denominator equals its headcount):
+  no Power App, flow, Loop file or Whiteboard (no row owned by the person; unavailable until the source was
+  collected); no profile photo (`photo_status = none` only; skipped, error and unchecked people are reported as
+  unknown and not counted); no open To Do tasks (`todo_status = collected` and zero open default-list tasks;
+  unread people unknown); did not post / did not like in Viva Engage (count zero or absent); and three "fewer
+  than N" cards (SharePoint files viewed or edited, files synced, Viva Engage posts read: count below N or
+  absent). N is the threshold `adoption_gap_threshold` (default 30, 1 to 100,000), editable in Settings under
+  Concern thresholds, and overridable per view with `n=`.
+
+## Person footprint (issues #57, #58, #157, #164)
+
+One function, `api.footprint.footprints`, produces the per-person figures behind My footprint, User 360, Users by
+manager and My team. Each column is a count of what the person **owns or belongs to**, from tables other
+collectors already fill. A column whose source was never collected is `null` ("Not collected"), never 0; a column
+that was collected counts 0 for someone absent from it, except calendar sharing, photo, To Do and mailbox, which stay
+`null` ("Not read") until that person has been read.
+
+| Column | Source | Counted as |
+|---|---|---|
+| Power BI items owned | `powerbi_items.owner_object_id` | every live item |
+| Groups owned | `group_owners.principal_id` | distinct live groups |
+| OneDrive used (GB) | `onedrive_accounts.storage_used_bytes` | sum over the person's undeleted accounts |
+| Mailbox used (GB, % of own quota) | `usage_report_rows` report `mailbox` | `storage_bytes`; percent from the mailbox's own quota (`shared/mailbox_quota.py`) |
+| Devices | `device_owners` | distinct live devices |
+| Bookings calendars | `bookings_staff.user_id` and `bookings_businesses.mailbox_user_id` | distinct calendars |
+| External tenants | `external_user_profiles` (outbound) and `shared_channel_members.tenant_id` | distinct tenants |
+| Power Apps, flows | `pp_apps.owner_object_id`, `pp_flows.owner_object_id` | live rows |
+| Loop, Whiteboard files, lists | `onedrive_files.owner_user_id` (kind), `onedrive_user_lists.list_count` | live rows, summed lists |
+| Calendar shared with | `calendar_sharing_checks.permission_count` | when status is `collected` |
+| Profile photo | `user_profile_extras.photo_status` | `present`, `absent` (`none`), `unknown` (`skipped` and `error`) |
+| To Do open tasks, lists | `user_profile_extras` | when `todo_status = collected` |
+| Teams apps, Viva Engage posts, SharePoint files | classic measures | as on the classic Users overview |
+
+**Photo (#164).** A 404 or a 1x1 placeholder is the only "no photo" (`absent`). No permission (403, `skipped`),
+throttling (429), a server error or any other failed call is `unknown` and is never counted as no photo; the pages show
+the unknown count beside the gap.
+
+**Adoption gaps (My team, Users by manager).** Over the **enabled, licensed members** of the line (user type member,
+account enabled, at least one live licence), per card: `count` = people with none of the thing, `base` = people whose
+figure is known, `unknown` = people not read. Cards: no Power Apps, no flows, no Loop or Whiteboard files, no profile
+photo (`absent` only), no open To Do tasks, no Viva Engage posts. Totals and gaps are computed for lines of up to
+5,000 people.
+
+**Scope.** `/me/footprint` takes the person from the session; a local account (no directory identity) gets 403.
+`/inventory/users/{id}/footprint` is 404 outside the caller's scope. Calendar-sharing detail is shown to the person and
+administrators only; admin roles, delegated grants and concerns only to administrators.
+
+## Duplicate semantic models (issue #162)
+
+`shared/powerbi_names.py`. A model's comparison name is its name trimmed, with runs of spaces collapsed, case folded,
+and any trailing copy suffix removed, repeatedly: ` (1)`, ` (Copy)`, ` - Copy`, ` - Copy (2)`, ` Copy`. Two or more
+semantic models with the same comparison name (the whole name, never a prefix) are duplicates, wherever they live. Models
+are counted, not names, so three copies are three findings. A model with no name is never a duplicate. "Sales Report"
+and "Sales Reporting" are different names; "Sales Report" in two workspaces is a duplicate. The same function feeds the
+concern, `/inventory/powerbi/duplicates` and the summary counts.
+
+## Power BI workbooks (issue #159)
+
+The scanner's `workbooks` list under each workspace is stored as items of type `workbook` (name, data source usages,
+users) and counted in `powerbi_workspaces.workbook_count`. Learn documents a workbook as a name and its data source
+usages with no ID, so the item ID is `workbook-` plus the first 32 hex characters of SHA-1 of `{workspace id}|{name}`
+when the scanner gives none (stable between runs; two workbooks of the same name in one workspace collapse into one).
+## Small KPIs and chart bins (issue #155)
+
+| Figure | Rule | Where |
+|---|---|---|
+| Devices per person | Distinct devices with a person (`principal_type = user`) as registered owner or user, divided by the distinct people; one decimal; devices without an owner are not counted; `None` when nobody owns a device | `api/routers/devices.py` |
+| Median days since sign-in (Guests) | Median of whole days since `last_successful_sign_in_date_time`, among guests who have one (never signed in is left out); the mean of the two middle values when even; one decimal | `api/routers/guests.py` (`median_days`) |
+| Plans per group | Plans divided by groups that own at least one plan; one decimal | `api/routers/planner.py` |
+| Plans by number of tasks | Bins 0, 1 to 10, 11 to 100, 101 to 200, over 200 (inclusive upper bounds); plans whose tasks were not counted are a separate "Not read" bin | `api/routers/planner.py` (`TASK_BINS`) |
+| Bookings activity bands | Active (last appointment within 30 days), Quiet (within 90), Dormant (longer), None in the window, Not read; the same bands as the table's Activity column | `frontend/src/pages/BookingsPage.tsx` |
+| Users in external shared channels | One finding per distinct person with an outbound profile in another tenant; evidence is the number of tenants (pure functions in `shared/concerns_external_users.py`; not yet registered as a check) | `shared/concerns_external_users.py` |

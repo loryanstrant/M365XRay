@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import type { AboutMeta, Freshness } from "../api/types";
 import KpiCard from "../components/KpiCard";
@@ -75,7 +76,7 @@ export default function AboutPage() {
           Teams, SharePoint and OneDrive, devices, licences, apps and admin roles, Bookings,
           Power Platform and Power BI — and reports on it in a connected way: who owns what,
           how active it is, how it is linked, what has changed and what needs attention. It
-          replaces the Power Platform and Power BI solution <em>M365 Insights</em> and runs
+          replaces an earlier Power Platform and Power BI solution and runs
           anywhere Docker runs, or in Azure.
         </p>
       </div>
@@ -141,6 +142,14 @@ export default function AboutPage() {
             Governance concerns are checks over the collected data (expiring app credentials,
             ownerless groups, inactive admins and guests, stale devices, licences running out
             and more), rebuilt after every run. Their thresholds can be changed in Settings.
+          </li>
+          <li>
+            Some things are deliberately <strong>not collected</strong>, such as OneNote, Copilot
+            usage and per-person usage history.{" "}
+            <Link to="/about/data" className="text-brand-600 hover:underline dark:text-brand-400">
+              See About the data
+            </Link>{" "}
+            for what and why.
           </li>
         </ul>
       </div>

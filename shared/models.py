@@ -63,7 +63,7 @@ class AppConfig(Base):
     # flagged as named after the organisation.
     bookings_name_acronyms: Mapped[str | None] = mapped_column(Text)
     # Weeks of run metrics and change log to keep (issue #7, worker.retention).
-    retention_weeks: Mapped[int] = mapped_column(Integer, default=26, server_default="26")
+    retention_weeks: Mapped[int] = mapped_column(Integer, default=104, server_default="104")
     # Editable thresholds that differ from the defaults (issue #29):
     # {key: int}, keys from shared.thresholds.EDITABLE. NULL = all defaults.
     thresholds: Mapped[dict | None] = mapped_column(JsonType)
@@ -84,6 +84,11 @@ class AppConfig(Base):
     # sign-in, lock and archive state. Fails soft; a Settings switch turns it off.
     sharepoint_admin_list_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=true()
+    )
+    # Off by default (issue #142): the Forms user activity report exists only on the beta
+    # Graph endpoint, so usage.forms asks for it only when an administrator turns this on.
+    forms_usage_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -301,7 +306,7 @@ from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)
 from shared.group_details_models import GroupDetail  # noqa: E402,F401  (issue #32)
 from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
 from shared.powerplatform_models import (  # noqa: E402,F401  (issue #50)
-    PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector,
+    PpApp, PpConnection, PpCustomConnector, PpDlpPolicy, PpEnvironment, PpFlow, PpResourceConnector,
 )
 from shared.profile_extras_models import UserProfileExtras  # noqa: E402,F401  (issue #59)
 from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount  # noqa: E402,F401  (issue #181)

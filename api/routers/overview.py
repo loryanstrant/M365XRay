@@ -28,6 +28,7 @@ from shared import overview as ov
 from shared.db import get_session
 from shared.group_models import GROUP_TYPE_LABELS, GROUP_TYPES
 from shared.models import CollectorRun, CollectorState, ObjectChange
+from shared.population import count_population
 
 router = APIRouter(prefix="/metrics", tags=["adoption"], dependencies=[Depends(require_adoption)])
 
@@ -193,8 +194,11 @@ async def overview_view(
     changes = ov.summarise_changes(counts, run_times)
     for entry in changes:
         entry["examples"] = await _examples(session, entry)
+    kpis = _kpis(metrics, series)
+    # Enabled members with at least one licence: the headcount sub-figure (shared.population).
+    kpis["licensed_enabled_members"] = {"value": await count_population(session)}
     return {
-        "kpis": _kpis(metrics, series),
+        "kpis": kpis,
         "changes": changes,
         "freshness": await _freshness(session, roles, now),
         "generated_at": _iso(now),

@@ -227,6 +227,13 @@ async def summary_view(session: AsyncSession, now: datetime | None = None) -> di
             ).exists(),
         )
     ) or 0
+    # Issue #155: devices per person = devices with a person as owner or user / those people.
+    owned, owners = (await session.execute(
+        select(func.count(distinct(DeviceOwner.device_id)), func.count(distinct(DeviceOwner.user_id)))
+        .join(Device, Device.id == DeviceOwner.device_id)
+        .where(DeviceOwner.deleted_at.is_(None), _current(),
+               DeviceOwner.principal_type == "user", DeviceOwner.user_id.is_not(None))
+    )).one()
 
     return {
         "total": int(total),
@@ -236,6 +243,9 @@ async def summary_view(session: AsyncSession, now: datetime | None = None) -> di
         "disabled": int(flags[3]),
         "in_mdm": int(flags[4]),
         "without_owner": int(without_owner),
+        "devices_with_people": int(owned or 0),
+        "people_with_devices": int(owners or 0),
+        "devices_per_person": round(int(owned or 0) / int(owners), 1) if owners else None,
         "demo": demo,
         "thresholds": {"active_days": t.device_active_days, "stale_days": t.device_stale_days},
         "by_state": [{"name": s, "value": int(by_state.get(s, 0))} for s in STATES],

@@ -9,6 +9,8 @@ Added only where no existing endpoint gives a page the shape it needs:
 * ``GET /people/managers`` and ``GET /people/by-manager``: managers, and their direct reports with measures.
 * ``GET /people/{user_id}``: one person's measures and related items (User Details).
 * ``GET /owners/{kind}``: objects with their owners (Who owns).
+* ``GET /growth``: run-by-run series for the inventories (Growth trends), from the same
+  ``run_metrics`` history as the Trends page.
 
 Every list is A-Z by default and limited. A measure whose source was never collected says so
 (``available: false`` and a reason) instead of returning zeros. Device data is administrator only,
@@ -34,11 +36,13 @@ from shared.group_models import Group, GroupOwner
 from shared.planner_models import PlannerPlan
 from shared.powerbi_models import PowerBIItem, PowerBIWorkspace
 from shared.powerplatform_models import PpApp, PpEnvironment, PpFlow
+from shared import trends as trends_lib
 from shared.profile_extras_models import UserProfileExtras
 from shared.site_models import Site, SiteList, SiteUsage
 from shared.teams_app_models import TeamsApp
 from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount
 from shared.usage_models import UsageReportRow
+from shared.population import DEFAULT_POPULATION, count_population, population_conditions
 from shared.user_models import User
 
 router = APIRouter(prefix="/overview-people", tags=["classic"])
@@ -175,7 +179,8 @@ async def tenant_counts(
         "m365": await _count(session, Group, live_groups, m365),
     }
     return {
-        "users": {"members": members, "guests": guests, "collected": members + guests > 0},
+        "users": {"members": members, "guests": guests, "collected": members + guests > 0,
+                  "licensed_enabled": await count_population(session)},
         "devices": devices, "sharepoint": sharepoint, "power_platform": power_platform,
         "power_bi": power_bi, "planner": planner, "bookings": bookings, "groups": groups,
     }
@@ -523,89 +528,30 @@ async def people_measures(
 # ---------------------------------------------------------------------------
 # Count of users who haven't ...
 # ---------------------------------------------------------------------------
-async def _members_without(session: AsyncSession, conds: list, owner_col: Any, *where: Any) -> tuple[int, int]:
-    """``(members, members_with_none)`` where "none" means no row in ``owner_col``'s table."""
-    members = int(await session.scalar(select(func.count()).select_from(User).where(*conds)) or 0)
-    has = select(owner_col).where(*where, owner_col.is_not(None))
-    lacking = int(await session.scalar(
-        select(func.count()).select_from(User).where(*conds, User.id.not_in(has))) or 0)
-    return members, lacking
-
-
 @router.get("/people/gaps")
 async def people_gaps(
     country: list[str] = Query(default=[]),
     company: list[str] = Query(default=[]),
+    population: str = Query(DEFAULT_POPULATION, pattern="^(licensed_enabled|members|all)$"),
+    n: int | None = Query(None, ge=1, le=100000, description="Override the 'fewer than N' setting"),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """How many members have not used each feature, for the members that match the slicers."""
-    conds = _user_conds(country, company, members_only=True)
-    members = int(await session.scalar(select(func.count()).select_from(User).where(*conds)) or 0)
-    gaps: list[dict[str, Any]] = []
+    """How many people have not used each feature, among the chosen population (default: the
+    licensed, enabled members) and the slicers. Same figures as the Activity page's gaps tab."""
+    from api.adoption_gaps import compute_gaps
+    from shared.threshold_settings import load_thresholds
 
-    def add(key: str, label: str, count: int | None, base: int, available: bool, reason: str,
-            note: str | None = None) -> None:
-        gaps.append({"key": key, "label": label, "count": count if available else None, "base": base,
-                     "available": available, "reason": None if available else reason, "note": note})
-
-    for key, label, owner_col, model, where, avail_model, avail_where, reason, note in (
-        ("no_power_apps", "Have not made a Power App", PpApp.owner_object_id, PpApp, (_live(PpApp),),
-         PpEnvironment, (_live(PpEnvironment),), _PP_REASON, None),
-        ("no_flows", "Have not made a Power Automate flow", PpFlow.owner_object_id, PpFlow, (_live(PpFlow),),
-         PpEnvironment, (_live(PpEnvironment),), _PP_REASON, None),
-        ("no_whiteboards", "Have no Whiteboard files", OneDriveFile.owner_user_id, OneDriveFile,
-         (_live(OneDriveFile), OneDriveFile.kind == "whiteboard"),
-         OneDriveFileCount, (OneDriveFileCount.kind == "whiteboard",), _FILES_REASON,
-         "Counted from the search index, so approximate."),
-        ("no_loops", "Have no Loop files", OneDriveFile.owner_user_id, OneDriveFile,
-         (_live(OneDriveFile), OneDriveFile.kind == "loop"),
-         OneDriveFileCount, (OneDriveFileCount.kind == "loop",), _FILES_REASON,
-         "Counted from the search index, so approximate."),
-    ):
-        available = await _exists(session, avail_model, *avail_where)
-        _, lacking = await _members_without(session, conds, owner_col, *where)
-        add(key, label, lacking, members, available, reason, note)
-
-    # Profile photo and To Do come from one table.
-    extras = UserProfileExtras
-    base_stmt = select(func.count()).select_from(extras).join(User, User.id == extras.user_id).where(
-        _live(extras), *conds)
-    photo_known = int(await session.scalar(base_stmt.where(extras.photo_status.in_(("present", "none")))) or 0)
-    photo_none = int(await session.scalar(base_stmt.where(extras.photo_status == "none")) or 0)
-    add("no_photo", "Have no profile photo", photo_none, photo_known, photo_known > 0,
-        "Photo presence needs the ProfilePhoto.Read.All permission (collector users.profile_extras).",
-        "Out of the members whose photo was checked.")
-    todo_known = int(await session.scalar(base_stmt.where(extras.todo_status == "collected")) or 0)
-    todo_none = int(await session.scalar(base_stmt.where(
-        extras.todo_status == "collected", func.coalesce(extras.todo_default_open_task_count, 0) == 0)) or 0)
-    add("no_todo_tasks", "Have no open tasks in To Do", todo_none, todo_known, todo_known > 0,
-        "To Do counts have not been collected (collector users.profile_extras).",
-        "Out of the members whose To Do was read.")
-
-    # Usage-report thresholds: people in the report with a count below the threshold (or none).
-    for key, label, mkey, cmp_zero in (
-        ("engage_read_low", f"Read fewer than {LOW_ACTIVITY} posts in Viva Engage", "engage_read", False),
-        ("engage_not_posted", "Have not posted in Viva Engage", "engage_posts", True),
-        ("engage_not_liked", "Have not liked a post in Viva Engage", "engage_liked", True),
-        ("sharepoint_synced_low", f"Synced fewer than {LOW_ACTIVITY} files from SharePoint", "sharepoint_synced", False),
-        ("sharepoint_viewed_low", f"Viewed or edited fewer than {LOW_ACTIVITY} files in SharePoint",
-         "sharepoint_viewed", False),
-    ):
-        m = _GAP_USAGE[mkey]
-        available = await measure_available(session, m)
-        values = await _usage_values(session, m, conds, None) if available else {}
-        count = sum(1 for v in values.values() if (v == 0 if cmp_zero else v < LOW_ACTIVITY))
-        add(key, label, count, len(values), available, m.reason,
-            f"Out of the {len(values):,} members in the {m.report.replace('_', ' ')} report.")
-    return {"members": members, "threshold": LOW_ACTIVITY, "gaps": gaps}
-
-
-#: Usage measures used only by the gaps page (not charted on Users Overview).
-_GAP_USAGE: dict[str, Measure] = {
-    **{k: BY_KEY[k] for k in ("engage_posts", "sharepoint_synced", "sharepoint_viewed")},
-    "engage_read": _usage("engage_read", "Viva Engage posts read", "engage_user", _num("read")),
-    "engage_liked": _usage("engage_liked", "Viva Engage posts liked", "engage_user", _num("liked")),
-}
+    conds = population_conditions(population)
+    if country:
+        conds.append(User.country.in_(country))
+    if company:
+        conds.append(User.company_name.in_(company))
+    threshold = n if n is not None else (await load_thresholds(session)).adoption_gap_threshold
+    result = await compute_gaps(session, conds, threshold)
+    gaps = [{"key": c["key"], "label": c["label"], "count": c["count"], "base": c["base"],
+             "unknown": c["unknown"], "available": c["available"], "reason": c["reason"],
+             "note": c["note"]} for c in result.cards]
+    return {"members": result.base, "population": population, "threshold": threshold, "gaps": gaps}
 
 
 # ---------------------------------------------------------------------------
@@ -854,6 +800,29 @@ async def owners_of(kind: OwnerKind, session: AsyncSession = Depends(get_session
         elif detail and not obj["detail"]:
             obj["detail"] = detail
     return {"kind": kind, "collected": collected, "items": list(objects.values())}
+
+
+# ---------------------------------------------------------------------------
+# Growth trends
+# ---------------------------------------------------------------------------
+#: The inventory series the Growth trends page adds to the people counts it already draws.
+GROWTH_KEYS = (
+    "sites", "onedrive_accounts", "sites_storage", "onedrive_storage", "pp_apps", "pp_flows",
+    "powerbi_items", "teams_apps", "planner_plans",
+)
+
+
+@router.get("/growth")
+async def growth(
+    weeks: int | None = Query(default=None, ge=4, le=260),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Series for the SharePoint, OneDrive, Power Platform, Power BI, Teams app and Planner counts.
+
+    A series with no points means that source has never been collected (a gap, not a zero).
+    """
+    series = await trends_lib.series_for(session, GROWTH_KEYS, weeks=weeks)
+    return {"weeks": weeks, "series": series}
 
 
 __all__ = ["router", "MEASURES", "age_band", "measure_values"]

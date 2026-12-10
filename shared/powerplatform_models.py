@@ -151,3 +151,60 @@ class PpConnection(ObjectMixin, Base):
     created_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # connected | error | unknown (lower-cased; NULL when the service gives none)
     status: Mapped[str | None] = mapped_column(Text)
+
+
+class PpCustomConnector(ObjectMixin, Base):
+    """A custom connector (``isCustomApi``) in an environment (issue #151).
+
+    Definitions (OpenAPI, connection parameters, hosts) are never read or stored: name, publisher,
+    creator and dates only.
+    """
+
+    __tablename__ = "pp_custom_connectors"
+    __object_type__ = "pp_custom_connector"
+    __tracked_fields__ = ("display_name", "created_by_object_id")
+    __table_args__ = (
+        Index("ix_pp_custom_connectors_environment_id", "environment_id"),
+        Index("ix_pp_custom_connectors_created_by_object_id", "created_by_object_id"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    environment_id: Mapped[str] = mapped_column(Text)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    publisher: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    created_by_id: Mapped[str | None] = mapped_column(Text)
+    created_by_upn: Mapped[str | None] = mapped_column(Text)
+    created_by_name: Mapped[str | None] = mapped_column(Text)
+    created_by_object_id: Mapped[str | None] = mapped_column(Text)
+    created_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_modified_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PpDlpPolicy(ObjectMixin, Base):
+    """A data loss prevention policy and how it classifies connectors (issue #65)."""
+
+    __tablename__ = "pp_dlp_policies"
+    __object_type__ = "pp_dlp_policy"
+    __tracked_fields__ = ("display_name", "business_count", "non_business_count", "blocked_count")
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    display_name: Mapped[str | None] = mapped_column(Text)
+    #: ``tenant`` (all environments, or all except some) or ``environment`` (only listed ones).
+    scope: Mapped[str | None] = mapped_column(Text)
+    #: AllEnvironments | OnlyEnvironments | ExceptEnvironments, as the service gives it.
+    environment_type: Mapped[str | None] = mapped_column(Text)
+    #: [{"id", "name"}] of the environments the policy names.
+    environments: Mapped[list | None] = mapped_column(JsonType)
+    environment_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_by: Mapped[str | None] = mapped_column(Text)
+    created_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_modified_by: Mapped[str | None] = mapped_column(Text)
+    last_modified_date_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Where an unclassified connector lands: business | non_business | blocked.
+    default_classification: Mapped[str | None] = mapped_column(Text)
+    #: {"business": [{"id","name","type"}], "non_business": [...], "blocked": [...]}
+    connector_groups: Mapped[dict | None] = mapped_column(JsonType)
+    business_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    non_business_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    blocked_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

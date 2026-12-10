@@ -407,7 +407,8 @@ export default function UsersPage() {
             <KpiCard
               label="Licensed"
               value={totals.licensed.toLocaleString()}
-              info="Users with at least one licence assigned, directly or through a group."
+              hint={`${totals.licensed_enabled_members.toLocaleString()} licensed, enabled members`}
+              info="Users with at least one licence assigned, directly or through a group. The line below is the headcount many administrators track: members whose account is enabled and who hold at least one licence (guests, disabled accounts and unlicensed members are left out). The Activity page uses it as its default population."
             />
           </div>
 

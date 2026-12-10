@@ -30,6 +30,10 @@ const FILTER_KEYS = [
   "visibility",
   "no_owners",
   "has_guests",
+  "hidden_address_list",
+  "hidden_outlook",
+  "has_description",
+  "has_shared_channels",
   "concern",
   "sort",
   "dir",
@@ -416,7 +420,7 @@ export default function GroupsPage() {
           </div>
 
           <section className="card">
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8 dark:border-slate-700">
+            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6 dark:border-slate-700">
               <label className="block text-xs font-medium text-slate-500 sm:col-span-2 dark:text-slate-400">
                 Search
                 <input
@@ -454,6 +458,26 @@ export default function GroupsPage() {
                   <option value="HiddenMembership">Hidden membership</option>
                 </select>
               </label>
+              <TriSelect
+                label="Hidden from address list"
+                value={get("hidden_address_list")}
+                onChange={(v) => update({ hidden_address_list: v })}
+              />
+              <TriSelect
+                label="Hidden from Outlook"
+                value={get("hidden_outlook")}
+                onChange={(v) => update({ hidden_outlook: v })}
+              />
+              <TriSelect
+                label="Has a description"
+                value={get("has_description")}
+                onChange={(v) => update({ has_description: v })}
+              />
+              <TriSelect
+                label="Has shared channels"
+                value={get("has_shared_channels")}
+                onChange={(v) => update({ has_shared_channels: v })}
+              />
               <div className="flex flex-col justify-end gap-1.5 pb-1 text-sm text-slate-700 dark:text-slate-200">
                 <label className="inline-flex items-center gap-2">
                   <input
@@ -471,7 +495,7 @@ export default function GroupsPage() {
                     checked={get("has_guests") === "true"}
                     onChange={(e) => update({ has_guests: e.target.checked ? "true" : null })}
                   />
-                  Has guests
+                  Contains guests
                 </label>
               </div>
               {anyFilter && (

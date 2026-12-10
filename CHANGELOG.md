@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- Activity page (#56, #144, #166): `/activity` shows adoption by workload, Teams, email, files, Viva Engage and
+  Microsoft 365 apps, plus adoption gaps, for the licensed, enabled members by default (a switch shows all users),
+  with department, company, country, office and licence filters. The licensed, enabled member count is also a
+  sub-figure on the Users page and Overview. Adoption-gap cards count anyone absent from a collected report as zero
+  and share one editable "fewer than N" setting (default 30, Settings). New API `/inventory/activity/...`.
+- My footprint (`/me`) and My team (`/my-team`) pages, complete User 360 and admin detail (#57, #58, #157, #164): one
+  server function (`api/footprint.py`) gives the footprint figures to My footprint, User 360, Users by manager and My
+  team, so they agree. New `GET /me/footprint` (the signed-in person, never an ID) and
+  `GET /inventory/users/{id}/footprint` (scoped; admins also get admin roles, delegated grants and concerns). The
+  team endpoint gains per-person footprint columns, line totals and adoption-gap cards. Profile photo is read as three
+  states (present, absent, unknown) and only `absent` counts as no photo.
+- SharePoint & OneDrive pages (#47, #165): the `/sharepoint` overview (activity with a separate Never active state,
+  page-view and file-count histograms, whole-word "test" sites, storage with the quota total labelled as the sum of
+  site quotas), Site 360, SharePoint storage, team and channel storage and a hub explorer (only with the admin-list
+  source). No migration. #158 stays open: the tenant storage pool needs a certificate token.
+
+- Power BI and Power Platform pages (#52): `/power-bi` (overview, six tabs, Workspace 360) and `/power-platform` (overview, tabs, Environment 360), with new read APIs, three Power BI concerns (published to the web, workspace without admin users, duplicate semantic models grouped on the normalised full name, #162) and Excel workbooks stored as an item type (#159, migration 0045).
+- New collectors `powerplatform.custom_connectors` (#151) and `powerplatform.dlp` (#65, migration 0045): custom connector inventory and DLP policies with connector classification; both skip with a reason when the admin endpoint answers 401, 403 or 404.
+- Trends page and longer history (#140, migration 0047): a Trends page (`/trends`) with a line chart and a sortable,
+  filterable table of growth over time per object type (members, guests, groups, teams, devices, licence seats,
+  SharePoint sites and storage, OneDrive accounts and storage, Power Platform apps and flows, Power BI items, Teams apps,
+  Planner plans, app registrations, Bookings) over 3 months, 6 months, 1 year, 2 years or all history, from new
+  `/metrics/trends` endpoints. A new derive step records OneDrive accounts and storage and SharePoint storage. History
+  retention now defaults to 104 weeks (was 26), editable 4 to 260 in Settings. The classic Growth trends page draws the
+  same inventories instead of "not available".
+- Optional Forms usage collector `usage.forms` (#142, migration 0047): the beta Forms user activity report (forms created and
+  answered per person), off by default with a Settings switch, skipped with a reason when Graph answers 400, 403 or 404.
+- Loop workspaces (#64): decided not to build; app-only Graph can't list Microsoft's Loop containers. Recorded in
+  `DECISIONS.md` and `docs/plan/open-questions.md`.
+- Groups, Bookings, Devices, Guests and Planner additions (#153, #154, #155, #160, #161, #163): Bookings charts (most used calendars, calendars by activity); Groups filters for hidden from address lists, hidden from Outlook, has a description, has shared channels and contains guests; devices per person, median days since guest sign-in, plans per group and a tasks-per-plan histogram; a link from each device to the Entra admin centre; the About the data page (Help) recording what is not collected and why; the distinct-person rule for "Users in external shared channels" as pure functions.
+- Group mailbox: optional newest delivered conversation per group (#156, migration 0046): `groups.mailbox_activity` can read each active Microsoft 365 group's newest `lastDeliveredDateTime` (`Group.Read.All`, capped at 500 groups per run) and uses it as the exact date of the group mailbox surface.
+
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.
