@@ -111,6 +111,8 @@ class Resolution:
     unmatched: int = 0
     #: Rows whose owner is a hash: counted in ``totals``, not stored.
     concealed: int = 0
+    #: Rows with neither a Site Id nor a URL: counted in ``totals``, not stored.
+    unkeyed: int = 0
     totals: dict[str, int] = field(default_factory=lambda: {
         "accounts": 0, "deleted": 0, "files": 0, "active_files": 0,
         "storage_used_bytes": 0, "storage_allocated_bytes": 0})
@@ -121,11 +123,16 @@ def resolve_rows(
     users: Iterable[tuple[str, str | None]],
     *,
     names_concealed: bool | None = None,
+    site_urls: Mapping[str, str] | None = None,
 ) -> Resolution:
     """Match report rows to users. ``users`` is ``(object id, UPN)`` pairs.
 
     ``names_concealed`` comes from ``admin/reportSettings``; ``None`` (unknown) decides per row.
+    Usage reports may blank ``Site URL``, so rows are keyed on ``Site Id`` (the URL is the
+    key only when the Site Id is missing) and a blank URL is filled from ``site_urls``
+    (site-collection GUID, lower case, to web URL: the ``sites`` table).
     """
+    site_urls = site_urls or {}
     by_upn: dict[str, str] = {}
     by_segment: dict[str, str] = {}
     for uid, upn in users:
@@ -139,8 +146,8 @@ def resolve_rows(
     seen: set[str] = set()
     for raw in report_rows:
         t = transform_row(raw)
-        if not t["site_url"]:
-            continue
+        if not t["site_url"] and t["site_id"]:
+            t["site_url"] = site_urls.get(t["site_id"]) or None
         tot = res.totals
         tot["accounts"] += 1
         tot["deleted"] += 1 if t["is_deleted"] else 0
@@ -151,9 +158,15 @@ def resolve_rows(
         if (names_concealed or is_concealed(t["owner_upn"]) or is_concealed(t["owner_display_name"])):
             res.concealed += 1
             continue
-        if t["site_url"] in seen:
+        key = t["site_id"] or t["site_url"]
+        if not key:
+            res.unkeyed += 1  # no Site Id and no URL: totals only
             continue
-        seen.add(t["site_url"])
+        if key in seen:
+            continue
+        seen.add(key)
+        # The stored key: the Site Id, or the URL itself when the report has no Site Id.
+        t["site_id"] = key
         uid = by_upn.get((t["owner_upn"] or "").strip().lower())
         how = "upn"
         if uid is None:

@@ -40,7 +40,7 @@ REPORT = _csv(
     # UPN changed since the OneDrive was created: only the URL still matches.
     f"2026-12-08,{S2},https://contoso-my.sharepoint.com/personal/bob_contoso_com,Bob Two,False,,0,0,0,1099511627776,bob.two@contoso.com,30",
     f"2026-12-08,{S3},https://contoso-my.sharepoint.com/personal/gone_contoso_com,Gone Three,True,2026-01-01,7,0,1000,1099511627776,gone@contoso.com,30",
-    f"2026-12-08,{S4},https://contoso-my.sharepoint.com/personal/ann_contoso_com,Ann Again,False,,1,1,1,1,ann@contoso.com,30",
+    f"2026-12-08,{S1},https://contoso-my.sharepoint.com/personal/ann_contoso_com,Ann Again,False,,1,1,1,1,ann@contoso.com,30",
 )
 USERS = [("u-ann", "Ann@Contoso.com"), ("u-bob", "bob_two_old@contoso.com"), ("u-b2", "bob@contoso.com")]
 
@@ -66,7 +66,7 @@ def test_report_parse_needs_the_site_url_column():
 def test_resolution_by_upn_then_site_url_with_totals():
     res = resolve_rows(parse_csv(REPORT), USERS, names_concealed=False)
     by_url = {r["site_url"]: r for r in res.rows}
-    assert len(res.rows) == 3  # the duplicate Site URL is dropped
+    assert len(res.rows) == 3  # the duplicate Site Id is dropped
     ann = by_url["https://contoso-my.sharepoint.com/personal/ann_contoso_com"]
     assert ann["user_id"] == "u-ann" and ann["resolved_by"] == "upn" and ann["site_id"] == S1
     assert ann["storage_used_bytes"] == 5_000_000 and str(ann["last_activity_date"]) == "2026-12-01"
@@ -89,6 +89,41 @@ def test_concealed_rows_are_counted_not_stored():
     # The tenant setting alone is enough, even if a name looks normal.
     res = resolve_rows(parse_csv(REPORT), USERS, names_concealed=True)
     assert res.rows == [] and res.concealed == 4
+
+
+def test_blank_site_urls_are_keyed_on_site_id_and_resolved_by_upn():
+    blank = _csv(
+        f"2026-12-08,{S1.upper()},,Ann One,False,2026-12-01,120,12,5000000,1,ann@contoso.com,30",
+        f"2026-12-08,{S2},,Zed Two,False,,3,0,10,1,zed@contoso.com,30",
+        f"2026-12-08,{S3},,Bob,False,,4,0,10,1,bob_two_old@contoso.com,30")
+    res = resolve_rows(parse_csv(blank), USERS, names_concealed=False,
+                       site_urls={S2: "https://contoso-my.sharepoint.com/personal/zed_contoso_com"})
+    assert len(res.rows) == 3 and res.totals["accounts"] == 3 and res.unkeyed == 0
+    by_id = {r["site_id"]: r for r in res.rows}
+    assert by_id[S1]["user_id"] == "u-ann" and by_id[S1]["resolved_by"] == "upn"
+    assert by_id[S1]["site_url"] is None
+    # Filled from the sites table when the GUID is known there.
+    assert by_id[S2]["site_url"].endswith("/personal/zed_contoso_com") and by_id[S2]["user_id"] is None
+    assert by_id[S3]["user_id"] == "u-bob"
+    assert res.by_upn == 2
+
+
+def test_missing_site_id_falls_back_to_the_url_as_key():
+    rows = _csv(
+        "2026-12-08,,https://contoso-my.sharepoint.com/personal/ann_contoso_com,Ann One,False,,1,1,1,1,ann@contoso.com,30",
+        "2026-12-08,,,Nobody,False,,9,0,5,1,nobody@contoso.com,30")
+    res = resolve_rows(parse_csv(rows), USERS, names_concealed=False)
+    assert [r["site_id"] for r in res.rows] == ["https://contoso-my.sharepoint.com/personal/ann_contoso_com"]
+    assert res.rows[0]["site_url"] and res.rows[0]["user_id"] == "u-ann"
+    # No Site Id and no URL: totals only.
+    assert res.unkeyed == 1 and res.totals["accounts"] == 2 and res.totals["files"] == 10
+
+
+def test_concealed_rows_with_blank_urls_are_still_counted():
+    hashed = _csv(f"2026-12-08,{S1},,0123456789ABCDEF0123456789ABCDEF,False,,5,1,100,200,"
+                  "0123456789ABCDEF0123456789ABCDEF,30")
+    res = resolve_rows(parse_csv(hashed), USERS)
+    assert res.rows == [] and res.concealed == 1 and res.totals["accounts"] == 1
 
 
 # --- search -----------------------------------------------------------------

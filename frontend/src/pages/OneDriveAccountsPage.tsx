@@ -10,7 +10,8 @@ import { fmtDate, fmtDateTime } from "../lib/format";
 
 // Types for /inventory/onedrive/accounts (api/routers/files.py).
 interface AccountRow {
-  site_url: string;
+  site_url: string | null;
+  site_id: string;
   user_id: string | null;
   owner_upn: string | null;
   owner_display_name: string | null;
@@ -68,11 +69,14 @@ const COLUMNS: ServerColumn<AccountRow>[] = [
     key: "site",
     header: "OneDrive",
     sort: "site_url",
-    render: (r) => (
-      <a href={r.site_url} target="_blank" rel="noreferrer" className="text-brand-600 hover:underline dark:text-brand-300">
-        Open
-      </a>
-    ),
+    render: (r) =>
+      r.site_url ? (
+        <a href={r.site_url} target="_blank" rel="noreferrer" className="text-brand-600 hover:underline dark:text-brand-300">
+          Open
+        </a>
+      ) : (
+        <span className="text-slate-500 dark:text-slate-400">—</span>
+      ),
   },
 ];
 
@@ -161,7 +165,7 @@ export default function OneDriveAccountsPage() {
             columns={COLUMNS}
             filters={FILTERS}
             searchPlaceholder="Owner, sign-in name or address"
-            rowKey={(r) => r.site_url}
+            rowKey={(r) => r.site_id}
             defaultSort="owner"
             emptyMessage="No OneDrives."
             refreshKey={demoLoaded}

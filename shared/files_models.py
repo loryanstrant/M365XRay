@@ -82,9 +82,11 @@ class OneDriveAccount(ObjectMixin, Base):
         Index("ix_onedrive_accounts_site_id", "site_id"),
     )
 
-    site_url: Mapped[str] = mapped_column(Text, primary_key=True)
-    # The site collection GUID from the report's "Site Id" column (joins to sites).
-    site_id: Mapped[str | None] = mapped_column(Text)
+    # The key: the site collection GUID from the report's "Site Id" column (joins to
+    # sites.site_collection_id), or the site URL when the report row has no Site Id.
+    site_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    # Blank in usage reports; filled from ``sites`` when the GUID matches there.
+    site_url: Mapped[str | None] = mapped_column(Text)
     user_id: Mapped[str | None] = mapped_column(Text)
     owner_upn: Mapped[str | None] = mapped_column(Text)
     owner_display_name: Mapped[str | None] = mapped_column(Text)

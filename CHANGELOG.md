@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: `onedrive.accounts` stored no rows on live data because usage reports blank `Site URL`. Rows are now
+  keyed on `Site Id` (migration 0033), the URL is filled from `sites`, and the owner is matched by UPN first.
+- Fix: `sharepoint.media_files` found no videos because `AND isDocument=true` returns nothing for driveItem
+  search. The filter is gone; folders are skipped on the client.
+
 - SharePoint sites and lists (#42, #43): collectors `sharepoint.sites` and `sharepoint.lists`. Sites come
   from `getAllSites` (`$select`, `$top=999`, checkpointed by nextLink), with owner, storage, files and page
   views from the site usage report joined on Site Id (the site-collection GUID) and the group behind each
