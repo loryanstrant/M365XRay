@@ -216,10 +216,12 @@ class FakePowerBI:
         if path.startswith("admin/widelySharedArtifacts/"):
             kind = path.rsplit("/", 1)[1]
             if "continuationToken" not in q:
-                return json_response(200, {"artifactAccessEntities": [{
+                # First page in the live shape (PascalCase top-level keys); the second in the
+                # documented camelCase shape, so both are covered.
+                return json_response(200, {"ArtifactAccessEntities": [{
                     "artifactId": REPORT, "displayName": "Sales", "artifactType": "Report",
                     "accessRight": "None", "shareType": "PublishToWeb" if kind == "publishedToWeb" else "Link",
-                    "sharer": USER}], "continuationToken": "tok"})
+                    "sharer": USER}], "ContinuationToken": "tok"})
             return json_response(200, {"artifactAccessEntities": [{
                 "artifactId": WS1, "displayName": "Other", "artifactType": "Dashboard", "accessRight": "Read",
                 "shareType": "Link", "sharer": NO_GRAPH}]})
