@@ -19,6 +19,18 @@ saves a checkpoint per chunk. The start gate skips only for missing required per
 Tasks.Read.All (users.profile_extras) are optional, and the run detail lists `skipped_optional_permissions`.
 `python -m worker.run` does run derive (since #105); the earlier brief was wrong.
 Lesson: One cut-off function per state, used by both the SQL filter and the Python rule, so a boundary can never split.
+## 2026-12-10 — CI runs on demand while the build is busy
+
+Decision: the Gitea CI workflow has only the `workflow_dispatch` trigger for now. It is started once per pull
+request when the PR is ready to merge, not on every push and not again on `main` after each merge. The
+`pull_request` and `push` triggers are commented out in `.gitea/workflows/ci.yml`, to be restored when the
+pace of PRs settles. The GitHub mirror workflow is unchanged.
+
+Why: with many agents pushing at once, every push and merge started a full run of about 20 minutes on the single
+homelab runner, and runs queued for hours. Most of them tested commits that were superseded minutes later.
+
+Lesson: when one runner gates many parallel branches, run the expensive suite when a branch is ready, not on
+every push.
 
 ## 2026-12-10 — Hide pages that aren't built yet; explain empty pages
 
