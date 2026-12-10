@@ -59,7 +59,8 @@ def _sp(i, kind="other_tenant", **kw):
 
 
 def test_service_principal_permission_checks_skip_microsoft():
-    sps = [_sp("all"), _sp("write"), _sp("ms", "microsoft"), _sp("clean"), _sp("deleg")]
+    sps = [_sp("all"), _sp("write"), _sp("ms", "microsoft"), _sp("clean"), _sp("deleg"),
+           _sp("readall"), _sp("oneuser"), _sp("msdeleg", "microsoft")]
     roles = [
         {"principal_id": "all", "permission_name": "User.Read.All", "is_all": True, "is_write": False},
         {"principal_id": "write", "permission_name": "Mail.ReadWrite", "is_all": False, "is_write": True},
@@ -70,9 +71,19 @@ def test_service_principal_permission_checks_skip_microsoft():
     grants = [
         {"client_id": "deleg", "scope": "openid Files.ReadWrite.All", "consent_type": "AllPrincipals"},
         {"client_id": "clean", "scope": "Mail.ReadWrite", "consent_type": "Principal"},
+        # Read-only .All, admin-consented for everyone: tenant-wide reach on behalf of any user.
+        {"client_id": "readall", "scope": "openid Sites.Read.All", "consent_type": "AllPrincipals"},
+        # Read-only .All consented by one user, and a Microsoft app: not flagged.
+        {"client_id": "oneuser", "scope": "Sites.Read.All", "consent_type": "Principal"},
+        {"client_id": "msdeleg", "scope": "Sites.Read.All", "consent_type": "AllPrincipals"},
     ]
     rows = C.sp_rows(sps, roles, grants, {})
-    assert ids("sp_tenant_wide_permission", rows) == ["all"]
+    assert ids("sp_tenant_wide_permission", rows) == ["all", "deleg", "readall"]
+    found = {f.object_id: f for f in
+             C.run_check(C.CHECKS_BY_ID["sp_tenant_wide_permission"], rows, DEFAULTS, NOW)}
+    assert found["readall"].evidence["permissions"] == ["Sites.Read.All"]
+    assert found["readall"].evidence["access"] == "delegated, all users"
+    assert "delegated_all_users" not in found["all"].evidence
     # Every grant counts, whoever consented: "clean" holds a per-user (Principal) write scope.
     assert ids("sp_write_permission", rows) == ["clean", "deleg", "write"]
     f = C.run_check(C.CHECKS_BY_ID["sp_write_permission"], rows, DEFAULTS, NOW)[1]

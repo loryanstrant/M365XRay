@@ -21,10 +21,11 @@ import io
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from shared.principals import is_concealed, normalise_object_id
+from shared.dates import parse_report_date
 
 PERIOD = "D30"
 REPORT_URL = f"/reports/getOneDriveUsageAccountDetail(period='{PERIOD}')"
@@ -57,13 +58,7 @@ def _int(value: str | None) -> int | None:
 
 
 def _date(value: str | None) -> date | None:
-    v = (value or "").strip()
-    if not v:
-        return None
-    try:
-        return datetime.strptime(v[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    return parse_report_date(value)
 
 
 def personal_segment(url: str | None) -> str | None:

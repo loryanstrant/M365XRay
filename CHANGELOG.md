@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Entra and Teams parity (#135, #136, #141, #143, #146; migration 0039): the "service principal with tenant-wide
+  access" concern now also flags admin-consented (AllPrincipals) delegated grants with a `.All` scope, with the
+  evidence "delegated, all users" (granted permissions, not published ones). Shared channels list the members of
+  external teams they are shared with (`origin = "via team"`), counted as external members. `teams` stores
+  `installed_app_count` for every install. `entra.guests` reads sponsors with the guest list (`$expand`) instead
+  of one request per guest. Dates before 2000 (such as `0001-01-01`) are read as null everywhere a date feeds a
+  "days since" state, so a guest with that sign-in date is "never signed in".
+
 - Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next
   run, finishes the full scan, and only then advances the modifiedSince watermark. It also never starts more
   than 450 getInfo calls in a rolling hour (the limit is 500).

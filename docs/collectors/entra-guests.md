@@ -7,11 +7,11 @@ doesn't read them again.
 
 | | |
 |---|---|
-| Endpoint | `POST /v1.0/$batch` of `GET /users/{id}/sponsors?$select=id,displayName,mail,userPrincipalName`, one per guest, 20 per batch |
+| Endpoints | `GET /v1.0/users?$filter=userType eq 'Guest'&$select=id&$expand=sponsors($select=id,displayName,mail,userPrincipalName)&$top=100` (sponsors come with the guest list, #143). Only for a guest with 20 sponsors back (the `$expand` cap): `POST /v1.0/$batch` of `GET /users/{id}/sponsors?$select=…` |
 | Version | v1.0 |
 | Application permission | **`User.Read.All`** (least privileged for List sponsors; `User.ReadWrite.All` is higher). Already granted for `entra.users` |
 | Licence | None for sponsors. The activity state uses sign-in dates, which need Entra ID P1 or P2 and `AuditLog.Read.All` (read by `entra.users`) |
-| Depends on | `entra.users` (guests are read from `users`, not from Graph) |
+| Depends on | `entra.users` (each guest listed is matched to its `users` row; one not in `users` yet waits for the next run) |
 | Default schedule | Weekly |
 | Tables | `guests` (domain, activity state, sponsor count), `user_sponsors` (guest → sponsor user or group) |
 | Derive step | `guests.activity` (after every run, whichever collectors ran) |
@@ -29,13 +29,15 @@ type gets that sponsor with `id` and `@odata.type` only.
 
 ## How it reads a large tenant
 
-- Guests come from `users` (`user_type = 'Guest'`, not deleted), 100 at a time ordered by object
-  ID. Each page is five `$batch` calls sent together under the Graph host gate; throttled items
-  inside a batch are retried after the longest `Retry-After`.
-- After every page the last object ID is saved as a checkpoint, so a restarted run resumes there.
-- A sponsor list with an `@odata.nextLink` is followed to the end.
-- Sponsors aren't exposed by `users/delta`, so every run reads them for every guest. 50,000
-  guests is about 2,500 batch calls, which is why the default schedule is weekly.
+- One list request returns 100 guests with their sponsors, so a tenant of 50,000 guests is about 500
+  requests (it was about 2,500 `$batch` calls, one item per guest). The run metrics show the drop.
+- `$expand` returns at most 20 sponsors per guest. A guest with 20 back is re-read through
+  `/users/{id}/sponsors` (batched, 20 per call, follows `@odata.nextLink`); `sponsor_fallback_reads` in the run
+  detail counts them. The sponsor rows are the same either way.
+- After every page the `@odata.nextLink` is saved as a checkpoint, so a restarted run resumes there.
+- Sponsors aren't exposed by `users/delta`, so every run reads them for every guest.
+- Not confirmed live: `$filter` with `$expand` and `$top=100` on `/users`. If Graph refuses the shape the
+  run fails with the Graph error; the read-only probe `mxr-tools/probes/143.py` checks it (counts only).
 
 ## Outcomes
 
@@ -44,8 +46,8 @@ type gets that sponsor with `id` and `@odata.type` only.
 - **Partial** — some batch items failed (other than 404): those guests keep their stored
   sponsors, and nothing is swept.
 - **Skipped** — no `User.Read.All`, every sponsors request refused (403), or Users hasn't run yet.
-- A 404 for one guest means it was deleted after Users ran: its `guests` row and sponsors are
-  soft-deleted.
+- A guest Graph no longer lists (deleted after Users ran) is not written, so it is swept with its sponsors at
+  the end of a complete run.
 
 ## Activity state
 

@@ -38,10 +38,11 @@ import io
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 from shared.principals import is_concealed, normalise_object_id, normalise_upn
+from shared.dates import parse_report_date
 
 PERIOD = "D30"
 
@@ -327,13 +328,7 @@ def _bool(value: str | None) -> bool | None:
 
 
 def _date(value: str | None) -> date | None:
-    v = (value or "").strip()
-    if not v:
-        return None
-    try:
-        return datetime.strptime(v[:10], "%Y-%m-%d").date()
-    except ValueError:
-        return None
+    return parse_report_date(value)
 
 
 _DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$")

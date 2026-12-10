@@ -121,7 +121,9 @@ async def _source_service_principals(session, ctx) -> AsyncIterator[list[dict[st
         grants = (await session.execute(
             select(DelegatedGrant.client_id, DelegatedGrant.scope, DelegatedGrant.consent_type)
             .where(DelegatedGrant.deleted_at.is_(None), DelegatedGrant.client_id.in_(ids),
-                   DelegatedGrant.is_write.is_(True)))).all()
+                   (DelegatedGrant.is_write.is_(True)
+                    | (DelegatedGrant.is_all.is_(True)
+                       & (DelegatedGrant.consent_type == "AllPrincipals")))))).all()
         app_ids = [s["app_id"] for s in sps if s["app_id"]]
         sign_ins = dict((await session.execute(
             select(AppSignInActivity.app_id, AppSignInActivity.last_sign_in_date_time)

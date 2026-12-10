@@ -59,6 +59,7 @@ _SORT = {
     "channels": Team.channel_count,
     "private_channels": Team.private_channel_count,
     "shared_channels": Team.shared_channel_count,
+    "installed_apps": Team.installed_app_count,
     "archived": Team.is_archived,
 }
 
@@ -86,6 +87,7 @@ def team_summary(t: Team) -> dict[str, Any]:
         "private_channel_count": t.private_channel_count,
         "shared_channel_count": t.shared_channel_count,
         "incoming_channel_count": t.incoming_channel_count,
+        "installed_app_count": t.installed_app_count,
     }
 
 
@@ -288,6 +290,7 @@ async def team_shared_channels(team_id: str, session: AsyncSession = Depends(get
         "members": [{
             "user_id": m.user_id, "display_name": m.display_name, "email": m.email,
             "roles": list(m.roles or []), "is_external": bool(m.is_external),
+            "origin": m.origin, "via_shared_team_id": m.via_shared_team_id,
             "tenant_id": m.tenant_id, "tenant_name": tenants.get(m.tenant_id),
             "channel_id": m.channel_id, "channel_name": names.get(m.channel_id),
         } for m in members if m.channel_id in names],
@@ -359,6 +362,7 @@ async def shared_channels_view(
         member_rows.append({
             "user_id": m.user_id, "display_name": m.display_name, "email": m.email,
             "roles": list(m.roles or []), "is_external": bool(m.is_external),
+            "origin": m.origin, "via_shared_team_id": m.via_shared_team_id,
             "tenant_id": m.tenant_id, "tenant_name": tenant_names.get(m.tenant_id),
             "channel_id": m.channel_id, "team_id": m.team_id,
             "channel_name": next((c.display_name for c in chans

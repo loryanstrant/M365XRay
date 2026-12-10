@@ -35,6 +35,7 @@ from typing import Any
 from sqlalchemy import select
 
 from shared.group_models import Group
+from shared.dates import parse_iso_datetime
 from shared.planner_models import PlannerPlan
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
@@ -59,13 +60,7 @@ MAX_TASK_PAGES = 50
 # Pure transforms
 # ---------------------------------------------------------------------------
 def parse_time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return parse_iso_datetime(value)
 
 
 def summarise_tasks(tasks: Iterable[Any]) -> dict[str, Any]:

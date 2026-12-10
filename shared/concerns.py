@@ -22,6 +22,7 @@ from typing import Any
 
 from shared.app_risk import credential_status, soonest_expiry
 from shared.bookings_naming import check_name
+from shared.dates import SENTINEL_BEFORE_YEAR
 from shared.guest_activity import activity_basis
 from shared.licence_health import AT_RISK, EXHAUSTED, INACTIVE, NEARLY_EXHAUSTED, sku_health
 from shared.role_activity import admin_activity, is_inactive
@@ -97,8 +98,8 @@ class Check:
 # Small helpers
 # ---------------------------------------------------------------------------
 def aware(value: Any) -> datetime | None:
-    if not isinstance(value, datetime):
-        return None
+    if not isinstance(value, datetime) or value.year < SENTINEL_BEFORE_YEAR:
+        return None  # a minimum-date sentinel is "never", not decades stale
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
@@ -174,11 +175,17 @@ def eval_sp_tenant_wide(row, t, now, ctx):
     if not _third_party(row):
         return None
     perms = [p for p, is_all, _w in row.get("app_roles") or () if is_all]
-    if not perms:
+    # Admin-consented delegated grants (AllPrincipals) with a .All scope reach every object
+    # on behalf of any user: "delegated, all users".
+    delegated = list(row.get("delegated_all") or ())
+    if not perms and not delegated:
         return None
-    return Finding(row["id"], row.get("display_name"),
-                   {"permissions": _names(perms), "count": len(set(perms)),
-                    "publisher": row.get("publisher_kind")}, link=_app_link(row))
+    evidence = {"permissions": _names(perms + delegated), "count": len(set(perms + delegated)),
+                "publisher": row.get("publisher_kind")}
+    if delegated:
+        evidence["delegated_all_users"] = _names(delegated)
+        evidence["access"] = "delegated, all users" if not perms else "application and delegated, all users"
+    return Finding(row["id"], row.get("display_name"), evidence, link=_app_link(row))
 
 
 def eval_sp_write(row, t, now, ctx):
@@ -552,7 +559,8 @@ CHECKS: tuple[Check, ...] = (
     Check("sp_tenant_wide_permission", "Service principal with tenant-wide permission", "apps", HIGH,
           "service_principal", "service principals", "service_principals", (SPS,),
           "/service-principals", "Service principals",
-          lambda t: "A non-Microsoft service principal holds an application permission ending in .All.",
+          lambda t: "A non-Microsoft service principal holds an application permission, or an admin-consented "
+                    "delegated grant for all users, ending in .All.",
           "Check the app needs access to every object; prefer a narrower permission or resource-specific consent.",
           eval_sp_tenant_wide),
     Check("sp_write_permission", "Service principal with write permission", "apps", MEDIUM,
@@ -733,20 +741,27 @@ def sp_rows(
         roles.setdefault(r["principal_id"], []).append(
             (name, bool(r.get("is_all")), bool(r.get("is_write"))))
     writes: dict[str, list[str]] = {}
+    all_users: dict[str, list[str]] = {}
     from shared.app_risk import permission_risk, split_scopes
 
     for g in delegated_grants:
         if g.get("deleted_at") is not None:
             continue  # any consent type: a grant to one user is still a granted permission
-        names = [s for s in split_scopes(g.get("scope")) if permission_risk(s)[1]]
+        scopes = split_scopes(g.get("scope"))
+        names = [s for s in scopes if permission_risk(s)[1]]
         if names:
             writes.setdefault(g["client_id"], []).extend(names)
+        if g.get("consent_type") == "AllPrincipals":
+            wide = [s for s in scopes if permission_risk(s)[0]]
+            if wide:
+                all_users.setdefault(g["client_id"], []).extend(wide)
     out = []
     for sp in sps:
         if sp.get("deleted_at") is not None:
             continue
         out.append({**sp, "app_roles": roles.get(sp["id"], []),
                     "delegated_write": writes.get(sp["id"], []),
+                    "delegated_all": all_users.get(sp["id"], []),
                     "last_sign_in_date_time": last_sign_ins.get(sp.get("app_id"))})
     return out
 

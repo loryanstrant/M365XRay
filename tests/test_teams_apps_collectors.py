@@ -14,6 +14,7 @@ from shared.app_models import ServicePrincipal
 from shared.db import SessionLocal
 from shared.group_models import Group
 from shared.models import AppConfig, CollectorRun, CollectorState
+from shared.team_models import Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from tests.payloads.framework.fakes import json_response, make_client
 from worker.collectors import load_collectors, runner
@@ -135,9 +136,16 @@ async def test_catalogue_skipped_without_permission_and_when_refused():
 async def test_installed_apps_stores_notable_installs_counts_the_rest_and_reads_grants():
     await _seed()
     fake = FakeGraph()
+    async with SessionLocal() as s:  # what teams.teams leaves behind
+        s.add_all([Team(id=t, display_name=t[-2:]) for t in TEAMS])
+        await s.commit()
     runs = await _run(fake, ["teams.apps_catalogue", "teams.installed_apps"])
     row = runs["teams.installed_apps"]
     assert row.status == "succeeded", row.error or row.skip_reason
+    # Every install is counted on the team (#141), stored row or not.
+    async with SessionLocal() as s:
+        counts = {t.id: t.installed_app_count for t in (await s.execute(select(Team))).scalars().all()}
+    assert [counts[t] for t in TEAMS] == [3, 3, 2, 2, 2]
     # Only the five teams (not the plain group) were read, two items each.
     assert sorted(set(fake.batch_ids)) == sorted([f"i:{t}" for t in TEAMS] + [f"g:{t}" for t in TEAMS])
     assert row.detail["teams"] == 5 and row.detail["installations"] == 2 * 3 + 3 * 2

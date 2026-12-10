@@ -33,6 +33,7 @@ from collections.abc import Mapping
 from datetime import date, datetime, timezone
 from typing import Any
 
+from shared.dates import clean_datetime
 from shared.thresholds import GROUP_ACTIVE_DAYS, GROUP_DORMANT_DAYS, GROUP_INACTIVE_DAYS
 
 ACTIVE, DORMANT, INACTIVE, STALE, UNKNOWN = "active", "dormant", "inactive", "stale", "unknown"
@@ -52,6 +53,7 @@ SOURCE_LABELS = {
 
 def aware(value: Any) -> datetime | None:
     """A datetime (or a date, taken as midnight UTC) as an aware datetime."""
+    value = clean_datetime(value)  # a minimum-date sentinel means "never"
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
     if isinstance(value, date):
