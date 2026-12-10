@@ -5,7 +5,7 @@ Do lists and tasks the user has. Source: `worker/collectors/users_profile_extras
 
 | | |
 |---|---|
-| Endpoints | `GET /v1.0/users/{id}/photo`; `GET /v1.0/users/{id}/todo/lists?$select=id&$top=100`; per list `GET /v1.0/users/{id}/todo/lists/{listId}/tasks?$select=id,status&$top=100`. All through `POST /v1.0/$batch` |
+| Endpoints | `GET /v1.0/users/{id}/photo`; `GET /v1.0/users/{id}/todo/lists` (no query options); per list (not `flaggedEmails`) `GET /v1.0/users/{id}/todo/lists/{listId}/tasks?$filter=status ne 'completed'&$top=100`, following `@odata.nextLink`. All through `POST /v1.0/$batch` |
 | Version | v1.0 |
 | Application permissions | **`User.Read.All`** and **`Tasks.Read.All`**: the start gate requires both. **`ProfilePhoto.Read.All`** is optional: without it the photo is skipped with a reason. With `User.Read.All` alone every photo call was 403 on the live tenant, so it is needed |
 | Licence | An Exchange mailbox for To Do (users without one answer 404) |
@@ -35,8 +35,9 @@ Current users with `user_type = Member` and at least one current `user_licences`
 * A page is **100** users. The first round sends the photo and lists requests (up to 200 items); a second
   round sends one task request per list found. Both rounds are split into batches of **20** and run together
   under the Graph host gate (15 in flight).
-* Per user: at most **10 lists** (`LIST_CAP`) and one page of **100 tasks** per list (`TASK_CAP`). More than 10
-  lists, or a `nextLink` on a task page, sets `todo_tasks_capped` and the counts are lower bounds.
+* Per user: at most **10 lists** (`LIST_CAP`). Open tasks are counted by paging the filtered tasks through
+  `@odata.nextLink`, 100 per page, at most **10 pages** per list (`TASK_PAGES`). Hitting that cap, or having more
+  than 10 lists, sets `todo_tasks_capped` and the counts are lower bounds. Follow-up pages go through `$batch` too.
 * **Per-run cap:** `profile_extras_per_run` users. The run stops at the cap without being partial and
   reports `more_users_waiting`; the users still due are picked up by the next run (the due rule above is
   the cursor).
@@ -76,7 +77,29 @@ None beyond the key: `user_id` is the user's Entra object ID, joined to `users.i
   (`errors`); those users are due again at the next run.
 
 Run detail: `users_read`, `per_run_cap`, `more_users_waiting`, `refresh_days`, `photo_present`,
-`photo_none`, `photo_note`, `todo_note`, `users_without_mailbox`, `todo_lists`, `todo_tasks`,
+`photo_none`, `photo_note`, `todo_note`, `users_without_mailbox`, `todo_lists`, `todo_open_tasks`,
 `users_with_capped_tasks`, `errors`.
 
 Run it on its own: `python -m worker.run users.profile_extras`.
+
+## To Do lists: default and user-created (issue #149)
+
+Lists are identified by `wellknownListName`:
+
+| `wellknownListName` | Counted as |
+|---|---|
+| `defaultList` | The default list: its open tasks are `todo_default_open_task_count` |
+| `flaggedEmails` | Excluded: never read, not in any figure |
+| anything else (`none`, missing) | A user-created list: counted in `todo_list_count`, its open tasks in `todo_user_open_task_count` |
+
+`todo_open_task_count` is the default plus user-created open tasks. `todo_task_count` (all tasks) is no longer
+collected and stays `NULL`. Open means `status ne 'completed'`.
+
+Live findings (10 December 2026, probe `probes/149.py`, counts and key names only):
+
+* `todo/lists?$select=id,wellknownListName&$top=100` answers **400 invalidRequest**. Without query options it
+  works and returns `wellknownListName` values `defaultList`, `flaggedEmails` and `none`. So the lists call
+  carries no `$select` or `$top`.
+* `tasks?$filter=status ne 'completed'` works, but **`@odata.count` is never returned**, with or without
+  `$count=true`. So open tasks are counted by paging, never from a count.
+Migration 0039 adds the two columns.

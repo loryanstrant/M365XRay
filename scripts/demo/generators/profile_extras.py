@@ -35,15 +35,19 @@ class UserProfileExtrasDemo(DemoGenerator):
             heavy = not no_mailbox and rng.random() < 0.04
             tasks = None if no_mailbox else (100 * lists if heavy else rng.randint(0, 30 * lists))
             open_ = None if tasks is None else (tasks if heavy else int(tasks * rng.uniform(0.2, 0.9)))
+            default_open = None if open_ is None else open_ // 2
+            user_open = None if open_ is None else open_ - default_open
             rows.append({
                 "user_id": u["id"],
                 "photo_status": "present" if has_photo else "none",
                 "photo_width": 240 if has_photo else None,
                 "photo_height": 240 if has_photo else None,
                 "todo_status": "no_mailbox" if no_mailbox else "collected",
-                "todo_list_count": None if no_mailbox else lists,
-                "todo_task_count": tasks,
+                "todo_list_count": None if no_mailbox else max(lists - 1, 0),  # user-created lists
+                "todo_task_count": None,
                 "todo_open_task_count": open_,
+                "todo_default_open_task_count": default_open,
+                "todo_user_open_task_count": user_open,
                 "todo_tasks_capped": heavy,
                 "collected_at": seen - timedelta(days=rng.randint(0, 6)),
                 "raw_json": {"demo": True},

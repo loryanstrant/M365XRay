@@ -38,3 +38,5 @@ Full read each run; upsert on `id`, judged on `display_name`, `status`, `created
 unknown (counted in `owners_unresolved`, which here counts creators).
 
 Run it on its own: `python -m worker.run powerplatform.connections`.
+
+Environments whose state is `Deleted` (deleted or soft-deleted, see `powerplatform.environments`) are skipped: no call is made for them and nothing in them is counted (issue #147).

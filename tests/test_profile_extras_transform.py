@@ -5,11 +5,12 @@ from datetime import datetime, timezone
 
 from worker.collectors.users_profile_extras import (
     LIST_CAP,
-    TASK_CAP,
+    TASK_PAGE,
     build_rows,
-    count_tasks,
+    count_open_tasks,
     lists_request,
     photo_request,
+    relative_next,
     tasks_request,
     transform_lists,
     transform_photo,
@@ -48,26 +49,47 @@ def test_lists_are_capped_and_a_nextlink_means_more():
     body = {"value": [{"id": f"l{i}"} for i in range(LIST_CAP + 2)]}
     ids, more = transform_lists(body)
     assert len(ids) == LIST_CAP and more
-    assert transform_lists({"value": [{"id": "a"}], "@odata.nextLink": "x"}) == (["a"], True)
+    assert transform_lists({"value": [{"id": "a"}], "@odata.nextLink": "x"}) == (
+        [{"id": "a", "kind": "user"}], True)
     assert transform_lists({"value": []}) == ([], False)
     assert transform_lists(None) == ([], False)
 
 
-def test_task_counts_open_and_capped():
-    body = {"value": [{"id": "1", "status": "notStarted"}, {"id": "2", "status": "completed"},
-                      {"id": "3", "status": "inProgress"}]}
-    assert count_tasks(body) == (3, 2, False)
-    assert count_tasks({"value": [{"id": "1"}] * TASK_CAP, "@odata.nextLink": "x"}) == (TASK_CAP, TASK_CAP, True)
-    assert count_tasks(None) == (0, 0, False)
+def test_lists_are_told_apart_by_wellknown_name():
+    body = {"value": [{"id": "d", "wellknownListName": "defaultList"},
+                      {"id": "f", "wellknownListName": "flaggedEmails"},
+                      {"id": "u", "wellknownListName": "none"}, {"id": "v"}]}
+    lists, more = transform_lists(body)
+    assert [(i["id"], i["kind"]) for i in lists] == [
+        ("d", "default"), ("f", "flagged"), ("u", "user"), ("v", "user")] and not more
 
 
-def test_todo_sums_the_lists():
-    lists = resp("l", 200, {"value": [{"id": "a"}, {"id": "b"}]})
-    tasks = {"a": resp("t", 200, {"value": [{"id": "1", "status": "completed"}, {"id": "2"}]}),
-             "b": resp("t", 200, {"value": [{"id": "3"}], "@odata.nextLink": "next"})}
+def test_open_task_count_ignores_odata_count_and_reads_pages():
+    assert count_open_tasks({"@odata.count": 412, "value": [{"id": "1"}]}) == (1, False)
+    body = {"value": [{"id": "1", "status": "notStarted"}, {"id": "2", "status": "completed"}]}
+    assert count_open_tasks(body) == (1, False)
+    assert count_open_tasks({"value": [{"id": "1"}] * TASK_PAGE, "@odata.nextLink": "x"}) == (TASK_PAGE, True)
+    assert count_open_tasks({"openCount": 250, "capped": False}) == (250, False)
+    assert count_open_tasks({"openCount": 1000, "capped": True}) == (1000, True)
+    assert count_open_tasks(None) == (0, False)
+
+
+def test_next_link_becomes_a_relative_batch_url():
+    link = "https://graph.microsoft.com/v1.0/users/u/todo/lists/l/tasks?$filter=status%20ne%20%27completed%27&$skip=100"
+    assert relative_next(link) == "/users/u/todo/lists/l/tasks?$filter=status%20ne%20%27completed%27&$skip=100"
+
+
+def test_todo_separates_the_default_list_from_user_lists_and_ignores_flagged():
+    lists = resp("l", 200, {"value": [
+        {"id": "d", "wellknownListName": "defaultList"}, {"id": "f", "wellknownListName": "flaggedEmails"},
+        {"id": "u1", "wellknownListName": "none"}, {"id": "u2", "wellknownListName": "none"}]})
+    tasks = {"d": resp("t", 200, {"openCount": 7, "capped": False}),
+             "u1": resp("t", 200, {"openCount": 2, "capped": False}),
+             "u2": resp("t", 200, {"openCount": 0, "capped": False})}  # no response for "f" is needed
     assert transform_todo(lists, tasks) == {
-        "todo_status": "collected", "todo_list_count": 2, "todo_task_count": 3,
-        "todo_open_task_count": 2, "todo_tasks_capped": True}
+        "todo_status": "collected", "todo_list_count": 2, "todo_task_count": None,
+        "todo_open_task_count": 9, "todo_default_open_task_count": 7, "todo_user_open_task_count": 2,
+        "todo_tasks_capped": False}
 
 
 def test_todo_statuses():
@@ -79,12 +101,12 @@ def test_todo_statuses():
     lists = resp("l", 200, {"value": [{"id": "a"}]})
     assert transform_todo(lists, {"a": resp("t", 500)})["todo_status"] == "error"
     empty = transform_todo(resp("l", 200, {"value": []}), {})
-    assert empty["todo_status"] == "collected" and empty["todo_task_count"] == 0
+    assert empty["todo_status"] == "collected" and empty["todo_open_task_count"] == 0
 
 
 def test_requests_are_relative_and_selective():
     assert photo_request(U).url == f"/users/{U}/photo"
-    assert "$top=100" in lists_request(U).url and "$select=id" in lists_request(U).url
+    assert lists_request(U).url == f"/users/{U}/todo/lists"  # $select answers 400 live
     t = tasks_request(U, "abc")
     assert t.id == f"{U}:tasks:abc" and "/todo/lists/abc/tasks" in t.url and "status" in t.url
 

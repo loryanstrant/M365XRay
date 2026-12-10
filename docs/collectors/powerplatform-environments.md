@@ -51,7 +51,7 @@ concurrency (one request).
 Columns written, from the BAP shape (`name` is the environment ID; `properties` holds the rest):
 `display_name`, `type` (`environmentSku`), `is_default` (`isDefault` or SKU `default`), `state`
 (`states.runtime.id`, else `provisioningState`), `azure_region`, `geo` (the item's `location`),
-`created_date_time`, `created_by_id` and `created_by_type`, `dataverse_id`/`dataverse_url`
+(`Deleted` when the environment is deleted or soft-deleted: `states.runtime` or `states.management` id, `provisioningState` or flat `state` is Deleted, Soft deleted or Deleting, or a `deletedTime` is set), `created_date_time`, `created_by_id` and `created_by_type`, `dataverse_id`/`dataverse_url`
 (`linkedEnvironmentMetadata`), `security_group_id`, `protection_level`
 (`governanceConfiguration.protectionLevel`), `capacity` (JSON, `NULL` when empty). `environment_group_id`
 is not available on this route.
@@ -114,3 +114,15 @@ Run it on its own: `python -m worker.run powerplatform.environments`.
   `owners_unresolved`, and the resolver telemetry is in `detail.principals`.
 * **Never stored.** Connection parameters (`connectionParameters`) and secrets are never read into rows;
   `raw_json` holds only the object's ID.
+
+## Deleted environments (issue #147)
+
+The list also returns deleted and soft-deleted environments. They are stored with `state = Deleted` (shown as
+deleted, never failing) and counted in `detail.deleted_environments`. `powerplatform.apps`, `.flows` and
+`.connections` skip them: no per-environment call, and nothing in them is counted, so their earlier rows are
+retired at the next complete run.
+
+**Unconfirmed live:** on the live tenant all 46 environments show `provisioningState` Succeeded,
+`states.runtime` Enabled, `states.management` Ready and no `deletedTime`, so no deleted environment was
+observed and the deleted markers above have not been confirmed against a real payload. The multi-marker check is
+kept for that reason.

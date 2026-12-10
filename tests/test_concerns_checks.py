@@ -22,12 +22,12 @@ def ids(check_id, rows, t=DEFAULTS, ctx=None):
 
 def test_catalogue_is_complete_and_consistent():
     keys = {s.key for s in EDITABLE}
-    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 24
+    assert len(C.CHECKS) == len(C.CHECKS_BY_ID) == 27
     cats = {c for c, _ in C.CATEGORIES}
     for check in C.CHECKS:
         assert check.category in cats and check.severity in C.SEVERITIES
         assert set(check.thresholds) <= keys
-        assert check.collectors and check.destination.startswith("/")
+        assert (check.collectors or check.source.startswith("runs_")) and check.destination.startswith("/")
         view = C.check_view(check, DEFAULTS)
         assert view["rule"] and view["suggestion"] and view["category_label"]
 

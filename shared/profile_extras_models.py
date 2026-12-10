@@ -9,9 +9,13 @@ resolution is needed.
   fetched or stored. A 404 means no photo; a ``1x1`` placeholder (Learn: returned when no photo was
   uploaded) also counts as none. ``photo_status = skipped`` means ``ProfilePhoto.Read.All`` is not
   granted (checked live: 403 without it), so the value is unknown, never "no photo".
-* **To Do** — ``users/{id}/todo/lists`` and, per list, one page of ``tasks``. A user with no mailbox
-  answers 404 (``todo_status = no_mailbox``). ``todo_tasks_capped`` is true when any list had more
-  tasks than the per-list cap, so ``todo_task_count`` is then a lower bound.
+* **To Do** — ``users/{id}/todo/lists`` and, per list, the open-task count (``$filter=status ne
+  'completed'`` with ``$count``). Lists are identified by ``wellknownListName``: the default list and the
+  user-created lists are counted separately and ``flaggedEmails`` is excluded (issue #149).
+  ``todo_list_count`` is the number of user-created lists. ``todo_task_count`` (total tasks) is no
+  longer collected and stays NULL. A user with no mailbox answers 404 (``todo_status = no_mailbox``).
+  ``todo_tasks_capped`` is true only when a response carried no ``@odata.count`` and had a further
+  page, or the user has more lists than are read, so the open counts are then lower bounds.
 
 A ``NULL`` count means "not collected", never zero.
 """
@@ -48,6 +52,10 @@ class UserProfileExtras(ObjectMixin, Base):
     todo_list_count: Mapped[int | None] = mapped_column(Integer)
     todo_task_count: Mapped[int | None] = mapped_column(Integer)
     todo_open_task_count: Mapped[int | None] = mapped_column(Integer)
+    #: Open tasks in the default list (``wellknownListName = defaultList``) (issue #149).
+    todo_default_open_task_count: Mapped[int | None] = mapped_column(Integer)
+    #: Open tasks in user-created lists (every list except ``defaultList`` and ``flaggedEmails``).
+    todo_user_open_task_count: Mapped[int | None] = mapped_column(Integer)
     todo_tasks_capped: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: When this row was last read; the weekly refresh compares against it.
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

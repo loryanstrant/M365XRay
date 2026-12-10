@@ -15,6 +15,24 @@ existing `teams` source (own channel and team creation) stays as is and the Team
 resolved, else on name with `office365_connected`; (5) a surface with no source for a group is not a date: the
 table says "No data" with the reason, the state ignores it. The state rules and thresholds are unchanged.
 Lesson: A combined date must not be attributed to one of its parts; say it cannot be separated.
+## 2026-12-10 — Own credential, failed and stale runs, deleted environments, To Do counts (#132, #147, #149)
+
+- **Own credential:** read from `applications` by `app_id` = the configured client ID, using
+  `credentials_latest_expiry` (the newest end, so a rotated-in secret clears the warning). New editable
+  threshold `own_credential_warn_days` (30). Surfaced on the Admin overview (banner, KPI) and as a High concern
+  `own_app_credential`. The banner is on the Admin overview only, not every page, so it never needs a new
+  data fetch in the shell; revisit if admins miss it.
+- **Failed or stale runs:** concerns from `collector_runs`: `collector_failing` (last 2 finished runs failed,
+  skipped ignored) and `collection_stale` (`run_stale_days`, default 3, editable). These read the run history, so
+  they need no collector and are never "not collected". The optional webhook or email notification is not built:
+  X-Ray has no outbound notification channel yet, and the concerns and banner cover the in-app need.
+- **Deleted environments:** stored as `state = Deleted` rather than dropped, so the list can show them; the
+  per-environment collectors skip them. The exact deleted marker in the BAP payload is not documented and was not observed live (all 46 environments were Succeeded, Enabled, Ready, no `deletedTime`), so the
+  check accepts any of runtime or management state, `provisioningState`, flat `state` or a `deletedTime`.
+- **To Do:** open tasks from `$filter` paged per list. Live probe: `todo/lists` with `$select` is 400 and
+  `@odata.count` is never returned (with or without `$count=true`), so the lists call has no options and open
+  tasks are summed over `nextLink` pages (10 pages per list, then `todo_tasks_capped`). Total tasks are no longer
+  collected. Lesson: a documented query option can be refused live; probe before relying on it.
 
 ## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
 
