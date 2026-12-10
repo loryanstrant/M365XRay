@@ -373,7 +373,7 @@ async def _chunk(ctx: CollectorContext, team_ids: list[str], tally: Counter[str]
         # Every install is counted on the team (#141), whether or not it earns a stored row.
         async with ctx.session_factory() as session:
             await session.execute(
-                update(Team).where(Team.id == bindparam("b_id"))
+                update(Team.__table__).where(Team.__table__.c.id == bindparam("b_id"))
                 .values(installed_app_count=bindparam("b_n"))
                 .execution_options(synchronize_session=False), team_counts)
             await session.commit()

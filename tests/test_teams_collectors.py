@@ -69,7 +69,7 @@ class FakeGraph:
             return ok(load("all_channels")) if tid == G1 else ok({"value": []})
         if parts[2] == "channels" and parts[4] == "filesFolder":
             return ok(load("files_folder")) if self.folder_status == 200 else err(self.folder_status)
-        if parts[2] == "channels" and parts[4] == "sharedWithTeams" and len(parts) == 8:
+        if parts[2] == "channels" and parts[4] == "sharedWithTeams" and len(parts) == 7:
             assert parts[5] == G2 and parts[6] == "allowedMembers"  # the external team only
             return ok(load("allowed_members")) if self.allowed_status == 200 else err(self.allowed_status)
         if parts[2] == "channels" and parts[4] == "sharedWithTeams":
