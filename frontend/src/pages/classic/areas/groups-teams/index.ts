@@ -1,4 +1,39 @@
 // Area: Groups and Teams. Owned by one agent; add pages here and nowhere else.
+import { lazy } from "react";
 import type { ClassicPageDef } from "../../types";
 
-export const pages: ClassicPageDef[] = [];
+export const pages: ClassicPageDef[] = [
+  { slug: "groups-overview", title: "Groups overview", menu: true, audience: "adoption",
+    description: "Group types, owners, members and visibility across Entra ID.",
+    element: lazy(() => import("./GroupsOverview")) },
+  { slug: "group-listing", title: "Group listing", menu: true, audience: "adoption",
+    description: "Every group with its settings and features.",
+    element: lazy(() => import("./GroupListing")) },
+  { slug: "group-details", title: "Microsoft 365 group details", menu: false, audience: "adoption",
+    description: "One group's Planner, channels, site, lists, mailbox and apps.",
+    element: lazy(() => import("./GroupDetails")) },
+  { slug: "group-activity", title: "Microsoft 365 group activity", menu: true, audience: "adoption",
+    description: "Last activity for each group in every connected place.",
+    element: lazy(() => import("./GroupActivity")) },
+  { slug: "group-planner", title: "Planner", menu: true, audience: "adoption",
+    description: "Planner boards, buckets and tasks by group.",
+    element: lazy(() => import("./GroupPlanner")) },
+  { slug: "teams-overview", title: "Teams overview", menu: true, audience: "adoption",
+    description: "Teams, channels, apps and shared channel partners.",
+    element: lazy(() => import("./TeamsOverview")) },
+  { slug: "team-channel-storage", title: "Team and channel storage", menu: true, audience: "adoption",
+    description: "Storage used by team and channel sites.",
+    element: lazy(() => import("./TeamChannelStorage")) },
+  { slug: "shared-channels", title: "Shared channels", menu: true, audience: "adoption",
+    description: "Shared channels and the organisations they are shared with.",
+    element: lazy(() => import("./SharedChannels")) },
+  { slug: "shared-channel-users", title: "Shared channel users", menu: true, audience: "adoption",
+    description: "Internal users shared outward and external users in shared channels.",
+    element: lazy(() => import("./SharedChannelUsers")) },
+  { slug: "shared-channel-external-members", title: "Shared channel external members", menu: true, audience: "adoption",
+    description: "External people in each hosted shared channel.",
+    element: lazy(() => import("./SharedChannelExternalMembers")) },
+  { slug: "apps-in-teams", title: "Apps in Teams", menu: true, audience: "adoption",
+    description: "Apps installed per team and app install counts.",
+    element: lazy(() => import("./AppsInTeams")) },
+];
