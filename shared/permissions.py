@@ -321,7 +321,7 @@ PERMISSIONS: list[Permission] = [
     Permission(
         "ReportSettings.Read.All", 3, ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", *_USAGE],
         "Checks whether usage reports conceal names, so joins can be explained.",
-        optional=True,
+        optional_for=("groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", *_USAGE),
     ),
     Permission(
         "SharePointTenantSettings.Read.All", 4, ["sharepoint.sites"],
@@ -438,12 +438,15 @@ def required_up_to(phase: int, *, resource: str | None = None) -> list[Permissio
 
 
 def permissions_for(collector_id: str, *, include_optional: bool = False) -> list[Permission]:
-    """The Graph permissions one collector needs, in catalogue order."""
+    """The Graph permissions one collector needs, in catalogue order.
+
+    Permissions with ``optional_for`` are still listed here (the readiness report shows them and
+    full data needs them); the start gate alone lets the collector run without them."""
     return [
         p for p in PERMISSIONS
         if collector_id in p.collectors
         and p.resource == "graph"
-        and (include_optional or not is_optional_for(p, collector_id))
+        and (include_optional or not p.optional)
     ]
 
 

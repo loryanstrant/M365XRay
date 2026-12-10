@@ -285,6 +285,7 @@ async def test_service_principals_resume_after_the_checkpoint():
     """A run that failed part-way resumes after the last finished chunk (issue #130)."""
     await _seed()
     async with SessionLocal() as s:
+        s.add(CollectorState(collector_id="entra.applications", enabled=True, last_success_at=NOW))
         s.add(CollectorState(
             collector_id="entra.service_principals", enabled=True,
             checkpoint={"run_id": 1, "data": {"after_id": S2, "resources": [GRAPH_SP]},

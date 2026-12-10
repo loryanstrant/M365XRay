@@ -102,8 +102,9 @@ def test_optional_permissions_do_not_block_the_start_gate():
         assert missing_permissions(s, ["Reports.Read.All"]) == [], cid
     # Sites.Read.All is still required where it is the point of the collector.
     assert missing_permissions(spec("sharepoint.lists", "Sites.Read.All"), []) == ["Sites.Read.All"]
+    # The readiness report still lists them: "ready" means full data, the gate means "can run".
     report = {c["collector_id"]: c for c in collector_report(["Group.Read.All"])}
-    assert report["groups.details"]["ready"] is True
+    assert report["groups.details"]["ready"] is False
 
 
 def test_every_optional_permission_is_one_the_collector_declares_or_reads_itself():
