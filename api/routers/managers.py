@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from api import scope
+from api.footprint import footprints, line_summary
 from api.auth import CurrentUser, Roles, get_current_user, get_roles, require_adoption, require_manager
 from api.routers.users import collection_status, last_sign_in, sku_names, summary
 from shared.db import get_session
@@ -418,6 +419,8 @@ async def get_team(
     licences = await _licences_for(session, page_ids)
     devices = await _devices_for(session, page_ids)
     reports = await _report_counts(session, page_ids + [manager.id])
+    # The footprint columns come from the one footprint function (api.footprint).
+    fp = await footprints(session, page_ids)
 
     items = []
     for uid in page_ids:
@@ -437,6 +440,7 @@ async def get_team(
                 last, sign_in_available and u.sign_in_collected_at is not None, now),
             "device_count": len(devices.get(uid, [])),
             "devices": devices.get(uid, [])[:DEVICES_SHOWN],
+            "footprint": fp["people"].get(uid, {}),
         })
 
     all_ids = list(levels)
@@ -465,6 +469,8 @@ async def get_team(
                    "sign_in": ["recent", "idle", "inactive", "never", "unknown"]},
         "sign_in_activity": status["sign_in_activity"],
         "freshness": status["freshness"],
+        "footprint_columns": fp["columns"],
+        "footprint_summary": await line_summary(session, all_ids),
     }
 
 

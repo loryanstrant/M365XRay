@@ -103,3 +103,10 @@ Live findings (10 December 2026, probe `probes/149.py`, counts and key names onl
 * `tasks?$filter=status ne 'completed'` works, but **`@odata.count` is never returned**, with or without
   `$count=true`. So open tasks are counted by paging, never from a count.
 Migration 0039 adds the two columns.
+
+## Photo states as read (#164)
+
+`photo_status` is stored as `present`, `none`, `skipped` or `error`. Readers fold them into three states
+(`api.footprint.photo_state`): `present`, `absent` (`none`: a 404 or a 1x1 placeholder) and `unknown` (`skipped` and
+`error`). Only `absent` counts as "no photo"; a 429, 403 or any failed call is `unknown`. The stored names were kept so
+existing readers keep working; see `docs/plan/open-questions.md`.

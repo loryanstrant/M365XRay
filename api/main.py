@@ -229,6 +229,10 @@ def _register_routers() -> None:
     from api.routers import classic as classic_routes  # issue #167: /api/classic/... (one package, five area files)
 
     app.include_router(classic_routes.router)
+    from api.routers import footprint as footprint_routes  # issues #57, #157, #164: /me/footprint, /inventory/users/{id}/footprint
+
+    app.include_router(footprint_routes.me_router)
+    app.include_router(footprint_routes.user_router)
     # Branding must be registered here, before _mount_frontend() below.
     # After it, the SPA catch-all would swallow these paths and return
     # index.html with a 200 — which looks like success everywhere except

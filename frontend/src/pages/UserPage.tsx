@@ -11,7 +11,9 @@ import type {
   UserLicence,
   UserSummary,
 } from "../api/users";
+import type { FootprintResponse } from "../api/footprint";
 import { useAuth } from "../auth/AuthContext";
+import { FootprintKpis, FootprintSections, Section } from "../components/Footprint";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -36,9 +38,12 @@ function yesNo(v: boolean | null | undefined): string {
 }
 
 function BackLink() {
+  // Adoption and admin come from the Users list; a manager from their team; anyone else from My footprint.
+  const { user } = useAuth();
+  const [to, label] = user?.is_adoption ? ["/users", "Users"] : user?.is_manager ? ["/my-team", "My team"] : ["/me", "My footprint"];
   return (
-    <Link to="/users" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
-      ‹ Users
+    <Link to={to} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
+      ‹ {label}
     </Link>
   );
 }
@@ -298,6 +303,82 @@ const changeColumns: Column<UserChange>[] = [
   { key: "text", header: "Change", accessor: (c) => changeText(c) },
 ];
 
+const roleColumns: Column<NonNullable<FootprintResponse["admin"]>["roles"]["items"][number]>[] = [
+  { key: "name", header: "Role", accessor: (r) => r.name },
+  { key: "kind", header: "Assignment", filter: "select", accessor: (r) => (r.kind === "active" ? "Active" : "Eligible") },
+  {
+    key: "permanence",
+    header: "Duration",
+    filter: "select",
+    accessor: (r) => (r.permanent ? "Permanent" : "Time-bound"),
+  },
+  { key: "end", header: "Ends", type: "date", accessor: (r) => r.end_at, render: (r) => (r.end_at ? fmtDate(r.end_at) : "—") },
+  { key: "member", header: "Through", filter: "select", accessor: (r) => r.member_type },
+];
+
+/** Admin only (issue #157): admin roles active or eligible, permanent or time-bound, and the last sign-in. */
+function AdminDetailSection({ admin }: { admin: NonNullable<FootprintResponse["admin"]> }) {
+  const roles = admin.roles;
+  return (
+    <Section title="Admin detail" defaultOpen>
+      <dl className="grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-4">
+        <Detail label="Last sign-in">{admin.last_sign_in ? fmtDateTime(admin.last_sign_in) : "Never or not collected"}</Detail>
+        <Detail label="Last successful sign-in">
+          {admin.last_successful_sign_in ? fmtDateTime(admin.last_successful_sign_in) : "Never or not collected"}
+        </Detail>
+        <Detail label="Active roles">{roles.available ? roles.active : "Not collected"}</Detail>
+        <Detail label="Eligible roles">{roles.available ? roles.eligible : "Not collected"}</Detail>
+      </dl>
+      {!roles.available ? (
+        <p className={muted}>Not collected. {roles.reason}</p>
+      ) : roles.items.length === 0 ? (
+        <p className={muted}>No admin roles are assigned to this person.</p>
+      ) : (
+        <DataTable
+          columns={roleColumns}
+          rows={roles.items}
+          getRowKey={(r) => r.id}
+          initialSort={{ key: "name", dir: "asc" }}
+          filterable
+        />
+      )}
+      <h3 className="px-5 pt-4 text-sm font-semibold">Apps this person consented to ({admin.delegated_grants.items.length})</h3>
+      {!admin.delegated_grants.available ? (
+        <p className={muted}>Not collected. {admin.delegated_grants.reason}</p>
+      ) : admin.delegated_grants.items.length === 0 ? (
+        <p className={muted}>No delegated consents.</p>
+      ) : (
+        <DataTable
+          columns={[
+            { key: "name", header: "App", accessor: (g) => g.name },
+            { key: "scope", header: "Scopes", accessor: (g) => g.scope },
+            { key: "write", header: "Write access", filter: "select", accessor: (g) => (g.write ? "Yes" : "No") },
+          ]}
+          rows={admin.delegated_grants.items}
+          getRowKey={(g) => g.id}
+          initialSort={{ key: "name", dir: "asc" }}
+          filterable
+        />
+      )}
+      <h3 className="px-5 pt-4 text-sm font-semibold">Concerns about this person ({admin.concerns.items.length})</h3>
+      {admin.concerns.items.length === 0 ? (
+        <p className={muted}>No open findings.</p>
+      ) : (
+        <DataTable
+          columns={[
+            { key: "check", header: "Check", accessor: (c) => c.check_id },
+            { key: "severity", header: "Severity", filter: "select", accessor: (c) => c.severity },
+          ]}
+          rows={admin.concerns.items}
+          getRowKey={(c) => c.id}
+          initialSort={{ key: "check", dir: "asc" }}
+          filterable
+        />
+      )}
+    </Section>
+  );
+}
+
 export default function UserPage() {
   const { id = "" } = useParams<{ id: string }>();
   const { demoLoaded } = useDemoStatus();
@@ -307,6 +388,7 @@ export default function UserPage() {
   const { user: me } = useAuth();
   const isAdmin = !!me?.is_admin;
   const [devices, setDevices] = useState<UserDevicesResponse | null>(null);
+  const [fp, setFp] = useState<FootprintResponse | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -316,11 +398,15 @@ export default function UserPage() {
     setError(null);
     setReports(null);
     setDevices(null);
+    setFp(null);
     const path = `/inventory/users/${encodeURIComponent(id)}`;
     api<UserDetailResponse>(path)
       .then((d) => {
         if (!live) return;
         setData(d);
+        api<FootprintResponse>(`${path}/footprint`)
+          .then((r) => live && setFp(r))
+          .catch(() => live && setFp(null));
         if (isAdmin) {
           api<UserDevicesResponse>(`${path}/devices`)
             .then((r) => live && setDevices(r))
@@ -559,6 +645,18 @@ export default function UserPage() {
             filterable
           />
         </CollapsibleCard>
+      )}
+
+      {fp && (
+        <>
+          <FootprintKpis
+            columns={fp.columns}
+            values={fp.footprint}
+            keys={["groups_owned", "onedrive_gb", "mailbox_percent", "devices", "power_apps", "power_automate", "pbi_items", "photo"]}
+          />
+          <FootprintSections data={fp} ownView={fp.is_self} hideGroups />
+          {fp.admin && <AdminDetailSection admin={fp.admin} />}
+        </>
       )}
 
       {data.changes.length > 0 && (

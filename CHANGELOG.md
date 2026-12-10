@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- My footprint (`/me`) and My team (`/my-team`) pages, complete User 360 and admin detail (#57, #58, #157, #164): one
+  server function (`api/footprint.py`) gives the footprint figures to My footprint, User 360, Users by manager and My
+  team, so they agree. New `GET /me/footprint` (the signed-in person, never an ID) and
+  `GET /inventory/users/{id}/footprint` (scoped; admins also get admin roles, delegated grants and concerns). The
+  team endpoint gains per-person footprint columns, line totals and adoption-gap cards. Profile photo is read as three
+  states (present, absent, unknown) and only `absent` counts as no photo.
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

@@ -646,3 +646,42 @@ Rules of the loop:
 * **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
   (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).
+
+
+## Person footprint (issues #57, #58, #157, #164)
+
+One function, `api.footprint.footprints`, produces the per-person figures behind My footprint, User 360, Users by
+manager and My team. Each column is a count of what the person **owns or belongs to**, from tables other
+collectors already fill. A column whose source was never collected is `null` ("Not collected"), never 0; a column
+that was collected counts 0 for someone absent from it, except calendar sharing, photo, To Do and mailbox, which stay
+`null` ("Not read") until that person has been read.
+
+| Column | Source | Counted as |
+|---|---|---|
+| Power BI items owned | `powerbi_items.owner_object_id` | every live item |
+| Groups owned | `group_owners.principal_id` | distinct live groups |
+| OneDrive used (GB) | `onedrive_accounts.storage_used_bytes` | sum over the person's undeleted accounts |
+| Mailbox used (GB, % of own quota) | `usage_report_rows` report `mailbox` | `storage_bytes`; percent from the mailbox's own quota (`shared/mailbox_quota.py`) |
+| Devices | `device_owners` | distinct live devices |
+| Bookings calendars | `bookings_staff.user_id` and `bookings_businesses.mailbox_user_id` | distinct calendars |
+| External tenants | `external_user_profiles` (outbound) and `shared_channel_members.tenant_id` | distinct tenants |
+| Power Apps, flows | `pp_apps.owner_object_id`, `pp_flows.owner_object_id` | live rows |
+| Loop, Whiteboard files, lists | `onedrive_files.owner_user_id` (kind), `onedrive_user_lists.list_count` | live rows, summed lists |
+| Calendar shared with | `calendar_sharing_checks.permission_count` | when status is `collected` |
+| Profile photo | `user_profile_extras.photo_status` | `present`, `absent` (`none`), `unknown` (`skipped` and `error`) |
+| To Do open tasks, lists | `user_profile_extras` | when `todo_status = collected` |
+| Teams apps, Viva Engage posts, SharePoint files | classic measures | as on the classic Users overview |
+
+**Photo (#164).** A 404 or a 1x1 placeholder is the only "no photo" (`absent`). No permission (403, `skipped`),
+throttling (429), a server error or any other failed call is `unknown` and is never counted as no photo; the pages show
+the unknown count beside the gap.
+
+**Adoption gaps (My team, Users by manager).** Over the **enabled, licensed members** of the line (user type member,
+account enabled, at least one live licence), per card: `count` = people with none of the thing, `base` = people whose
+figure is known, `unknown` = people not read. Cards: no Power Apps, no flows, no Loop or Whiteboard files, no profile
+photo (`absent` only), no open To Do tasks, no Viva Engage posts. Totals and gaps are computed for lines of up to
+5,000 people.
+
+**Scope.** `/me/footprint` takes the person from the session; a local account (no directory identity) gets 403.
+`/inventory/users/{id}/footprint` is 404 outside the caller's scope. Calendar-sharing detail is shown to the person and
+administrators only; admin roles, delegated grants and concerns only to administrators.
