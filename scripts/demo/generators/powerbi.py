@@ -73,6 +73,8 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
                         "access_right": right, "resolved": True, "raw_json": {"demo": True},
                         "updated_at": seen})
         for p, right in zip(members, ("Admin", "Member", "Contributor", "Viewer")):
+            if w == 4 and right == "Admin":
+                continue  # one shared workspace with nobody in the Admin role (a concern)
             out["access"].append({
                 "id": f"{wid}||{p.upn}", "workspace_id": wid, "item_id": None, "item_type": "workspace",
                 "principal_type": "User", "object_id": p.object_id, "identifier": p.upn,
@@ -87,6 +89,19 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
             "semantic_model_count": counts["semantic_model"], "dataflow_count": counts["dataflow"],
             "dashboard_count": counts["dashboard"], "user_count": 4, "scanned_at": seen,
             "raw_json": {"demo": True}, "updated_at": seen})
+    # Two copies of one model in two workspaces, a "- Copy" of another, and an Excel workbook.
+    models = [i for i in out["items"] if i["item_type"] == "semantic_model"]
+    models[1]["name"] = models[0]["name"].upper() + " "
+    extra = {**models[2], "id": demo_guid("pbi_item", 900), "name": models[2]["name"] + " - Copy",
+             "workspace_id": models[3]["workspace_id"], "created_date_time": ctx.now - timedelta(days=20)}
+    out["items"].append(extra)
+    wb_ws = out["ws"][0]
+    out["items"].append({
+        "id": demo_guid("pbi_item", 901), "workspace_id": wb_ws["id"], "item_type": "workbook",
+        "name": "Budget workbook", "owner": None, "owner_object_id": None,
+        "datasource_ids": [src_ids[4]], "user_count": 0, "scanned_at": seen,
+        "raw_json": {"demo": True}, "updated_at": seen})
+    wb_ws["workbook_count"] = 1
     reports = [i for i in out["items"] if i["item_type"] == "report"]
     for k, (kind, share_type, right) in enumerate(
             [("published_to_web", "PublishToWeb", "None"), ("org_link", "Link", "Read"),

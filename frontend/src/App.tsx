@@ -48,6 +48,10 @@ import SharePointStoragePage from "./pages/sharepoint/SharePointStoragePage";
 import SharePointHubsPage from "./pages/sharepoint/SharePointHubsPage";
 import SharePointSite360Page from "./pages/sharepoint/SharePointSite360Page";
 import TeamsStoragePage from "./pages/sharepoint/TeamsStoragePage";
+import PowerBiPage from "./pages/PowerBiPage";
+import PowerBiWorkspacePage from "./pages/PowerBiWorkspacePage";
+import PowerPlatformPage from "./pages/PowerPlatformPage";
+import PowerPlatformEnvironmentPage from "./pages/PowerPlatformEnvironmentPage";
 import ClassicIndexPage from "./pages/classic/ClassicIndexPage";
 import ClassicRoute from "./pages/classic/ClassicRoute";
 
@@ -150,9 +154,11 @@ export default function App() {
         <Route path="/sharepoint-storage" element={adoption(<SharePointStoragePage />)} />
         <Route path="/sharepoint-hubs" element={adoption(<SharePointHubsPage />)} />
         <Route path="/teams-storage" element={adoption(<TeamsStoragePage />)} />
-        <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />
-        <Route path="/power-bi" element={adoption(<NotBuiltPage title="Power BI" />)} />
         <Route path="/activity" element={adoption(<ActivityPage />)} />
+        <Route path="/power-platform" element={adoption(<PowerPlatformPage />)} />
+        <Route path="/power-platform/environments/:id" element={adoption(<PowerPlatformEnvironmentPage />)} />
+        <Route path="/power-bi" element={adoption(<PowerBiPage />)} />
+        <Route path="/power-bi/workspaces/:id" element={adoption(<PowerBiWorkspacePage />)} />
         <Route
           path="/me"
           element={only(!!(user as { has_person_view?: boolean }).has_person_view, <MyFootprintPage />)}

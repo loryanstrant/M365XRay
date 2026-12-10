@@ -49,6 +49,19 @@ def _calendar_rows(ctx: DemoContext) -> list[dict[str, Any]]:
             for p in _current(_rows(ctx, "calendar_permissions"))]
 
 
+def _powerbi_workspace_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    admins = {a["workspace_id"] for a in _current(_rows(ctx, "powerbi_item_access"))
+              if a.get("item_id") is None and a.get("access_right") == "Admin"}
+    return [{**w, "admin_users": 1 if w["id"] in admins else 0}
+            for w in _current(_rows(ctx, "powerbi_workspaces"))]
+
+
+def _powerbi_model_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    names = {w["id"]: w.get("name") for w in _rows(ctx, "powerbi_workspaces")}
+    return [{**i, "workspace_name": names.get(i.get("workspace_id"))}
+            for i in _current(_rows(ctx, "powerbi_items")) if i.get("item_type") == "semantic_model"]
+
+
 def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     users = _current(_rows(ctx, "users"))
     guests = {g["id"]: g for g in _current(_rows(ctx, "guests"))}
@@ -80,6 +93,9 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
         "bookings": (_current(_rows(ctx, "bookings_businesses")),
                      {"organisation_name": org, "acronyms": []}),
         "calendar_sharing": (_calendar_rows(ctx), {}),
+        "powerbi_widely_shared": (_current(_rows(ctx, "powerbi_widely_shared")), {}),
+        "powerbi_workspaces": (_powerbi_workspace_rows(ctx), {}),
+        "powerbi_models": (C.semantic_model_rows(_powerbi_model_rows(ctx)), {}),
         "teams_apps": (
             C.teams_app_rows(
                 _rows(ctx, "teams_apps"),

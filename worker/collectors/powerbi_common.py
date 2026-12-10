@@ -188,6 +188,9 @@ ITEM_KINDS: dict[str, tuple[str, str, str, str | None, str | None]] = {
     "dataflows": ("dataflow", "objectId", "name", "configuredBy", None),
     "dashboards": ("dashboard", "id", "displayName", None, None),
     "datamarts": ("datamart", "id", "name", "configuredBy", "configuredById"),
+    # Excel workbooks (issue #159). The documented shape is a name and datasource usages; an ID is
+    # used when the scanner gives one, else a stable one is made from the workspace and name.
+    "workbooks": ("workbook", "id", "name", None, None),
 }
 WORKSPACE_GONE = {"Deleted", "Removing"}
 
@@ -217,6 +220,9 @@ def item_row(workspace_id: str, kind: str, item: Mapping[str, Any], *, now: date
              resolved: Mapping[str, str], spec: tuple | None = None) -> dict[str, Any] | None:
     typ, id_f, name_f, owner_f, owner_id_f = spec or ITEM_KINDS[kind]
     iid = text(item.get(id_f))
+    if not iid and typ == "workbook" and text(item.get(name_f)):
+        digest = hashlib.sha1(f"{workspace_id}|{item[name_f]}".encode()).hexdigest()
+        iid = f"workbook-{digest[:32]}"
     if not iid:
         return None
     iid = iid.lower()
@@ -316,6 +322,7 @@ def transform_scan(scan: Mapping[str, Any], *, now: datetime,
             "semantic_model_count": counts["datasets"],
             "dataflow_count": counts["dataflows"],
             "dashboard_count": counts["dashboards"],
+            "workbook_count": counts["workbooks"],
             "user_count": len(_users(ws)),
             "scanned_at": now,
             "raw_json": {"id": wid},

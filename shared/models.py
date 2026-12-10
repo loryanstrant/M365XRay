@@ -301,7 +301,7 @@ from shared.concern_models import Concern  # noqa: E402,F401  (issue #29)
 from shared.group_details_models import GroupDetail  # noqa: E402,F401  (issue #32)
 from shared.planner_models import PlannerPlan  # noqa: E402,F401  (issue #36)
 from shared.powerplatform_models import (  # noqa: E402,F401  (issue #50)
-    PpApp, PpConnection, PpEnvironment, PpFlow, PpResourceConnector,
+    PpApp, PpConnection, PpCustomConnector, PpDlpPolicy, PpEnvironment, PpFlow, PpResourceConnector,
 )
 from shared.profile_extras_models import UserProfileExtras  # noqa: E402,F401  (issue #59)
 from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount  # noqa: E402,F401  (issue #181)

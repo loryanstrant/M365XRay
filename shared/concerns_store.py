@@ -34,6 +34,7 @@ from shared.group_models import Group
 from shared.guest_models import Guest
 from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
+from shared.powerbi_models import PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace
 from shared.role_models import RoleAssignment, RoleDefinition
 from shared.site_models import GENERIC_LIST, Site, SiteList
 from shared.team_models import Channel, SharedChannelMember, Team
@@ -273,6 +274,43 @@ async def _source_calendar_sharing(session, ctx) -> AsyncIterator[list[dict[str,
 
 
 
+# --- Power BI (issues #52, #162) ---------------------------------------------------
+async def _source_powerbi_widely_shared(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    S = PowerBIWidelyShared
+    rows = (await session.execute(
+        select(S.artifact_id, S.artifact_type, S.display_name, S.share_kind, S.sharer_display_name,
+               S.sharer_email)
+        .where(S.deleted_at.is_(None), S.share_kind == "published_to_web")
+        .order_by(S.artifact_id, S.id).limit(CONCERNS_MAX_PER_CHECK))).all()
+    keys = ("artifact_id", "artifact_type", "display_name", "share_kind", "sharer_display_name", "sharer_email")
+    yield [dict(zip(keys, r)) for r in rows]
+
+
+async def _source_powerbi_workspaces(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    W, A = PowerBIWorkspace, PowerBIItemAccess
+    admins = (select(A.workspace_id, func.count().label("n"))
+              .where(A.deleted_at.is_(None), A.item_id.is_(None), A.access_right == "Admin",
+                     func.coalesce(A.principal_type, "User") == "User")
+              .group_by(A.workspace_id).subquery())
+    rows = (await session.execute(
+        select(W.id, W.name, W.workspace_type, W.state, W.user_count, func.coalesce(admins.c.n, 0))
+        .outerjoin(admins, admins.c.workspace_id == W.id)
+        .where(W.deleted_at.is_(None))
+        .order_by(W.id))).all()
+    keys = ("id", "name", "workspace_type", "state", "user_count", "admin_users")
+    yield [dict(zip(keys, r)) for r in rows]
+
+
+async def _source_powerbi_models(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    I = PowerBIItem
+    rows = (await session.execute(
+        select(I.id, I.name, I.workspace_id, PowerBIWorkspace.name, I.owner, I.created_date_time)
+        .outerjoin(PowerBIWorkspace, PowerBIWorkspace.id == I.workspace_id)
+        .where(I.deleted_at.is_(None), I.item_type == "semantic_model"))).all()
+    keys = ("id", "name", "workspace_id", "workspace_name", "owner", "created_date_time")
+    yield C.semantic_model_rows([dict(zip(keys, r)) for r in rows])
+
+
 # --- X-Ray itself (issue #132) ----------------------------------------------------
 async def _source_own_app(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
     """The app registration X-Ray collects with: the application whose app ID is the client ID."""
@@ -339,6 +377,9 @@ SOURCES = {
     "bookings": _source_bookings,
     "teams_apps": _source_teams_apps,
     "calendar_sharing": _source_calendar_sharing,
+    "powerbi_widely_shared": _source_powerbi_widely_shared,
+    "powerbi_workspaces": _source_powerbi_workspaces,
+    "powerbi_models": _source_powerbi_models,
     "own_app": _source_own_app,
     "runs_collectors": _source_runs_collectors,
     "runs_overall": _source_runs_overall,
@@ -362,6 +403,9 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "site_lists": SiteList,
         "group_activity": GroupActivity,
         "calendar_sharing": CalendarPermission,
+        "powerbi_widely_shared": PowerBIWidelyShared,
+        "powerbi_workspaces": PowerBIWorkspace,
+        "powerbi_models": PowerBIItem,
         "own_app": Application,
         "runs_collectors": CollectorRun,
         "runs_overall": CollectorRun,

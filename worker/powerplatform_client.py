@@ -113,6 +113,24 @@ def connections_url(environment_id: str) -> str:
     return f"{BASE}/connectivity/environments/{environment_id}/connections?api-version={API_VERSION}"
 
 
+def custom_connectors_url(environment_id: str) -> str:
+    """Custom connectors of one environment (admin scope): the PowerApps ``apis`` list, custom only."""
+    return (f"https://{POWERAPPS_HOST}/providers/Microsoft.PowerApps/scopes/admin/environments/"
+            f"{environment_id}/apis?api-version={LEGACY_VERSION}"
+            f"&$filter=environment%20eq%20%27{environment_id}%27%20and%20isCustomApi%20eq%20%27True%27")
+
+
+#: DLP policies (tenant and environment level), BAP admin. ``v2`` carries ``connectorGroups``; the
+#: older list carries ``definition.apiGroups`` (hbi / lbi). Both shapes are read.
+DLP_VERSION = "2016-11-01"
+
+
+def dlp_policies_url(v2: bool = True) -> str:
+    leaf = "v2/apiPolicies" if v2 else "apiPolicies"
+    return (f"https://{BAP_HOST}/providers/Microsoft.BusinessAppPlatform/scopes/admin/{leaf}"
+            f"?api-version={DLP_VERSION}")
+
+
 # --- paging -----------------------------------------------------------------------------
 def next_link(body: Any) -> str | None:
     """The next-page URL, whichever spelling the endpoint uses."""

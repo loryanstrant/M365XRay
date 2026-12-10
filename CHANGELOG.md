@@ -18,6 +18,8 @@
   site quotas), Site 360, SharePoint storage, team and channel storage and a hub explorer (only with the admin-list
   source). No migration. #158 stays open: the tenant storage pool needs a certificate token.
 
+- Power BI and Power Platform pages (#52): `/power-bi` (overview, six tabs, Workspace 360) and `/power-platform` (overview, tabs, Environment 360), with new read APIs, three Power BI concerns (published to the web, workspace without admin users, duplicate semantic models grouped on the normalised full name, #162) and Excel workbooks stored as an item type (#159, migration 0048).
+- New collectors `powerplatform.custom_connectors` (#151) and `powerplatform.dlp` (#65, migration 0048): custom connector inventory and DLP policies with connector classification; both skip with a reason when the admin endpoint answers 401, 403 or 404.
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

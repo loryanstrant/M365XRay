@@ -24,6 +24,8 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [powerbi-widely-shared.md](powerbi-widely-shared.md) | `powerbi.widely_shared` (Power BI widely shared) |
 | [powerplatform-apps.md](powerplatform-apps.md) | `powerplatform.apps` (Power Apps) |
 | [powerplatform-connections.md](powerplatform-connections.md) | `powerplatform.connections` (Power Platform connections) |
+| [powerplatform-custom-connectors.md](powerplatform-custom-connectors.md) | `powerplatform.custom_connectors` (Power Platform custom connectors) |
+| [powerplatform-dlp.md](powerplatform-dlp.md) | `powerplatform.dlp` (Power Platform DLP policies) |
 | [powerplatform-environments.md](powerplatform-environments.md) | `powerplatform.environments` (Power Platform environments) |
 | [powerplatform-flows.md](powerplatform-flows.md) | `powerplatform.flows` (Power Automate flows) |
 | [reference-permissions.md](reference-permissions.md) | `reference.permissions` (Permission names) |

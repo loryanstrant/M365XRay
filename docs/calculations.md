@@ -513,6 +513,9 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
 | `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
 | `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `template = genericList` and (`item_count_capped` true or `item_count >= 100,000`). Document libraries and other templates are not checked (issue #137) | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
+| `powerbi_published_to_web` | Power BI item published to the web | High | `powerbi.widely_shared` | Current `powerbi_widely_shared` row with `share_kind = published_to_web`; one finding per item (`artifact_id`) | None | Item, key `{artifact id}`, `/power-bi?tab=widely-shared` |
+| `powerbi_workspace_without_admin` | Power BI workspace without admin users | Medium | `powerbi.inventory` | Current workspace that is not personal (type starting `Personal`) and not deleted, with no workspace-level access row where `access_right = Admin` and principal type is User (null counts as User) | None | Workspace, key `{workspace id}`, `/power-bi/workspaces/{id}` |
+| `powerbi_duplicate_models` | Duplicate semantic models | Low | `powerbi.inventory` | Two or more current semantic models whose normalised full name is the same; one finding per model (issue #162). See below | None | Semantic model, key `{item id}`, `/power-bi?tab=duplicates` |
 | `bookings_named_after_organisation` | Bookings calendar named after the organisation | Low | `bookings.businesses` | See below | None (acronyms are Settings text) | Bookings calendar, Bookings list |
 
 Notes on the checks whose condition needs more than a line:
@@ -609,7 +612,7 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | External calendar grant | See concern `calendar_shared_externally` | `exchange_calendar.py` |
 | Power BI workspace owner | First user with `groupUserAccessRight = Admin` and principal type `User` (null counts as User); object ID from `graphId`, else the principals lookup | `powerbi_common.py` |
 | Power BI access `resolved` | True when an Entra object ID was found, or the principal type is `None` (whole organisation) | `powerbi_common.py` |
-| Power BI item counts on a workspace | Counts of reports, datasets (semantic models), dataflows and dashboards in the scan; `user_count` is the number of users listed | `powerbi_common.py` |
+| Power BI item counts on a workspace | Counts of reports, datasets (semantic models), dataflows, dashboards and workbooks in the scan; `user_count` is the number of users listed | `powerbi_common.py` |
 | Power Platform premium | `has_premium_connector` is true when any connector of the app has tier `premium`; `connector_count` is distinct connectors | `powerplatform.py` |
 | Power Platform app type | `canvas` unless `type` or `properties.appType` says model-driven | `powerplatform.py` |
 | Flow state | Text from the API lower-cased; integer codes 0 draft, 1 started, 2 suspended | `powerplatform.py` |
@@ -735,3 +738,19 @@ photo (`absent` only), no open To Do tasks, no Viva Engage posts. Totals and gap
 **Scope.** `/me/footprint` takes the person from the session; a local account (no directory identity) gets 403.
 `/inventory/users/{id}/footprint` is 404 outside the caller's scope. Calendar-sharing detail is shown to the person and
 administrators only; admin roles, delegated grants and concerns only to administrators.
+
+## Duplicate semantic models (issue #162)
+
+`shared/powerbi_names.py`. A model's comparison name is its name trimmed, with runs of spaces collapsed, case folded,
+and any trailing copy suffix removed, repeatedly: ` (1)`, ` (Copy)`, ` - Copy`, ` - Copy (2)`, ` Copy`. Two or more
+semantic models with the same comparison name (the whole name, never a prefix) are duplicates, wherever they live. Models
+are counted, not names, so three copies are three findings. A model with no name is never a duplicate. "Sales Report"
+and "Sales Reporting" are different names; "Sales Report" in two workspaces is a duplicate. The same function feeds the
+concern, `/inventory/powerbi/duplicates` and the summary counts.
+
+## Power BI workbooks (issue #159)
+
+The scanner's `workbooks` list under each workspace is stored as items of type `workbook` (name, data source usages,
+users) and counted in `powerbi_workspaces.workbook_count`. Learn documents a workbook as a name and its data source
+usages with no ID, so the item ID is `workbook-` plus the first 32 hex characters of SHA-1 of `{workspace id}|{name}`
+when the scanner gives none (stable between runs; two workbooks of the same name in one workspace collapse into one).
