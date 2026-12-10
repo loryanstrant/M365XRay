@@ -88,8 +88,10 @@ export const NAV: NavSection[] = [
     id: "sharepoint-onedrive",
     label: "SharePoint & OneDrive",
     items: [
-      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", ready: false },
+      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
       { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption" },
+      { label: "SharePoint storage", to: "/sharepoint-storage", audience: "adoption" },
+      { label: "Team and channel storage", to: "/teams-storage", audience: "adoption" },
       { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption" },
       { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption" },
       { label: "Media files", to: "/media-files", audience: "admin" },

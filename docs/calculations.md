@@ -394,6 +394,29 @@ left out.
 `STALE_AFTER`: daily 2 days, weekly 9 days, fortnightly 16 days, monthly 34 days (an unknown
 schedule uses the weekly value). The comparison is strictly greater than.
 
+## SharePoint overview (#47, #165)
+
+File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`/inventory/sharepoint/overview`,
+`/storage`, `/hubs`, `/team-storage`, `/site-360/{id}`). Sites are non-personal; usage joins on
+`sites.site_collection_id = site_usage.site_id`.
+
+- **Site activity:** *Active* when the last activity date is under 180 days ago, otherwise *Stale*. A site in the
+  usage report with no last activity date is *Never active* (its own state, not Stale). A site with no usage row is
+  *Unknown*.
+- **Zero page views:** a reported `page_view_count = 0`. A blank count is "Not reported" and is shown apart, never
+  as 0.
+- **Test-named:** case-insensitive whole-word match on "test" in the title (letters and digits are word characters,
+  so "Contest" and "Tests" don't match; "site-test" and "Test_2" do).
+- **Histograms (page views, file counts):** 0, 1 to 10, 11 to 100, 101 to 1,000, 1,001 to 5,000, over 5,000. Each
+  upper bound is inclusive, so every reported value lands in exactly one bin (15 page views: "11 to 100").
+- **Storage:** used = sum of `storage_used_bytes`; **sum of site quotas** = sum of `storage_allocated_bytes` (not
+  the tenant's pool, see DECISIONS, #158); remaining = quota sum minus used. Sites with no quota are counted apart.
+- **Hubs** (optional admin-list source only): sites grouped by `hub_site_id`; the hub's name is the title of the site
+  whose collection id equals the hub id. With the source off, hubs, sharing and guest columns are "Not collected".
+- **Team and channel storage:** one row per team for the team site (storage shown once), one row per channel.
+  Standard channels show no storage of their own; private and shared channels join `channels.files_site_id` to a
+  site (by site id or collection id); incoming channels are hosted by another tenant and have none.
+
 ## Principal resolution
 
 File: `shared/principals.py`. The `principals` table maps every known identifier to an Entra object

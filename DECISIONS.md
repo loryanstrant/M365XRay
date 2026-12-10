@@ -2,6 +2,18 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — SharePoint overview rules; tenant storage pool stays out (#47, #165, #158)
+
+- **Rules (#165)** live in the pure `shared/sharepoint_states.py`: Active under 180 days, Stale otherwise, Never
+  active (reported, no date) separate, Unknown (no usage row) separate; zero page views is a reported 0, blank is
+  "Not reported"; whole-word case-insensitive "test"; bins 0, 1-10, 11-100, 101-1,000, 1,001-5,000, over 5,000 with
+  inclusive upper bounds. The classic page's own helpers are untouched (they fold Never active into Stale).
+- **Tenant storage pool (#158) is not implemented.** The pool comes from SharePoint REST with a certificate token;
+  X-Ray has no certificate sign-in and Graph does not return it. The storage views show the sum of per-site quotas,
+  labelled "Sum of site quotas", plus used and quota minus used. The issue stays open for a future certificate option.
+- **Standard channels do not repeat storage.** They share the team site, so the team's own row carries it once.
+- Lesson: label a derived total with what it sums, never with the name of the figure you could not get.
+
 ## 2026-12-10 — SharePoint admin list on by default; Teams apps per person (#180, #181)
 
 - **Admin list on by default (#180, migration 0043).** It works app-only with `Sites.Read.All` and, live, filled
