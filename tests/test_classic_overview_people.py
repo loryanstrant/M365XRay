@@ -263,3 +263,24 @@ async def test_who_owns(client):
         ("Field bot", ["Adele Vance"], "Sideloaded"), ("Intranet links", ["Adele Vance"], "Your organisation")]
     assert (await client.get(BASE + "/owners/bookings", headers=_as("adoption-oid"))).json()["collected"] is False
     assert (await client.get(BASE + "/owners/nope", headers=_as("adoption-oid"))).status_code == 422
+
+
+async def test_growth_series_cover_the_inventories_and_are_empty_when_never_collected(client):
+    from shared.models import CollectionRun, RunMetric
+
+    await _world()
+    async with SessionLocal() as s:
+        runs = [CollectionRun(job_name="manual", status="succeeded", started_at=NOW - timedelta(days=d))
+                for d in (14, 7, 0)]
+        s.add_all(runs)
+        await s.commit()
+        s.add_all([RunMetric(run_id=r.id, metric="objects.current", dimension="pp_app", value=i + 2)
+                   for i, r in enumerate(runs)])
+        await s.commit()
+    body = (await client.get(BASE + "/growth", headers=_as("adoption-oid"))).json()
+    by_key = {x["key"]: x for x in body["series"]}
+    assert [v["value"] for v in by_key["pp_apps"]["points"]] == [2, 3, 4]
+    assert by_key["sites"]["points"] == [] and by_key["sites_storage"]["unit"] == "bytes"
+    assert len(by_key) == 9
+    assert (await client.get(BASE + "/growth?weeks=1", headers=_as("adoption-oid"))).status_code == 422
+    assert (await client.get(BASE + "/growth")).status_code in (401, 403)

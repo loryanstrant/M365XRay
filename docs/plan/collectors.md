@@ -107,13 +107,14 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `usage.engage_community` | `getYammerGroupsActivityDetail` | display name only, no ID (0 rows on the test tenant) |
 | `usage.m365_apps` | `getM365AppUserDetail` | UPN (114) |
 | `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN (126) |
+| `usage.forms` | **beta** `getFormsUserActivityUserDetail` (v1.0 answers 400). Optional: off until `forms_usage_enabled` is on in Settings; skipped with a reason on 400, 403 or 404 | UPN |
 
 **Covered by an existing collector (no second collector):** `getOneDriveUsageAccountDetail`
 (`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`),
 `getOffice365GroupsActivityDetail` (`groups.mailbox_activity`; `groups.activity` reads that).
-**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows) and
-`getFormsUserActivityUserDetail` (400, not on v1.0). The old IDs `usage.sharepoint_site`,
-`usage.m365_groups` and `usage.forms` no longer exist. See `DECISIONS.md`.
+**Dropped:** `getSkypeForBusinessActivityUserDetail` (retired product, 0 rows). Forms
+(`getFormsUserActivityUserDetail`, 400 on v1.0) is the optional beta collector `usage.forms` (#142). The old IDs
+`usage.sharepoint_site` and `usage.m365_groups` no longer exist. See `DECISIONS.md`.
 
 | ID | Source |
 |---|---|
@@ -126,7 +127,7 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `security.secure_score` | `GET /v1.0/security/secureScores?$top=90` (daily history, newest first; 90 days held) and `GET /v1.0/security/secureScoreControlProfiles` | `SecurityEvents.Read.All` (least privileged for both, application and delegated; Learn, checked 10 Dec 2026; v1.0) | none | **Built (#61).** Writes `secure_scores` (one row a day: current / max score, user counts, enabled services, comparative averages, per-control scores; **kept beyond 90 days**, never swept) and `secure_score_controls` (title, service, category, max score, tier, rank, cost, impact, remediation, the tenant's state). Read API `/inventory/secure-score` and `/inventory/secure-score/controls` (admin). Daily |
 | `sharepoint.sharing` | Usage-report link counts first; per-item `driveItem/permissions` with delta only if needed |
 | `powerplatform.agents` | Dataverse `bots` table per environment as an application user ⚠ verify |
-| `loop.workspaces` | SharePoint Embedded containers — likely admin PowerShell only |
+| `loop.workspaces` | SharePoint Embedded containers — **not built, decided (#64):** app-only Graph can't list Microsoft's Loop container type; see `DECISIONS.md` and `open-questions.md` |
 | `powerplatform.dlp` | DLP policies via Power Platform API / `pac admin dlp-policy list` |
 
 ### Power Platform collectors as built (#50)

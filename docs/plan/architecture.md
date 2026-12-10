@@ -115,7 +115,7 @@ was running. Details in `DECISIONS.md` (2026-12-08, issue #6).
 ## History
 
 The original replaced every table on every run. M365 X-Ray keeps history in two compact forms,
-both pruned by a **retention setting** (default 26 weeks, admin-editable):
+both pruned by a **retention setting** (default 104 weeks, admin-editable):
 
 1. **Run metrics** — after each run the derive step writes aggregate figures to `run_metrics`
    (`run_id`, `metric`, `dimension`, `value`): counts by type and state (users, guests by

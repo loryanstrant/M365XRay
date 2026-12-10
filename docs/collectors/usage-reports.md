@@ -20,10 +20,11 @@ Source: `shared/usage_reports.py` (a `ReportSpec` per report and the pure parser
 | `usage.m365_apps` | `getM365AppUserDetail` | UPN | [usage-m365-apps](usage-m365-apps.md) |
 | `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN | [usage-m365-active-users](usage-m365-active-users.md) |
 
+The optional, beta-only Forms report is a thirteenth collector outside this table: [usage-forms](usage-forms.md).
+
 Reports another collector already reads are not repeated: `getOneDriveUsageAccountDetail`
 (`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`) and
-`getOffice365GroupsActivityDetail` (`groups.mailbox_activity`). Skype for Business (retired) and Forms (not on
-v1.0) are dropped.
+`getOffice365GroupsActivityDetail` (`groups.mailbox_activity`). Skype for Business (retired) is dropped.
 
 | | |
 |---|---|

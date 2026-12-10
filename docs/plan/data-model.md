@@ -51,7 +51,7 @@ keep customer branding, shown beside the M365 X-Ray marks.
   service_principal), `source`, `last_seen_run_id`, `updated_at`. `kind` is object_id / upn /
   smtp / proxy / onedrive_url; identifiers are normalised (lower-cased; OneDrive URLs reduced to
   the `/personal/<name>` root).
-- `app_config.retention_weeks` (default 26, 4–260). Retention prunes `run_metrics` and
+- `app_config.retention_weeks` (default 104, 4–260). Retention prunes `run_metrics` and
   `object_changes` on `recorded_at`; current-state rows and Run history are never pruned.
 
 ## Directory (phases 1–2)

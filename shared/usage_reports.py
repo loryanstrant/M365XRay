@@ -63,6 +63,12 @@ class Col:
     key: str
     header: str
     type: str = INT
+    #: Other headers the same column is known by (a beta report may rename a column).
+    aliases: tuple[str, ...] = ()
+
+
+#: Where beta reports live (a spec with ``beta=True`` is requested here, not on v1.0).
+BETA_BASE = "https://graph.microsoft.com/beta"
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,8 @@ class ReportSpec:
     function: str
     key_kind: str
     columns: tuple[Col, ...]
+    #: True for a report that exists only on the beta endpoint (the Forms report).
+    beta: bool = False
     #: Header of the column holding the object ID (``User Id`` / ``Team Id``).
     id_header: str | None = None
     upn_header: str | None = "User Principal Name"
@@ -87,7 +95,8 @@ class ReportSpec:
 
     @property
     def url(self) -> str:
-        return f"/reports/{self.function}(period='{self.period}')"
+        path = f"/reports/{self.function}(period='{self.period}')"
+        return f"{BETA_BASE}{path}" if self.beta else path
 
     @property
     def key_header(self) -> str:
@@ -261,6 +270,22 @@ SPECS: tuple[ReportSpec, ...] = (
 )
 SPEC_BY_ID: dict[str, ReportSpec] = {s.collector_id: s for s in SPECS}
 
+#: The Forms user activity report (issue #142). Beta only (v1.0 answers 400), so it is not in
+#: :data:`SPECS` (the twelve v1.0 reports): ``usage.forms`` registers it separately, off until an
+#: administrator turns it on. The column headers are from Microsoft Learn's beta resource and are
+#: NOT yet confirmed on a live tenant: a missing header gives ``NULL`` (never an error), and the run
+#: detail lists the headers the report really had, so a rename is visible after the first run.
+FORMS_SPEC = ReportSpec(
+    "usage.forms", "Forms activity (beta)", "getFormsUserActivityUserDetail", UPN, beta=True,
+    name_header="Display Name",
+    columns=(
+        Col("forms_created", "Forms Created Count", INT, ("Created Forms Count", "Forms Created")),
+        Col("forms_responded", "Forms Responded Count", INT, ("Responded Forms Count", "Forms Responded")),
+        Col("responses_received", "Responses Received Count", INT, ("Responses Received",)),
+    ),
+    description="Forms created and answered per user (beta Graph endpoint only).",
+)
+
 #: Reports another collector already reads (no second collector; ``collectors.md``).
 COVERED_ELSEWHERE: dict[str, str] = {
     "getOneDriveUsageAccountDetail": "onedrive.accounts",
@@ -400,8 +425,16 @@ def transform_row(spec: ReportSpec, row: Mapping[str, str]) -> Parsed:
         last_activity_date=_date(row.get("Last Activity Date")),
         period_days=_period_days(row.get("Report Period")),
         is_deleted=(row.get("Is Deleted") or "").strip().lower() == "true",
-        metrics={c.key: convert(row.get(c.header), c.type) for c in spec.columns},
+        metrics={c.key: convert(_cell(row, c), c.type) for c in spec.columns},
     )
+
+
+def _cell(row: Mapping[str, str], col: Col) -> str | None:
+    """A column's cell, under its header or the first alias the row has."""
+    for header in (col.header, *col.aliases):
+        if header in row:
+            return row[header]
+    return None
 
 
 def parse_report(spec: ReportSpec, text: str) -> list[Parsed]:

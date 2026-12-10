@@ -123,6 +123,14 @@ async def _overview_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
     ctx.add_metrics(await overview_counts(session))
 
 
+@derive_step("metrics.trends", order=940)
+async def _trend_metrics(session: AsyncSession, ctx: DeriveContext) -> None:
+    """OneDrive accounts and SharePoint and OneDrive storage for the Trends page (issue #140)."""
+    from shared.trends import trend_counts
+
+    ctx.add_metrics(await trend_counts(session))
+
+
 @derive_step("groups.activity", order=700)
 async def _group_activity(session: AsyncSession, ctx: DeriveContext) -> None:
     """Rebuild ``group_activity`` wholesale (issue #39), before the concerns that read it."""

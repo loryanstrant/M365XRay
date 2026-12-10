@@ -31,8 +31,9 @@ from shared.db import Base
 from shared.history_models import ObjectChange, ObjectMixin, RunMetric
 from shared.upsert import UpsertCounts, upsert_objects
 
-#: Retention bounds, in weeks. The default is the plan's 26 weeks (six months).
-DEFAULT_RETENTION_WEEKS = 26
+#: Retention bounds, in weeks. The default is 104 weeks (two years, issue #140): long enough
+#: for the Trends page to show year-on-year growth.
+DEFAULT_RETENTION_WEEKS = 104
 MIN_RETENTION_WEEKS = 4
 MAX_RETENTION_WEEKS = 260
 

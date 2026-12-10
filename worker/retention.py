@@ -1,7 +1,7 @@
 """Retention pruning: drop history older than the retention setting.
 
 Prunes ``run_metrics`` and ``object_changes`` on their ``recorded_at`` (default
-26 weeks, ``app_config.retention_weeks``, editable in Settings). Current-state
+104 weeks, ``app_config.retention_weeks``, editable in Settings). Current-state
 object tables are never pruned (soft-deleted rows stay), and neither is Run
 history (``collection_runs`` / ``collector_runs``): those are small and their
 own concern.

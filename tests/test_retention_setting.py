@@ -30,11 +30,11 @@ async def _admin(client: httpx.AsyncClient) -> dict[str, str]:
 
 
 @pytest.mark.asyncio
-async def test_default_is_26_weeks(client) -> None:
+async def test_default_is_104_weeks(client) -> None:
     h = await _admin(client)
     r = await client.get("/admin/config", headers=h)
     assert r.status_code == 200
-    assert r.json()["retention_weeks"] == 26
+    assert r.json()["retention_weeks"] == 104
 
 
 @pytest.mark.asyncio
