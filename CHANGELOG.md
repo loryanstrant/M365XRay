@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Menu: the long Workloads group is split into headings that follow the Overview areas: People, Groups,
+  Teams, SharePoint & OneDrive, Calendars & Bookings, Devices & licences, Apps & access, Power Platform &
+  Power BI and Usage, with each area's overview page first.
 - Menu: pages that aren't built yet (SharePoint & OneDrive, Power Platform, Power BI, Activity, My footprint,
   My team) are hidden. Settings has a "Show pages that aren't built yet" switch that shows them greyed out with
   a "Not built yet" label; their routes show a "Not built yet" page.
