@@ -41,3 +41,7 @@ and Learn documents no `$count`, `$top` or `$orderby` for tasks, so none is reli
   plans are swept.
 - Item errors (other than 404) make the run `partial` and nothing is swept; stored plans stand.
 - A 403 on every item fails as a missing or unconsented `Tasks.Read.All` (skipped with a reason).
+
+## Used by group activity
+
+The Planner surface of group activity (issue #145): the newest `last_task_created` across the group's plans. A group with no plans shows "No data: no Planner plans". See [Group activity](../calculations.md#group-activity).

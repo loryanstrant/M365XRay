@@ -78,3 +78,7 @@ Run detail: `sites`, `usage_rows`, `usage_error`, `names_concealed`, `errors`, `
 `tenant_settings`.
 
 Run it on its own: `python -m worker.run sharepoint.sites`.
+
+## Used by group activity
+
+The SharePoint site files and pages surface of group activity (issue #145): `site_usage.last_activity_date`, joined through `sites.group_id` and `site_collection_id`, is the group's files-and-pages date. The report does not see list activity; that comes from `sharepoint.lists`. See [Group activity](../calculations.md#group-activity).

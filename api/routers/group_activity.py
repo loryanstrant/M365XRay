@@ -112,6 +112,13 @@ def activity_signals(a: GroupActivity | None) -> dict[str, Any] | None:
         "report_activity_at": _iso(a.report_activity_at),
         "planner_activity_at": _iso(a.planner_activity_at),
         "teams_activity_at": _iso(a.teams_activity_at),
+        "teams_usage_at": _iso(a.teams_usage_at),
+        "files_activity_at": _iso(a.files_activity_at),
+        "lists_activity_at": _iso(a.lists_activity_at),
+        "mailbox_activity_at": _iso(a.mailbox_activity_at),
+        "engage_activity_at": _iso(a.engage_activity_at),
+        # One row per connected surface; "no_data" rows say why (never blank).
+        "surfaces": a.surfaces or [],
         "renewed_at": _iso(a.renewed_at),
         "created_at": _iso(a.created_at),
         "derived_at": _iso(a.derived_at),

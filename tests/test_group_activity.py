@@ -15,7 +15,8 @@ from scripts.demo import seed_demo
 from shared import concerns as C
 from shared.concern_models import Concern
 from shared.db import SessionLocal
-from shared.group_activity import ACTIVE, DORMANT, INACTIVE, STALE, STATES, UNKNOWN, classify
+from shared.group_activity import (ACTIVE, DORMANT, INACTIVE, STALE, STATES, UNKNOWN, classify,
+                                   group_activity_row, mailbox_attributed, surface_rows)
 from shared.group_activity_models import GroupReportActivity
 from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group
@@ -23,7 +24,9 @@ from shared.history_models import RunMetric
 from shared.models import AppConfig, AppUser, CollectionRun
 from shared.planner_models import PlannerPlan
 from shared.security import hash_password
+from shared.site_models import Site, SiteList, SiteUsage
 from shared.team_models import Channel, Team
+from shared.usage_models import UsageReportRow
 from shared.threshold_settings import DEFAULTS, effective, validate
 from worker import derive
 
@@ -58,6 +61,92 @@ def test_newest_source_wins_and_is_named():
     r = state({"created": ago(900), "planner": ago(200), "teams": ago(500)})
     assert (r["state"], r["last_activity_source"]) == (INACTIVE, "planner")
     assert "planner task created" in r["reason"] and "200 days ago" in r["reason"]
+
+
+# Each connected surface counts on its own (issue #145).
+@pytest.mark.parametrize("key,label", [
+    ("teams_usage", "teams activity"), ("files", "sharepoint site files and pages"),
+    ("lists", "sharepoint lists"), ("mailbox", "group mailbox and calendar"),
+    ("planner", "planner task created"), ("engage", "viva engage"),
+])
+def test_each_surface_alone_sets_the_state_and_is_named(key, label):
+    r = state({"created": ago(900), key: ago(30)})
+    assert (r["state"], r["last_activity_source"], r["age_days"]) == (ACTIVE, key, 30)
+    assert label in r["reason"].lower()
+    # A group whose only use is a list is judged on the list (the original gap).
+    assert state({"created": ago(900), "lists": ago(400)})["state"] == STALE
+    assert state({"created": ago(900), "lists": ago(5)})["state"] == ACTIVE
+
+
+def test_most_recent_surface_wins_and_ties_prefer_the_specific_surface():
+    r = state({"teams_usage": ago(100), "files": ago(40), "lists": ago(10), "mailbox": ago(60),
+               "planner": ago(20), "engage": ago(200), "created": ago(900)})
+    assert (r["last_activity_source"], r["age_days"]) == ("lists", 10)
+    r = state({"files": ago(50), "report": ago(50), "created": ago(900)})
+    assert r["last_activity_source"] == "files"
+
+
+def test_surface_boundaries_follow_the_thresholds():
+    for key in ("teams_usage", "files", "lists", "mailbox", "planner", "engage"):
+        assert state({key: ago(89)})["state"] == ACTIVE
+        assert state({key: ago(90)})["state"] == DORMANT
+        assert state({key: ago(180)})["state"] == INACTIVE
+        assert state({key: ago(365)})["state"] == STALE
+
+
+def test_a_missing_surface_is_ignored_by_the_state_and_explained_in_the_table():
+    r = state({"lists": None, "files": None, "created": ago(20)})
+    assert r["last_activity_source"] == "created"
+    rows = surface_rows({"collected": {}}, {})
+    assert [x["id"] for x in rows] == ["teams", "files", "lists", "mailbox", "planner", "engage"]
+    assert all(x["status"] == "no_data" and x["last_activity_at"] is None for x in rows)
+    assert all(x["detail"].startswith("No data:") and len(x["detail"]) > 15 for x in rows)
+
+
+def test_surface_table_statuses_for_a_synthetic_group():
+    col = {"teams": True, "sites": True, "lists": True, "report": True, "planner": True, "engage": True}
+    facts = {"collected": col, "is_team": True, "teams_row": True, "has_site": True, "files_row": True,
+             "list_count": 2, "report_row": True, "mailbox_active": True, "mailbox_received_count": 3,
+             "plan_count": 1, "engage_row": True, "is_viva_engage": True}
+    dates = {"teams_usage": ago(1), "files": ago(2), "lists": ago(3), "mailbox": None, "planner": ago(4),
+             "engage": ago(5)}
+    by = {x["id"]: x for x in surface_rows(facts, {k: v for k, v in dates.items()})}
+    assert {k: v["status"] for k, v in by.items()} == {
+        "teams": "dated", "files": "dated", "lists": "dated", "mailbox": "active", "planner": "dated",
+        "engage": "dated"}
+    assert by["teams"]["last_activity_at"] == ago(1).isoformat()
+    assert "3 emails" in by["mailbox"]["detail"]
+    # Source present but quiet.
+    quiet = {x["id"]: x for x in surface_rows({**facts, "mailbox_active": False}, {})}
+    assert quiet["lists"]["status"] == "none" and quiet["mailbox"]["status"] == "none"
+    # No Viva Engage connection, no plans, no site.
+    bare = {x["id"]: x for x in surface_rows(
+        {"collected": col, "report_row": True, "is_team": False}, {})}
+    assert "not connected" in bare["engage"]["detail"] and "no Planner plans" in bare["planner"]["detail"]
+    assert "no SharePoint site" in bare["files"]["detail"] and "no Team" in bare["teams"]["detail"]
+    # Collector not run.
+    assert "hasn't been collected" in {x["id"]: x for x in surface_rows(
+        {"collected": {}, "is_team": True}, {})}["teams"]["detail"]
+
+
+def test_mailbox_gets_the_report_date_only_when_it_is_the_one_active_workload():
+    d = date(2026, 12, 1)
+    ok = dict(report_row=True, mailbox_active=True, sharepoint_active=False, engage_active=False)
+    assert mailbox_attributed(d, **ok) == datetime(2026, 12, 1, tzinfo=timezone.utc)
+    assert mailbox_attributed(d, **{**ok, "sharepoint_active": True}) is None
+    assert mailbox_attributed(d, **{**ok, "mailbox_active": False}) is None
+    assert mailbox_attributed(d, **{**ok, "report_row": False}) is None
+
+
+def test_row_carries_every_surface_date_and_the_table():
+    row = group_activity_row(
+        {"id": "g", "created_date_time": ago(900)}, teams_usage_activity=ago(7), files_activity=ago(8),
+        lists_activity=ago(9), mailbox_activity=ago(10), engage_activity=ago(11), planner_activity=ago(12),
+        facts={"collected": {}}, now=NOW, report_collected=True)
+    assert row["activity_state"] == ACTIVE and row["last_activity_source"] == "teams_usage"
+    assert row["teams_usage_at"] == ago(7) and row["lists_activity_at"] == ago(9)
+    assert row["mailbox_activity_at"] == ago(10) and row["engage_activity_at"] == ago(11)
+    assert len(row["surfaces"]) == 6
 
 
 def test_without_the_report_only_a_recent_date_is_conclusive():
@@ -180,6 +269,56 @@ async def test_derive_step_classifies_current_m365_groups_and_the_concern_follow
     await derive.run_derive(SessionLocal, run_id)
     async with SessionLocal() as s:
         assert await s.scalar(select(func.count()).select_from(GroupActivity)) == 4
+
+
+async def test_derive_reads_every_surface_for_a_synthetic_group(client):
+    run_id = await _seed()
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    async with SessionLocal() as s:
+        s.add_all([
+            # G[0] "Busy" (team): Teams report, site files, a list and a connected Engage community.
+            UsageReportRow(report_id="usage.teams_team", object_key=G[0], object_id=G[0],
+                           last_activity_date=today - timedelta(days=40), **_seen()),
+            Site(id="s1", site_collection_id="sc1", group_id=G[0], **_seen()),
+            SiteUsage(site_id="sc1", last_activity_date=today - timedelta(days=30), **_seen()),
+            SiteList(site_id="s1", id="l1", template="genericList", item_count=4,
+                     item_count_collected_at=now, last_item_modified_at=now - timedelta(days=5), **_seen()),
+            # A library does not count as a list.
+            SiteList(site_id="s1", id="l2", template="documentLibrary", item_count=9,
+                     item_count_collected_at=now, last_item_modified_at=now - timedelta(days=1), **_seen()),
+            UsageReportRow(report_id="usage.engage_community", object_key="busy",
+                           resolved_by="name", last_activity_date=today - timedelta(days=20),
+                           metrics={"office365_connected": True}, **_seen()),
+            # G[2] "Stale": a site whose only use is a list, modified recently.
+            Site(id="s2", site_collection_id="sc2", group_id=G[2], **_seen()),
+            SiteUsage(site_id="sc2", last_activity_date=today - timedelta(days=700), **_seen()),
+            SiteList(site_id="s2", id="l3", template="genericList", item_count=1,
+                     item_count_collected_at=now, last_item_modified_at=now - timedelta(days=12), **_seen()),
+        ])
+        await s.commit()
+    await derive.run_derive(SessionLocal, run_id)
+    async with SessionLocal() as s:
+        rows = {r.group_id: r for r in (await s.scalars(select(GroupActivity))).all()}
+        busy = rows[G[0]]
+        assert busy.teams_usage_at.date() == today - timedelta(days=40)
+        assert busy.files_activity_at.date() == today - timedelta(days=30)
+        assert busy.lists_activity_at.date() == (now - timedelta(days=5)).date()
+        assert busy.engage_activity_at.date() == today - timedelta(days=20)
+        assert busy.last_activity_source == "report"  # yesterday, mail/files/Engage, still the newest
+        by = {x["id"]: x for x in busy.surfaces}
+        assert by["teams"]["status"] == by["lists"]["status"] == by["engage"]["status"] == "dated"
+        assert by["mailbox"]["status"] == "active"  # mail plus files in the report: day not separable
+        stale_list_only = rows[G[2]]
+        assert stale_list_only.activity_state == ACTIVE and stale_list_only.last_activity_source == "lists"
+        assert "sharepoint lists" in stale_list_only.activity_reason.lower()
+        sy = {x["id"]: x for x in stale_list_only.surfaces}
+        assert sy["files"]["status"] == "dated" and sy["teams"]["detail"].startswith("No data")
+        # A group with no site: lists and files say why.
+        quiet = {x["id"]: x for x in rows[G[1]].surfaces}
+        assert quiet["files"]["status"] == "no_data" and "no SharePoint site" in quiet["files"]["detail"]
+    one = (await client.get(f"/inventory/groups/{G[0]}", headers=ADMIN)).json()["activity_state"]
+    assert len(one["surfaces"]) == 6 and one["lists_activity_at"] and one["engage_activity_at"]
 
 
 async def test_api_list_filters_sorts_pages_and_roles(client):

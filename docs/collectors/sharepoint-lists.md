@@ -76,3 +76,7 @@ Run detail: `sites_read`, `sites_unchanged`, `lists`, `sites_not_found`, `lists_
 
 Run it on its own: `python -m worker.run sharepoint.lists` (needs `sharepoint.sites` to have succeeded
 once).
+
+## Used by group activity
+
+The SharePoint lists surface of group activity (issue #145): the newest `last_item_modified_at` across the lists on the group's site, excluding document libraries, hidden and system lists. A site whose lists have not been read shows "No data". See [Group activity](../calculations.md#group-activity).

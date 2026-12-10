@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Group activity (#145): a last-activity date for every connected surface of a Microsoft 365 group: Teams
+  (team activity report), SharePoint site files and pages, SharePoint lists (newest item modified), the group
+  mailbox and calendar, Planner and Viva Engage. The state (Active, Dormant, Inactive, Stale) uses the most
+  recent of them and the reason names the surface, so a list-only group is no longer called stale. The API
+  returns the per-surface dates and a `surfaces` table ("No data" with the reason where a source is missing),
+  and the Group / Team 360 activity section shows it as a sortable, filterable table (migration 0039).
 - Fix: a Power BI inventory run stopped by the per-run cap now continues from where it stopped at the next
   run, finishes the full scan, and only then advances the modifiedSince watermark. It also never starts more
   than 450 getInfo calls in a rolling hour (the limit is 500).

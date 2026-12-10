@@ -74,21 +74,36 @@ Fixed values (not editable):
 
 ## Group activity
 
-Files: `shared/group_activity.py` (`classify`, `group_activity_row`), `shared/group_activity_store.py`
+Files: `shared/group_activity.py` (`classify`, `surface_rows`, `mailbox_attributed`, `group_activity_row`), `shared/group_activity_store.py`
 (`rebuild`), derive step `groups.activity`. Only current Microsoft 365 groups (`group_type = m365`)
 get a row; `group_activity` is deleted and rewritten in full on every derive run.
 
-**Signals.** The newest date among five sources:
+**Signals.** The newest date among the connected surfaces of the group and three other sources (issue #145).
+Each surface keeps its own last-activity date, so the Group / Team 360 page can show which surfaces are active:
 
-| Source (`last_activity_source`) | Value | Where from |
-|---|---|---|
-| `report` | `last_activity_date` of the groups activity report (latest of mail, files and Viva Engage) | `group_report_activity` ([collector](collectors/groups-mailbox-activity.md)) |
-| `planner` | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
-| `teams` | The later of the group's newest **own** channel creation (incoming channels excluded) and the team's own creation date | `channels`, `teams` |
-| `renewed` | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
-| `created` | `created_date_time` of the group | `groups` |
+| Source (`last_activity_source`) | Surface | Value | Where from |
+|---|---|---|---|
+| `teams_usage` | Teams | `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) | `usage_report_rows`, report `usage.teams_team` ([page](collectors/usage-teams-team.md)) |
+| `files` | SharePoint site files and pages | `last_activity_date` of the group's site in the site usage report (newest if several) | `sites.group_id` joined to `site_usage` (`sharepoint.sites`, [page](collectors/sharepoint-sites.md)) |
+| `lists` | SharePoint lists | Newest `last_item_modified_at` across the group's site's lists. Libraries, hidden and system lists are excluded (libraries are files, already in the site report) | `site_lists` (`sharepoint.lists`, [page](collectors/sharepoint-lists.md)) |
+| `mailbox` | Group mailbox and calendar | The groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
+| `planner` | Planner | Newest `last_task_created` across the group's plans | `planner_plans` (`groups.planner`) |
+| `engage` | Viva Engage | `Last Activity Date` of the community report row, for a community connected to Microsoft 365: matched on the group ID where the report resolved one, else on the lower-cased name with `office365_connected` true. Empty on many tenants: the surface shows "No data" | `usage_report_rows`, report `usage.engage_community` ([page](collectors/usage-engage-community.md)) |
+| `report` | (unattributed) | `last_activity_date` of the groups activity report, the latest of mail, files and Viva Engage; kept as a source so a mailbox-or-files day still counts when the surface cannot be told | `group_report_activity` |
+| `teams` | (Teams structure) | The later of the group's newest **own** channel creation (incoming channels excluded) and the team's own creation date | `channels`, `teams` |
+| `renewed` | | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
+| `created` | | `created_date_time` of the group | `groups` |
 
-OneNote is not a source; chat and channel messages are not seen.
+OneNote is not a source; chat and channel messages are not seen directly (the Teams report counts them).
+
+**Per-surface table.** `group_activity.surfaces` holds one entry per surface (Teams, SharePoint site files
+and pages, SharePoint lists, Group mailbox and calendar, Planner, Viva Engage), each with `last_activity_at`
+and a `status`: `dated` (a last-activity date), `active` (the report shows mailbox activity but the date
+cannot be separated), `none` (the source has the group but no activity) or `no_data` (the source cannot say
+anything for this group; the entry's `detail` always says why: not a team, no site linked, no plans, not
+connected to Viva Engage, collector not run, no row in the report). The per-surface dates are also columns:
+`teams_usage_at`, `files_activity_at`, `lists_activity_at`, `mailbox_activity_at`, `engage_activity_at`,
+`planner_activity_at`.
 
 **Rule** (`classify`), with `age = floor((now - newest) / 86,400 s)`, never below 0:
 
@@ -102,8 +117,12 @@ OneNote is not a source; chat and channel messages are not seen.
 | 6 | otherwise | **Stale** |
 
 "Report collected" means `group_report_activity` has at least one current row
-(`report_collected`). A recent date is enough for Active whether or not the report exists. On a tie
-between sources the earlier in the order report, planner, teams, renewed, created is reported.
+(`report_collected`). A recent date is enough for Active whether or not the report exists. The state uses
+the **most recent date across every source**, and its reason names the source that set it (for example
+"Latest activity: sharepoint lists, 12 days ago."). On a tie between sources the earlier in the order
+Teams activity, files, lists, mailbox, Viva Engage, report, planner, Teams channel, renewed, created is
+reported (the more specific surface wins). A group whose only use is a SharePoint list is therefore judged
+on that list, not called stale.
 
 **Worked examples** (report collected, defaults):
 
@@ -116,6 +135,7 @@ between sources the earlier in the order report, planner, teams, renewed, create
 | exactly 365 days | 365 | **Stale** |
 | Created 100 days ago, no other signal | 100 | Dormant (creation counts as activity) |
 | 200 days old, report never collected | 200 | Unknown |
+| Site files 400 days ago, a list item 12 days ago | 12 | Active, reason names SharePoint lists |
 
 The stale concern reads these rows: see `group_stale` below.
 

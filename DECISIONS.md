@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-10 — Group activity covers every connected surface (#145)
+
+Decision: `group_activity` keeps a date per surface (Teams report, site files and pages, lists, group mailbox
+and calendar, Planner, Viva Engage) and judges the state on the newest across all of them; the reason names
+the surface. Choices: (1) the groups activity report gives one date across mail, files and Engage, so it is
+credited to the mailbox only when mailbox is the one active workload, else it stays an unattributed `report`
+source (still counted for the state, shown as "active, date unknown" for the mailbox); (2) lists exclude
+libraries, hidden and system lists, since library items are files and the site report covers them; (3) the
+existing `teams` source (own channel and team creation) stays as is and the Teams report is the new
+`teams_usage`; (4) Viva Engage communities carry no ID in the report, so they match on the group ID if
+resolved, else on name with `office365_connected`; (5) a surface with no source for a group is not a date: the
+table says "No data" with the reason, the state ignores it. The state rules and thresholds are unchanged.
+Lesson: A combined date must not be attributed to one of its parts; say it cannot be separated.
+
 ## 2026-12-10 — Thresholds and boundaries agreed (#130, #139)
 
 Decision: maintainer defaults: app credential warning under 90 days on the soonest-expiring valid credential

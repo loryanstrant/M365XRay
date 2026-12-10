@@ -446,7 +446,7 @@ export default function GroupPage() {
         </CollapsibleCard>
       )}
       {g.is_team && <Team360Sections groupId={g.id} />}
-      {g.group_type === "m365" && <GroupActivityCard activity={data.activity} />}
+      {g.group_type === "m365" && <GroupActivityCard activity={data.activity} signals={data.activity_state} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { fmtDate } from "../lib/format";
-import type { GroupActivity } from "../api/groups";
+import type { GroupActivity, GroupActivitySignals, GroupSurface } from "../api/groups";
 import DataTable, { type Column } from "./DataTable";
 import EmptyState from "./EmptyState";
 
@@ -46,7 +46,60 @@ function rowsFor(a: GroupActivity): WorkloadRow[] {
   ];
 }
 
-export default function GroupActivityCard({ activity }: { activity: GroupActivity | null | undefined }) {
+const SURFACE_STATUS: Record<GroupSurface["status"], string> = {
+  dated: "Active",
+  active: "Active, date unknown",
+  none: "No activity",
+  no_data: "No data",
+};
+
+const SURFACE_MARK: Record<GroupSurface["status"], string> = {
+  dated: "●",
+  active: "◐",
+  none: "○",
+  no_data: "–",
+};
+
+/** Per-surface last activity (issue #145): every connected surface, "No data" with the reason when a source can't say. */
+function SurfacesTable({ surfaces }: { surfaces: GroupSurface[] }) {
+  const columns: Column<GroupSurface>[] = [
+    { key: "label", header: "Surface", accessor: (r) => r.label, className: "font-medium" },
+    {
+      key: "last",
+      header: "Last activity",
+      type: "date",
+      accessor: (r) => r.last_activity_at,
+      render: (r) => (r.last_activity_at ? fmtDate(r.last_activity_at) : "—"),
+    },
+    {
+      key: "status",
+      header: "Status",
+      filter: "select",
+      accessor: (r) => SURFACE_STATUS[r.status],
+      render: (r) => (
+        <span className="inline-flex items-center gap-1 whitespace-nowrap">
+          <span aria-hidden>{SURFACE_MARK[r.status]}</span>
+          {SURFACE_STATUS[r.status]}
+        </span>
+      ),
+    },
+    { key: "detail", header: "Detail", accessor: (r) => r.detail },
+  ];
+  return (
+    <div className="border-t border-slate-100 dark:border-slate-700">
+      <h3 className="px-5 pt-4 text-sm font-semibold">Last activity by surface</h3>
+      <DataTable columns={columns} rows={surfaces} getRowKey={(r) => r.id} toolbar={false} filterable />
+    </div>
+  );
+}
+
+export default function GroupActivityCard({
+  activity,
+  signals,
+}: {
+  activity: GroupActivity | null | undefined;
+  signals?: GroupActivitySignals | null;
+}) {
   const days = activity?.period_days ?? 180;
   const columns: Column<WorkloadRow>[] = [
     { key: "workload", header: "Workload", accessor: (r) => r.workload, className: "font-medium" },
@@ -77,6 +130,7 @@ export default function GroupActivityCard({ activity }: { activity: GroupActivit
           </p>
         )}
       </div>
+      {signals && signals.surfaces.length > 0 && <SurfacesTable surfaces={signals.surfaces} />}
       {activity ? (
         <>
           <DataTable columns={columns} rows={rowsFor(activity)} getRowKey={(r) => r.workload} toolbar={false} />

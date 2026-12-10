@@ -2,11 +2,27 @@
 
 The latest activity of a Microsoft 365 group across every source already collected:
 
+Per connected surface (issue #145), each with its own last-activity date:
+
+* ``teams_usage``: the Teams team activity report (``usage.teams_team``), keyed on
+  the team ID, which is the group ID;
+* ``files``: the SharePoint site usage report's last activity (files and pages) for
+  the group's site;
+* ``lists``: the newest ``last_item_modified_at`` of the lists on the group's site
+  (the site report does not see lists);
+* ``mailbox``: the group mailbox and calendar, from the groups activity report, only
+  when the report shows that mailbox as the only active workload (the report's date
+  is one date across mail, files and Engage, so otherwise it cannot be attributed);
+* ``planner``: the newest task created in the group's Planner plans;
+* ``engage``: the Viva Engage community report (``usage.engage_community``), when the
+  community is connected to the group (empty on many tenants);
+
+and the other evidence:
+
 * ``report``: ``group_report_activity.last_activity_date``, the groups activity
   report's single "last activity" date across mail, SharePoint files and Viva
   Engage (one date, not per workload; on the live test tenant it reaches back
   well beyond the 180-day period the counts cover);
-* ``planner``: the newest task created in the group's Planner plans;
 * ``teams``: the newest channel created in the group's team (the team's own
   creation date counts too);
 * ``renewed``: the group's expiration-policy renewal date, when there is one;
@@ -39,9 +55,15 @@ ACTIVE, DORMANT, INACTIVE, STALE, UNKNOWN = "active", "dormant", "inactive", "st
 STATES = (ACTIVE, DORMANT, INACTIVE, STALE, UNKNOWN)
 STATE_LABELS = {ACTIVE: "Active", DORMANT: "Dormant", INACTIVE: "Inactive", STALE: "Stale",
                 UNKNOWN: "Unknown"}
-#: Source IDs in the order they are shown.
-SOURCES = ("report", "planner", "teams", "renewed", "created")
+#: Source IDs in tie-break order: on equal dates the earlier (more specific) one is reported.
+SOURCES = ("teams_usage", "files", "lists", "mailbox", "engage", "report", "planner", "teams",
+           "renewed", "created")
 SOURCE_LABELS = {
+    "teams_usage": "Teams activity",
+    "files": "SharePoint site files and pages",
+    "lists": "SharePoint lists",
+    "mailbox": "Group mailbox and calendar",
+    "engage": "Viva Engage",
     "report": "Mail, files or Viva Engage",
     "planner": "Planner task created",
     "teams": "Teams channel created",
@@ -102,12 +124,141 @@ def classify(
             "age_days": age, "reason": basis}
 
 
+#: The surfaces shown on the group page, in display order: ``(id, label, source key)``.
+SURFACES = (
+    ("teams", "Teams", "teams_usage"),
+    ("files", "SharePoint site files and pages", "files"),
+    ("lists", "SharePoint lists", "lists"),
+    ("mailbox", "Group mailbox and calendar", "mailbox"),
+    ("planner", "Planner", "planner"),
+    ("engage", "Viva Engage", "engage"),
+)
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def mailbox_attributed(report_activity: Any, *, report_row: bool, mailbox_active: bool,
+                       sharepoint_active: bool, engage_active: bool) -> datetime | None:
+    """The report's date, credited to the mailbox only when it is the one active workload."""
+    if report_row and mailbox_active and not sharepoint_active and not engage_active:
+        return aware(report_activity)
+    return None
+
+
+def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None]) -> list[dict[str, Any]]:
+    """The per-surface table of one group: ``id``, ``label``, ``last_activity_at`` (ISO or
+    ``None``), ``status`` and ``detail``.
+
+    ``status`` is ``dated`` (a last-activity date), ``active`` (active in the report period but
+    no date can be given), ``none`` (the source has the group but no activity) or ``no_data``
+    (the source cannot say anything for this group; ``detail`` gives the reason, never blank).
+
+    ``facts`` (all optional, falsy means absent): ``collected`` (mapping of ``teams``, ``sites``,
+    ``lists``, ``report``, ``planner``, ``engage`` to whether that collector has run),
+    ``is_team``, ``teams_row``, ``teams_channel_at``, ``has_site``, ``files_row``, ``list_count``
+    (lists counted on the site, ``None`` = not read), ``report_row``, ``mailbox_active``,
+    ``mailbox_received_count``, ``report_period_days``, ``report_at``, ``plan_count``,
+    ``engage_row``, ``is_viva_engage``. ``dates`` maps source keys to dates.
+    """
+    col = facts.get("collected") or {}
+    days = facts.get("report_period_days") or 180
+
+    def out(sid: str, label: str, key: str, status: str, detail: str) -> dict[str, Any]:
+        at = dates.get(key) if status == "dated" else None
+        return {"id": sid, "label": label, "last_activity_at": _iso(at), "status": status,
+                "detail": detail}
+
+    rows: list[dict[str, Any]] = []
+    for sid, label, key in SURFACES:
+        at = dates.get(key)
+        if sid == "teams":
+            if not facts.get("is_team"):
+                st, d = "no_data", "No data: this group has no Team."
+            elif not col.get("teams"):
+                st, d = "no_data", "No data: Teams team activity (usage.teams_team) hasn't been collected."
+            elif not facts.get("teams_row"):
+                st, d = "no_data", "No data: the Teams activity report has no row for this team."
+            elif at is None:
+                st, d = "none", "No Teams activity in the report period."
+            else:
+                st, d = "dated", "Channel messages, replies, meetings or active users (Teams report)."
+            if facts.get("teams_channel_at") is not None and st != "no_data":
+                d += f" Newest own channel created {aware(facts['teams_channel_at']).date().isoformat()}."
+        elif sid == "files":
+            if not facts.get("has_site"):
+                st, d = "no_data", "No data: no SharePoint site is linked to this group."
+            elif not col.get("sites"):
+                st, d = "no_data", "No data: the site usage report (sharepoint.sites) hasn't been collected."
+            elif not facts.get("files_row"):
+                st, d = "no_data", "No data: the site usage report has no row for this site."
+            elif at is None:
+                st, d = "none", "No file or page activity in the site usage report."
+            else:
+                st, d = "dated", "Files and pages (site usage report). Lists are separate."
+        elif sid == "lists":
+            if not facts.get("has_site"):
+                st, d = "no_data", "No data: no SharePoint site is linked to this group."
+            elif not col.get("lists") or facts.get("list_count") is None:
+                st, d = "no_data", "No data: this site's lists haven't been read (sharepoint.lists)."
+            elif at is None:
+                n = facts.get("list_count") or 0
+                st, d = "none", ("The site has no lists." if n == 0
+                                 else f"{n} list{'' if n == 1 else 's'}, none with a modified item.")
+            else:
+                st, d = "dated", "Newest list item modified."
+        elif sid == "mailbox":
+            if not col.get("report"):
+                st, d = "no_data", "No data: group mailbox activity (groups.mailbox_activity) hasn't been collected."
+            elif not facts.get("report_row"):
+                st, d = "no_data", "No data: the groups activity report has no row for this group."
+            elif at is not None:
+                st, d = "dated", "Mail received (groups activity report); the only active workload in it."
+            elif facts.get("mailbox_active"):
+                n = facts.get("mailbox_received_count")
+                st = "active"
+                d = (f"{n:,} email{'' if n == 1 else 's'} received in the last {days} days"
+                     if n is not None else f"Mail received in the last {days} days")
+                d += "; the report's date covers mail, files and Viva Engage together, so the day isn't separable."
+            else:
+                st, d = "none", f"No mail received in the last {days} days."
+        elif sid == "planner":
+            if not col.get("planner"):
+                st, d = "no_data", "No data: Planner (groups.planner) hasn't been collected."
+            elif not facts.get("plan_count"):
+                st, d = "no_data", "No data: this group has no Planner plans."
+            elif at is None:
+                st, d = "none", "Plans exist but have no tasks."
+            else:
+                st, d = "dated", "Newest task created in the group's plans."
+        else:  # engage
+            if not facts.get("is_viva_engage") and not facts.get("engage_row"):
+                st, d = "no_data", "No data: this group is not connected to a Viva Engage community."
+            elif not col.get("engage"):
+                st, d = "no_data", "No data: Viva Engage community activity (usage.engage_community) hasn't been collected."
+            elif not facts.get("engage_row"):
+                st, d = "no_data", "No data: the Viva Engage report has no community matching this group."
+            elif at is None:
+                st, d = "none", "No Viva Engage activity in the report period."
+            else:
+                st, d = "dated", "Community posts, reads or likes (Viva Engage report)."
+        rows.append(out(sid, label, key, st, d))
+    return rows
+
+
 def group_activity_row(
     group: Mapping[str, Any],
     *,
     report_activity: Any = None,
     planner_activity: Any = None,
     teams_activity: Any = None,
+    teams_usage_activity: Any = None,
+    files_activity: Any = None,
+    lists_activity: Any = None,
+    mailbox_activity: Any = None,
+    engage_activity: Any = None,
+    facts: Mapping[str, Any] | None = None,
     now: datetime,
     report_collected: bool,
     active_days: int = GROUP_ACTIVE_DAYS,
@@ -115,16 +266,22 @@ def group_activity_row(
     inactive_days: int = GROUP_INACTIVE_DAYS,
 ) -> dict[str, Any]:
     """One ``group_activity`` row for a group row (``id``, ``created_date_time``,
-    ``renewed_date_time``) and the per-source newest dates."""
+    ``renewed_date_time``) and the per-source newest dates (``facts`` feeds the
+    per-surface table, see :func:`surface_rows`)."""
     created = aware(group.get("created_date_time"))
     renewed = aware(group.get("renewed_date_time"))
     # A renewal date in the future is not activity.
     if renewed is not None and renewed > aware(now):
         renewed = None
-    signals = {"report": report_activity, "planner": planner_activity,
+    signals = {"teams_usage": teams_usage_activity, "files": files_activity,
+               "lists": lists_activity, "mailbox": mailbox_activity, "engage": engage_activity,
+               "report": report_activity, "planner": planner_activity,
                "teams": teams_activity, "renewed": renewed, "created": created}
     res = classify(signals, now=now, report_collected=report_collected, active_days=active_days,
                    dormant_days=dormant_days, inactive_days=inactive_days)
+    surfaces = surface_rows(
+        {**(facts or {}), "teams_channel_at": teams_activity},
+        {k: aware(v) for k, v in signals.items()})
     return {
         "group_id": group["id"],
         "activity_state": res["state"],
@@ -134,6 +291,12 @@ def group_activity_row(
         "report_activity_at": aware(report_activity),
         "planner_activity_at": aware(planner_activity),
         "teams_activity_at": aware(teams_activity),
+        "teams_usage_at": aware(teams_usage_activity),
+        "files_activity_at": aware(files_activity),
+        "lists_activity_at": aware(lists_activity),
+        "mailbox_activity_at": aware(mailbox_activity),
+        "engage_activity_at": aware(engage_activity),
+        "surfaces": surfaces,
         "renewed_at": renewed,
         "created_at": created,
         "derived_at": aware(now),
