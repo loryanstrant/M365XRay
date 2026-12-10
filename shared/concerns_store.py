@@ -272,6 +272,58 @@ async def _source_calendar_sharing(session, ctx) -> AsyncIterator[list[dict[str,
             return
 
 
+
+# --- X-Ray itself (issue #132) ----------------------------------------------------
+async def _source_own_app(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """The app registration X-Ray collects with: the application whose app ID is the client ID."""
+    cfg = await session.scalar(select(AppConfig).limit(1))
+    client_id = ((cfg.client_id if cfg else None) or "").strip().lower()
+    if not client_id:
+        return
+    row = (await session.execute(
+        select(*(getattr(Application, c) for c in _APP_COLS))
+        .where(func.lower(Application.app_id) == client_id, Application.deleted_at.is_(None))
+        .limit(1))).first()
+    if row is not None:
+        yield [dict(zip(_APP_COLS, row))]
+
+
+_FINISHED = ("succeeded", "partial", "failed")
+
+
+async def _source_runs_collectors(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """Per collector, its most recent finished runs (newest first). Skipped runs don't count."""
+    ranked = (
+        select(CollectorRun.collector_id, CollectorRun.status, CollectorRun.error,
+               CollectorRun.started_at,
+               func.row_number().over(partition_by=CollectorRun.collector_id,
+                                      order_by=(CollectorRun.started_at.desc(),
+                                                CollectorRun.id.desc())).label("rn"))
+        .where(CollectorRun.status.in_(_FINISHED))
+        .subquery())
+    rows = (await session.execute(
+        select(ranked.c.collector_id, ranked.c.status, ranked.c.error, ranked.c.started_at)
+        .where(ranked.c.rn <= C.FAILING_RUNS)
+        .order_by(ranked.c.collector_id, ranked.c.rn))).all()
+    out: dict[str, dict[str, Any]] = {}
+    for cid, status, error, started in rows:
+        r = out.setdefault(cid, {"id": cid, "title": cid, "recent_statuses": [],
+                                 "last_error": error, "last_started_at": started})
+        r["recent_statuses"].append(status)
+    if out:
+        yield list(out.values())
+
+
+async def _source_runs_overall(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """One row when any collector has run: when a run last succeeded (or None)."""
+    any_run = await session.scalar(select(func.count()).select_from(
+        select(CollectorRun.id).where(CollectorRun.status.in_(_FINISHED)).limit(1).subquery()))
+    if not any_run:
+        return
+    last = await session.scalar(select(func.max(CollectorRun.finished_at))
+                                .where(CollectorRun.status.in_(("succeeded", "partial"))))
+    yield [{"id": "collection", "last_success_at": last}]
+
 SOURCES = {
     "site_lists": _source_site_lists,
     "applications": _source_applications,

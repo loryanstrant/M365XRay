@@ -65,3 +65,70 @@ def test_collection_stale_after_the_threshold():
     assert run("collection_stale", [{"id": "collection", "last_success_at": ago(3)}],
                effective({"run_stale_days": 7})) == []
     assert run("collection_stale", []) == []  # no runs at all: nothing to be stale
+
+
+# --- The store sources feeding these checks (DB-backed) ---------------------------------
+async def _seed_runs_and_app():
+    from shared.app_models import Application
+    from shared.db import SessionLocal
+    from shared.models import AppConfig, CollectionRun, CollectorRun
+
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, client_id="CLIENT-1"))
+        run = CollectionRun(job_name="collection", trigger="manual", status="failed",
+                            started_at=ago(10), finished_at=ago(10))
+        s.add(run)
+        await s.flush()
+        s.add_all([
+            # entra.users: two failures in a row (newest first), with a skipped run in between.
+            CollectorRun(collection_run_id=run.id, collector_id="entra.users", status="failed",
+                         started_at=ago(10), error="boom"),
+            CollectorRun(collection_run_id=run.id, collector_id="entra.users", status="skipped",
+                         started_at=ago(10.5)),
+            CollectorRun(collection_run_id=run.id, collector_id="entra.users", status="failed",
+                         started_at=ago(11), error="older"),
+            # entra.groups: last run succeeded, ten days ago.
+            CollectorRun(collection_run_id=run.id, collector_id="entra.groups", status="succeeded",
+                         started_at=ago(10), finished_at=ago(10)),
+            Application(id="obj1", app_id="client-1", display_name="M365 X-Ray",
+                        credentials_latest_expiry=ago(-5), first_seen_run_id=run.id,
+                        last_seen_run_id=run.id),
+            Application(id="obj2", app_id="other", display_name="Other",
+                        credentials_latest_expiry=ago(-5), first_seen_run_id=run.id,
+                        last_seen_run_id=run.id),
+        ])
+        await s.commit()
+
+
+async def _rows(source):
+    from shared import concerns_store as S
+    from shared.db import SessionLocal
+
+    out = []
+    async with SessionLocal() as s:
+        async for batch in S.SOURCES[source](s, {}):
+            out += batch
+    return out
+
+
+async def test_sources_are_empty_without_runs_or_config():
+    assert await _rows("own_app") == []
+    assert await _rows("runs_collectors") == []
+    assert await _rows("runs_overall") == []
+
+
+async def test_store_sources_feed_the_checks():
+    await _seed_runs_and_app()
+
+    own = await _rows("own_app")
+    assert [r["id"] for r in own] == ["obj1"], "matched on the client ID, case-insensitive"
+    assert len(run("own_app_credential", own)) == 1
+
+    per = {r["id"]: r for r in await _rows("runs_collectors")}
+    assert per["entra.users"]["recent_statuses"] == ["failed", "failed"], "skipped runs don't count"
+    assert per["entra.users"]["last_error"] == "boom"
+    assert [f.object_id for f in run("collector_failing", list(per.values()))] == ["entra.users"]
+
+    overall = await _rows("runs_overall")
+    assert len(overall) == 1
+    assert len(run("collection_stale", overall)) == 1, "last success 10 days ago is past the 3-day default"
