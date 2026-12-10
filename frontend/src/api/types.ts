@@ -555,6 +555,8 @@ export interface OverviewView {
       trend: TrendPoint[];
     };
     bookings: OverviewCount & { published: number };
+    /** Enabled members with at least one licence (shared.population). */
+    licensed_enabled_members: { value: number };
   };
   changes: OverviewChange[];
   freshness: CollectorFreshness[];

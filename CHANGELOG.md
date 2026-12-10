@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Activity page (#56, #144, #166): `/activity` shows adoption by workload, Teams, email, files, Viva Engage and
+  Microsoft 365 apps, plus adoption gaps, for the licensed, enabled members by default (a switch shows all users),
+  with department, company, country, office and licence filters. The licensed, enabled member count is also a
+  sub-figure on the Users page and Overview. Adoption-gap cards count anyone absent from a collected report as zero
+  and share one editable "fewer than N" setting (default 30, Settings). New API `/inventory/activity/...`.
 - SharePoint admin list on by default (#180, migration 0043): the hidden admin-site site-collection list now
   fills sharing, hub, guest sign-in, lock and archive state without setup, with a switch in Settings → Schedule
   and data. It is still an undocumented Microsoft list and falls back to the Graph-only fields if missing or refused.

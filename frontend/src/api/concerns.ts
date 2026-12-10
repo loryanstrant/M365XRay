@@ -51,7 +51,7 @@ export interface Threshold {
   key: string;
   label: string;
   help: string;
-  unit: "days" | "percent" | "seats" | "mailboxes";
+  unit: "days" | "percent" | "seats" | "mailboxes" | "items";
   group: string;
   default: number;
   value: number;

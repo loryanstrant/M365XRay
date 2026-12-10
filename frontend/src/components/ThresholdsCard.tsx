@@ -7,7 +7,8 @@ interface Note {
   text: string;
 }
 
-const UNIT: Record<Threshold["unit"], string> = { days: "days", percent: "%", seats: "seats", mailboxes: "mailboxes" };
+const UNIT_NAMES: Record<string, string> = { days: "days", percent: "%", seats: "seats", mailboxes: "mailboxes", items: "files or posts" };
+const UNIT = new Proxy(UNIT_NAMES, { get: (names, unit: string) => names[unit] ?? unit });
 
 /**
  * Concern thresholds (issue #29). Admin only; the server checks the role and

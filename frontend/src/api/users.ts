@@ -64,6 +64,8 @@ export interface UserFacets extends CollectionStatus {
     enabled: number;
     disabled: number;
     licensed: number;
+    /** Enabled members with at least one licence: the headcount (shared.population). */
+    licensed_enabled_members: number;
     deleted: number;
   };
   departments: FacetValue[];

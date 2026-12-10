@@ -134,7 +134,7 @@ export const NAV: NavSection[] = [
   {
     id: "usage",
     label: "Usage",
-    items: [{ label: "Activity", to: "/activity", audience: "adoption", ready: false }],
+    items: [{ label: "Activity", to: "/activity", audience: "adoption" }],
   },
   {
     id: "you",

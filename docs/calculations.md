@@ -646,3 +646,31 @@ Rules of the loop:
 * **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
   (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).
+
+## Licensed, enabled members and the Activity page (issues #56, #144, #166)
+
+* **Licensed, enabled members (#144).** `shared.population.population_conditions("licensed_enabled")`: a current
+  (not soft-deleted) user whose `user_type` is Member (a missing type counts as a member), whose
+  `account_enabled` is true (unknown is not enabled) and who has at least one current row in `user_licences`.
+  One definition behind the Users "Licensed" sub-figure (`totals.licensed_enabled_members` on
+  `/inventory/users/facets`), the Overview Users figure (`kpis.licensed_enabled_members`), the Tenant overview
+  (`users.licensed_enabled`) and the Activity page. Wider populations: `members` (every current member) and
+  `all` (every current user, guests too), selected with `population=`.
+* **People per tab.** For a population and the filters (department, company, country, office, licence), every
+  Activity tab row is a person from `users`, left-joined by `object_id` to the latest `usage_report_rows`. A
+  person with no row in a **collected** report counts as zero (numbers 0, flags false, dates empty). A report is
+  collected when it has stored rows; a report with none is "Not collected" (and, when `usage_report_totals`
+  says its names are concealed, joins only as tenant totals): its figures are `null`, never zero.
+* **Active in a workload.** The workload's last-activity date (`usage.m365_active_users`) lies in the
+  `period_days` ending at the report refresh date. "People who ..." counts are the people in the population with
+  a figure above zero (or a flag set) in the report.
+* **Mailbox % of quota.** Storage used divided by the mailbox's own binding quota: prohibit send and receive,
+  else prohibit send, else issue warning; empty when no quota is set.
+* **Adoption gaps (#166).** Over the population (so every denominator equals its headcount):
+  no Power App, flow, Loop file or Whiteboard (no row owned by the person; unavailable until the source was
+  collected); no profile photo (`photo_status = none` only; skipped, error and unchecked people are reported as
+  unknown and not counted); no open To Do tasks (`todo_status = collected` and zero open default-list tasks;
+  unread people unknown); did not post / did not like in Viva Engage (count zero or absent); and three "fewer
+  than N" cards (SharePoint files viewed or edited, files synced, Viva Engage posts read: count below N or
+  absent). N is the threshold `adoption_gap_threshold` (default 30, 1 to 100,000), editable in Settings under
+  Concern thresholds, and overridable per view with `n=`.

@@ -38,6 +38,7 @@ from shared.device_models import Device, DeviceOwner
 from shared.group_models import Group, GroupOwner
 from shared.history import changes_for_object
 from shared.models import CollectorRun, CollectorState
+from shared.population import count_population
 from shared.user_models import User, UserLicence
 
 COLLECTOR_ID = "entra.users"
@@ -485,6 +486,8 @@ async def user_facets(session: AsyncSession = Depends(get_session)) -> dict[str,
         "enabled": await session.scalar(base.where(User.account_enabled.is_(True))) or 0,
         "disabled": await session.scalar(base.where(User.account_enabled.is_(False))) or 0,
         "licensed": await session.scalar(base.where(User.id.in_(lic))) or 0,
+        # Enabled members holding at least one licence: the headcount (shared.population).
+        "licensed_enabled_members": await count_population(session),
         "deleted": await session.scalar(
             select(func.count()).select_from(User).where(User.deleted_at.is_not(None))) or 0,
     }

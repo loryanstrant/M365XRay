@@ -31,7 +31,7 @@ export default function UsersWhoHavent() {
   return (
     <ClassicPage
       title="Count of users who haven't"
-      subtitle={`Member users who have not used each feature. Activity counts below ${gaps.data.threshold} count as not used.`}
+      subtitle={`Licensed, enabled members who have not used each feature. People missing from a collected report count as zero; activity counts below ${gaps.data.threshold} count as not used (set in Settings).`}
       slicers={
         <>
           <Slicer param="country" label="Country" options={options(facets.data?.countries)} />

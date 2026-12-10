@@ -15,6 +15,7 @@ import CrossTenantPage from "./pages/CrossTenantPage";
 import SharedChannelsPage from "./pages/SharedChannelsPage";
 import GuestsPage from "./pages/GuestsPage";
 import GroupActivityPage from "./pages/GroupActivityPage";
+import ActivityPage from "./pages/ActivityPage";
 import PlannerPage from "./pages/PlannerPage";
 import SharePointSitesPage from "./pages/SharePointSitesPage";
 import SharePointListsPage from "./pages/SharePointListsPage";
@@ -134,7 +135,7 @@ export default function App() {
         <Route path="/sharepoint" element={adoption(<NotBuiltPage title="SharePoint & OneDrive" />)} />
         <Route path="/power-platform" element={adoption(<NotBuiltPage title="Power Platform" />)} />
         <Route path="/power-bi" element={adoption(<NotBuiltPage title="Power BI" />)} />
-        <Route path="/activity" element={adoption(<NotBuiltPage title="Activity" />)} />
+        <Route path="/activity" element={adoption(<ActivityPage />)} />
         <Route
           path="/me"
           element={only(!!(user as { has_person_view?: boolean }).has_person_view, <NotBuiltPage title="My footprint" />)}

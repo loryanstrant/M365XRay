@@ -39,7 +39,7 @@ def _objects(spec: ReportSpec, ctx: DemoContext) -> list[dict[str, Any]]:
              "upn": p.upn, "name": p.display_name} for p in ctx.tenant.people]
 
 
-def _metrics(spec: ReportSpec, r: random.Random, level: float) -> dict[str, Any]:
+def _metrics(spec: ReportSpec, r: random.Random, level: float, key: str = "", refresh: Any = None) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for c in spec.columns:
         if c.type == INT:
@@ -50,6 +50,12 @@ def _metrics(spec: ReportSpec, r: random.Random, level: float) -> dict[str, Any]
             out[c.key] = r.random() < (0.2 + 0.7 * level)
         elif c.type == DATE:
             out[c.key] = None
+            if c.key.endswith("_last_activity") and level and refresh is not None:
+                # Per-workload last activity (Activity page). Its own generator, so the
+                # main stream (and every other demo figure) is unchanged.
+                d = random.Random(f"{key}:{spec.report_id}:{c.key}")
+                if d.random() < 0.3 + 0.6 * min(level, 1.0):
+                    out[c.key] = (refresh - timedelta(days=d.randint(0, 28))).isoformat()
         elif c.type == STR:
             out[c.key] = None
     return out
@@ -69,7 +75,7 @@ def _spec_rows(spec: ReportSpec, ctx: DemoContext) -> list[dict[str, Any]]:
             "resolved_by": "object_id" if spec.id_header else "name" if spec.key_kind == NAME else "principal",
             "upn": o["upn"], "display_name": o["name"] if spec.name_header else None,
             "report_refresh_date": refresh, "last_activity_date": last, "period_days": 30,
-            "metrics": _metrics(spec, r, level),
+            "metrics": _metrics(spec, r, level, o["key"], refresh),
             "raw_json": {"demo": True}, "updated_at": _seen_at(ctx),
         })
     return rows
