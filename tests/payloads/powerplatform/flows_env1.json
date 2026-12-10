@@ -1,0 +1,73 @@
+{
+  "value": [
+    {
+      "name": "f1111111-0000-4000-8000-000000000001",
+      "id": "/providers/Microsoft.ProcessSimple/scopes/admin/environments/e1111111-0000-4000-8000-000000000001/flows/f1111111-0000-4000-8000-000000000001",
+      "type": "Microsoft.ProcessSimple/scopes/admin/environments/flows",
+      "properties": {
+        "apiId": "/providers/Microsoft.PowerApps/apis/shared_logicflows",
+        "displayName": "Approve leave",
+        "state": "Started",
+        "createdTime": "2025-04-01T00:00:00Z",
+        "lastModifiedTime": "2026-01-01T00:00:00Z",
+        "creator": {
+          "tenantId": "11111111-2222-3333-4444-555555555555",
+          "objectId": "AAAAAAAA-0000-4000-8000-0000000000A1",
+          "userId": "9d9d9d9d-0000-4000-8000-0000000000d1",
+          "userType": "User"
+        },
+        "definitionSummary": {
+          "triggers": [
+            {
+              "type": "Request",
+              "kind": "Button"
+            }
+          ],
+          "actions": [
+            {
+              "type": "OpenApiConnection",
+              "swaggerOperationId": "SendEmailV2",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+            },
+            {
+              "type": "Compose"
+            }
+          ]
+        },
+        "sharingType": "Personal",
+        "isManaged": false,
+        "environment": {
+          "name": "e1111111-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "f2222222-0000-4000-8000-000000000002",
+      "properties": {
+        "displayName": "Weekly digest",
+        "state": "Stopped",
+        "createdTime": "2025-05-05T00:00:00Z",
+        "lastModifiedTime": "2025-05-06T00:00:00Z",
+        "creator": {
+          "objectId": "aaaaaaaa-0000-4000-8000-0000000000a2"
+        },
+        "flowSuspensionReason": "UserAction",
+        "connectionReferences": {
+          "shared_teams": {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_teams",
+            "displayName": "Microsoft Teams",
+            "apiTier": "Standard"
+          }
+        },
+        "definitionSummary": {
+          "triggers": [
+            {
+              "type": "Recurrence"
+            }
+          ],
+          "actions": []
+        }
+      }
+    }
+  ]
+}

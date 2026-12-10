@@ -57,7 +57,10 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
     # flags don't exist and the collectors are skipped. ``getattr`` lets those
     # columns plug in without changing this check.
     if spec.source == "powerbi":
-        if getattr(config, "powerbi_enabled", False):
+        # No separate switch: the Fabric tenant setting is the switch. With the Graph
+        # connection in place the collector tries, and ends as skipped with the reason
+        # when Power BI answers 401 (setting off or app not in the group).
+        if getattr(config, "powerbi_enabled", False) or _graph_configured(config):
             return None
         return Skip(
             "Power BI is an optional source and isn't set up. To include it, allow the "
@@ -67,11 +70,17 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
         )
     if spec.source == "powerplatform":
         if getattr(config, "powerplatform_enabled", False):
-            return None
+            if _graph_configured(config):
+                return None
+            return Skip(
+                "The Microsoft 365 connection isn't set up yet. Power Platform uses the same app "
+                "registration: add the tenant ID, client ID and client secret in Settings.",
+                ANCHOR_CONNECTION,
+            )
         return Skip(
-            "Power Platform is an optional source and isn't set up. To include it, give "
-            "the app's service principal the Power Platform Reader role and turn Power "
-            "Platform on in Settings.",
+            "Power Platform is an optional source and isn't set up. To include it, register "
+            "the app as a Power Platform management app and turn Power Platform on in "
+            "Settings.",
             ANCHOR_POWER_PLATFORM,
         )
     return Skip(f"Unknown source {spec.source!r}.")  # pragma: no cover

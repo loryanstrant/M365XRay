@@ -1,0 +1,54 @@
+{
+  "value": [
+    {
+      "id": "/providers/Microsoft.PowerApps/apps/a1111111-0000-4000-8000-000000000001",
+      "name": "a1111111-0000-4000-8000-000000000001",
+      "type": "Microsoft.PowerApps/apps",
+      "tags": {
+        "primaryFormFactor": "Phone"
+      },
+      "properties": {
+        "displayName": "Leave request",
+        "createdTime": "2025-02-01T09:00:00Z",
+        "lastModifiedTime": "2026-05-01T10:30:00Z",
+        "owner": {
+          "id": "AAAAAAAA-0000-4000-8000-0000000000A1",
+          "displayName": "Demo User 001",
+          "email": "user-001@contoso-demo.example",
+          "type": "User",
+          "userPrincipalName": "user-001@contoso-demo.example",
+          "tenantId": "11111111-2222-3333-4444-555555555555"
+        },
+        "createdBy": {
+          "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+          "type": "User"
+        },
+        "lastModifiedBy": {
+          "id": "aaaaaaaa-0000-4000-8000-0000000000a1",
+          "type": "User"
+        },
+        "sharedUsersCount": 12,
+        "sharedGroupsCount": 1,
+        "connectionReferences": [
+          {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline",
+            "displayName": "SharePoint",
+            "apiTier": "Standard"
+          },
+          {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_sql",
+            "displayName": "SQL Server",
+            "apiTier": "Premium"
+          },
+          {
+            "id": "/providers/Microsoft.PowerApps/apis/shared_sql",
+            "displayName": "SQL Server",
+            "apiTier": "Premium"
+          }
+        ],
+        "appType": "ClassicCanvas"
+      }
+    }
+  ],
+  "nextLink": "https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/e1111111-0000-4000-8000-000000000001/apps?api-version=2016-11-01&$skiptoken=page2"
+}

@@ -249,3 +249,22 @@ async def test_connection_report_marks_each_collector(monkeypatch, client):
     # Optional sources have their own setup and aren't judged by Graph roles.
     assert "powerbi.inventory" not in report
     assert "groups.onenote" not in report
+
+
+def test_power_platform_section_is_emitted_from_phase_5_only():
+    assert "powerplatform.com" not in build_setup_script(4)
+    script = build_setup_script(5)
+    assert "Connect-AzAccount -Tenant $tenantId -UseDeviceAuthentication" in script
+    assert "Get-AzAccessToken -ResourceUrl $ResourceUrl" in script and "Invoke-RestMethod" in script
+    assert "adminApplications/$($app.AppId)?api-version=2020-10-01" in script
+    assert "https://service.powerapps.com/" in script
+    assert "https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01" in script
+    assert "c886ad2e-27f7-4874-8381-5849b8d8a090" in script
+    assert "principalObjectId = $sp.Id" in script and "principalType     = 'ApplicationUser'" in script
+    assert 'scope             = "/tenants/$tenantId"' in script
+    assert "$status -ne 409" in script and "Power Platform administrator or a Global Administrator" in script
+    # Still ends with the three values to paste.
+    lines = script.strip().splitlines()
+    assert lines[-1].startswith('Write-Host "Client secret:') and lines[-3].startswith('Write-Host "Tenant ID:')
+    # The section runs after $app and $sp exist and before the secret is created.
+    assert script.index("$sp = Get-MgServicePrincipal") < script.index("adminApplications") < script.index("$secret =")

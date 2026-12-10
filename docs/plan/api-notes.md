@@ -34,7 +34,9 @@ the starting position, not a guarantee.
 | Power BI service principal | Security group + tenant setting | Same: SP in a security group allowed by **"Service principals can access read-only admin APIs"** (Fabric admin portal → Tenant settings → Admin API settings). The app **must not** have admin-consented Power BI permissions |
 | Power Platform | BAP / Flow admin endpoints via the admin connector | Legacy (no retirement date found). **Power Platform API** (`api.powerplatform.com`): SPs get access through a **Power Platform RBAC role assignment (preview)** — Reader is enough. Apps: `GET /powerapps/environments/{env}/apps`; flows: `GET /powerautomate/environments/{env}/cloudFlows` (api-version 2024-10-01). The newer **inventory API is delegated only** (SP gets 403). Fallback: `pac admin application register` management-app route |
 | Copilot Studio agents | — | No list operation in the Power Platform API; inventory API is delegated only. Practical route: Dataverse `bots` table per environment as an application user ⚠ verify (phase 7) |
-| Secure Score | — | `security/secureScores`, `secureScoreControlProfiles` (v1.0), `SecurityEvents.Read.All`, 90 days of history (phase 7) |
+| Secure Score | `SecurityEvents.Read.All` | `security/secureScores` and `security/secureScoreControlProfiles`, v1.0, application permission (Learn, 10 Dec 2026); `$count`, `$filter`, `$skip`, `$top` supported; `$top` returns the aggregated top results from each provider; 90 days held, newest first (built, #61) |
+| Profile photo | `ProfilePhoto.Read.All` | `users/{id}/photo` returns metadata (`id`, `width`, `height`); `/photo/$value` is the image (never fetched). No photo: 404, or a 1x1 placeholder with an empty media etag. Learn lists `User.Read.All` as higher privileged, but **live it returned 403 for every user without `ProfilePhoto.Read.All`** (10 Dec 2026), so the permission is asked for (optional; photo skipped without it) (built, #59) |
+| To Do | `Tasks.Read.All` | `users/{id}/todo/lists` and `…/lists/{id}/tasks`, app-only works live (404 = no mailbox). Learn lists no supported query options for tasks (so no `$count` is relied on); the collector reads one page of 100 per list (built, #59) |
 | Site permissions / sharing | — | No tenant-wide Graph sharing report. SharePoint Advanced Management data access governance reports have no Graph API; per-item `driveItem/permissions` is expensive. Usage report gives sharing-link counts (phase 7 decision) |
 | Organisation and domains | `organization` | Unchanged: **`GET /v1.0/organization`** (one object), `$select` supported, least privileged application permission **`Organization.Read.All`**; verified domains are the `verifiedDomains` property, so `/domains` (`Domain.Read.All`) isn't needed. Checked 8 Dec 2026 |
 | Licence names | Licensing CSV | Same CSV (Learn page updated 7 Dec 2026); Graph still has no friendly SKU name |
@@ -66,3 +68,15 @@ inside a `200` batch, so the client retries throttled items in a new batch after
 `Retry-After`. Reports: 14 CSV requests per 10 minutes per app per tenant per report — usage
 collectors (phase 6) must not retry eagerly. Bookings and Insights allow four concurrent requests.
 The worker starts at 15 concurrent requests to Graph (`worker/graph.py` → `HOST_CONCURRENCY`).
+
+## Power Platform (#49 spike result, verified live 2026-12-10)
+
+Primary (app-only, works): BAP `GET api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity`;
+PowerApps admin `GET api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps` and
+`.../connections` (api-version 2016-11-01, `nextLink`); both with a token for
+`https://service.powerapps.com/.default`; Flow admin `GET api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows`
+with a token for `https://service.flow.microsoft.com/.default`. Needs the management-app registration (BAP
+`PUT .../adminApplications/{clientId}?api-version=2020-10-01`). Alternative: `api.powerplatform.com`
+(`/environmentmanagement/environments`, `/powerapps/environments/{id}/apps`, `/powerautomate/environments/{id}/cloudFlows`,
+`/connectivity/environments/{id}/connections`, api-version 2024-10-01), which still 403s app-only live; the
+inventory API is delegated only. See `DECISIONS.md` ("Power Platform access").

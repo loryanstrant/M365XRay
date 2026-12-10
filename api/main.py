@@ -180,6 +180,12 @@ def _register_routers() -> None:
     from api.routers import sharepoint  # issues #42, #43: /inventory/sharepoint (pages are /sharepoint-*)
 
     app.include_router(sharepoint.router)
+    from api.routers import powerplatform  # issue #50: /inventory/power-platform
+
+    app.include_router(powerplatform.router)
+    from api.routers import powerbi  # issues #51, #52: /inventory/powerbi (never /powerbi, a SPA route)
+
+    app.include_router(powerbi.router)
     from api.routers import teams as teams_routes  # issues #33, #34: /inventory/teams, /inventory/shared-channels
 
     app.include_router(teams_routes.router)
@@ -201,6 +207,13 @@ def _register_routers() -> None:
     from api.routers import group_activity  # issue #39: /inventory/group-activity (never /group-activity)
 
     app.include_router(group_activity.router)
+    from api.routers import profile_extras, secure_score  # issues #59, #61: /inventory/... (never SPA routes)
+
+    app.include_router(profile_extras.router)
+    app.include_router(secure_score.router)
+    from api.routers import usage_reports as usage_reports_routes  # issues #54, #55: /inventory/usage-reports
+
+    app.include_router(usage_reports_routes.router)
     from api.routers import teams_apps as teams_apps_routes  # issue #35: /inventory/teams-apps (admin)
 
     app.include_router(teams_apps_routes.router)

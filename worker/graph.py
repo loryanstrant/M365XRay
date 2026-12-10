@@ -42,6 +42,8 @@ from urllib.parse import urlsplit
 import httpx
 import msal
 
+from worker import powerplatform_client as _pp
+
 logger = logging.getLogger("worker.graph")
 
 GRAPH_HOST = "graph.microsoft.com"
@@ -69,6 +71,11 @@ HOST_CONCURRENCY: dict[str, int] = {
     "api.powerplatform.com": 4,
 }
 _DEFAULT_HOST_CONCURRENCY = 4
+
+#: Token scope for hosts that are not Graph: the client asks the same app
+#: registration for a token for that resource (client credentials). Hosts not
+#: listed get the Graph token.
+HOST_SCOPES: dict[str, list[str]] = dict(_pp.HOST_SCOPES)
 
 #: Graph error codes that mean the tenant lacks a licence (e.g. sign-in
 #: activity without Entra ID P1/P2) rather than the app lacking a permission.
@@ -477,6 +484,10 @@ class GraphClient:
         """Acquire an app-only token (used by connection tests and the runner)."""
         return await self._auth.token()
 
+    async def token_for(self, scopes: list[str]) -> str:
+        """An app-only token for another resource (for example Power BI), from MSAL's cache."""
+        return await self._auth.token(scopes=scopes)
+
     # -- telemetry -------------------------------------------------------
     def _stats(self) -> list[GraphStats]:
         run = current_stats.get()
@@ -521,7 +532,8 @@ class GraphClient:
             for s in self._stats():
                 s.add_wait(pending)
             await self._sleep(pending)
-        token = await self._auth.token()
+        scopes = HOST_SCOPES.get((urlsplit(url).hostname or "").lower())
+        token = await (self._auth.token(scopes) if scopes else self._auth.token())
         all_headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
         if headers:
             all_headers.update(headers)

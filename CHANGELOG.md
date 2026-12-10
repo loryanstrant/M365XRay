@@ -37,6 +37,40 @@
   with up to 1,000 files per kind; `Files.Read.All`). New pages **OneDrive accounts** (adoption) and
   **Loop and Whiteboard files** (admin) under Workloads, APIs `/inventory/onedrive/accounts` and
   `/inventory/onedrive/files`. When names are concealed only totals are shown. Migration 0031, demo data.
+- Power Platform inventory (#49, #50): optional-source collectors `powerplatform.environments`, `.apps`,
+  `.flows` and `.connections` read the Power Platform admin endpoints (environments found every run, then each
+  environment's apps, cloud flows and connections; the setup script gains a Power Platform section), with owners and creators resolved to Entra object IDs and
+  a connector join table ("which apps and flows use connector X"). Read APIs under
+  `/inventory/power-platform/...`, `POST /admin/powerplatform/test-connection`, setting
+  `powerplatform_enabled`, demo data, migration 0034. The access route is recorded in DECISIONS (admin endpoints,
+  verified live; management-app registration plus tenant-scope RBAC Reader). No pages yet.
+- Power BI inventory (#51) and widely shared items, item access and data sources (collector part of
+  #52; pages follow): collectors `powerbi.inventory` (scanner API: workspaces, reports, semantic models,
+  dataflows, dashboards, datamarts, apps, who has access with the Entra object ID, data sources without
+  credentials; incremental through `modifiedSince`, full weekly) and `powerbi.widely_shared`
+  (published to the web, links to the whole organisation). Skipped with a reason until the Fabric tenant
+  setting "Service principals can access read-only admin APIs" is on. Read APIs under
+  `/inventory/powerbi/...`, demo data, migration 0035. No Graph permission; the Setup guide says not to
+  add Power BI permissions (including `Tenant.Read.All`) to the app.
+- Profile photo and To Do (#59): collector `users.profile_extras` records, per licensed member user,
+  whether a profile photo exists (metadata only, the image is never downloaded) and the number of To Do
+  lists and tasks (capped at 100 tasks per list). A weekly refresh per user and a per-run cap of 20,000
+  users are settings (Settings, Collection). New optional permission `ProfilePhoto.Read.All`; without it
+  the photo is skipped with a reason and To Do is still read. API `/inventory/profile-extras`. Migration
+  0036, demo data. No page yet.
+- Secure Score (#61): collector `security.secure_score` stores the daily Secure Score history (kept
+  beyond the 90 days Microsoft holds) and the control profiles. New permission `SecurityEvents.Read.All`.
+  API `/inventory/secure-score` and `/inventory/secure-score/controls` (admin). Migration 0036, demo
+  data. No page yet.
+- Usage reports (#54, #55): a table-driven framework and twelve `usage.*` collectors (Teams user, team
+  and device activity, mailbox usage, email activity and app usage, OneDrive and SharePoint activity,
+  Viva Engage user and community activity, Microsoft 365 apps usage and active users), D30, one call
+  each. The latest snapshot per object per report goes to `usage_report_rows`, tenant totals per report
+  date to `usage_report_totals`; UPNs resolve to the Entra object ID at ingest (unresolved rows are kept
+  and counted). Concealed names: reports with an ID column still join and drop the names, the rest keep
+  totals only and the run is partial with a reason. Read API `/inventory/usage-reports`. The groups,
+  OneDrive and SharePoint site reports stay with their existing collectors; Skype for Business and Forms
+  are dropped. Migration 0033. No page, chart or nav entry yet. No new Graph permission.
 
 ## 0.4.0 — 2026-12-10
 

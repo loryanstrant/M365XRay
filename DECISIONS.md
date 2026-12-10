@@ -1384,3 +1384,168 @@ read the same value, or the filtered list and the count disagree.*
 - **No concern for a broad default role** in this round: the live default is free/busy for everyone,
   which is Exchange's own default. The default role is stored for a later page.
 - **Page access:** admin only (who can see whose calendar is security data).
+
+## Power Platform access (#49 spike, #50 collectors)
+
+Researched on Microsoft Learn and **verified live on the test tenant, 10 Dec 2026** (app-only, after both
+setup steps). Live results override the docs. **No single documented route works app-only.**
+
+- **Primary data route: the admin endpoints** (the ones behind the Power Platform admin centre), same app
+  registration as Graph, client credentials. Live: 200 across all 46 environments (446 apps, 63 flows, 569
+  connections). BAP environments `https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/scopes/admin/environments?api-version=2021-04-01&$expand=properties.capacity`;
+  PowerApps admin `https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps|connections?api-version=2016-11-01`
+  (`nextLink` paging), token scope `https://service.powerapps.com/.default` for both; Flow admin
+  `https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/environments/{env}/v2/flows?api-version=2016-11-01`,
+  token scope `https://service.flow.microsoft.com/.default`. Environments are listed on every run, so new
+  ones are picked up with nobody touching them.
+- **Not used (kept as an alternative in the swappable client, `ROUTE = "platform"`):** the Power Platform API
+  (`api.powerplatform.com`, scope `https://api.powerplatform.com/.default`, api-version `2024-10-01`). Live it
+  still answers 403 "Caller is not an authorized app" even after registration and a tenant RBAC Reader
+  assignment; its inventory (resource query) API is delegated only and returns 403 to a service principal.
+  Switch `ROUTE` in `worker/powerplatform_client.py` if it starts returning 200. Hosts, scopes, URLs and the
+  refusal text are all in that one module; the transforms read both routes' shapes.
+- **Admin setup, once (both steps, emitted by the generated setup script from phase 5, which needs a Power
+  Platform administrator or Global Administrator):** (1) register the app as a Power Platform management
+  app, `PUT https://api.bap.microsoft.com/providers/Microsoft.BusinessAppPlatform/adminApplications/{clientId}?api-version=2020-10-01`
+  with a token for `https://service.powerapps.com/` and an empty body (or `pac admin application register
+  --application-id <clientId>`); it is tenant-wide, treated like the Power Platform Administrator role, so
+  it covers new environments, can't be done in the admin centre and a service principal can't register
+  itself. (2) A tenant-scope Power Platform RBAC **Reader** assignment, `POST
+  https://api.powerplatform.com/authorization/roleAssignments?api-version=2024-10-01` (role
+  `c886ad2e-27f7-4874-8381-5849b8d8a090`, the enterprise app's object ID, principalType `ApplicationUser`,
+  scope `/tenants/{tenantId}`; 409 means already assigned). Step 2 is not needed by the admin route today but
+  is kept so the Power Platform API route works the moment it answers. **No application permissions.**
+- **Test connection** (`POST /admin/powerplatform/test-connection`) checks the switch, a token, listing
+  environments, then apps, flows and connections in the first one, and says "not registered as a Power
+  Platform management app" on a 401/403.
+- **Connectors per app and flow** go in a join table (`pp_resource_connectors`), so "which apps and flows
+  use connector X" is one query. They come from an app's `connectionReferences`, a flow's
+  `definitionSummary` (the summary's connector key names are not documented, so `apiId`, `connectorId` and
+  `api` are tried; a flow's own `connectionReferences` are used when present) and a connection's `apiId`.
+  **Connections** (`pp_connections`): connector, creator, created date and status (`statuses[0].status`).
+  **`connectionParameters` are never read or stored.**
+- **Owners** are resolved to the Entra object ID through `principals` (apps: `properties.owner.id`; flows:
+  `properties.creator.objectId`; connections: `properties.createdBy.id`); the original value is kept and
+  unresolved rows are counted in the run detail.
+- **App type:** `properties.appType` (`ClassicCanvas`, `ModelDriven` ...); model-driven when it says so,
+  otherwise canvas.
+- **Capacity** is stored per environment (`pp_environments.capacity`, as returned).
+- **Copilot Studio agents** have no app-only tenant-wide list (the inventory API is delegated, Azure Resource
+  Graph is untested for a service principal, an application user per environment breaks the no-setup-per-
+  environment rule). Left to #63.
+- **Optional source:** `app_config.powerplatform_enabled` (default off, migration 0034, set through
+  `PUT /admin/config`). Off, or refused with 401/403, the collectors are skipped with a reason and a link to
+  the Setup guide.
+
+## Power BI inventory (#51, #52 collectors)
+
+- **Verified on Microsoft Learn, 10 Dec 2026** (Enable service principal authentication for admin APIs,
+  https://learn.microsoft.com/en-us/fabric/admin/enable-service-principal-admin-apis): "An app using
+  service principal authentication that calls read-only admin APIs **must not** have any admin-consent
+  required permissions for Power BI set on it in the Azure portal." The scanner and widely shared
+  endpoints each say "Required Scope: Tenant.Read.All or Tenant.ReadWrite.All. Relevant only when
+  authenticating via a standard delegated admin access token. Must not be present when authentication
+  via a service principal is used." So the old delegated approach does not carry over: adding the
+  application permission `Tenant.Read.All` does not enable app-only calls and would break them (401).
+  Access comes from the tenant setting plus a security group, nothing on the app registration. The
+  live probe agrees: the token is issued, `admin/groups` returns 401 until the setting is on.
+- **401 and 403 from api.powerbi.com end the run as skipped** with the setup steps (anchor `power-bi`),
+  not failed. There is no separate Power BI switch in Settings: the tenant setting is the switch, and
+  the source check passes whenever the Graph connection exists.
+- **Token** comes from the same MSAL app with scope `https://analysis.windows.net/powerbi/api/.default`
+  (`GraphClient.token_for`), sent as an `Authorization` header override so retries, Retry-After and the
+  8-per-host limit still apply.
+- **One scan, one collector for access.** Item access comes from the same `getInfo` call
+  (`getArtifactUsers=true`), so `powerbi.item_access` is not a separate collector (a second one would
+  need a second scan, 500 an hour). The catalogue and collectors.md list inventory and widely_shared;
+  `powerbi_item_access` is written by the inventory. The per-item `admin/reports/{id}/users` fallback
+  is not used. App users are not read (`admin/apps/{id}/users` is one call per app).
+- **Scan shape:** `datasetSchema` and `datasetExpressions` are false, so no model tables, measures or
+  M queries are read, and the extra metadata-scanning tenant settings are not needed. Personal
+  workspaces are **included** (`excludePersonalWorkspaces=false`; maintainer decision, the per-user Power BI
+  footprint needs them). The workspace owner (its Admin user, which for a personal workspace is the person) is
+  stored with its Entra object ID.
+- **Limits:** at most `powerbi_max_workspaces_per_run` workspaces a run (Settings threshold, default 30,000, so
+  300 getInfo calls) and 4 scans in flight, under 500 an hour and 16 at once; a run that hits the cap is
+  `partial` and says so. `workspaces/modified` allows 30
+  an hour, `scanResult` 500, widely shared 200 per endpoint.
+- **Incremental:** the watermark (start of the last good run, plus the time of the last full scan) is in
+  `collector_state.delta_link`. `modifiedSince` is clamped to 30 minutes to 29 days ago; a full scan
+  runs weekly because an incremental round cannot see items deleted inside a scanned workspace, and
+  only full rounds sweep rows. Workspaces in state Deleted or Removing are soft-deleted at once.
+- **Identity:** the `graphId` Power BI returns is the Entra object ID and is used as it is; when it is
+  missing the UPN or email goes through the principals lookup. Original identifiers are kept and the
+  unresolved count is in the run detail. Whole-organisation entries (principal type `None`) have no
+  object ID by design and count as resolved.
+- **Credentials:** only `server`, `database`, `url`, `path`, `kind`, `account`, `domain`, `loginServer`,
+  `emailAddress` and `classInfo` of a data source are kept. The deprecated `connectionString` and anything
+  else is dropped.
+- **Access:** workspaces, items and data sources need adoption; item access and widely shared items (who
+  can see or shared what) need admin.
+
+
+## Profile photo and To Do counts (#59) and Secure Score (#61), 10 Dec 2026
+
+- **Decision (closes the "decide" part of #59): build `users.profile_extras`, but bounded.** At 330,000
+  users one pass costs about three to four batch items per user (photo, To Do lists, tasks per list), so
+  about a million items and 55,000 `$batch` calls. That is acceptable only spread out, so: a user is read
+  again after `profile_extras_refresh_days` (default 7), and at most `profile_extras_per_run` users (default
+  20,000) are read per run. Both are settings (Settings, Collection). With the default daily schedule that
+  refreshes up to 140,000 users a week; a larger tenant raises the cap (the run still checkpoints by user
+  ID and a run that hits the cap says so in its detail, `more_users_waiting`). Only licensed member users
+  are read (guests and unlicensed accounts are skipped), which at most tenants is the bulk saving.
+- **Photo is metadata only.** `GET /users/{id}/photo` returns id, width and height; `/photo/$value` is never
+  called, so no image is downloaded or stored. A 404 or the documented 1x1 placeholder means no photo.
+- **Photo needs `ProfilePhoto.Read.All`.** Learn lists it as least privileged and `User.Read.All` as higher,
+  but the live probe returned 403 for every user with `User.Read.All`, so live wins: it is an optional
+  permission. Without it the photo is `skipped` (not "none", so a page can say "not collected") and To Do is
+  still read. If every photo call on a page is refused despite the permission, the rest of the run stops
+  asking. A skipped photo is read as soon as the permission is granted, without waiting for the refresh.
+- **Task counts come from one page per list, not `$count`.** Learn lists no query options for To Do tasks, and
+  Planner's `@odata.count` was only the page size (see the Planner decision), so `$count` / `$top=1` is not
+  relied on. Each list reads up to 100 tasks (`$select=id,status`); a `nextLink` sets `todo_tasks_capped`
+  and the count is a lower bound. At most 10 lists per user. Whether `$count=true` works live is **left open**
+  (it would cut a heavy user's cost to one item per list).
+- **Keyed on the object ID.** Both tables are keyed on the Entra user ID, so there is no UPN to resolve.
+- **Secure Score history is never swept.** Microsoft holds 90 days; the collector reads `$top=90` and
+  upserts by day, so older days stay. Control profiles are swept like any current-state table. Both calls are
+  tenant-wide and small, so no checkpoint. `SecurityEvents.Read.All` is least privileged for both calls
+  (Learn, v1.0, application). The control's tenant state (`controlStateUpdates`) is stored as the latest
+  state only.
+- **Access:** profile extras is per-user inventory, so adoption (admin implies adoption); Secure Score is
+  security posture, so admin only. Neither has a page yet (collect first, analyse, then design pages).
+
+## Usage-report framework and collectors (#54, #55, 10 Dec 2026)
+
+- **One table-driven framework, one collector per report.** A `ReportSpec` per report (function name,
+  period, columns and types, join key) and one shared parser; each report is registered as its own
+  `usage.*` collector so it can be run, scheduled and fail on its own. Twelve reports, all D30 (the live
+  findings were taken at D30; one call per report per run because reports are throttled to 14 requests
+  per 10 minutes).
+- **Storage:** a generic `usage_report_rows` table (latest snapshot per `report_id` + object) with the
+  typed columns in a `metrics` JSON column, rather than twelve wide tables, so adding a report is a spec
+  entry and no migration. Per-run aggregates go to `usage_report_totals` (per report date, appended)
+  rather than `run_metrics`, because the history module only lets the derive step write `run_metrics`
+  and the totals must exist even when rows can't be stored.
+- **Join key and resolution:** `User Id` / `Team Id` reports key on the object ID. UPN-only reports key on
+  the lower-cased UPN and resolve it to `object_id` through the principals lookup at ingest; the UPN is
+  kept and unresolved rows are counted (they are not a failure: guests and removed accounts appear).
+  Viva Engage communities have no ID in the report and are keyed on the lower-cased name.
+- **Concealed names:** detection reuses `admin/reportSettings` (`names_concealed` from
+  `groups.mailbox_activity`) and `shared.principals.is_concealed`; nothing is duplicated. A report with an
+  ID column still joins by ID, so its rows are stored with names dropped (as `groups.mailbox_activity`
+  does); a report keyed on a UPN or name can't be joined, so only tenant totals are kept and the run is
+  *partial* with a reason. This refines the brief's blanket "totals only" because ID-keyed rows lose
+  nothing by being kept.
+- **Already collected, not repeated:** `getOneDriveUsageAccountDetail` (`onedrive.accounts`),
+  `getSharePointSiteUsageDetail` (`sharepoint.sites`), `getOffice365GroupsActivityDetail`
+  (`groups.mailbox_activity`). `usage.sharepoint_site` and `usage.m365_groups` are removed from the
+  catalogue.
+- **Dropped:** Skype for Business (`getSkypeForBusinessActivityUserDetail`: retired product, 0 rows) and
+  Forms (`getFormsUserActivityUserDetail` returns 400, not on v1.0; beta not tried). `usage.forms` is
+  removed.
+- **Viva Engage uses the Yammer report names** (`getYammerActivityUserDetail`,
+  `getYammerGroupsActivityDetail`): the `getVivaEngage*` names return 400 on v1.0.
+- Header whitespace is collapsed before matching (the live Teams device report has `Used  Chrome OS`).
+- Added `usage.email_activity`, `usage.email_apps` and `usage.m365_active_users`, the three live reports
+  with no ID in the old catalogue.

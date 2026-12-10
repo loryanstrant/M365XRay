@@ -66,6 +66,17 @@ GROUP_INACTIVE_DAYS = 365
 #: Mailboxes whose calendar sharing one run reads (a weekly run resumes where it stopped).
 CALENDAR_MAILBOXES_PER_RUN = 50_000
 
+# --- Power BI (powerbi.inventory, issue #51) ----------------------------------
+#: Most workspaces one inventory run scans (100 per getInfo call; Power BI allows 500 calls an hour).
+POWERBI_MAX_WORKSPACES_PER_RUN = 30_000
+
+# --- Profile photo and To Do (users.profile_extras, issue #59) --------------
+#: A user's photo presence and To Do counts are read again after this many days.
+PROFILE_EXTRAS_REFRESH_DAYS = 7
+#: At most this many users are read per run (the rest wait for the next run), because each user costs
+#: two to four batched Graph calls; at 330,000 users a full pass is about a million calls.
+PROFILE_EXTRAS_PER_RUN = 20_000
+
 
 # ---------------------------------------------------------------------------
 # Editable thresholds (Settings → Concern thresholds, issue #29)
@@ -105,6 +116,9 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("group_dormant_days", "Group dormant until", "A group whose latest activity is older than the Active window but newer than this is Dormant; older is Inactive.", "days", "Groups", GROUP_DORMANT_DAYS, 14, 1095),
     ThresholdSpec("group_inactive_days", "Group stale after", "A group with no activity for this many days is Stale, and a stale-group concern.", "days", "Groups", GROUP_INACTIVE_DAYS, 30, 1825),
     ThresholdSpec("calendar_mailboxes_per_run", "Calendar sharing: mailboxes per run", "The most mailboxes one run of Calendar sharing reads. Each mailbox is refreshed weekly, and a run that stops at this number carries on at the next one.", "mailboxes", "Exchange", CALENDAR_MAILBOXES_PER_RUN, 100, 400000),
+    ThresholdSpec("powerbi_max_workspaces_per_run", "Power BI workspaces scanned per run", "The most workspaces one Power BI inventory run scans, to stay inside the scanner limit of 500 requests an hour (100 workspaces each). A run that reaches it is partial; run again to continue.", "workspaces", "Power BI", POWERBI_MAX_WORKSPACES_PER_RUN, 100, 50000),
+    ThresholdSpec("profile_extras_refresh_days", "Refresh profile photo and To Do after", "How long before a user's photo presence and To Do counts are read again.", "days", "Collection", PROFILE_EXTRAS_REFRESH_DAYS, 1, 90),
+    ThresholdSpec("profile_extras_per_run", "Profile photo and To Do users per run", "The most users read in one run. Each costs two to four batched Graph calls, so raise it for large tenants only.", "people", "Collection", PROFILE_EXTRAS_PER_RUN, 100, 500000),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),
     ThresholdSpec("licence_at_risk_seats_left", "Licence at risk with seats left", "This many seats left or fewer (once half are assigned) is At risk.", "seats", "Licences", LICENCE_AT_RISK_SEATS_LEFT, 0, 1000),

@@ -47,6 +47,12 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.sharepoint_media_files",  # issue #44
     "worker.collectors.onedrive",  # issue #45 (onedrive.accounts, onedrive.files)
     "worker.collectors.exchange_calendar",  # issue #46
+    "worker.collectors.powerplatform",  # issues #49, #50
+    "worker.collectors.powerbi_inventory",  # issues #51, #52
+    "worker.collectors.powerbi_widely_shared",  # issue #52
+    "worker.collectors.users_profile_extras",  # issue #59
+    "worker.collectors.security_secure_score",  # issue #61
+    "worker.collectors.usage_reports",  # issues #54, #55 (every usage.* collector)
 ]
 
 
