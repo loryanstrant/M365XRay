@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Concerns and Overview pages shortened (#186): every concern is a collapsed one-line box sorted High to Low with a High-severity strip, Expand all / Collapse all and a tooltip on every box and tile; "Checks failing" is now "Checks with findings". The Overview leads with a compact key-stats grid (new `extras` block on `/metrics/overview`, null = not collected); "Changed since last run" and "Data freshness" moved to a new Data freshness page.
+
 ## 0.6.0 — 2026-12-11
 
 - Power BI content explorer: each app now lists the reports and dashboards it publishes, matched on the scan's `appId`.
