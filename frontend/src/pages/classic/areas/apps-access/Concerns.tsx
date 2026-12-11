@@ -79,7 +79,7 @@ export default function Concerns() {
       title="Concerns"
       subtitle="Things worth a look in the tenant, grouped by area. Each card counts the objects failing one check and opens the list of them."
     >
-      <KpiCard label="Checks failing" value={data.totals.checks_failing.toLocaleString()} hint={`of ${data.totals.checks} checks`} />
+      <KpiCard label="Checks with findings" info="Checks that found at least one object that needs attention. Checks whose data hasn't been collected yet are not counted." value={data.totals.checks_failing.toLocaleString()} hint={`of ${data.totals.checks} checks`} />
       <KpiCard label="Objects flagged" value={data.totals.objects.toLocaleString()} />
       <KpiCard label="High severity" value={data.totals.high.toLocaleString()} hint="▲ objects" />
       <KpiCard label="Medium severity" value={data.totals.medium.toLocaleString()} hint="◆ objects" />

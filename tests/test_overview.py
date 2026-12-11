@@ -268,6 +268,21 @@ async def test_overview_with_demo_data(client) -> None:
     assert group["examples"][0]["link"].startswith("/groups/")
 
 
+async def test_extras_not_collected_are_null_and_concerns_admin_only(client) -> None:
+    await _config()
+    adoption = (await client.get(URL, headers=_as("adoption-oid"))).json()
+    admin = (await client.get(URL, headers=_as("admin-oid"))).json()
+    x = adoption["extras"]
+    assert x["sharepoint"] == {"sites": None, "storage_bytes": None}
+    assert x["apps"] == {"registrations": None, "service_principals": None}
+    assert x["power_platform"] == {"environments": None, "apps": None, "flows": None}
+    assert x["power_bi"] == {"workspaces": None, "items": None}
+    # Concerns are an admin view: adoption users get nothing, admins get "not collected".
+    assert x["concerns"] is None
+    assert admin["extras"]["concerns"]["collected"] is False
+    assert admin["extras"]["concerns"]["high"] is None
+
+
 async def test_failure_reason_is_for_admins_only(client) -> None:
     await _config(seed=True)
     # The demo tenant.organisation history includes a skip with a reason; make

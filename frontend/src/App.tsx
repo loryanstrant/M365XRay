@@ -37,6 +37,7 @@ import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
 import TrendsPage from "./pages/TrendsPage";
+import DataFreshnessPage from "./pages/DataFreshnessPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
 import SettingsPage from "./pages/SettingsPage";
 import SetupGuidePage from "./pages/SetupGuidePage";
@@ -91,6 +92,7 @@ export default function App() {
         <Route path="/" element={user.is_adoption ? <OverviewPage /> : <WelcomePage />} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />
         <Route path="/trends" element={adoption(<TrendsPage />)} />
+        <Route path="/data-freshness" element={adoption(<DataFreshnessPage />)} />
         <Route path="/licences" element={adoption(<LicencesPage />)} />
         <Route path="/help" element={admin(<SetupGuidePage />)} />
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}

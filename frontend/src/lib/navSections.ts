@@ -54,6 +54,7 @@ export const NAV: NavSection[] = [
     items: [
       { label: "Overview", to: "/overview", audience: "adoption" },
       { label: "Trends", to: "/trends", audience: "adoption" },
+      { label: "Data freshness", to: "/data-freshness", audience: "adoption" },
       { label: "Concerns", to: "/concerns", audience: "admin" },
     ],
   },
