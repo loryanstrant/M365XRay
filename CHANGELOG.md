@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 — 2026-12-11
+
 - SharePoint and OneDrive pages, remaining #47 additions: Sites gains activity state, days since, active files, quota,
   template and (with the admin-list source) hub, sharing, guest sign-in and creator columns, plus created, hub,
   sharing and guest filters; Lists gains an items-per-list chart and group and hub filters; OneDrive accounts gain
