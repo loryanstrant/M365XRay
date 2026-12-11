@@ -42,7 +42,10 @@ conversation" date. For **Microsoft 365 groups whose mailbox the report shows as
 
 * **Ordering not supported.** A `400`, `405` or `501` for the ordered call falls back to the first page
   of conversations (`$select=id,lastDeliveredDateTime`) and takes the newest date in it. The run detail
-  records `ordered_supported`. (The ordered call has not been checked against a live tenant.)
+  records `ordered_supported`. (Checked live on 11 December 2026: app-only with `Group.Read.All`, the ordered
+  call is accepted, so the fallback is only a safeguard.)
+* **Always on when permitted.** Decided 11 December 2026: no Settings switch; the step runs whenever
+  `Group.Read.All` is held. `Group-Conversation.Read.All` is not needed.
 * **Capped.** At most `MAX_CONVERSATION_GROUPS` (500) groups per run, the longest-unchecked first; a
   group is read again only after `CONVERSATION_REFRESH_DAYS` (6) days. `last_delivered_checked_at` says
   when; `last_delivered_at` stays `NULL` for a group with no conversations.

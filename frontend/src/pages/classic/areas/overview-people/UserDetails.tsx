@@ -200,6 +200,10 @@ function Body({ d }: { d: Detail }) {
         ]}
         rows={d.bookings} getRowKey={(r) => r.id} emptyMessage="This person is not on a Bookings calendar."
       />
+      <NotAvailable
+        title="OneNote notebooks" className="col-span-12 md:col-span-6"
+        missing="This person's notebooks" why="Microsoft removed app-only access to OneNote, so X-Ray cannot read notebooks."
+      />
       {d.unavailable.map((x) => (
         <NotAvailable key={x.key} title={x.label} className="col-span-12 md:col-span-6" missing={x.missing} why={x.why} />
       ))}

@@ -284,6 +284,7 @@ async def list_groups(
     activity_state: Literal["active", "dormant", "inactive", "stale", "unknown"] | None = None,
     hub: str | None = Query(None, max_length=2000, description=(
         "Comma-separated hub site-collection IDs, and/or none for groups whose site is in no hub")),
+    owner: str | None = Query(None, max_length=200, description="Object ID of an owner (drill-through from Users by manager)"),
     concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
     dir: Literal["asc", "desc"] = "asc",  # noqa: A002
@@ -293,6 +294,9 @@ async def list_groups(
 ) -> dict[str, Any]:
     """Current groups, filtered, sorted and paged, with tenant-wide figures."""
     conds: list[Any] = [Group.deleted_at.is_(None)]
+    if owner and owner.strip():
+        conds.append(Group.id.in_(select(GroupOwner.group_id).where(
+            GroupOwner.principal_id == owner.strip().lower(), GroupOwner.deleted_at.is_(None))))
     if q and q.strip():
         like = f"%{q.strip().lower()}%"
         conds.append(or_(func.lower(Group.display_name).like(like),

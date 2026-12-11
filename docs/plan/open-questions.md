@@ -31,10 +31,10 @@ stored values (migration plus readers) or keep the mapping.
 **Decision:** a precomputed table (`user_footprint`, migration 0048, derive step `footprint.build`) with server-side
 sort and filter; My team and User 360 read it too.
 
-My team sorts and filters every footprint column in the browser (up to 200 people per page). Users by manager pages
-on the server, so its footprint columns are shown but are not yet sortable or filterable on the server. Server-side
-sort and filter of footprint columns needs either SQL per column or a precomputed footprint table; decide which.
-Decisions the maintainer needs to make. Add a "Decision needed" entry rather than guessing.
+Done: both Users by manager and My team sort and filter every footprint column on the server (one shared table
+component). Decision needed: only Groups owned drills to a list filtered to the person; the other lists (Devices,
+OneDrive, Power Platform, Power BI, Bookings, Loop and Whiteboard files, calendar sharing) have no per-person filter, so
+their counts open the person's User 360. Add a per-person filter to those lists if you want the counts to open the list.
 
 ## Decided 11 Dec 2026: estimate the storage pool from licences (#158)
 
@@ -118,10 +118,18 @@ tenant and read `detail.report_headers` in Run history, then correct `FORMS_SPEC
 `report_id = forms` (one `_usage(...)` measure in `api/routers/classic/overview_people.py`).
 Decisions that need a person. Each entry says what is blocked and what was done meanwhile.
 
-## Partly answered by live run 11 Dec 2026: group conversations call (#156)
+## Decision needed: sibling usage product and per-app Copilot last use (#161)
 
-Live run on 11 Dec 2026: `$orderby=lastDeliveredDateTime desc` is accepted (first bullet answered). The permission
-and cost points below, and the Settings switch decision, remain open.
+Does the sibling usage reporting product cover per-app Copilot last-use dates with organisation-attribute filters
+(country, company, department, office, job title)? That repository cannot be read from here, so it is unchecked.
+`frontend/src/data/notCollected.json` currently says it does; check in the sibling repo and correct the entry if not.
+
+## Decided 11 Dec 2026: group conversations call (#156)
+
+**Decision (11 Dec 2026):** keep it on whenever `Group.Read.All` is held, with no Settings switch. Keep the cap of 500
+groups per run and the 6-day re-read. Live run on 11 Dec 2026: the call ran app-only with `Group.Read.All` and
+`$orderby=lastDeliveredDateTime desc` was accepted, so `Group.Read.All` is enough and `Group-Conversation.Read.All` is not
+needed. The text below is the earlier question.
 
 `groups.mailbox_activity` can read each active Microsoft 365 group's newest conversation date with
 `GET /groups/{id}/conversations?$orderby=lastDeliveredDateTime desc&$top=1`. It was built from Microsoft Learn

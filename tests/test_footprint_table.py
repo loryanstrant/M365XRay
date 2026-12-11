@@ -177,3 +177,55 @@ async def test_team_and_user_360_and_my_footprint_agree(client) -> None:
     me_row = team["items"][0]
     mine = (await client.get("/me/footprint", headers=_as(me_row["id"]))).json()
     assert mine["footprint"] == me_row["footprint"]
+
+
+OTHER = next(p for p in TENANT.reports_of("user-001") if p.key != HEAD.key and TENANT.reports_of(p.key))
+
+
+async def test_manager_sorts_and_filters_their_own_line_only(client) -> None:
+    """A manager (no adoption role) gets the server-side footprint sort and filter on their own line; another
+    manager's line stays a 404 whatever sort or filter is sent, and a person with no reports gets 403."""
+    await _seed()
+    mine = _as(HEAD.object_id)
+    url = f"/inventory/managers/me/team"
+    desc = (await client.get(url, params={"sort": "fp_devices", "order": "desc", "page_size": 200},
+                             headers=mine)).json()
+    assert desc["manager"]["id"] == HEAD.object_id and desc["is_self"] is True
+    values = [i["footprint"]["devices"] for i in desc["items"] if i["footprint"]["devices"] is not None]
+    assert values == sorted(values, reverse=True)
+    some = (await client.get(url, params={"fp": "devices:some", "direct_only": True, "page_size": 200},
+                             headers=mine)).json()
+    assert {i["level"] for i in some["items"]} == {1} or not some["items"]
+    assert all(i["footprint"]["devices"] > 0 for i in some["items"])
+    beside = f"/inventory/managers/{OTHER.object_id}/team"
+    assert (await client.get(beside, params={"sort": "fp_devices", "fp": "devices:some"},
+                             headers=mine)).status_code == 404
+    leaf = next(p for p in TENANT.people if not TENANT.reports_of(p.key))
+    assert (await client.get(url, params={"sort": "fp_devices"}, headers=_as(leaf.object_id))).status_code == 403
+    # Adoption may choose either manager.
+    assert (await _team(client, sort="fp_devices")).status_code == 200
+
+
+async def test_columns_never_collected_are_unavailable_not_zero(client) -> None:
+    """Before any build, every column says it is not collected and every figure is empty, never 0."""
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=ADOPTION_GROUP))
+        await s.commit()
+    async with SessionLocal() as s:
+        data = await footprint_store.read(s, ["nobody"])
+    assert all(c["available"] is False and c["reason"] for c in data["columns"])
+    assert all(v is None for v in data["people"]["nobody"].values())
+
+
+async def test_groups_list_filters_to_one_owner(client) -> None:
+    from shared.group_models import GroupOwner
+
+    await _seed()
+    async with SessionLocal() as s:
+        owner = await s.scalar(select(GroupOwner.principal_id).where(GroupOwner.deleted_at.is_(None)).limit(1))
+        expected = set((await s.scalars(select(GroupOwner.group_id).where(
+            GroupOwner.principal_id == owner, GroupOwner.deleted_at.is_(None)))).all())
+    assert owner
+    body = (await client.get("/inventory/groups", params={"owner": owner, "page_size": 200},
+                             headers=_as("adoption-oid"))).json()
+    assert {g["id"] for g in body["items"]} == expected and body["total"] == len(expected)

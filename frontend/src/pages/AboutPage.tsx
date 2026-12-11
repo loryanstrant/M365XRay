@@ -144,8 +144,9 @@ export default function AboutPage() {
             and more), rebuilt after every run. Their thresholds can be changed in Settings.
           </li>
           <li>
-            Some things are deliberately <strong>not collected</strong>, such as OneNote, Copilot
-            usage and per-person usage history.{" "}
+            Some things are deliberately <strong>not collected</strong>, such as OneNote (group
+            and user notebooks are no longer available because Microsoft removed app-only access),
+            Copilot usage and per-person usage history.{" "}
             <Link to="/about/data" className="text-brand-600 hover:underline dark:text-brand-400">
               See About the data
             </Link>{" "}
