@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Partner tenants show by name, not tenant ID (#186): when Graph can't name a tenant, the partner configuration or its people's email domains ("Unknown tenant (domain)") are used, and an unknown one reads "Tenant not found in Microsoft's directory"; the ID is secondary and copyable.
+
 ## 0.6.0 — 2026-12-11
 
 - Power BI content explorer: each app now lists the reports and dashboards it publishes, matched on the scan's `appId`.

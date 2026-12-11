@@ -63,7 +63,18 @@ Checked against Microsoft Learn and a live tenant on 9 December 2026 (module doc
 Tenants are joined by lower-case tenant ID across channels, shared teams, shared-channel members,
 profiles and `cross_tenant_partners`. A tenant whose name cannot be found keeps `display_name` and
 `default_domain_name` `NULL`, with `name_status` `not_found` or `error`; it still appears with its
-counts. Inbound profiles are keyed by `userId` and `homeTenantId`; outbound by the user and each
+counts. A `not_found` result is stamped with `name_resolved_at` like any other, so it is retried
+after 30 days (`NAME_TTL_DAYS`), never kept for ever.
+
+**Showing a name (issue #186).** The collector stores only what Graph says. Pages and the API work out
+the name at read time (`shared/tenant_names.py`), best source first: `graph` (this table or the
+matching partner row, status `found`), `partner` (a configured partner's name when Graph didn't give
+one), `member_domain` (the most common email or UPN domain of the tenant's external shared channel
+members and inbound shared profiles, shown as "Unknown tenant (contoso.example)"; a guest UPN
+`name_domain#EXT#@home` yields `domain`), then `none`. A tenant Graph reports as not found with no
+other source shows "Tenant not found in Microsoft's directory" with the tenant ID, and a tooltip that
+it may have been deleted. The API returns `name`, `name_label`, `name_source`, `not_found` and
+`inferred_domains` on each tenant. Inbound profiles are keyed by `userId` and `homeTenantId`; outbound by the user and each
 tenant in `…/tenants`.
 
 ## Skipped
