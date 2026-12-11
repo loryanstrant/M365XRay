@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Power BI pages (#52): the Workspaces tab gains a Capacity column, the widely shared list counts every unmatched sharer (not just the page), Workspace 360 access filters by role, User 360 links each Power BI item to its Workspace 360, and the "published to the web" concern now opens the Widely shared tab filtered to that kind.
+- Power Platform pages (#189): makers now include owners who no longer match a person in Entra ID (shown as given),
+  new `/inventory/power-platform/makers` list, Environment, Owner and Connector filters on Apps and flows,
+  Environment, Connector and Creator filters on Connections, and security group and creator names (linked to
+  Group / Team 360 and User 360) on environments and Environment 360.
 
 ## 0.5.0 — 2026-12-11
 

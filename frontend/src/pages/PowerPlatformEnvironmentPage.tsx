@@ -7,7 +7,7 @@ import ChartCard from "../components/ChartCard";
 import DataTable, { type Column } from "../components/DataTable";
 import { Count, Dash, humanise, PersonLink } from "../components/InventoryBits";
 import { fmtDate, fmtDateTime } from "../lib/format";
-import { ConnectorList, StateMark, TierMark } from "./PowerPlatformPage";
+import { ConnectorList, ownerProps, SecurityGroupLink, StateMark, TierMark } from "./PowerPlatformPage";
 
 // Environment 360: one Power Platform environment. API: /inventory/power-platform/environments/{id}.
 
@@ -56,7 +56,7 @@ function CapacityTable({ capacity }: { capacity: unknown }) {
 const appColumns: Column<PpAppItem>[] = [
   { key: "name", header: "App", accessor: (a) => a.display_name ?? a.id, render: (a) => <span className="font-medium">{a.display_name ?? a.id}</span> },
   { key: "type", header: "Type", filter: "select", accessor: (a) => a.app_type ?? "", render: (a) => a.app_type ?? <Dash /> },
-  { key: "owner", header: "Owner", accessor: (a) => a.owner_name ?? a.owner_upn ?? "", render: (a) => <PersonLink objectId={a.owner_object_id} name={a.owner_name} upn={a.owner_upn} /> },
+  { key: "owner", header: "Owner", accessor: (a) => a.owner_name ?? a.owner_upn ?? a.owner_id ?? "", render: (a) => <PersonLink {...ownerProps(a)} /> },
   { key: "connectors", header: "Connectors", type: "number", accessor: (a) => a.connector_count, render: (a) => <ConnectorList connectors={a.connectors} /> },
   { key: "premium", header: "Premium connector", filter: "select", accessor: (a) => (a.has_premium_connector ? "Yes" : "No"), render: (a) => (a.has_premium_connector ? <Mark mark="◆" word="Yes" tone="text-amber-700 dark:text-amber-400" /> : <Mark mark="○" word="No" tone="text-slate-600 dark:text-slate-300" />) },
   { key: "modified", header: "Modified", type: "date", accessor: (a) => a.last_modified_date_time, render: (a) => fmtDate(a.last_modified_date_time) },
@@ -66,7 +66,7 @@ const flowColumns: Column<PpFlowItem>[] = [
   { key: "name", header: "Flow", accessor: (f) => f.display_name ?? f.id, render: (f) => <span className="font-medium">{f.display_name ?? f.id}</span> },
   { key: "state", header: "State", filter: "select", accessor: (f) => f.state ?? "", render: (f) => <StateMark state={f.state} /> },
   { key: "trigger", header: "Trigger", filter: "select", accessor: (f) => f.trigger_type ?? "", render: (f) => f.trigger_type ?? <Dash /> },
-  { key: "owner", header: "Owner", accessor: (f) => f.owner_name ?? f.owner_upn ?? "", render: (f) => <PersonLink objectId={f.owner_object_id} name={f.owner_name} upn={f.owner_upn} /> },
+  { key: "owner", header: "Owner", accessor: (f) => f.owner_name ?? f.owner_upn ?? f.owner_id ?? "", render: (f) => <PersonLink {...ownerProps(f)} /> },
   { key: "connectors", header: "Connectors", type: "number", accessor: (f) => f.connector_count, render: (f) => <ConnectorList connectors={f.connectors} /> },
   { key: "modified", header: "Modified", type: "date", accessor: (f) => f.last_modified_date_time, render: (f) => fmtDate(f.last_modified_date_time) },
 ];
@@ -80,7 +80,7 @@ const connectionColumns: Column<PpConnection>[] = [
 ];
 
 const makerColumns: Column<PpMaker>[] = [
-  { key: "name", header: "Maker", accessor: (m) => m.name ?? m.upn ?? "", render: (m) => <PersonLink objectId={m.owner_object_id} name={m.name} upn={m.upn} /> },
+  { key: "name", header: "Maker", accessor: (m) => m.name ?? m.upn ?? m.owner_id ?? "", render: (m) => <PersonLink objectId={m.owner_object_id} name={m.name ?? (m.upn ? null : m.owner_id)} upn={m.upn} /> },
   { key: "apps", header: "Apps", type: "number", align: "right", accessor: (m) => m.apps, render: (m) => m.apps.toLocaleString() },
   { key: "flows", header: "Flows", type: "number", align: "right", accessor: (m) => m.flows, render: (m) => m.flows.toLocaleString() },
 ];
@@ -172,17 +172,11 @@ export default function PowerPlatformEnvironmentPage() {
           </Prop>
           <Prop label="Dataverse address">{e.dataverse_url ? <span className="break-all font-mono text-xs">{e.dataverse_url}</span> : <Dash />}</Prop>
           <Prop label="Security group">
-            {e.security_group_id ? (
-              <Link to={`/groups/${e.security_group_id}`} className="font-mono text-xs text-brand-700 hover:underline dark:text-brand-300">
-                {e.security_group_id}
-              </Link>
-            ) : (
-              <Dash />
-            )}
+            <SecurityGroupLink id={e.security_group_id} name={e.security_group_name} resolved={e.security_group_resolved} />
           </Prop>
           <Prop label="Environment group">{e.environment_group_id ? <span className="font-mono text-xs">{e.environment_group_id}</span> : <Dash />}</Prop>
           <Prop label="Protection level">{e.protection_level ?? <Dash />}</Prop>
-          <Prop label="Created by">{e.created_by_id ? <span className="font-mono text-xs">{e.created_by_id}</span> : <Dash />}</Prop>
+          <Prop label="Created by">{e.created_by_id ? <PersonLink objectId={e.created_by_object_id} name={e.created_by_name ?? e.created_by_id} /> : <Dash />}</Prop>
           <Prop label="Apps">
             <Count value={e.app_count} />
           </Prop>
@@ -199,7 +193,7 @@ export default function PowerPlatformEnvironmentPage() {
       <Section title="Apps" columns={appColumns} rows={data.apps} getRowKey={(a) => a.id} empty="No apps in this environment." />
       <Section title="Flows" columns={flowColumns} rows={data.flows} getRowKey={(f) => f.id} empty="No flows in this environment." />
       <Section title="Connections" columns={connectionColumns} rows={data.connections} getRowKey={(c) => c.id} empty="No connections in this environment." />
-      <Section title="Makers" columns={makerColumns} rows={data.makers} getRowKey={(m) => m.owner_object_id ?? m.upn ?? m.name ?? "none"} empty="No makers found in this environment." />
+      <Section title="Makers" columns={makerColumns} rows={data.makers} getRowKey={(m) => m.owner_object_id ?? m.upn ?? m.owner_id ?? m.name ?? "none"} empty="No makers found in this environment." />
       <Section title="Connectors used" columns={connectorColumns} rows={data.connectors} getRowKey={(c) => c.connector_id} empty="No connectors are used in this environment." />
       <Section title="Custom connectors" columns={customColumns} rows={data.custom_connectors} getRowKey={(c) => c.id} empty="No custom connectors in this environment." />
     </div>

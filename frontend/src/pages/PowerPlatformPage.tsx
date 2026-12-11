@@ -12,6 +12,7 @@ import type {
   PpEnvironment,
   PpItem,
   PpList,
+  PpMakerList,
   PpSummary,
 } from "../api/powerPlatform";
 import { Mark } from "../components/AppBits";
@@ -37,7 +38,29 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "dlp", label: "DLP policies" },
 ];
 // URL parameters that pre-set a filter on a tab.
-const FILTER_PARAMS = ["type", "kind", "state", "connector", "premium", "tier"];
+const FILTER_PARAMS = ["type", "kind", "state", "connector", "premium", "tier", "environment_id", "owner", "connector_id", "creator", "status"];
+
+/** The security group of an environment, linked to Group / Team 360 when it is in the Entra ID inventory. */
+export function SecurityGroupLink({ id, name, resolved }: { id: string | null; name?: string | null; resolved?: boolean }) {
+  if (!id) return <Dash />;
+  if (resolved === false) {
+    return (
+      <span className="text-slate-600 dark:text-slate-300">
+        <span className="break-all font-mono text-xs">{id}</span> <span className="text-xs text-amber-700 dark:text-amber-400">(not matched)</span>
+      </span>
+    );
+  }
+  return (
+    <Link to={`/groups/${id}`} className="text-brand-700 hover:underline dark:text-brand-300" title={id}>
+      {name ?? id}
+    </Link>
+  );
+}
+
+/** Who owns an app or flow: matched people link to User 360; others are shown as the service gave them. */
+export function ownerProps(i: { owner_object_id: string | null; owner_name: string | null; owner_upn: string | null; owner_id?: string | null }) {
+  return { objectId: i.owner_object_id, name: i.owner_name ?? (i.owner_upn ? null : i.owner_id ?? null), upn: i.owner_upn };
+}
 
 export function EnvLink({ id, name }: { id: string | null; name: string | null }) {
   if (!id) return <Dash />;
@@ -107,14 +130,7 @@ const ENV_COLUMNS: ServerColumn<PpEnvironment>[] = [
   {
     key: "group",
     header: "Security group",
-    render: (e) =>
-      e.security_group_id ? (
-        <Link to={`/groups/${e.security_group_id}`} className="font-mono text-xs text-brand-700 hover:underline dark:text-brand-300">
-          {e.security_group_id}
-        </Link>
-      ) : (
-        <Dash />
-      ),
+    render: (e) => <SecurityGroupLink id={e.security_group_id} name={e.security_group_name} resolved={e.security_group_resolved} />,
   },
   { key: "apps", header: "Apps", render: (e) => <Count value={e.app_count} /> },
   { key: "flows", header: "Flows", render: (e) => <Count value={e.flow_count} /> },
@@ -127,7 +143,7 @@ const CONN_COLUMNS: ServerColumn<PpConnection>[] = [
   { key: "name", header: "Connection", sort: "name", render: (c) => <span className="font-medium">{c.display_name ?? c.id}</span> },
   { key: "connector", header: "Connector", sort: "connector", render: (c) => c.connector_name ?? c.connector_id ?? "—" },
   { key: "environment", header: "Environment", sort: "environment", render: (c) => <EnvLink id={c.environment_id} name={c.environment_name} /> },
-  { key: "creator", header: "Created by", sort: "creator", render: (c) => <PersonLink objectId={c.created_by_object_id} name={c.created_by_name} upn={c.created_by_upn} /> },
+  { key: "creator", header: "Created by", sort: "creator", render: (c) => <PersonLink objectId={c.created_by_object_id} name={c.created_by_name} upn={c.created_by_upn ?? c.created_by_id} /> },
   { key: "status", header: "Status", sort: "status", render: (c) => <StateMark state={c.status} /> },
   { key: "created", header: "Created", sort: "created", firstDir: "desc", render: (c) => fmtDate(c.created_date_time) },
 ];
@@ -233,9 +249,30 @@ export default function PowerPlatformPage() {
   const [error, setError] = useState<string | null>(null);
   const [topConnectors, setTopConnectors] = useState<PpConnector[]>([]);
   const [lists, setLists] = useState<{ envTypes: string[]; states: string[] }>({ envTypes: [], states: [] });
+  // Options for the environment, owner and connector filters.
+  const [envOptions, setEnvOptions] = useState<[string, string][]>([]);
+  const [ownerOptions, setOwnerOptions] = useState<[string, string][]>([]);
+  const [connectorOptions, setConnectorOptions] = useState<[string, string][]>([]);
 
   useEffect(() => {
     let live = true;
+    api<PpList<PpEnvironment>>(`${API}/environments?sort=name&order=asc&page_size=200`)
+      .then((d) => live && setEnvOptions(d.items.map((e) => [e.id, e.display_name ?? e.id] as [string, string])))
+      .catch(() => undefined);
+    api<PpList<PpConnector>>(`${API}/connectors?sort=name&order=asc&page_size=200`)
+      .then((d) => live && setConnectorOptions(d.items.map((c) => [c.connector_id, c.connector_name ?? c.connector_id] as [string, string])))
+      .catch(() => undefined);
+    api<PpMakerList>(`${API}/makers`)
+      .then((d) =>
+        live &&
+        setOwnerOptions(
+          d.items
+            .filter((m) => m.owner_object_id)
+            .slice(0, 200)
+            .map((m) => [m.owner_object_id as string, m.name ?? m.upn ?? (m.owner_object_id as string)] as [string, string]),
+        ),
+      )
+      .catch(() => undefined);
     api<PpSummary>(`${API}/summary`)
       .then((d) => live && setSummary(d))
       .catch((e) => live && setError(e instanceof ApiError && e.status === 403 ? "Power Platform is for administrators and adoption viewers." : e instanceof Error ? e.message : "Couldn't load Power Platform"));
@@ -278,7 +315,15 @@ export default function PowerPlatformPage() {
   const envExternal = useMemo(() => (pick("type") ? { type: pick("type") as string } : undefined), [params]); // eslint-disable-line react-hooks/exhaustive-deps
   const itemsExternal = useMemo(() => {
     const e: Record<string, string> = {};
-    for (const k of ["kind", "state", "connector", "premium"]) {
+    for (const k of ["kind", "state", "connector", "premium", "environment_id", "owner"]) {
+      const v = params.get(k);
+      if (v) e[k] = v;
+    }
+    return Object.keys(e).length ? e : undefined;
+  }, [params]);
+  const connectionsExternal = useMemo(() => {
+    const e: Record<string, string> = {};
+    for (const k of ["environment_id", "connector_id", "creator", "status"]) {
       const v = params.get(k);
       if (v) e[k] = v;
     }
@@ -301,7 +346,7 @@ export default function PowerPlatformPage() {
   }));
   const makerRows: ChartRow[] = (summary?.top_makers ?? []).map((m, i) => ({
     key: `${m.owner_object_id ?? m.upn ?? m.name ?? "none"}:${i}`,
-    name: m.name ?? m.upn ?? (m.owner_object_id ? m.owner_object_id : "Unknown maker"),
+    name: m.name ?? m.upn ?? m.owner_id ?? m.owner_object_id ?? "Unknown maker",
     values: [m.apps, m.flows],
     href: m.owner_object_id ? `/users/${m.owner_object_id}` : undefined,
   }));
@@ -331,7 +376,7 @@ export default function PowerPlatformPage() {
     { key: "kind", header: "Kind", sort: "kind", render: (i) => (i.kind === "app" ? <Mark mark="▣" word="App" tone="text-brand-700 dark:text-brand-300" /> : <Mark mark="◆" word="Flow" tone="text-slate-600 dark:text-slate-300" />) },
     { key: "state", header: "State", render: (i) => (i.kind === "flow" ? <StateMark state={i.state} /> : <Dash />) },
     { key: "environment", header: "Environment", sort: "environment", render: (i) => <EnvLink id={i.environment_id} name={i.environment_name} /> },
-    { key: "owner", header: "Owner", sort: "owner", render: (i) => <PersonLink objectId={i.owner_object_id} name={i.owner_name} upn={i.owner_upn} /> },
+    { key: "owner", header: "Owner", sort: "owner", render: (i) => <PersonLink {...ownerProps(i)} /> },
     {
       key: "connectors",
       header: "Connectors",
@@ -428,7 +473,7 @@ export default function PowerPlatformPage() {
             <KpiCard label="Apps" value={summary.apps.toLocaleString()} footer={kpiLink("Show the list", () => go("items", { kind: "app" }))} />
             <KpiCard label="Flows" value={summary.flows.toLocaleString()} footer={kpiLink("Show the list", () => go("items", { kind: "flow" }))} />
             <KpiCard label="Connections" value={summary.connections.toLocaleString()} footer={kpiLink("Show the list", () => go("connections"))} />
-            <KpiCard label="Makers" value={summary.makers.toLocaleString()} info="People who own at least one app or flow." />
+            <KpiCard label="Makers" value={summary.makers.toLocaleString()} info="People who own at least one app or flow. Owners who no longer match a person in Entra ID still count, listed as the service gave them." />
             <KpiCard
               label="Apps using a premium connector"
               value={summary.premium_apps.toLocaleString()}
@@ -491,6 +536,9 @@ export default function PowerPlatformPage() {
               emptyMessage="No apps or flows collected yet."
               filters={[
                 { key: "kind", label: "Kind", options: [["app", "Apps"], ["flow", "Flows"]] },
+                { key: "environment_id", label: "Environment", options: envOptions },
+                { key: "owner", label: "Owner", options: ownerOptions },
+                { key: "connector", label: "Connector", options: connectorOptions },
                 { key: "state", label: "Flow state", options: lists.states.map((t) => [t, stateWord(t)] as [string, string]) },
                 { key: "premium", label: "Connectors", options: [["yes", "Uses a premium connector"], ["no", "Standard only"]] },
                 { key: "unresolved", label: "Owner", options: [["yes", "Not matched to Entra ID"]] },
@@ -516,12 +564,18 @@ export default function PowerPlatformPage() {
           <ChartCard title="Connections" size="section" flush subtitle={summary ? `${summary.connections.toLocaleString()} connections` : undefined}>
             <ServerList<PpConnection>
               endpoint={`${API}/connections`}
+              external={connectionsExternal}
               columns={CONN_COLUMNS}
               rowKey={(c) => c.id}
               defaultSort="name"
               searchPlaceholder="Connection, connector, creator or environment"
               emptyMessage="No connections collected yet."
-              filters={[{ key: "status", label: "Status", options: [["connected", "Connected"], ["error", "Error"]] }]}
+              filters={[
+                { key: "environment_id", label: "Environment", options: envOptions },
+                { key: "connector_id", label: "Connector", options: connectorOptions },
+                { key: "creator", label: "Creator", options: ownerOptions },
+                { key: "status", label: "Status", options: [["connected", "Connected"], ["error", "Error"]] },
+              ]}
             />
           </ChartCard>
         </>

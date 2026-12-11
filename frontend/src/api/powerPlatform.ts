@@ -20,8 +20,17 @@ export interface PpMaker {
   owner_object_id: string | null;
   name: string | null;
   upn: string | null;
+  /** The owner ID as the service gave it (shown when the person is not matched to Entra ID). */
+  owner_id?: string | null;
+  resolved?: boolean;
   apps: number;
   flows: number;
+}
+
+export interface PpMakerList {
+  items: PpMaker[];
+  total: number;
+  unresolved: number;
 }
 
 export interface PpSummary {
@@ -61,6 +70,10 @@ export interface PpEnvironment {
   dataverse_url: string | null;
   has_dataverse: boolean | null;
   security_group_id: string | null;
+  security_group_name?: string | null;
+  security_group_resolved?: boolean;
+  created_by_name?: string | null;
+  created_by_object_id?: string | null;
   environment_group_id: string | null;
   protection_level: string | null;
   capacity: unknown;
@@ -124,6 +137,7 @@ export interface PpItem {
   display_name: string | null;
   environment_id: string | null;
   environment_name: string | null;
+  owner_id?: string | null;
   owner_object_id: string | null;
   owner_name: string | null;
   owner_upn: string | null;
