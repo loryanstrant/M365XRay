@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import AskAboutButton from "../components/AskAboutButton";
 import { api, ApiError } from "../api/client";
 import type { App360, AppCredential, AppGrant, AppPermission, Owner } from "../api/apps";
 import { CredentialMark, DateCell, Mark, OwnerLink, PUBLISHER_WORDS, RiskFlags, RiskMark } from "../components/AppBits";
@@ -191,6 +192,7 @@ export default function AppPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{data.display_name || data.app_id}</h1>
+          <AskAboutButton type="app" id={id} />
           <RiskMark risk={data.risk} />
           {sp?.publisher_kind === "microsoft" && <Mark mark="◆" word="Microsoft first party" tone="text-brand-700 dark:text-brand-300" />}
           {data.demo && <span className="text-xs text-slate-500 dark:text-slate-400">◐ Demo data</span>}

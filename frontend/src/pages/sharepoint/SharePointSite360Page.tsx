@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import AskAboutButton from "../../components/AskAboutButton";
 import ChartCard from "../../components/ChartCard";
 import DataTable, { type Column } from "../../components/DataTable";
 import KpiCard from "../../components/KpiCard";
@@ -78,7 +79,10 @@ export default function SharePointSite360Page() {
     <div className="space-y-6">
       <div>
         <p className="text-sm"><Link to="/sharepoint-sites" className="text-brand-700 hover:underline dark:text-brand-400">SharePoint sites</Link></p>
-        <h1 className="text-2xl font-bold">{s?.name ?? "Site 360"}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold">{s?.name ?? "Site 360"}</h1>
+          {s && <AskAboutButton type="site" id={id} />}
+        </div>
         {data && <p className="mt-1 text-sm"><StateMark state={data.state} />{data.test_named ? " · named “test”" : ""}</p>}
       </div>
       <Loading error={error} ready={!!data} />

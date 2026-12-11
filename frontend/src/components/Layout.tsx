@@ -10,6 +10,7 @@ import {
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth, type User } from "../auth/AuthContext";
 import { useShowUnbuilt } from "../hooks/useShowUnbuilt";
+import { useAskStatus } from "../hooks/useAskStatus";
 import {
   NAV_OPEN_KEY,
   isUnbuilt,
@@ -133,10 +134,14 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
 
   const [showUnbuilt] = useShowUnbuilt();
+  const { available: askAvailable } = useAskStatus();
   const sections = useMemo(
-    () => navSections(user, showUnbuilt),
+    () =>
+      navSections(user, showUnbuilt)
+        .map((s) => ({ ...s, items: s.items.filter((i) => i.to !== "/ask" || askAvailable) }))
+        .filter((s) => s.items.length > 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user, showUnbuilt],
+    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user, showUnbuilt, askAvailable],
   );
   const activeSection = sectionForPath(sections, pathname);
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);

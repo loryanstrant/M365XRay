@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import AskAboutButton from "../components/AskAboutButton";
 import { api, ApiError } from "../api/client";
 import {
   OWNERS_NOT_SUPPORTED_NOTE,
@@ -299,6 +300,7 @@ export default function GroupPage() {
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{g.display_name || "(No name)"}</h1>
+          <AskAboutButton type="group" id={g.id} />
           {g.deleted_at && (
             <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">
               <span aria-hidden>✕</span> Deleted {fmtDate(g.deleted_at)}
