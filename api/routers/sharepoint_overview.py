@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
-from api.routers.sharepoint import _iso, freshness, list_item, site_item
+from api.routers.sharepoint import SHARING_COLLECTOR, _iso, freshness, list_item, sharing_activity_item, site_item
 from shared.concern_models import Concern
 from shared.concerns import CHECKS_BY_ID
 from shared.db import get_session
@@ -33,7 +33,8 @@ from shared.sharepoint_states import (
     ACTIVE_DAYS, ACTIVITY_SLUGS, ACTIVITY_STATES, NEVER_ACTIVE, NOT_REPORTED_SLUG, STALE, activity_state,
     histogram, is_test_named, page_view_slug, storage_histogram, storage_slug, storage_summary,
 )
-from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
+from shared.sharing_activity import SOURCE_NOTE, TITLE, summarise
+from shared.site_models import GENERIC_LIST, Site, SiteList, SiteSharingActivity, SiteUsage
 from shared.team_models import Channel, Team
 from shared.threshold_settings import load_thresholds
 
@@ -161,6 +162,12 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict[str, An
             created[s.created_at.strftime("%Y-%m")] += 1
 
     states = [i["state"] for i in items]
+    activity_by_site = {a.site_id: a for a in (await session.scalars(
+        select(SiteSharingActivity).where(SiteSharingActivity.deleted_at.is_(None)))).all()}
+    sharing_activity = summarise(
+        [{c: getattr(a, c) for c in ("anyone_link_events", "organisation_link_events", "guest_link_events",
+                                      "member_link_events")} if a is not None else None
+         for a in (activity_by_site.get(s.site_collection_id or "") for s, _ in rows)])
     return {
         "admin_list": admin,
         "kpis": {
@@ -191,6 +198,9 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict[str, An
                                for i in top_views[:TOP_BARS]],
             "storage_treemap": treemap,
             "created_per_month": [{"month": k, "count": created[k]} for k in sorted(created)],
+            # Sharing EVENTS in the last 30 days from the beta report, not links that exist today.
+            "sharing_activity": {**sharing_activity, "freshness": await freshness(
+                session, SHARING_COLLECTOR, max((a.updated_at for a in activity_by_site.values()), default=None))},
             "sharing": (_counts([SHARING_LABELS.get(s.sharing_capability, s.sharing_capability or "Not collected")
                                  for s, _ in rows]) if admin["has_data"] else None),
         },
@@ -311,6 +321,9 @@ async def site_360(site_id: str, session: AsyncSession = Depends(get_session)) -
     if site is None or site.deleted_at is not None:
         raise HTTPException(404, "Site not found")
     usage = (await session.get(SiteUsage, site.site_collection_id)) if site.site_collection_id else None
+    activity = (await session.get(SiteSharingActivity, site.site_collection_id)) if site.site_collection_id else None
+    if activity is not None and activity.deleted_at is not None:
+        activity = None
     if usage is not None and usage.deleted_at is not None:
         usage = None
     group_name = await session.scalar(select(Group.display_name).where(Group.id == site.group_id)) if site.group_id else None
@@ -379,5 +392,8 @@ async def site_360(site_id: str, session: AsyncSession = Depends(get_session)) -
         "sharing": {"capability": site.sharing_capability, "allow_guest_sign_in": site.allow_guest_sign_in,
                     "anonymous_link_count": site.anonymous_link_count, "company_link_count": site.company_link_count,
                     "collected": admin["has_data"]},
+        "sharing_activity": {
+            "title": TITLE, "note": SOURCE_NOTE, "activity": sharing_activity_item(activity),
+            "freshness": await freshness(session, SHARING_COLLECTOR, activity.updated_at if activity else None)},
         "admin_list": admin,
     }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- SharePoint sharing activity, phase 1 (part of #62, migration 0050): new collector `sharepoint.sharing_activity` reads the beta site usage report's per-site Anyone, People in your organisation, guest and member link counts (sharing events in the last 30 days, not links that exist today), plus external sharing, sensitivity label and unmanaged device policy. Sites gains four sortable columns and a "Sharing activity, last 30 days" filter, Site 360 a "Sharing activity (30 days, beta report)" card, and the SharePoint overview a "Sharing activity by link type" chart. Skipped with a reason if Microsoft refuses the beta report; no concern yet.
 - My team (#58) is now the Users by manager table fixed to your own line (direct reports first), with the same server-side sorting and filtering, adoption-gap cards and a "Direct reports / Whole line" switch; Users by manager gets the switch, Department, Level and Last sign-in columns back, counts that drill to the person (Groups owned opens Groups filtered by `owner`, other counts open User 360), and the access defaults (security pages admin only, groups under 5 fold into Other, sponsored guests only) are recorded.
 - Decisions recorded (#156, #161): the group mailbox newest-conversation read stays on whenever `Group.Read.All` is held (confirmed live, no Settings switch); About and User details now say OneNote notebooks are unavailable; per-user usage history is not kept (tenant totals only).
 - Fixed: the Power BI page failed with an internal server error on Postgres (workspace type summary grouping).

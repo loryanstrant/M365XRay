@@ -5,6 +5,9 @@ import DataTable, { type Column } from "../../components/DataTable";
 import KpiCard from "../../components/KpiCard";
 import { fmtBytes } from "../../lib/bytes";
 import { fmtDate } from "../../lib/format";
+import type { SharingActivity } from "../../api/sharepoint";
+import { FreshnessLine } from "../GroupsPage";
+import type { GroupFreshness } from "../../api/groups";
 import { API, Loading, NotCollected, StateMark, useGet } from "./parts";
 
 // Site 360 (issue #47). API: /inventory/sharepoint/site-360/{id}.
@@ -27,6 +30,7 @@ interface Site360 {
   media: { count: number; total_bytes: number; items: MediaRow[] };
   onedrive: { user_id: string | null; owner: string | null; files: number | null; storage_used_bytes: number | null; storage_allocated_bytes: number | null } | null;
   sharing: { capability: string | null; allow_guest_sign_in: boolean | null; anonymous_link_count: number | null; company_link_count: number | null; collected: boolean };
+  sharing_activity: { title: string; note: string; activity: SharingActivity | null; freshness: GroupFreshness };
   concerns: { check_id: string; title: string; severity: string; evidence: Record<string, unknown> }[];
 }
 
@@ -112,6 +116,35 @@ export default function SharePointSite360Page() {
               <Row label="Anyone links">{sh?.anonymous_link_count ?? <NotCollected />}</Row>
               <Row label="Organisation links">{sh?.company_link_count ?? <NotCollected />}</Row>
             </dl>
+          </ChartCard>
+
+          <ChartCard
+            title="Sharing activity (30 days, beta report)"
+            size="section"
+            subtitle="Sharing events in the last 30 days, not links that exist today. From a beta Microsoft report."
+          >
+            {data.sharing_activity.activity ? (
+              <>
+                {[data.sharing_activity.activity.anyone_link_events, data.sharing_activity.activity.organisation_link_events,
+                  data.sharing_activity.activity.guest_link_events, data.sharing_activity.activity.member_link_events]
+                  .every((n) => !n) && (
+                  <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">No sharing events were reported for this site in the last 30 days.</p>
+                )}
+                <dl>
+                  <Row label="Anyone link shares">{data.sharing_activity.activity.anyone_link_events?.toLocaleString() ?? <NotCollected />}</Row>
+                  <Row label="Organisation link shares">{data.sharing_activity.activity.organisation_link_events?.toLocaleString() ?? <NotCollected />}</Row>
+                  <Row label="Guest shares (specific people)">{data.sharing_activity.activity.guest_link_events?.toLocaleString() ?? <NotCollected />}</Row>
+                  <Row label="Member shares (specific people)">{data.sharing_activity.activity.member_link_events?.toLocaleString() ?? <NotCollected />}</Row>
+                  <Row label="External sharing">{data.sharing_activity.activity.external_sharing === null ? <NotCollected /> : data.sharing_activity.activity.external_sharing ? "On" : "Off"}</Row>
+                  <Row label="Sensitivity label">{data.sharing_activity.activity.sensitivity_label_id ?? "None reported"}</Row>
+                  <Row label="Unmanaged device policy">{data.sharing_activity.activity.unmanaged_device_policy ?? <NotCollected />}</Row>
+                  <Row label="Report">{data.sharing_activity.activity.period ?? "—"}, refreshed {fmtDate(data.sharing_activity.activity.report_date)}</Row>
+                </dl>
+              </>
+            ) : (
+              <p className="text-sm text-slate-500 dark:text-slate-400"><NotCollected /> The beta report has no row for this site, or SharePoint sharing activity (beta) hasn't been run or was skipped.</p>
+            )}
+            <div className="mt-2"><FreshnessLine freshness={data.sharing_activity.freshness} what="Sharing activity" /></div>
           </ChartCard>
 
           {data.onedrive && (

@@ -101,6 +101,33 @@ class SiteUsage(ObjectMixin, Base):
     url_concealed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
+class SiteSharingActivity(ObjectMixin, Base):
+    """One site collection's sharing EVENTS in the beta site usage report period (collector
+    ``sharepoint.sharing_activity``, issue #62, phase 1).
+
+    The four counts are how many times items were shared with each kind of link during the
+    period. They are not the links that exist today. Keyed on the report's ``siteId``, the
+    site-collection GUID, like ``site_usage``.
+    """
+
+    __tablename__ = "site_sharing_activity"
+
+    site_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    period: Mapped[str | None] = mapped_column(Text)
+    report_date: Mapped[date | None] = mapped_column(Date)
+    #: Items shared with an Anyone link (``anonymousLinkCount``).
+    anyone_link_events: Mapped[int | None] = mapped_column(Integer)
+    #: Items shared with a People in your organisation link (``companyLinkCount``).
+    organisation_link_events: Mapped[int | None] = mapped_column(Integer)
+    #: Items shared with specific people who are guests (``secureLinkForGuestCount``).
+    guest_link_events: Mapped[int | None] = mapped_column(Integer)
+    #: Items shared with specific people who are members (``secureLinkForMemberCount``).
+    member_link_events: Mapped[int | None] = mapped_column(Integer)
+    external_sharing: Mapped[bool | None] = mapped_column(Boolean)
+    sensitivity_label_id: Mapped[str | None] = mapped_column(Text)
+    unmanaged_device_policy: Mapped[str | None] = mapped_column(Text)
+
+
 #: ``list.template`` of a generic list: the default for the Lists view and the large-list check.
 GENERIC_LIST = "genericList"
 

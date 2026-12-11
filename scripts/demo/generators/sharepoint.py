@@ -19,7 +19,7 @@ from scripts.demo.generators.groups import _all_rows as demo_group_rows
 from scripts.demo.generators.groups import _seen_at, _slug
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from scripts.demo.tenant import DEMO_GUID_PREFIX, demo_guid
-from shared.site_models import Site, SiteList, SiteUsage
+from shared.site_models import Site, SiteList, SiteSharingActivity, SiteUsage
 
 _STANDALONE = ["Intranet", "Policies and procedures", "HR hub", "Finance reporting", "IT knowledge base",
                "Brand centre", "Sales playbook", "Facilities", "Legal library", "Project archive"]
@@ -142,3 +142,36 @@ class SiteListsDemo(DemoGenerator):
 
     def demo_rows(self) -> ColumnElement[bool]:
         return SiteList.site_id.contains(f",{DEMO_GUID_PREFIX}")
+
+
+@demo_generator("site_sharing_activity", order=49)
+class SiteSharingActivityDemo(DemoGenerator):
+    """Sharing EVENTS in the last 30 days (beta report), not links that exist today. Most sites are
+    quiet; a few have Anyone-link activity so the overview chart and the Sites filter have something
+    to show. Personal sites are included, as they are in the report. Its own random stream, so the
+    other site rows don't move."""
+
+    model = SiteSharingActivity
+
+    def generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
+        own = random.Random(f"{ctx.seed}:site_sharing_activity")
+        seen = _seen_at(ctx)
+        rows: list[dict[str, Any]] = []
+        for idx, u in enumerate(_build(ctx)[1]):
+            roll = own.random()
+            busy = roll > 0.8
+            rows.append({
+                "site_id": u["site_id"], "period": "D30", "report_date": u["report_date"],
+                "anyone_link_events": own.randint(1, 12) if roll > 0.93 or idx % 6 == 2 else 0,
+                "organisation_link_events": own.randint(1, 40) if busy else 0,
+                "guest_link_events": own.randint(1, 15) if roll > 0.88 else 0,
+                "member_link_events": own.randint(1, 60) if roll > 0.7 else 0,
+                "external_sharing": roll > 0.6,
+                "sensitivity_label_id": None,
+                "unmanaged_device_policy": "0",
+                "raw_json": {"demo": True}, "updated_at": seen,
+            })
+        return rows
+
+    def demo_rows(self) -> ColumnElement[bool]:
+        return SiteSharingActivity.site_id.startswith(DEMO_GUID_PREFIX)

@@ -147,6 +147,7 @@ COLLECTORS: list[PlannedCollector] = [
     # Phase 7 — later
     PlannedCollector("security.secure_score", "Secure Score", 7),
     PlannedCollector("sharepoint.sharing", "Sharing and permissions", 7),
+    PlannedCollector("sharepoint.sharing_activity", "SharePoint sharing activity (beta)", 7),
     PlannedCollector("powerplatform.agents", "Copilot Studio agents", 7, "powerplatform"),
     PlannedCollector("loop.workspaces", "Loop workspaces", 7, "unavailable"),
     PlannedCollector("powerplatform.dlp", "Power Platform DLP policies", 7, "powerplatform"),
@@ -327,7 +328,8 @@ PERMISSIONS: list[Permission] = [
     ),
     Permission(
         "Reports.Read.All", 3,
-        ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", "sharepoint.sharing", *_USAGE],
+        ["groups.mailbox_activity", "sharepoint.sites", "onedrive.accounts", "sharepoint.sharing",
+         "sharepoint.sharing_activity", *_USAGE],
         "Reads Microsoft 365 usage reports: group activity, storage, activity and file counts.",
     ),
     Permission(

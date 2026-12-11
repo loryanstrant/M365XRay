@@ -14,6 +14,19 @@ export interface SiteUsageInfo {
   root_web_template: string | null;
 }
 
+/** Sharing EVENTS in the last 30 days from the beta site usage report, not links that exist today (issue #62). */
+export interface SharingActivity {
+  period: string | null;
+  report_date: string | null;
+  anyone_link_events: number | null;
+  organisation_link_events: number | null;
+  guest_link_events: number | null;
+  member_link_events: number | null;
+  external_sharing: boolean | null;
+  sensitivity_label_id: string | null;
+  unmanaged_device_policy: string | null;
+}
+
 export interface SiteRow {
   id: string;
   site_collection_id: string | null;
@@ -40,6 +53,8 @@ export interface SiteRow {
   activity_state: string;
   days_since_activity: number | null;
   is_test_named: boolean;
+  /** Null when the beta report has no row for the site (or was not collected). */
+  sharing_activity: SharingActivity | null;
   usage: SiteUsageInfo | null;
 }
 
@@ -67,6 +82,8 @@ export interface SitesResponse {
   facets?: { templates: string[]; sharing: string[] };
   /** The optional admin-list source: hub, sharing and guest columns and filters show only with data. */
   admin_list: { enabled: boolean; has_data: boolean };
+  /** The beta sharing report: columns and the filter show only once it has collected rows. */
+  sharing_activity: { title: string; note: string; available: boolean; freshness: GroupFreshness };
   freshness: GroupFreshness;
 }
 

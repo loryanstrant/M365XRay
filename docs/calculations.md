@@ -511,6 +511,17 @@ File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`
 - **Team and channel storage:** one row per team for the team site (storage shown once), one row per channel.
   Standard channels show no storage of their own; private and shared channels join `channels.files_site_id` to a
   site (by site id or collection id); incoming channels are hosted by another tenant and have none.
+- **Sharing activity, last 30 days (#62, phase 1):** the four counts per site are sharing **events** in the beta site usage
+  report's period (how many times items were shared with an Anyone link, a People in your organisation link, or specific
+  people who are guests or members), **not** links that exist today. A count the report doesn't carry is NULL, never 0.
+  Joined to `sites` on the site-collection GUID. The Sites list filter `sharing_activity` is `anyone`, `organisation`,
+  `guest`, `member` (that count above 0) or `any` (any of the four above 0); an unknown value is a 422. The overview chart
+  "Sharing activity by link type" shows, per type, the number of non-personal sites with that count above 0 (each bar opens
+  the Sites list with the same filter, so the bar and the list total agree) and the total events as a footnote. "Not
+  collected" when no site has a reported count; "no sharing events" when every reported count is 0. No concern is raised
+  yet: whether to, and the threshold, is in `docs/plan/open-questions.md`. Source and caveats:
+  [sharepoint-sharing-activity](collectors/sharepoint-sharing-activity.md).
+
 ## Trends (issue #140)
 
 File: `shared/trends.py`; derive step `metrics.trends` (order 940); API `GET /metrics/trends` and
