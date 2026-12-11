@@ -5,7 +5,7 @@ import type { ManagerList, SignInState, TeamView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import EmptyState from "../components/EmptyState";
 import type { FootprintColumn } from "../api/footprint";
-import { FootprintCell, FootprintNotice, GapCards, formatValue } from "../components/Footprint";
+import { FootprintCell, FootprintNotice, GapCards, drillTarget, formatValue } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 
@@ -276,15 +276,52 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
   );
 }
 
+/** The "direct reports / whole line" switch: two buttons, the pressed one is the current view. */
+function LineSwitch({ directOnly, onChange }: { directOnly: boolean; onChange: (direct: boolean) => void }) {
+  const base = "px-3 py-1.5 text-sm font-medium first:rounded-l-lg last:rounded-r-lg border border-slate-300 dark:border-slate-600";
+  const on = "bg-brand-600 text-white dark:bg-brand-500";
+  const off = "bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700";
+  return (
+    <div role="group" aria-label="Show direct reports or the whole line" className="inline-flex">
+      <button type="button" aria-pressed={directOnly} className={`${base} ${directOnly ? on : off}`} onClick={() => onChange(true)}>
+        {directOnly ? "● " : "○ "}Direct reports
+      </button>
+      <button type="button" aria-pressed={!directOnly} className={`${base} -ml-px ${!directOnly ? on : off}`} onClick={() => onChange(false)}>
+        {!directOnly ? "● " : "○ "}Whole line
+      </button>
+    </div>
+  );
+}
+
+/** Users by manager: the manager picker (adoption) and one line's footprint table. */
 export default function UsersByManagerPage() {
+  return <TeamLine />;
+}
+
+/**
+ * One reporting line with its footprint, sorted and filtered on the server. Users by manager shows it for any
+ * manager the role may open; My team (`fixed="me"`) shows the signed-in manager's own line, direct reports first.
+ */
+export function TeamLine({
+  fixed,
+  defaultDirect = false,
+  title = "Users by manager",
+  intro = "Pick a manager to see their reporting line and their team's Microsoft 365 footprint, person by person (the same figures as My team and User 360), with team totals under the table. Open a name for the full picture.",
+}: {
+  fixed?: "me";
+  defaultDirect?: boolean;
+  title?: string;
+  intro?: string;
+}) {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
   const [params, setParams] = useSearchParams();
   const isAdoption = Boolean(user?.is_adoption);
   const isManager = Boolean(user?.is_manager);
 
-  const manager = params.get("manager") || (isAdoption ? null : "me");
-  const directOnly = params.get("direct") === "1";
+  const manager = fixed ?? (params.get("manager") || (isAdoption ? null : "me"));
+  const directParam = params.get("direct");
+  const directOnly = directParam === null ? defaultDirect : directParam === "1";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const qParam = params.get("q") ?? "";
   const sort = params.get("sort") ?? "display_name";
@@ -387,20 +424,16 @@ export default function UsersByManagerPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Users by manager</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Pick a manager to see their reporting line and their team's
-            Microsoft 365 footprint, person by person (the same figures as My team and User 360), with team
-            totals under the table. Open a name for the full picture.
-          </p>
+          <h1 className="text-2xl font-bold">{title}</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{intro}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {isAdoption && isManager && manager !== "me" && (
+          {!fixed && isAdoption && isManager && manager !== "me" && (
             <button type="button" className="btn-secondary" onClick={() => pick("me")}>
               Your team
             </button>
           )}
-          {isAdoption && manager && (
+          {!fixed && isAdoption && manager && (
             <button type="button" className="btn-secondary" onClick={() => pick(null)}>
               Change manager
             </button>
@@ -427,7 +460,7 @@ export default function UsersByManagerPage() {
       {manager && team && t && (
         <>
           <nav aria-label="Reporting chain" className="flex flex-wrap items-center gap-1 text-sm">
-            {team.chain.map((c) => (
+            {(fixed ? [] : team.chain).map((c) => (
               <span key={c.id} className="flex items-center gap-1">
                 <button
                   type="button"
@@ -466,15 +499,11 @@ export default function UsersByManagerPage() {
                 {team.manager.direct_report_count === 1 ? "report" : "reports"}
               </div>
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:border-slate-600 dark:bg-slate-800"
-                checked={directOnly}
-                onChange={(e) => update({ direct: e.target.checked ? "1" : null, page: null })}
-              />
-              Direct reports only
-            </label>
+            <LineSwitch
+              directOnly={directOnly}
+              onChange={(d) => update({ direct: d ? "1" : "0", level: null, page: null })}
+            />
+
           </section>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -587,14 +616,19 @@ export default function UsersByManagerPage() {
                     <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                       <tr>
                         <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
+                        <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
+                        <SortTh label="Level" col="level" sort={sort} dir={dir} onSort={onSort} />
+                        <th className={TH}>Last sign-in</th>
                         <th className={TH}>Team</th>
                         {(team.footprint_columns ?? []).map((c) => (
                           <SortTh key={c.key} label={c.label} col={`fp_${c.key}`} sort={sort} dir={dir} onSort={onSort} />
                         ))}
                       </tr>
                       <tr className="normal-case">
-                        <td className="px-4 pb-2" colSpan={2}>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">Filter footprint columns:</span>
+                        <td className="px-4 pb-2" colSpan={5}>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            Filter name, department, level and sign-in above; footprint columns here:
+                          </span>
                         </td>
                         {(team.footprint_columns ?? []).map((c) => (
                           <td key={c.key} className="px-4 pb-2">
@@ -641,8 +675,24 @@ export default function UsersByManagerPage() {
                               )}
                             </div>
                           </td>
+                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.department || "—"}</td>
+                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
+                            {m.level === 1 ? "Direct" : `Level ${m.level}`}
+                          </td>
                           <td className={`${TD} whitespace-nowrap`}>
-                            {m.direct_report_count > 0 ? (
+                            <span className={SIGN_IN[m.sign_in_state].tone}>
+                              <span aria-hidden>{SIGN_IN[m.sign_in_state].mark}</span> {SIGN_IN[m.sign_in_state].word}
+                            </span>
+                          </td>
+                          <td className={`${TD} whitespace-nowrap`}>
+                            {m.direct_report_count > 0 && fixed ? (
+                              <Link
+                                to={`/managers?manager=${encodeURIComponent(m.id)}&direct=1`}
+                                className="text-brand-700 hover:underline dark:text-brand-300"
+                              >
+                                View team ({m.direct_report_count})
+                              </Link>
+                            ) : m.direct_report_count > 0 ? (
                               <button
                                 type="button"
                                 className="text-brand-700 hover:underline dark:text-brand-300"
@@ -656,7 +706,11 @@ export default function UsersByManagerPage() {
                           </td>
                           {(team.footprint_columns ?? []).map((c) => (
                             <td key={c.key} className={`${TD} text-slate-600 dark:text-slate-300`}>
-                              <FootprintCell column={c} value={m.footprint?.[c.key]} />
+                              <FootprintCell
+                                column={c}
+                                value={m.footprint?.[c.key]}
+                                to={drillTarget(c.key, m.id, { isAdoption })}
+                              />
                             </td>
                           ))}
                         </tr>
@@ -665,7 +719,7 @@ export default function UsersByManagerPage() {
                     {team.footprint_summary?.totals && (
                       <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-medium dark:border-slate-700 dark:bg-slate-900/40">
                         <tr>
-                          <td className={TD} colSpan={2}>
+                          <td className={TD} colSpan={5}>
                             Team total
                             <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
                               Whole line, not just this page
