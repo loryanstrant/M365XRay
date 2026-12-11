@@ -97,6 +97,7 @@ async def test_rebuild_rewrites_the_table_for_current_people(client) -> None:
         gone = await s.scalar(select(User.id).where(User.deleted_at.is_(None)).limit(1))
         user = await s.get(User, gone)
         user.deleted_at = NOW
+        await s.flush()  # sessions don't autoflush
         counts = await footprint_store.rebuild(s, run_id=7, now=NOW)
         await s.commit()
         assert counts == {"people": people - 1, "columns": len(COLUMN_ORDER)}
