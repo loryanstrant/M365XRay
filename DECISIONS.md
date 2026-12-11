@@ -11,6 +11,19 @@ they invited. Recorded in `docs/plan/access-model.md`. My team reuses the one `T
 filter, "Direct reports / Whole line" switch) so it cannot drift from Users by manager, which keeps its department,
 level and sign-in filters and KPI cards. Groups gained an `owner` filter so "Groups owned" can drill to the list.
 Lesson: one component for two pages beats two tables kept in step.
+## 2026-12-11 — Group mailbox date stays on with Group.Read.All; per-user usage history and OneNote losses recorded (#156, #161)
+
+- **Newest group conversation (#156).** Run live on 11 December 2026: app-only with `Group.Read.All`, and
+  `$orderby=lastDeliveredDateTime desc` was accepted. So `Group.Read.All` is enough, there is no Settings switch (on whenever
+  the permission is held), and the 500-groups-per-run cap and 6-day re-read stay.
+- **Per-user usage history is not kept (#161).** Checked against the code: `usage_report_rows` holds only the latest
+  snapshot per person per report, and `usage_report_totals` appends one tenant total row per report date. Trends show the
+  organisation, never one person.
+- **OneNote (#161).** Group and user notebooks are no longer available because Microsoft removed app-only access; the About
+  page, Group details and User details say so. Whether the sibling usage product covers per-app Copilot last use with
+  organisation filters is unchecked (other repository): see `docs/plan/open-questions.md`.
+
+Lesson: when a live probe settles an open question, record the answer and the decision together and delete the doubt.
 
 ## 2026-12-11 — Free and trial licences follow Microsoft's flags and seed allocations
 
