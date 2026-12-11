@@ -181,3 +181,14 @@ The link was already collected: the scan returns `appId` on reports and dashboar
   that are not already flagged by the existing "site allows anyone links" check. Note the counts are events in the
   last 30 days, not links that exist today, so a concern would say "shared with an Anyone link N times recently", and
   a quiet site can still hold old links. The lab tenant reports 0 everywhere, so a threshold can't be tuned live yet.
+
+## Ask (#67)
+
+- **Decision needed: concerns for the adoption role.** The plan's tool table says `list_concerns` is "admin (adoption:
+  adoption checks)", but every concerns route (`/admin/concerns...`) is admin only and no route serves a subset of
+  checks to adoption. Ask's tools may only call existing routes with the caller's roles, so `list_concerns` is
+  admin only for now. If adoption should see some checks (for example the activity or licence ones), add an
+  adoption-gated route for them first; the tool can then call it.
+- **Decision needed: what `what_changed` covers.** It reuses the Overview's "Changed since last run" (the latest
+  run per kind of object, with examples), so `days` only filters which of those runs are recent enough. A longer
+  change history across objects would need a new route (the change log is only exposed per user today).

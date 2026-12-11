@@ -251,12 +251,13 @@ async def test_prune_drops_only_history_older_than_the_cutoff() -> None:
         ])
         await s.commit()
     deleted = await retention.prune(SessionLocal, 26, now=now)
-    assert deleted == {"run_metrics": 1, "object_changes": 1}
+    assert deleted == {"run_metrics": 1, "object_changes": 1, "ask_sessions": 0}
     async with SessionLocal() as s:
         assert [m.dimension for m in (await s.scalars(select(RunMetric))).all()] == ["user"]
         assert [c.object_id for c in (await s.scalars(select(ObjectChange))).all()] == ["b"]
     # Nothing older is left: a second prune is a no-op.
-    assert await retention.prune(SessionLocal, 26, now=now) == {"run_metrics": 0, "object_changes": 0}
+    assert await retention.prune(SessionLocal, 26, now=now) == {"run_metrics": 0, "object_changes": 0,
+                                                                "ask_sessions": 0}
 
 
 @pytest.mark.asyncio

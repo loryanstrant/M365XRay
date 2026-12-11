@@ -5,6 +5,7 @@ import type { AppConfig, StatusResult, TestConnectionResult } from "../api/types
 import { useShowUnbuilt } from "../hooks/useShowUnbuilt";
 import BookingsNamingCard from "../components/BookingsNamingCard";
 import BrandingCard from "../components/BrandingCard";
+import AskSettingsCard from "../components/AskSettingsCard";
 import DemoDataCard from "../components/DemoDataCard";
 import LicenceIgnoreCard from "../components/LicenceIgnoreCard";
 import ThresholdsCard from "../components/ThresholdsCard";
@@ -531,6 +532,7 @@ export default function SettingsPage() {
           <ScheduleSettings />
         </div>
         <RetentionCard />
+        <AskSettingsCard />
         <SharePointAdminListCard />
         <FormsUsageCard />
         {/* Licences ignore list (issue #13). */}

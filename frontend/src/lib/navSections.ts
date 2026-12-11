@@ -56,6 +56,8 @@ export const NAV: NavSection[] = [
       { label: "Trends", to: "/trends", audience: "adoption" },
       { label: "Data freshness", to: "/data-freshness", audience: "adoption" },
       { label: "Concerns", to: "/concerns", audience: "admin" },
+      // Shown only when GET /ask/status says Ask is available (filtered in Layout).
+      { label: "Ask", to: "/ask" },
     ],
   },
   {

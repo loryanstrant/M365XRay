@@ -1,5 +1,9 @@
 # Ask: questions about your tenant (issue #67)
 
+**Status (12 Dec 2026):** backend built (build order steps 1 to 3: settings, engine, migration 0051, tools with
+role tests, API with SSE and ownership tests; see "Setting up Ask" below). The Ask page, "Ask about this" buttons and
+Settings card are a separate branch. The live check (step 6) is not done.
+
 Plan agreed 12 Dec 2026. Ask lets a signed-in person ask questions in plain language ("Which groups owned by people
 who have left still have guests?", "What changed in Power BI this week?") and get an answer built only from X-Ray's
 own collected data, with links to the pages it used. The design is borrowed from a sibling project's Ask feature
@@ -99,6 +103,48 @@ entry; the tool list is a single module.
 5. Docs: setup guide (creating an Azure OpenAI deployment), privacy notes, `docs/calculations.md` is unaffected.
 6. Live check on the lab tenant with the maintainer's endpoint: a set of 20 reference questions per role, answers
    checked against the pages.
+
+## Setting up Ask
+
+Ask needs a model that speaks the OpenAI **Responses API**. Nothing is sent anywhere until an administrator has
+entered a model, ticked the consent box and turned Ask on.
+
+1. **Create a deployment.** In Azure AI Foundry (or the Azure OpenAI resource in the Azure portal), deploy a model that
+   supports the Responses API and tool calling (for example a `gpt-5-mini` deployment). Note the deployment name and
+   copy a key from the resource's *Keys and Endpoint* page. With OpenAI itself, create an API key instead.
+2. **Endpoint.** For Azure OpenAI use `https://<resource>.openai.azure.com/openai/v1` (or the
+   `https://<resource>.cognitiveservices.azure.com/openai/v1` form); for OpenAI use `https://api.openai.com/v1`.
+   X-Ray adds `/responses` itself; a pasted `/responses` or trailing slash is trimmed. The endpoint must be `https://`.
+   X-Ray sends the key in the `api-key` header to `*.openai.azure.com` and `*.cognitiveservices.azure.com` hosts, and
+   as `Authorization: Bearer` to any other host.
+3. **Settings → Ask.** Enter the endpoint, the model (deployment name), the reasoning effort (blank = the model's
+   default; it is dropped automatically if the model rejects it) and the API key, then **Test**: X-Ray sends
+   "Reply with the single word OK." and reports how long it took.
+4. **Consent.** Tick the box confirming that questions, and the X-Ray data Ask looks up to answer them, are sent to
+   the configured provider. X-Ray records who ticked it and when. Unticking it turns Ask off.
+5. **Turn it on** and choose how long conversations are kept (7 to 365 days, default 90).
+
+The key is stored encrypted (`FERNET_KEY`) and never shown again. A saved key is only ever sent to the host it was
+saved for: changing the endpoint's host needs the key to be entered again. Token use per day appears in Settings
+(`GET /admin/ask/usage`).
+
+### Privacy notes
+- Ask reads only what the caller could open on the pages, through the same server checks; a person sees their own
+  footprint, a manager their line, adoption and admin the organisation. Concealed usage-report names stay concealed.
+- Questions, answers and the tools each answer used are stored per user and visible only to that user (administrators
+  can't read other people's conversations). They are deleted after the retention period without an update.
+- Token counts are kept per day and role, with no text.
+
+### API as built
+- `GET /ask/status`; `GET /ask/starters`; `GET/POST /ask/sessions`; `GET/PATCH/DELETE /ask/sessions/{id}`;
+  `POST /ask/sessions/{id}/messages` (SSE: `session`, `user`, `status`, `message`, `error`, `done`, `: keep-alive`).
+  Every route but `/ask/status` is 404 `Ask isn't available.` until Ask is enabled, configured and consented, and
+  404 for a conversation that isn't the caller's.
+- `GET/PUT /admin/ask/config`, `POST /admin/ask/test`, `GET /admin/ask/usage?days=30` (admin only).
+- Tables (migration 0051): `ask_sessions` (owner = Entra object ID, or `local:<username>`), `ask_messages` (steps
+  keep their arguments server-side; the browser gets tool, label and milliseconds only), `ask_usage` (day, role).
+- Tools as built: `admin` for `get_app` and `list_concerns` (the concerns routes are admin only, see
+  `open-questions.md`); `what_changed` reuses the Overview's "Changed since last run".
 
 ## Out of scope for the first version
 - File attachments, long-term memory, live Microsoft 365 search, writing or running anything.
