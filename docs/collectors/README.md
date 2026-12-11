@@ -33,6 +33,7 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [security-secure-score.md](security-secure-score.md) | `security.secure_score` (Secure Score) |
 | [sharepoint-lists.md](sharepoint-lists.md) | `sharepoint.lists` (SharePoint lists) |
 | [sharepoint-media-files.md](sharepoint-media-files.md) | `sharepoint.media_files` (Media files) |
+| [sharepoint-sharing-activity.md](sharepoint-sharing-activity.md) | `sharepoint.sharing_activity` (SharePoint sharing activity, beta) |
 | [sharepoint-sites.md](sharepoint-sites.md) | `sharepoint.sites` (SharePoint sites) |
 | [teams-apps-catalogue.md](teams-apps-catalogue.md) | `teams.apps_catalogue` (Teams app catalogue) |
 | [teams-channels.md](teams-channels.md) | `teams.channels` (Channels) |

@@ -1,0 +1,34 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#Collection(microsoft.graph.siteUsageDetail)",
+  "@odata.nextLink": "https://graph.microsoft.com/beta/reports/getSharePointSiteUsageDetail(period='D30')?$format=application/json&$skiptoken=page2",
+  "value": [
+    {
+      "reportRefreshDate": "2026-12-09",
+      "siteId": "aaaaaaaa-0000-0000-0000-000000000001",
+      "siteUrl": "https://contoso.sharepoint.example/sites/alpha",
+      "ownerDisplayName": "Alex Doe",
+      "reportPeriod": "30",
+      "anonymousLinkCount": 4,
+      "companyLinkCount": 11,
+      "secureLinkForGuestCount": 2,
+      "secureLinkForMemberCount": 30,
+      "externalSharing": true,
+      "siteSensitivityLabelId": "cccccccc-0000-0000-0000-000000000001",
+      "unmanagedDevicePolicy": "0"
+    },
+    {
+      "reportRefreshDate": "2026-12-09",
+      "siteId": "{AAAAAAAA-0000-0000-0000-000000000002}",
+      "siteUrl": "https://contoso.sharepoint.example/sites/beta",
+      "ownerDisplayName": "Sam Roe",
+      "reportPeriod": "30",
+      "anonymousLinkCount": 0,
+      "companyLinkCount": 0,
+      "secureLinkForGuestCount": 0,
+      "secureLinkForMemberCount": 0,
+      "externalSharing": false,
+      "siteSensitivityLabelId": null,
+      "unmanagedDevicePolicy": null
+    }
+  ]
+}

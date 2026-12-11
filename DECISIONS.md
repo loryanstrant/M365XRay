@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Sharing on SharePoint sites: the beta usage report gives activity, not stock (#62, phase 1)
+
+The v1.0 `getSharePointSiteUsageDetail` has no sharing columns. The **beta** report (`/beta/reports/getSharePointSiteUsageDetail(period='D30')?$format=application/json`,
+`Reports.Read.All` application, pages of 200 by `@odata.nextLink`) adds `anonymousLinkCount`, `companyLinkCount`,
+`secureLinkForGuestCount`, `secureLinkForMemberCount`, `externalSharing`, `siteSensitivityLabelId` and
+`unmanagedDevicePolicy`. Checked live on 11 Dec 2026 (239 rows on the lab tenant, every link count 0). The counts are sharing
+**events** in the period (how many times items were shared with that link type), not links that exist today, so every label
+says "Sharing activity, last 30 days" and names the source as a beta Microsoft report. Built as a separate collector,
+`sharepoint.sharing_activity`, with its own table `site_sharing_activity` (migration 0050), so the v1.0 `sharepoint.sites` path is
+untouched and the beta call can be run, skipped and dropped on its own. It fails soft: a 4xx or 5xx from the beta endpoint, or a
+report without the sharing columns, ends the run as skipped with the reason; a missing count is NULL, never 0. Joins on `siteId`
+(the site-collection GUID, never concealed), like `site_usage`. Separate from the older `sites.anonymous_link_count` and
+`company_link_count`, which come from the undocumented admin list and keep their own labels. No concern is raised: whether to,
+and the threshold, is a "Decision needed" in `docs/plan/open-questions.md`. Phases 2 to 5 (audit log query, delta and permissions
+scan, SAM report, Graph Data Connect) are not built.
+
+Lesson: a count from a usage report is activity in a period; label it that way, and never present it as an inventory of what exists.
 ## 2026-12-11 — Free and trial licences follow Microsoft's flags and seed allocations
 
 Maintainer rule: viral and seed SKUs are free, not trial. Microsoft gives free self-service SKUs a seed allocation of units

@@ -164,6 +164,85 @@ def parse_usage_csv(text: str, *, names_concealed: bool | None = None) -> dict[s
 
 
 # ---------------------------------------------------------------------------
+# Sharing activity: the beta site usage report (issue #62, phase 1)
+# ---------------------------------------------------------------------------
+#: The beta report has per-site sharing columns the v1.0 report lacks (checked live on 11 Dec 2026,
+#: JSON via ``$format``). The counts are sharing EVENTS in the period, not links that exist today.
+SHARING_URL = f"https://graph.microsoft.com/beta/reports/getSharePointSiteUsageDetail(period='{USAGE_PERIOD}')"
+SHARING_PARAMS = {"$format": "application/json"}
+#: (stored column, JSON key). The four counts are the point of the report; at least one must be there.
+SHARING_COUNTS = (
+    ("anyone_link_events", "anonymousLinkCount"),
+    ("organisation_link_events", "companyLinkCount"),
+    ("guest_link_events", "secureLinkForGuestCount"),
+    ("member_link_events", "secureLinkForMemberCount"),
+)
+
+
+class SharingReportError(ValueError):
+    """The beta report isn't the shape expected (no ``siteId``, or none of the four count columns)."""
+
+
+def _key(name: Any) -> str:
+    """A column name with case, spaces and punctuation ignored (``Anonymous Link Count`` = ``anonymousLinkCount``)."""
+    return "".join(ch for ch in str(name).lower() if ch.isalnum())
+
+
+def _pick(row: Mapping[str, Any], name: str) -> Any:
+    wanted = _key(name)
+    for k, v in row.items():
+        if _key(k) == wanted:
+            return v
+    return None
+
+
+def _has_column(rows: list[Mapping[str, Any]], name: str) -> bool:
+    wanted = _key(name)
+    return any(_key(k) == wanted for r in rows for k in r)
+
+
+def parse_sharing_report(rows: list[Any]) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """The beta report's JSON rows -> ``site_sharing_activity`` rows keyed on the site-collection GUID.
+
+    Returns ``(rows, info)``. Rows without a usable ``siteId`` are skipped; a count that is absent or
+    not a number is ``None`` (never 0, so "not reported" stays distinct from "no sharing"). Raises
+    :class:`SharingReportError` when no row has a ``siteId`` or none of the four count columns is
+    present, so the collector can skip with a reason instead of storing nothing useful. ``info``
+    lists the columns missing from the report (``missing_columns``) and the totals.
+    """
+    dicts = [r for r in rows if isinstance(r, Mapping)]
+    if not dicts:
+        raise SharingReportError("The beta site usage report returned no rows.")
+    if not _has_column(dicts, "siteId"):
+        raise SharingReportError("The beta site usage report has no 'siteId' column.")
+    missing = [json_key for _col, json_key in SHARING_COUNTS if not _has_column(dicts, json_key)]
+    if len(missing) == len(SHARING_COUNTS):
+        raise SharingReportError(
+            "The beta site usage report has none of the sharing columns (" +
+            ", ".join(k for _c, k in SHARING_COUNTS) + "); Microsoft may have changed or removed them.")
+    out: dict[str, dict[str, Any]] = {}
+    for raw in dicts:
+        sid = normalise_object_id(str(_pick(raw, "siteId") or ""))
+        if sid is None:
+            continue
+        period = str(_pick(raw, "reportPeriod") or "").strip().upper()
+        row: dict[str, Any] = {
+            "site_id": sid,
+            "report_date": _date(str(_pick(raw, "reportRefreshDate") or "")),
+            "period": f"D{period}" if period.isdigit() else (period or USAGE_PERIOD),
+            "external_sharing": _as_bool(_pick(raw, "externalSharing")),
+            "sensitivity_label_id": (str(_pick(raw, "siteSensitivityLabelId") or "").strip() or None),
+            "unmanaged_device_policy": (str(_pick(raw, "unmanagedDevicePolicy") or "").strip() or None),
+        }
+        for column, json_key in SHARING_COUNTS:
+            row[column] = _int(_pick(raw, json_key))
+        out[sid] = row
+    if not out:
+        raise SharingReportError("No row of the beta site usage report had a usable 'siteId'.")
+    return out, {"missing_columns": missing, "rows_read": len(dicts)}
+
+
+# ---------------------------------------------------------------------------
 # Lists
 # ---------------------------------------------------------------------------
 def transform_list(site_id: str, item: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:

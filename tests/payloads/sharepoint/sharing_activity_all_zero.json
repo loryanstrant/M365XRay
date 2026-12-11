@@ -1,0 +1,10 @@
+{
+  "value": [
+    {"reportRefreshDate": "2026-12-09", "siteId": "aaaaaaaa-0000-0000-0000-000000000001", "reportPeriod": "30",
+     "anonymousLinkCount": 0, "companyLinkCount": 0, "secureLinkForGuestCount": 0, "secureLinkForMemberCount": 0,
+     "externalSharing": false, "siteSensitivityLabelId": null, "unmanagedDevicePolicy": null},
+    {"reportRefreshDate": "2026-12-09", "siteId": "aaaaaaaa-0000-0000-0000-000000000002", "reportPeriod": "30",
+     "anonymousLinkCount": 0, "companyLinkCount": 0, "secureLinkForGuestCount": 0, "secureLinkForMemberCount": 0,
+     "externalSharing": false, "siteSensitivityLabelId": null, "unmanagedDevicePolicy": null}
+  ]
+}

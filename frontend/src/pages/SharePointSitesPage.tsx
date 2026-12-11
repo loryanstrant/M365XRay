@@ -32,7 +32,7 @@ const NOT_COLLECTED = (
 );
 
 /** The columns; hub, sharing, guest sign-in and creator are real values only when the optional admin-list source has data. */
-function siteColumns(adminList: boolean): ServerColumn<SiteRow>[] {
+function siteColumns(adminList: boolean, sharingActivity: boolean): ServerColumn<SiteRow>[] {
   const optional = (render: (s: SiteRow) => ReactNode) => (s: SiteRow) => (adminList ? render(s) : NOT_COLLECTED);
   return [
     {
@@ -88,14 +88,33 @@ function siteColumns(adminList: boolean): ServerColumn<SiteRow>[] {
       render: optional((s) => (s.allow_guest_sign_in === null ? "—" : s.allow_guest_sign_in ? "Allowed" : "Not allowed")),
     },
     { key: "creator", header: "Creator", render: optional((s) => s.created_by ?? "—") },
+    // Sharing EVENTS in the last 30 days (beta report), not links that exist today.
+    ...(sharingActivity
+      ? ([
+          ["anyone_events", "Anyone shares", "anyone_link_events"],
+          ["organisation_events", "Organisation shares", "organisation_link_events"],
+          ["guest_events", "Guest shares", "guest_link_events"],
+          ["member_events", "Member shares", "member_link_events"],
+        ] as const).map(
+          ([key, header, field]): ServerColumn<SiteRow> => ({
+            key, header, sort: key, firstDir: "desc",
+            render: (s) => s.sharing_activity?.[field]?.toLocaleString() ?? "—",
+          }),
+        )
+      : []),
   ];
 }
 
 /** The drop-down filters kept in the URL, so the overview's chart slices (and any link) open the list filtered. */
 const URL_FILTERS = [
   "kind", "group", "archived", "activity", "template", "test_named", "page_views", "storage",
-  "created", "hub", "sharing", "guest",
+  "created", "hub", "sharing", "guest", "sharing_activity",
 ] as const;
+
+const SHARING_ACTIVITY_OPTIONS: [string, string][] = [
+  ["any", "Any sharing"], ["anyone", "Anyone-link sharing"], ["organisation", "Organisation-link sharing"],
+  ["guest", "Specific people: guests"], ["member", "Specific people: members"],
+];
 
 const CREATED_BANDS: [string, string][] = [
   ["30d", "Last 30 days"], ["90d", "Last 90 days"], ["1y", "Last year"], ["older", "Over a year ago"],
@@ -135,7 +154,8 @@ export default function SharePointSitesPage() {
   const ts = data?.tenant_settings;
   const noSites = !!data && !!summary && summary.sites === 0;
   const adminList = !!data?.admin_list.has_data;
-  const columns = useMemo(() => siteColumns(adminList), [adminList]);
+  const sharingActivity = !!data?.sharing_activity?.available;
+  const columns = useMemo(() => siteColumns(adminList, sharingActivity), [adminList, sharingActivity]);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -201,6 +221,10 @@ export default function SharePointSitesPage() {
             { key: "page_views", label: "Page views", options: PAGE_VIEW_BANDS },
             { key: "storage", label: "Storage used", options: STORAGE_BANDS },
             { key: "created", label: "Created", options: CREATED_BANDS },
+            // Beta report: only once it has collected rows.
+            ...(sharingActivity
+              ? [{ key: "sharing_activity", label: "Sharing activity, last 30 days", options: SHARING_ACTIVITY_OPTIONS }]
+              : []),
             // Hub, sharing and guest filters need the optional admin-list source: hidden while it has no data.
             ...(adminList
               ? [
@@ -220,6 +244,9 @@ export default function SharePointSitesPage() {
           {adminList
             ? "Hub, sharing capability, guest sign-in and creator come from the optional SharePoint admin-list source. "
             : "Hub, sharing capability, guest sign-in and creator aren't available from Microsoft Graph; they need the optional SharePoint admin-list source, so they show as \"Not collected\". "}
+          {sharingActivity
+            ? "The four sharing columns count sharing events in the last 30 days (how many times items were shared with an Anyone, organisation, guest or member link), not links that exist today. They come from a beta Microsoft report. "
+            : "Sharing activity (events in the last 30 days, from a beta Microsoft report) isn't collected yet: run SharePoint sharing activity (beta) on the Collectors page, or it was skipped with a reason shown there. "}
           Storage, files and page views come from the usage report, which can lag by a couple of days. Activity state is Active
           (some activity in the last 180 days), Stale or Never active (in the report with no activity date).
         </p>

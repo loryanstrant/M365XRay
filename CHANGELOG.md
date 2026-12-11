@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- SharePoint sharing activity, phase 1 (part of #62, migration 0050): new collector `sharepoint.sharing_activity` reads the beta site usage report's per-site Anyone, People in your organisation, guest and member link counts (sharing events in the last 30 days, not links that exist today), plus external sharing, sensitivity label and unmanaged device policy. Sites gains four sortable columns and a "Sharing activity, last 30 days" filter, Site 360 a "Sharing activity (30 days, beta report)" card, and the SharePoint overview a "Sharing activity by link type" chart. Skipped with a reason if Microsoft refuses the beta report; no concern yet.
 - Better free and trial licence classification: `licences.skus` also reads `directory/subscriptions` (Microsoft's `isTrial`, trial units and end date; migration 0049), viral and seed-allocation SKUs (10,000 or 1,000,000+ units) are free, trials follow Microsoft's flag, and the Licences page shows "Trial ends" and partial-trial notes.
 - Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
 - Partner tenants show by name, not tenant ID (#186): when Graph can't name a tenant, the partner configuration or its people's email domains ("Unknown tenant (domain)") are used, and an unknown one reads "Tenant not found in Microsoft's directory"; the ID is secondary and copyable.

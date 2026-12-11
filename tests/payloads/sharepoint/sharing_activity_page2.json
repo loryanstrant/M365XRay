@@ -1,0 +1,25 @@
+{
+  "@odata.context": "https://graph.microsoft.com/beta/$metadata#Collection(microsoft.graph.siteUsageDetail)",
+  "value": [
+    {
+      "reportRefreshDate": "2026-12-09",
+      "siteId": "aaaaaaaa-0000-0000-0000-000000000003",
+      "siteUrl": "",
+      "ownerDisplayName": "",
+      "reportPeriod": "30",
+      "anonymousLinkCount": 0,
+      "companyLinkCount": 7,
+      "secureLinkForGuestCount": 0,
+      "secureLinkForMemberCount": 0,
+      "externalSharing": true,
+      "siteSensitivityLabelId": null,
+      "unmanagedDevicePolicy": "1"
+    },
+    {
+      "reportRefreshDate": "2026-12-09",
+      "siteId": "",
+      "reportPeriod": "30",
+      "anonymousLinkCount": 9
+    }
+  ]
+}

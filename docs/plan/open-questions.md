@@ -159,3 +159,13 @@ to `sites.hub_site_id`.
 ## Resolved 11 Dec 2026: Power BI content explorer, apps that publish reports (#52)
 
 The link was already collected: the scan returns `appId` on reports and dashboards published through an app (stored as `powerbi_items.app_id`). On the live tenant 12 reports and 5 dashboards carry one, and all 17 match a collected app. The explorer now lists each app with the reports and dashboards it publishes.
+
+## Sharing activity concern (#62)
+
+- **Decision needed: raise a concern for sites with Anyone-link sharing activity?** Phase 1 collects, per site, how many
+  times items were shared with an Anyone link in the last 30 days (beta site usage report, `sharepoint.sharing_activity`)
+  and shows it on Sites, Site 360 and the SharePoint overview, but raises **no concern**. If a concern is wanted, set
+  the threshold: any Anyone-link event in the period (above 0), a minimum such as 5 events, or only for sites
+  that are not already flagged by the existing "site allows anyone links" check. Note the counts are events in the
+  last 30 days, not links that exist today, so a concern would say "shared with an Anyone link N times recently", and
+  a quiet site can still hold old links. The lab tenant reports 0 everywhere, so a threshold can't be tuned live yet.

@@ -36,6 +36,11 @@ interface Overview {
     storage_treemap: { name: string; id: string | null; value: number }[];
     created_per_month: { month: string; count: number }[];
     sharing: { label: string; count: number }[] | null;
+    /** Sharing EVENTS in the last 30 days from the beta site usage report, not links that exist today. */
+    sharing_activity: {
+      available: boolean; all_zero: boolean; reported_sites: number; sites_with_activity: number; note: string;
+      types: { slug: string; label: string; sites: number; events: number }[]; freshness: GroupFreshness;
+    };
   };
   freshness: GroupFreshness;
 }
@@ -54,6 +59,38 @@ const bandRows = (h: BandHistogram, param: string) => [
     ? [{ label: "Not reported", value: h.not_reported, to: sitesWhere({ [param]: h.not_reported_slug }) }]
     : []),
 ];
+
+type SharingActivity = Overview["charts"]["sharing_activity"];
+
+/** Sharing events by link type; each row drills to the Sites list filtered to it. Empty and all-zero data say so. */
+function SharingActivityChart({ sa }: { sa: SharingActivity }) {
+  return (
+    <ChartCard
+      title="Sharing activity by link type"
+      subtitle="Sharing activity, last 30 days: sites with sharing events"
+      info="Sharing events in the last 30 days (how many times items were shared with each kind of link), not links that exist today. From a beta Microsoft report. Select a link type to open the sites."
+    >
+      {sa.available && !sa.all_zero ? (
+        <>
+          <BarTable
+            rows={sa.types.map((t) => ({ label: t.label, value: t.sites, to: sitesWhere({ sharing_activity: t.slug }) }))}
+            valueLabel="Sites"
+            footnote={`${sa.types.map((t) => `${t.label.replace(" links", "")}: ${t.events.toLocaleString()} events`).join(" · ")}. ${sa.reported_sites.toLocaleString()} sites in the report.`}
+          />
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">{sa.note}</p>
+        </>
+      ) : sa.available ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          The beta report covers {sa.reported_sites.toLocaleString()} sites and shows no sharing events in the last 30 days, so there is nothing to chart.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          <NotCollected /> Sharing activity comes from a beta Microsoft report. Run <strong>SharePoint sharing activity (beta)</strong> on the Collectors page; if it was skipped, the run explains why.
+        </p>
+      )}
+    </ChartCard>
+  );
+}
 
 export default function SharePointOverviewPage() {
   const { data, error } = useGet<Overview>(`${API}/overview`);
@@ -150,6 +187,7 @@ export default function SharePointOverviewPage() {
                 format={fmtBytes}
               />
             </ChartCard>
+            <SharingActivityChart sa={data.charts.sharing_activity} />
             <ChartCard title="External sharing capability" info="Each site's sharing setting. Microsoft Graph doesn't return it; it comes from the optional SharePoint admin-list source.">
               {data.charts.sharing ? (
                 <>
