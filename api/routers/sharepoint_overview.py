@@ -21,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
 from api.routers.sharepoint import _iso, freshness, list_item, site_item
+from shared.concern_models import Concern
+from shared.concerns import CHECKS_BY_ID
 from shared.db import get_session
 from shared.files_models import MediaFile, OneDriveAccount
 from shared.group_models import Group
@@ -347,11 +349,18 @@ async def site_360(site_id: str, session: AsyncSession = Depends(get_session)) -
     rows = [(site, usage)]
     admin = await _admin_list(session, rows)
     today = _today()
-    item = site_item(site, usage)
+    stale_days = (await load_thresholds(session)).site_stale_days
+    item = site_item(site, usage, today, stale_days)
+    # Concerns raised on this site (J48): the stale-site check and the anyone-links check, A to Z by title.
+    concerns = [{"check_id": c.check_id, "title": CHECKS_BY_ID[c.check_id].title if c.check_id in CHECKS_BY_ID else c.check_id,
+                 "severity": c.severity, "evidence": c.evidence or {}}
+                for c in (await session.scalars(select(Concern).where(
+                    Concern.object_type == "site", Concern.object_id == site.id))).all()]
+    concerns.sort(key=lambda c: c["title"].lower())
     return {
+        "concerns": concerns,
         "site": item,
-        "state": activity_state(usage.last_activity_date if usage else None, usage is not None, today,
-                                (await load_thresholds(session)).site_stale_days),
+        "state": item["activity_state"],
         "test_named": is_test_named(_name(site)),
         "template": usage.root_web_template if usage else None,
         "group": {"id": site.group_id, "name": group_name, "is_team": team is not None} if site.group_id else None,

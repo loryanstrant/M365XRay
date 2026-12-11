@@ -37,8 +37,10 @@ from shared.files_models import (
     OneDriveFileCount,
     OneDriveUserList,
 )
-from shared.files_search import BAND_LABELS
+from shared.files_search import BAND_LABELS, SIZE_BANDS
 from shared.models import CollectorRun
+from shared.site_models import Site
+from shared.sharepoint_states import PCT_USED_BANDS, pct_used
 from shared.user_models import User
 
 MEDIA_ID = "sharepoint.media_files"
@@ -61,7 +63,7 @@ user_lists_router = APIRouter(prefix="/inventory/onedrive/lists", tags=["adoptio
 Order = Literal["asc", "desc"]
 UserListSort = Literal["user", "site_url", "lists"]
 AccountSort = Literal["owner", "site_url", "files", "active_files", "storage_used",
-                      "storage_allocated", "last_activity"]
+                      "storage_allocated", "last_activity", "pct_used", "pct_active"]
 
 
 def _iso(v: Any) -> str | None:
@@ -85,6 +87,31 @@ async def _owner_names(session: AsyncSession, ids: list[str]) -> dict[str, tuple
     return {r[0]: (r[1], r[2]) for r in rows}
 
 
+async def _site_refs(session: AsyncSession, collection_ids: list[str]) -> dict[str, tuple[str, str | None]]:
+    """``{site collection id: (Site.id, title)}`` for the collected sites, so a file can link to Site 360."""
+    ids = [i for i in set(collection_ids) if i]
+    if not ids:
+        return {}
+    rows = (await session.execute(
+        select(Site.site_collection_id, Site.id, Site.display_name, Site.name, Site.web_url)
+        .where(Site.site_collection_id.in_(ids), Site.deleted_at.is_(None))
+        .order_by(Site.is_site_collection_root.desc(), Site.id))).all()
+    out: dict[str, tuple[str, str | None]] = {}
+    for cid, sid, display, name, url in rows:
+        out.setdefault(cid, (sid, display or name or url))
+    return out
+
+
+def size_band_label(size_bytes: int | None) -> str | None:
+    """The media size band (the same bands as the search index's size counts) a file falls in."""
+    if size_bytes is None or size_bytes < 0:
+        return None
+    for label, low, high in SIZE_BANDS:
+        if size_bytes >= low and (high is None or size_bytes < high):
+            return label
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Media files
 # ---------------------------------------------------------------------------
@@ -94,6 +121,7 @@ async def media_files(session: AsyncSession = Depends(get_session)) -> dict[str,
         select(MediaFile).where(MediaFile.deleted_at.is_(None))
         .order_by(func.lower(MediaFile.name), MediaFile.drive_item_id))).all()
     names = await _owner_names(session, [r.owner_user_id for r in rows if r.owner_user_id])
+    sites = await _site_refs(session, [r.site_id for r in rows if r.site_id])
     latest = await session.scalar(select(func.max(MediaFileSummary.run_id)))
     extensions: list[dict[str, Any]] = []
     bands: dict[str, int] = {}
@@ -126,7 +154,11 @@ async def media_files(session: AsyncSession = Depends(get_session)) -> dict[str,
     return {
         "items": [{
             "drive_item_id": r.drive_item_id, "name": r.name, "extension": r.extension,
-            "size_bytes": r.size_bytes, "location_kind": r.location_kind, "site_id": r.site_id,
+            "size_bytes": r.size_bytes, "size_band": size_band_label(r.size_bytes),
+            "location_kind": r.location_kind, "site_id": r.site_id,
+            # Site 360 (issue #47): the collected site this file is stored on, when the sites collector has it.
+            "site_360_id": (sites.get(r.site_id or "") or (None, None))[0],
+            "site_name": (sites.get(r.site_id or "") or (None, None))[1],
             "owner_user_id": r.owner_user_id,
             "owner_name": (names.get(r.owner_user_id or "") or (None, None))[0],
             "owner_upn": (names.get(r.owner_user_id or "") or (None, None))[1],
@@ -177,6 +209,11 @@ def _account_filters(q, *, q_text, state, matched):
     return q
 
 
+def _pct_expr(part: Any, whole: Any) -> Any:
+    """``100 * part / whole`` in SQL, null when ``whole`` is null or zero (so such rows sort last)."""
+    return case((whole > 0, 100.0 * part / whole), else_=None)
+
+
 @accounts_router.get("")
 async def list_accounts(
     q: str | None = Query(None, description="Search owner name, UPN and site URL"),
@@ -194,7 +231,9 @@ async def list_accounts(
     owner = func.lower(func.coalesce(A.owner_display_name, A.owner_upn, A.site_url, A.site_id))
     sorts = {"owner": owner, "site_url": func.lower(A.site_url), "files": A.file_count,
              "active_files": A.active_file_count, "storage_used": A.storage_used_bytes,
-             "storage_allocated": A.storage_allocated_bytes, "last_activity": A.last_activity_date}
+             "storage_allocated": A.storage_allocated_bytes, "last_activity": A.last_activity_date,
+             "pct_used": _pct_expr(A.storage_used_bytes, A.storage_allocated_bytes),
+             "pct_active": _pct_expr(A.active_file_count, A.file_count)}
     rows = (await session.scalars(
         _account_filters(select(A), **f).order_by(_sorted(sorts[sort], order), A.site_id)
         .offset((page - 1) * page_size).limit(page_size))).all()
@@ -206,6 +245,9 @@ async def list_accounts(
             "file_count": r.file_count, "active_file_count": r.active_file_count,
             "storage_used_bytes": r.storage_used_bytes,
             "storage_allocated_bytes": r.storage_allocated_bytes,
+            # Issue #47: share of the allocation used, and of the files that were active (one decimal; null without the figures).
+            "pct_used": pct_used(r.storage_used_bytes, r.storage_allocated_bytes),
+            "pct_active": pct_used(r.active_file_count, r.file_count),
             "resolved_by": r.resolved_by, "demo": (r.site_url or "").startswith("https://demo-my."),
         } for r in rows],
         "total": total, "page": page, "page_size": page_size,
@@ -228,18 +270,65 @@ async def accounts_summary(session: AsyncSession = Depends(get_session)) -> dict
     totals = {"accounts": int(r[0]), "storage_used_bytes": int(r[1]), "files": int(r[2]),
               "active_files": int(r[3]), "matched": int(r[4]), "deleted": int(r[5])}
     concealed = bool(detail.get("names_concealed"))
+    # Issue #47 charts: the ten OneDrives using the most storage, and accounts by share of allocation used.
+    pct = _pct_expr(A.storage_used_bytes, A.storage_allocated_bytes)
+    # One conditional sum per band (no GROUP BY on a parameterised expression), then the accounts with no figure.
+    band_sums = [func.coalesce(func.sum(case(
+        ((pct >= low) & (pct < high) if high is not None else (pct >= low), 1), else_=0)), 0)
+        for _, low, high in PCT_USED_BANDS]
+    counted = (await session.execute(
+        select(*band_sums, func.count()).select_from(A).where(live, A.is_deleted.is_(False)))).one()
+    band_counts = {label: int(n) for (label, _, _), n in zip(PCT_USED_BANDS, counted[:-1])}
+    unreported = int(counted[-1]) - sum(band_counts.values())
+    top = (await session.execute(
+        select(A.site_id, A.user_id, A.owner_display_name, A.owner_upn, A.site_url, A.storage_used_bytes)
+        .where(live, A.is_deleted.is_(False), A.storage_used_bytes.is_not(None))
+        .order_by(A.storage_used_bytes.desc(), A.site_id).limit(10))).all()
+    charts = {
+        "top_storage": [{"site_id": t[0], "user_id": t[1], "owner": t[2] or t[3] or t[4] or t[0],
+                         "storage_used_bytes": t[5]} for t in top],
+        "pct_used": {"bins": [{"label": label, "count": band_counts.get(label, 0)} for label, _, _ in PCT_USED_BANDS],
+                     "not_reported": unreported},
+    }
     if r[0] == 0 and concealed and isinstance(detail.get("totals"), dict):
         t = detail["totals"]
         totals.update(accounts=t.get("accounts", 0), storage_used_bytes=t.get("storage_used_bytes", 0),
                       files=t.get("files", 0), active_files=t.get("active_files", 0),
                       deleted=t.get("deleted", 0))
-    return {"totals": totals, "names_concealed": concealed,
+    return {"totals": totals, "names_concealed": concealed, "charts": charts,
             "freshness": await _status(session, ACCOUNTS_ID)}
 
 
 # ---------------------------------------------------------------------------
 # Loop, Fluid, Whiteboard files
 # ---------------------------------------------------------------------------
+async def _people(session: AsyncSession, rows: list[OneDriveFile]) -> list[dict[str, Any]]:
+    """Per person (issue #47): Loop (and Fluid) files, Whiteboard files and lists in their OneDrive.
+
+    The file counts come from the stored files, which are capped per run, so they are a sample for a large
+    tenant; the list counts are complete (system-created lists excluded). A to Z by name.
+    """
+    people: dict[str, dict[str, int]] = {}
+    for r in rows:
+        if not r.owner_user_id or r.kind not in ("loop", "fluid", "whiteboard"):
+            continue
+        p = people.setdefault(r.owner_user_id, {"loop_files": 0, "whiteboard_files": 0, "lists": 0})
+        p["whiteboard_files" if r.kind == "whiteboard" else "loop_files"] += 1
+    lists = (await session.execute(
+        select(OneDriveUserList.user_id, func.coalesce(func.sum(OneDriveUserList.list_count), 0))
+        .where(OneDriveUserList.deleted_at.is_(None), OneDriveUserList.user_id.is_not(None),
+               OneDriveUserList.list_count > 0)
+        .group_by(OneDriveUserList.user_id))).all()
+    for uid, n in lists:
+        people.setdefault(uid, {"loop_files": 0, "whiteboard_files": 0, "lists": 0})["lists"] = int(n)
+    names = await _owner_names(session, list(people))
+    out = [{"user_id": uid, "name": (names.get(uid) or (None, None))[0] or (names.get(uid) or (None, None))[1] or uid,
+            "upn": (names.get(uid) or (None, None))[1], **counts} for uid, counts in people.items()]
+    out.sort(key=lambda p: (p["name"].lower(), p["user_id"]))
+    return out
+
+
+
 @files_router.get("")
 async def onedrive_files(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     rows = (await session.scalars(
@@ -258,7 +347,9 @@ async def onedrive_files(session: AsyncSession = Depends(get_session)) -> dict[s
                            "hit_count": c.hit_count, "truncated": c.truncated,
                            "private_index_ready": c.private_index_ready})
     detail = await _last_detail(session, FILES_ID)
+    people = await _people(session, rows)
     return {
+        "people": people,
         "items": [{
             "drive_item_id": r.drive_item_id, "kind": r.kind,
             "kind_label": KIND_LABELS.get(r.kind, r.kind), "name": r.name,

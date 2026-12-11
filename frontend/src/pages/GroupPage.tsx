@@ -96,14 +96,24 @@ function SettingsSection({ group, details }: { group: { group_type: string }; de
             <div className="sm:col-span-2">
               <Detail label="SharePoint site">
                 {details.site_web_url ? (
-                  <a
-                    href={details.site_web_url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="break-all font-medium text-brand-700 hover:underline dark:text-brand-400"
-                  >
-                    {details.site_display_name || details.site_web_url} ↗
-                  </a>
+                  <>
+                    <a
+                      href={details.site_web_url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="break-all font-medium text-brand-700 hover:underline dark:text-brand-400"
+                    >
+                      {details.site_display_name || details.site_web_url} ↗
+                    </a>
+                    {details.site_id && (
+                      <Link
+                        to={`/sharepoint-sites/${encodeURIComponent(details.site_id)}`}
+                        className="ml-3 whitespace-nowrap text-sm font-medium text-brand-700 hover:underline dark:text-brand-400"
+                      >
+                        Open Site 360
+                      </Link>
+                    )}
+                  </>
                 ) : details.site_status === "none" ? (
                   "No site has been created for this group"
                 ) : details.site_status === "error" ? (

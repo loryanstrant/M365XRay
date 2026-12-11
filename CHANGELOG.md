@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- SharePoint and OneDrive pages, remaining #47 additions: Sites gains activity state, days since, active files, quota,
+  template and (with the admin-list source) hub, sharing, guest sign-in and creator columns, plus created, hub,
+  sharing and guest filters; Lists gains an items-per-list chart and group and hub filters; OneDrive accounts gain
+  % used and % active columns, highest storage users and % of allocation charts; Media files gain total storage, top
+  creators by files and by storage, size band and site filters; Loop and Whiteboard files gain a per-person table;
+  Site 360 shows concerns and is linked from Group 360, Team 360 channels, Lists and Media files; the Storage page
+  gains its two charts and a % used range filter; the overview donuts have a table view.
 - Seven agreed decisions (#47, #58, #154, #158, #163, #164):
   - Footprint table (#58): migration 0048 adds `user_footprint`; derive step `footprint.build` rebuilds it after each
     collection. Users by manager and My team sort and filter on the footprint columns on the server (`sort=fp_<key>`,

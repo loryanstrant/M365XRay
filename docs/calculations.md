@@ -426,6 +426,31 @@ File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`
   by service plan or the name "Extra File Storage"); it is never counted as a licence. A person with two eligible
   SKUs counts twice, as Microsoft does. With no licence SKU collected there is no estimate ("Not collected", with the
   reason), never 0. The estimate can differ from the admin centre (trial and free SKUs, plans not in the list above).
+- **Sites list additions (#47).** Each row carries `activity_state` (the rule above), `days_since_activity` (today
+  minus the last activity date; blank when none) and `root_web_template`. New filters: `created` (`30d`, `90d`, `1y`:
+  created within that many days; `older`: created more than 365 days ago; an unknown value is a 422) and, from the
+  optional admin-list source only, `hub` (`yes`, `no`, or one hub's site ID), `sharing` (the capability value, or
+  `none`) and `guest` (`yes`, `no`). The page shows the hub, sharing, guest sign-in and creator columns and filters
+  only when the source has returned values (`admin_list.has_data`); otherwise those columns read "Not collected".
+  New sorts: `template`, `active_files`, `quota`, `hub`, `sharing`.
+- **Lists additions (#47).** `/inventory/sharepoint/lists` takes `group` (the list's site is group- or
+  team-connected: `yes`/`no`) and `hub` (the site is in a hub: `yes`/`no`, shown only with the admin-list source) and
+  returns `histogram`: lists by items in the chosen type (0, 1 to 10, 11 to 100, 101 to 5,000, 5,001 to 99,999,
+  100,000 or more). A list whose counting stopped at the 100,000 cap is in the last band; a list with no count is
+  "Not counted", apart from the bands.
+- **OneDrive accounts (#47).** `pct_used` = used / allocated x 100 and `pct_active` = active files / files x 100, one
+  decimal, blank when the denominator is missing or zero. The summary's `charts.pct_used` bands are under 10%,
+  10 to 24%, 25 to 49%, 50 to 74%, 75 to 89% and 90% or more (lower bound inclusive; over 100% is in the last band);
+  deleted accounts and accounts with no allocation are left out of the bands (the latter counted apart).
+  `charts.top_storage` is the ten live OneDrives with the most storage used.
+- **Per person, Loop and Whiteboard (#47).** `/inventory/onedrive/files` returns `people`: per matched owner, the
+  stored Loop and Fluid files, the stored Whiteboard files, and the lists in their OneDrive (system-created lists
+  excluded, complete). File counts come from the capped stored sample.
+- **Media files (#47).** Each stored file has a `size_band` (the search index's size bands) and, when its site is
+  collected, `site_360_id` and `site_name`. Totals, types, size bands and creators are complete; the file table is the
+  sample of files over 100 MB.
+- **Site 360 concerns (#47).** `/site-360/{id}` returns `concerns`: the rows of the `concerns` table for that site
+  (Stale site, Site allows anyone links), A to Z by title.
 - **Drill-through (#47).** Every chart slice opens `/sharepoint-sites` filtered, with the filter in the URL query
   string and in the page's filter drop-downs; the overview counts sites only, so the link adds `kind=site`.
   `/inventory/sharepoint/sites` takes `activity` (`active`, `stale`, `never-active`, `unknown`: the states above),

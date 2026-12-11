@@ -27,7 +27,23 @@ interface Site360 {
   media: { count: number; total_bytes: number; items: MediaRow[] };
   onedrive: { user_id: string | null; owner: string | null; files: number | null; storage_used_bytes: number | null; storage_allocated_bytes: number | null } | null;
   sharing: { capability: string | null; allow_guest_sign_in: boolean | null; anonymous_link_count: number | null; company_link_count: number | null; collected: boolean };
+  concerns: { check_id: string; title: string; severity: string; evidence: Record<string, unknown> }[];
 }
+
+const CONCERN_COLUMNS: Column<Site360["concerns"][number]>[] = [
+  { key: "title", header: "Concern", accessor: (c) => c.title },
+  {
+    key: "severity",
+    header: "Severity",
+    filter: "select",
+    accessor: (c) => c.severity,
+    render: (c) => (
+      <span className="whitespace-nowrap capitalize">
+        <span aria-hidden>{c.severity === "high" ? "▲" : c.severity === "medium" ? "◆" : "●"}</span> {c.severity}
+      </span>
+    ),
+  },
+];
 
 const LIST_COLUMNS: Column<ListRow>[] = [
   { key: "name", header: "List", accessor: (l) => l.name ?? l.id, render: (l) => (l.web_url ? <a href={l.web_url} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline dark:text-brand-400">{l.name ?? l.id}</a> : (l.name ?? l.id)) },
@@ -107,6 +123,15 @@ export default function SharePointSite360Page() {
               </dl>
             </ChartCard>
           )}
+
+          <ChartCard
+            title="Concerns"
+            size="section"
+            flush
+            subtitle={sh?.collected ? undefined : "Site allows anyone links needs the optional SharePoint admin-list source, which is off or returned nothing, so it isn't checked."}
+          >
+            <DataTable columns={CONCERN_COLUMNS} rows={data.concerns} getRowKey={(c) => c.check_id} searchPlaceholder="Search concerns" emptyMessage="No concerns raised for this site." />
+          </ChartCard>
 
           <ChartCard title="Lists" size="section" flush subtitle={`${data.lists.length.toLocaleString()} lists and libraries`}>
             <DataTable columns={LIST_COLUMNS} rows={data.lists} getRowKey={(l) => l.id} searchPlaceholder="Search lists" emptyMessage="No lists collected for this site." />

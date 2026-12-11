@@ -11,6 +11,7 @@ export interface SiteUsageInfo {
   storage_allocated_bytes: number | null;
   last_activity_date: string | null;
   url_concealed: boolean;
+  root_web_template: string | null;
 }
 
 export interface SiteRow {
@@ -30,8 +31,15 @@ export interface SiteRow {
   lists_collected_at: string | null;
   /** Not available from Graph v1.0: always null ("Not collected"). */
   hub_name: string | null;
+  hub_site_id: string | null;
   sharing_capability: string | null;
+  allow_guest_sign_in: boolean | null;
+  created_by: string | null;
   sensitivity_label_id: string | null;
+  /** Active, Stale, Never active or Unknown (issue #47). */
+  activity_state: string;
+  days_since_activity: number | null;
+  is_test_named: boolean;
   usage: SiteUsageInfo | null;
 }
 
@@ -56,7 +64,9 @@ export interface SitesResponse {
   };
   tenant_settings: TenantSettingsInfo | null;
   /** Usage report template codes present, for the Template filter. */
-  facets?: { templates: string[] };
+  facets?: { templates: string[]; sharing: string[] };
+  /** The optional admin-list source: hub, sharing and guest columns and filters show only with data. */
+  admin_list: { enabled: boolean; has_data: boolean };
   freshness: GroupFreshness;
 }
 
@@ -85,6 +95,9 @@ export interface ListsResponse {
   page: number;
   page_size: number;
   summary: { lists: number; sites: number; counted: number; large: number };
+  /** Lists by number of items (issue #47). */
+  histogram: { bins: { label: string; count: number }[]; not_counted: number };
+  admin_list: { enabled: boolean; has_data: boolean };
   templates: string[];
   large_list_items: number;
   freshness: GroupFreshness;

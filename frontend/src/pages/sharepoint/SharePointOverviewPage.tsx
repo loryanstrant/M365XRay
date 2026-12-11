@@ -6,7 +6,7 @@ import KpiCard from "../../components/KpiCard";
 import { fmtBytes } from "../../lib/bytes";
 import { FreshnessLine } from "../GroupsPage";
 import type { GroupFreshness } from "../../api/groups";
-import { API, BarTable, Loading, NotCollected, siteLink, useGet, type Histogram } from "./parts";
+import { API, BarTable, Loading, NotCollected, TableView, siteLink, useGet, type Histogram } from "./parts";
 
 /** The Sites list filtered to a chart slice (issue #47). The overview counts sites only, so OneDrive is left out. */
 const sitesWhere = (filter: Record<string, string>) =>
@@ -119,6 +119,7 @@ export default function SharePointOverviewPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <ChartCard title="Site activity" info="Active: some activity in the last 180 days. Stale: older. Never active: in the usage report with no activity date. Unknown: no usage report row.">
               <Donut slices={data.charts.activity.map((a) => ({ name: a.label, value: a.count, to: sitesWhere({ activity: a.slug }) }))} centre={k.sites.toLocaleString()} centreLabel="sites" />
+              <TableView rows={data.charts.activity.map((a) => ({ label: a.label, value: a.count, to: sitesWhere({ activity: a.slug }) }))} valueLabel="Sites" />
             </ChartCard>
             <ChartCard title="Site templates">
               <BarTable rows={data.charts.templates.map((t) => ({ label: t.label, value: t.count, to: sitesWhere({ template: t.value }) }))} valueLabel="Sites" />
@@ -151,7 +152,10 @@ export default function SharePointOverviewPage() {
             </ChartCard>
             <ChartCard title="External sharing capability" info="Each site's sharing setting. Microsoft Graph doesn't return it; it comes from the optional SharePoint admin-list source.">
               {data.charts.sharing ? (
-                <Donut slices={data.charts.sharing.map((s) => ({ name: s.label, value: s.count }))} />
+                <>
+                  <Donut slices={data.charts.sharing.map((s) => ({ name: s.label, value: s.count }))} />
+                  <TableView rows={data.charts.sharing.map((s) => ({ label: s.label, value: s.count }))} valueLabel="Sites" />
+                </>
               ) : (
                 <p className="text-sm text-slate-500 dark:text-slate-400">
                   <NotCollected /> The optional SharePoint admin-list source is {data.admin_list.enabled ? "on, but its last run returned no values" : "off"}.

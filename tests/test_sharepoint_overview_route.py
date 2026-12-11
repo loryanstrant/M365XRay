@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from api.auth import create_access_token
 from scripts.demo import seed_demo
+from shared.concern_models import Concern
 from shared.db import SessionLocal
 from shared.models import AppConfig
 from shared.site_models import Site
@@ -104,6 +105,19 @@ async def test_site_360_and_team_storage(client):
     assert keys == sorted(keys)
     # a standard channel never repeats the team site's storage
     assert all(i["storage_used_bytes"] is None for i in ts["items"] if i["type"] == "standard")
+
+
+async def test_site_360_lists_its_concerns(client):
+    await _config(seed=True)
+    async with SessionLocal() as s:
+        site = (await s.scalars(select(Site).where(Site.is_personal_site.is_(False)).limit(1))).first()
+        s.add(Concern(check_id="site_stale", object_type="site", object_id=site.id, object_name="x",
+                      severity="low", evidence={}))
+        await s.commit()
+    body = (await client.get(f"{BASE}/site-360/{site.id}", headers=ADOPTION)).json()
+    assert [c["check_id"] for c in body["concerns"]] == ["site_stale"]
+    assert body["concerns"][0]["title"] == "Stale SharePoint site"
+    assert body["state"] == body["site"]["activity_state"]
 
 
 async def test_hubs_hidden_without_admin_list_data(client):

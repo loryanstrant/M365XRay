@@ -20,9 +20,10 @@ from api.auth import require_adoption
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
-from shared.models import CollectorRun, CollectorState
+from shared.models import AppConfig, CollectorRun, CollectorState
 from shared.sharepoint_states import (
-    ACTIVE_DAYS, ACTIVITY_SLUGS, NOT_REPORTED_SLUG, is_test_named, page_view_range, storage_range,
+    ACTIVE_DAYS, ACTIVITY_SLUGS, CREATED_BANDS, NOT_REPORTED_SLUG, activity_state,
+    is_test_named, list_item_histogram, page_view_range, storage_range,
 )
 from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
 from shared.threshold_settings import load_thresholds
@@ -35,7 +36,8 @@ router = APIRouter(
     prefix="/inventory/sharepoint", tags=["adoption"], dependencies=[Depends(require_adoption)]
 )
 
-SiteSort = Literal["name", "url", "owner", "storage", "files", "page_views", "last_activity", "created", "lists"]
+SiteSort = Literal["name", "url", "owner", "storage", "files", "page_views", "last_activity", "created", "lists",
+                   "template", "active_files", "quota", "hub", "sharing"]
 ListSort = Literal["name", "site", "template", "items", "last_item", "modified", "created"]
 #: Lists with at least this many items (or a capped count) are "large" (concern ``large_list``).
 LARGE_LIST_ITEMS = 100_000
@@ -50,6 +52,11 @@ _SITE_SORTS = {
     "last_activity": SiteUsage.last_activity_date,
     "created": Site.created_at,
     "lists": Site.list_count,
+    "template": func.lower(SiteUsage.root_web_template),
+    "active_files": SiteUsage.active_file_count,
+    "quota": SiteUsage.storage_allocated_bytes,
+    "hub": func.lower(Site.hub_name),
+    "sharing": func.lower(Site.sharing_capability),
 }
 _LIST_SORTS = {
     "name": func.lower(func.coalesce(SiteList.display_name, SiteList.name)),
@@ -90,6 +97,17 @@ async def freshness(session: AsyncSession, collector_id: str, collected: datetim
 # ---------------------------------------------------------------------------
 # Sites
 # ---------------------------------------------------------------------------
+async def admin_list_status(session: AsyncSession) -> dict[str, bool]:
+    """Whether the optional SharePoint admin-list source is on, and whether it has returned any hub, sharing or
+    guest values. Hub and sharing filters and columns show only when it has data; otherwise "Not collected"."""
+    cfg = await session.get(AppConfig, 1)
+    has_data = await session.scalar(select(func.count()).select_from(Site).where(
+        Site.deleted_at.is_(None),
+        or_(Site.sharing_capability.is_not(None), Site.hub_site_id.is_not(None),
+            Site.allow_guest_sign_in.is_not(None))).limit(1)) or 0
+    return {"enabled": bool(cfg.sharepoint_admin_list_enabled) if cfg else False, "has_data": has_data > 0}
+
+
 def _site_base(query: Select) -> Select:
     return (query.select_from(Site)
             .outerjoin(SiteUsage, (SiteUsage.site_id == Site.site_collection_id) & SiteUsage.deleted_at.is_(None))
@@ -120,7 +138,8 @@ def apply_site_filters(query: Select, *, q: str | None = None, kind: str | None 
                        test_named: str | None = None, test_named_ids: set[str] | None = None,
                        page_views: str | None = None, storage: str | None = None,
                        today: date | None = None, stale_days: int = ACTIVE_DAYS,
-                       concern: str | None = None) -> Select:
+                       concern: str | None = None, hub: str | None = None, sharing: str | None = None,
+                       guest: str | None = None, created: str | None = None) -> Select:
     """The Sites list filters (issue #47): the overview's chart slices drill to these, all from the URL.
 
     ``activity`` is ``active``, ``stale``, ``never-active`` or ``unknown`` (the overview's derived states, with
@@ -160,6 +179,25 @@ def apply_site_filters(query: Select, *, q: str | None = None, kind: str | None 
         if high is not None:  # page views: the top is inclusive; storage: exclusive
             conds.append(col <= high if band_range is page_view_range else col < high)
         query = query.where(*conds)
+    # The optional admin-list source: hub, sharing capability and guest sign-in (all null while it is off).
+    if hub:  # yes, no, or one hub's site id (the hub explorer's drill-through)
+        query = query.where(Site.hub_site_id.is_not(None) if hub == "yes"
+                            else Site.hub_site_id.is_(None) if hub == "no" else Site.hub_site_id == hub)
+    if sharing:
+        query = query.where(Site.sharing_capability.is_(None) if sharing == "none"
+                            else Site.sharing_capability == sharing)
+    if guest:
+        query = query.where(Site.allow_guest_sign_in.is_(guest == "yes"))
+    if created:
+        band = CREATED_BANDS.get(created)
+        if band is None:
+            raise _bad(f"Unknown created band {created!r}; use one of {', '.join(CREATED_BANDS)}.")
+        now = datetime.now(timezone.utc)
+        newer_than, older_than = band[1], band[2]
+        if older_than is not None:  # within the last N days
+            query = query.where(Site.created_at >= now - timedelta(days=older_than))
+        if newer_than is not None:  # more than N days ago
+            query = query.where(Site.created_at < now - timedelta(days=newer_than))
     if concern:
         query = query.where(Site.id.in_(concern_ids(concern)))
     if q:
@@ -177,8 +215,15 @@ def apply_site_filters(query: Select, *, q: str | None = None, kind: str | None 
     return query
 
 
-def site_item(s: Site, u: SiteUsage | None) -> dict[str, Any]:
+def site_item(s: Site, u: SiteUsage | None, today: date | None = None,
+              stale_days: int = ACTIVE_DAYS) -> dict[str, Any]:
+    today = today or datetime.now(timezone.utc).date()
+    last = u.last_activity_date if u else None
     return {
+        # Derived (issue #47): Active / Stale / Never active / Unknown, and the days since the last activity.
+        "activity_state": activity_state(last, u is not None, today, stale_days),
+        "days_since_activity": (today - last).days if last else None,
+        "is_test_named": is_test_named(s.display_name or s.name or s.web_url),
         "id": s.id,
         "site_collection_id": s.site_collection_id,
         "name": s.display_name or s.name,
@@ -216,6 +261,7 @@ def site_item(s: Site, u: SiteUsage | None) -> dict[str, Any]:
             "storage_allocated_bytes": u.storage_allocated_bytes,
             "last_activity_date": _iso(u.last_activity_date),
             "url_concealed": bool(u.url_concealed),
+            "root_web_template": u.root_web_template,
         },
     }
 
@@ -231,6 +277,10 @@ async def list_sites(
     test_named: Literal["yes", "no"] | None = None,
     page_views: str | None = Query(None, max_length=20, description="Page-view band, e.g. 1-10 or not-reported"),
     storage: str | None = Query(None, max_length=20, description="Storage band, e.g. 1gb-10gb or not-reported"),
+    hub: str | None = Query(None, max_length=80, description="yes, no or a hub site id (needs the admin-list source)"),
+    sharing: str | None = Query(None, max_length=60, description="Sharing capability, or none (admin-list source)"),
+    guest: Literal["yes", "no"] | None = Query(None, description="Guest sign-in allowed (admin-list source)"),
+    created: str | None = Query(None, max_length=10, description="30d, 90d, 1y or older"),
     concern: str | None = Depends(concern_filter),
     sort: SiteSort = "name",
     order: Literal["asc", "desc"] = "asc",
@@ -243,6 +293,7 @@ async def list_sites(
     filters = dict(
         q=q, kind=kind, group=group, archived=archived, activity=activity, template=template,
         test_named=test_named, page_views=page_views, storage=storage, concern=concern,
+        hub=hub, sharing=sharing, guest=guest, created=created,
         today=datetime.now(timezone.utc).date(),
         stale_days=(await load_thresholds(session)).site_stale_days,
         test_named_ids=await test_named_site_ids(session) if test_named else None,
@@ -264,8 +315,10 @@ async def list_sites(
         .order_by(CollectorRun.started_at.desc(), CollectorRun.id.desc()).limit(1)
     )
     detail = last_run.detail if last_run is not None and isinstance(last_run.detail, dict) else {}
+    admin_list = await admin_list_status(session)
     return {
-        "items": [site_item(s, u) for s, u in rows],
+        "items": [site_item(s, u, filters["today"], filters["stale_days"]) for s, u in rows],
+        "admin_list": admin_list,
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -277,7 +330,11 @@ async def list_sites(
         "facets": {"templates": list((await session.scalars(
             select(SiteUsage.root_web_template).where(
                 SiteUsage.deleted_at.is_(None), SiteUsage.root_web_template.is_not(None))
-            .distinct().order_by(SiteUsage.root_web_template))).all())},
+            .distinct().order_by(SiteUsage.root_web_template))).all()),
+            "sharing": list((await session.scalars(
+                select(Site.sharing_capability).where(
+                    Site.deleted_at.is_(None), Site.sharing_capability.is_not(None))
+                .distinct().order_by(Site.sharing_capability))).all())},
         "freshness": await freshness(session, SITES_COLLECTOR, collected),
     }
 
@@ -292,7 +349,8 @@ def _list_base(query: Select) -> Select:
 
 def apply_list_filters(query: Select, *, q: str | None = None, template: str | None = None,
                        site_id: str | None = None, large: str | None = None,
-                       concern: str | None = None, libraries: bool = False) -> Select:
+                       concern: str | None = None, libraries: bool = False,
+                       group: str | None = None, hub: str | None = None) -> Select:
     """``libraries`` includes document libraries and the other templates; by default only
     generic lists are shown (issue #137), as is the large-list concern. An explicit
     ``template`` always wins."""
@@ -316,6 +374,10 @@ def apply_list_filters(query: Select, *, q: str | None = None, template: str | N
         query = query.where(SiteList.template == template)
     if site_id:
         query = query.where(SiteList.site_id == site_id)
+    if group:  # the list's site belongs to a Microsoft 365 group or team
+        query = query.where(Site.group_id.is_not(None) if group == "yes" else Site.group_id.is_(None))
+    if hub:  # needs the optional admin-list source; sites without a hub value count as "no"
+        query = query.where(Site.hub_site_id.is_not(None) if hub == "yes" else Site.hub_site_id.is_(None))
     return query
 
 
@@ -346,6 +408,8 @@ async def list_lists(
     template: str | None = None,
     site_id: str | None = None,
     large: Literal["yes", "no"] | None = None,
+    group: Literal["yes", "no"] | None = Query(None, description="The list's site is group- or team-connected"),
+    hub: Literal["yes", "no"] | None = Query(None, description="The list's site belongs to a hub (admin-list source)"),
     concern: str | None = None,
     libraries: bool = Query(False, description="Include document libraries and other templates"),
     sort: ListSort = "name",
@@ -357,7 +421,7 @@ async def list_lists(
     """Generic lists (or, with ``libraries``, every visible list and library) with their site and
     item count (up to 100,000)."""
     filters = dict(q=q, template=template, site_id=site_id, large=large, concern=concern,
-                   libraries=libraries)
+                   libraries=libraries, group=group, hub=hub)
     total = await session.scalar(apply_list_filters(_list_base(select(func.count())), **filters)) or 0
     col = _LIST_SORTS[sort]
     ordered = col.desc() if order == "desc" else col.asc()
@@ -371,6 +435,10 @@ async def list_lists(
             case((or_(SiteList.item_count_capped.is_(True), SiteList.item_count >= LARGE_LIST_ITEMS), 1),
                  else_=0)), 0),
     )), libraries=libraries, template=template))).one()
+    # Items per list for the lists the page is scoped to (type and group / hub), not the search text.
+    histogram_rows = (await session.execute(apply_list_filters(
+        _list_base(select(SiteList.item_count, SiteList.item_count_capped)),
+        libraries=libraries, template=template, group=group, hub=hub))).all()
     templates = (await session.scalars(
         select(SiteList.template).where(SiteList.deleted_at.is_(None), SiteList.template.is_not(None))
         .distinct().order_by(SiteList.template)
@@ -382,6 +450,8 @@ async def list_lists(
         "page": page,
         "page_size": page_size,
         "summary": {"lists": agg[0], "sites": agg[1], "counted": agg[2], "large": int(agg[3])},
+        "histogram": list_item_histogram((r[0], bool(r[1])) for r in histogram_rows),
+        "admin_list": await admin_list_status(session),
         "large_list_items": LARGE_LIST_ITEMS,
         "include_libraries": libraries,
         "default_template": GENERIC_LIST,

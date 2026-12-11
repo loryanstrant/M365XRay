@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import ChartCard from "../components/ChartCard";
+import { BarTable } from "./sharepoint/parts";
 import { api } from "../api/client";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import CollectorNoData from "../components/CollectorNoData";
@@ -21,16 +24,23 @@ interface AccountRow {
   active_file_count: number | null;
   storage_used_bytes: number | null;
   storage_allocated_bytes: number | null;
+  pct_used: number | null;
+  pct_active: number | null;
   resolved_by: "upn" | "site_url" | "none";
 }
 
 interface Summary {
   totals: { accounts: number; storage_used_bytes: number; files: number; active_files: number; matched: number; deleted: number };
+  charts: {
+    top_storage: { site_id: string; user_id: string | null; owner: string; storage_used_bytes: number }[];
+    pct_used: { bins: { label: string; count: number }[]; not_reported: number };
+  };
   names_concealed: boolean;
   freshness: { last_success_at: string | null; last_run_reason: string | null; last_run_status: string | null };
 }
 
 const num = (n: number | null) => (n === null ? "—" : n.toLocaleString());
+const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`);
 
 const COLUMNS: ServerColumn<AccountRow>[] = [
   {
@@ -40,7 +50,13 @@ const COLUMNS: ServerColumn<AccountRow>[] = [
     render: (r) => (
       <span className="block min-w-0">
         <span className="block truncate font-medium text-slate-900 dark:text-slate-100">
-          {r.owner_display_name ?? r.owner_upn ?? "Unknown owner"}
+          {r.user_id ? (
+            <Link to={`/users/${encodeURIComponent(r.user_id)}`} className="text-brand-700 hover:underline dark:text-brand-400">
+              {r.owner_display_name ?? r.owner_upn ?? "Unknown owner"}
+            </Link>
+          ) : (
+            (r.owner_display_name ?? r.owner_upn ?? "Unknown owner")
+          )}
         </span>
         {r.owner_display_name && r.owner_upn && (
           <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{r.owner_upn}</span>
@@ -64,6 +80,8 @@ const COLUMNS: ServerColumn<AccountRow>[] = [
   { key: "active", header: "Active files", sort: "active_files", firstDir: "desc", render: (r) => num(r.active_file_count) },
   { key: "used", header: "Storage used", sort: "storage_used", firstDir: "desc", render: (r) => fmtBytes(r.storage_used_bytes) },
   { key: "allocated", header: "Allocated", sort: "storage_allocated", firstDir: "desc", render: (r) => fmtBytes(r.storage_allocated_bytes) },
+  { key: "pct_used", header: "% used", sort: "pct_used", firstDir: "desc", render: (r) => pct(r.pct_used) },
+  { key: "pct_active", header: "% active files", sort: "pct_active", firstDir: "desc", render: (r) => pct(r.pct_active) },
   { key: "last", header: "Last activity", sort: "last_activity", firstDir: "desc", render: (r) => fmtDate(r.last_activity_date) },
   {
     key: "site",
@@ -154,6 +172,31 @@ export default function OneDriveAccountsPage() {
           {!summary.names_concealed && (
             <KpiCard label="Matched to a user" value={t.matched.toLocaleString()} hint="By sign-in name or OneDrive address" />
           )}
+        </div>
+      )}
+
+      {summary && !summary.names_concealed && !empty && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <ChartCard title="Highest storage users" subtitle="The ten OneDrives using the most storage">
+            <BarTable
+              rows={summary.charts.top_storage.map((t) => ({
+                label: t.owner,
+                value: t.storage_used_bytes,
+                to: t.user_id ? `/users/${encodeURIComponent(t.user_id)}` : undefined,
+              }))}
+              valueLabel="Used"
+              format={fmtBytes}
+            />
+          </ChartCard>
+          <ChartCard title="% of allocation used" subtitle="OneDrives by how much of their allocation they use">
+            <BarTable
+              rows={[
+                ...summary.charts.pct_used.bins.map((b) => ({ label: b.label, value: b.count })),
+                ...(summary.charts.pct_used.not_reported > 0 ? [{ label: "No allocation reported", value: summary.charts.pct_used.not_reported }] : []),
+              ]}
+              valueLabel="OneDrives"
+            />
+          </ChartCard>
         </div>
       )}
 

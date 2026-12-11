@@ -131,7 +131,7 @@ async def group_surfaces(group_id: str, session: AsyncSession = Depends(get_sess
         "owners": [{"id": o.principal_id, "display_name": o.display_name or o.user_principal_name}
                    for o in owners],
         "site": None if site is None else {
-            "url": site[0].web_url, "title": site[0].display_name,
+            "id": site[0].id, "url": site[0].web_url, "title": site[0].display_name,
             "file_count": site[1].file_count if site[1] else None,
             "storage_gb": _gb(site[1].storage_used_bytes) if site[1] else None,
             "last_activity": _iso(site[1].last_activity_date) if site[1] else None,

@@ -8,6 +8,7 @@ import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
 import { FreshnessLine, LastRunWarning } from "./GroupsPage";
+import { BarTable, SiteLink } from "./sharepoint/parts";
 
 // SharePoint lists (issue #43). API: /inventory/sharepoint/lists. Server-paged.
 
@@ -40,7 +41,16 @@ const COLUMNS: ServerColumn<SiteListRow>[] = [
     key: "site",
     header: "Site",
     sort: "site",
-    render: (l) => (l.site_web_url ? <a href={l.site_web_url} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline dark:text-brand-400">{l.site_name ?? l.site_web_url}</a> : l.site_name ?? "—"),
+    render: (l) => (
+      <>
+        <SiteLink id={l.site_id} name={l.site_name ?? l.site_web_url ?? "Site"} />
+        {l.site_web_url && (
+          <a href={l.site_web_url} target="_blank" rel="noreferrer" className="ml-2 text-xs text-slate-400 hover:underline dark:text-slate-500">
+            Open site ↗
+          </a>
+        )}
+      </>
+    ),
   },
   { key: "template", header: "Type", sort: "template", render: (l) => l.template ?? "—" },
   { key: "items", header: "Items", sort: "items", firstDir: "desc", render: (l) => <ItemCount list={l} /> },
@@ -94,6 +104,22 @@ export default function SharePointListsPage() {
         </div>
       )}
 
+      {data && summary && summary.lists > 0 && (
+        <ChartCard
+          title="Items per list"
+          subtitle="Lists by number of items, for the lists of the chosen type"
+          info="A list whose counting stopped at 100,000 is in the last band. Lists whose items haven't been counted are shown separately."
+        >
+          <BarTable
+            rows={[
+              ...data.histogram.bins.map((b) => ({ label: b.label, value: b.count })),
+              ...(data.histogram.not_counted > 0 ? [{ label: "Not counted", value: data.histogram.not_counted }] : []),
+            ]}
+            valueLabel="Lists"
+          />
+        </ChartCard>
+      )}
+
       <ChartCard title="Lists" size="section" flush subtitle={summary ? `${summary.lists.toLocaleString()} lists` : undefined}>
         <ServerList<SiteListRow>
           endpoint="/inventory/sharepoint/lists"
@@ -107,6 +133,11 @@ export default function SharePointListsPage() {
           filters={[
             { key: "template", label: "Type", options: (data?.templates ?? []).map((t) => [t, t] as [string, string]) },
             { key: "large", label: "Size", options: [["yes", "100,000 items or more"], ["no", "Under 100,000"]] },
+            { key: "group", label: "Group or team", options: [["yes", "Group- or team-connected site"], ["no", "Not group-connected"]] },
+            // The hub filter needs the optional admin-list source, so it is hidden while that has no data.
+            ...(data?.admin_list.has_data
+              ? [{ key: "hub", label: "Hub", options: [["yes", "Site in a hub"], ["no", "Site not in a hub"]] as [string, string][] }]
+              : []),
           ]}
           onData={(d) => setData(d as unknown as ListsResponse)}
         />
