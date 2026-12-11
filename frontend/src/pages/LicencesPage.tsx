@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   CartesianGrid,
   Legend,
@@ -139,6 +139,13 @@ function skuColumns(threshold: number): Column<LicenceSku>[] {
       render: (s) => <UtilisationBar sku={s} threshold={threshold} />,
     },
     {
+      key: "kind",
+      header: "Type",
+      filter: "select",
+      accessor: (s) => (s.is_free ? "Free" : s.is_trial ? "Trial" : "Paid"),
+      className: "whitespace-nowrap",
+    },
+    {
       key: "status",
       header: "Status",
       filter: "select",
@@ -154,6 +161,22 @@ function SkuName({ sku }: { sku: LicenceSku }) {
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
         {sku.display_name || sku.sku_part_number || sku.sku_id}
+        {sku.is_free && (
+          <span
+            className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
+            title={sku.kind_reason ?? undefined}
+          >
+            <span aria-hidden>◇</span> Free
+          </span>
+        )}
+        {sku.is_trial && (
+          <span
+            className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800 dark:bg-violet-900/30 dark:text-violet-300"
+            title={sku.kind_reason ?? undefined}
+          >
+            <span aria-hidden>◔</span> Trial
+          </span>
+        )}
         {sku.ignored && (
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-700 dark:text-slate-300">
             <span aria-hidden>⊘</span> Ignored
@@ -303,10 +326,24 @@ export default function LicencesPage() {
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  // Free and trial SKUs are left out unless the URL says otherwise (?free=show, ?trial=show).
+  const [params, setParams] = useSearchParams();
+  const showFree = params.get("free") === "show";
+  const showTrial = params.get("trial") === "show";
+  const setShow = (key: "free" | "trial", on: boolean) => {
+    const next = new URLSearchParams(params);
+    if (on) next.set(key, "show");
+    else next.delete(key);
+    setParams(next);
+  };
 
   useEffect(() => {
     let live = true;
-    api<LicencesView>(`/inventory/licences${concern ? `?concern=${encodeURIComponent(concern)}` : ""}`)
+    const qs = new URLSearchParams();
+    if (concern) qs.set("concern", concern);
+    qs.set("exclude_free", String(!showFree));
+    qs.set("exclude_trial", String(!showTrial));
+    api<LicencesView>(`/inventory/licences?${qs}`)
       .then((d) => live && setData(d))
       .catch((e) => {
         if (!live) return;
@@ -316,7 +353,7 @@ export default function LicencesPage() {
     return () => {
       live = false;
     };
-  }, [demoLoaded, concern]);
+  }, [demoLoaded, concern, showFree, showTrial]);
 
   const fresh = data?.freshness;
   const lastRun = fresh?.last_run_status ? RUN_STATE[fresh.last_run_status] : null;
@@ -341,6 +378,43 @@ export default function LicencesPage() {
 
       <ConcernFilterBanner />
 
+      <section className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+        <p className="text-slate-600 dark:text-slate-300">
+          {!showFree && !showTrial
+            ? "Showing paid licences only: free and trial licences are left out of the list, the totals and the health counts. Tick a box to show them."
+            : showFree && showTrial
+              ? "Showing every licence, including free and trial."
+              : showFree
+                ? "Showing paid and free licences; trial licences are left out."
+                : "Showing paid and trial licences; free licences are left out."}
+          {data && (data.totals.hidden_free > 0 || data.totals.hidden_trial > 0) && (
+            <span className="ml-1 text-slate-500 dark:text-slate-400">
+              ({data.totals.hidden_free} free and {data.totals.hidden_trial} trial left out.)
+            </span>
+          )}
+        </p>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:border-slate-600 dark:bg-slate-800"
+              checked={showFree}
+              onChange={(e) => setShow("free", e.target.checked)}
+            />
+            Include free
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:border-slate-600 dark:bg-slate-800"
+              checked={showTrial}
+              onChange={(e) => setShow("trial", e.target.checked)}
+            />
+            Include trial
+          </label>
+        </div>
+      </section>
+
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
           {error}
@@ -354,7 +428,13 @@ export default function LicencesPage() {
         </EmptyState>
       )}
 
-      {data && data.skus.length === 0 && (
+      {data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial > 0 && (
+        <EmptyState title="Every licence is free or trial">
+          Tick Include free or Include trial above to see them.
+        </EmptyState>
+      )}
+
+      {data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial === 0 && (
         <>
           <EmptyState title="No licences collected yet">
             This page fills in once Licences (
@@ -436,7 +516,7 @@ export default function LicencesPage() {
                 totals.health.at_risk + totals.health.nearly_exhausted + totals.health.exhausted
               }
               hint={`■ ${totals.health.exhausted} exhausted · ◆ ${totals.health.nearly_exhausted} nearly exhausted · ▲ ${totals.health.at_risk} at risk`}
-              info={`Exhausted: nothing left to assign. Nearly exhausted: ${threshold}% or more assigned, or ${nearlySeats} or fewer seats left. At risk: ${riskThreshold}% or more assigned, ${riskSeats} or fewer seats left, or units in warning, suspended or locked out.`}
+              info={`${showFree || showTrial ? `Includes ${[showFree && "free", showTrial && "trial"].filter(Boolean).join(" and ")} licences. ` : "Paid licences only. "}The Concerns page counts every licence, free and trial included. Exhausted: nothing left to assign. Nearly exhausted: ${threshold}% or more assigned, or ${nearlySeats} or fewer seats left. At risk: ${riskThreshold}% or more assigned, ${riskSeats} or fewer seats left, or units in warning, suspended or locked out.`}
             />
           </div>
 

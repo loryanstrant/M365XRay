@@ -357,6 +357,10 @@ export interface LicenceSku {
   ignored: boolean;
   ignore_reason: string | null;
   demo: boolean;
+  kind: "free" | "trial" | "paid";
+  is_free: boolean;
+  is_trial: boolean;
+  kind_reason: string | null;
 }
 
 export interface LicenceFreshness {
@@ -372,12 +376,17 @@ export interface LicencesView {
   totals: {
     skus: number;
     ignored: number;
+    hidden_free: number;
+    hidden_trial: number;
+    free_in_tenant: number;
+    trial_in_tenant: number;
     enabled: number;
     assigned: number;
     available: number;
     utilisation: number | null;
     health: Record<LicenceHealth, number>;
   };
+  filters: { exclude_free: boolean; exclude_trial: boolean };
   nearly_exhausted_percent: number;
   at_risk_percent: number;
   nearly_exhausted_seats_left: number;

@@ -5,6 +5,8 @@
 - Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
 - Partner tenants show by name, not tenant ID (#186): when Graph can't name a tenant, the partner configuration or its people's email domains ("Unknown tenant (domain)") are used, and an unknown one reads "Tenant not found in Microsoft's directory"; the ID is secondary and copyable.
 - Concerns and Overview pages shortened (#186): every concern is a collapsed one-line box sorted High to Low with a High-severity strip, Expand all / Collapse all and a tooltip on every box and tile; "Checks failing" is now "Checks with findings". The Overview leads with a compact key-stats grid (new `extras` block on `/metrics/overview`, null = not collected); "Changed since last run" and "Data freshness" moved to a new Data freshness page.
+- Users by manager: the team table now shows each person's Microsoft 365 footprint (the same figures as My team and User 360) instead of level, job title, department and licences, with a whole-line team total row; sort and filter on every footprint column stay on the server (#186).
+- Licences: free and trial SKUs can be excluded. Both filters default to excluded (paid only), are held in the URL, and rows carry a Free or Trial badge. The rule (part number and product name, plus a short known list) is in `docs/calculations.md`; `GET /inventory/licences` takes `exclude_free` and `exclude_trial` (#186).
 
 ## 0.6.0 — 2026-12-11
 

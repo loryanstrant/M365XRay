@@ -1,14 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { ManagerList, SignInState, TeamMember, TeamView } from "../api/types";
+import type { ManagerList, SignInState, TeamView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import EmptyState from "../components/EmptyState";
 import type { FootprintColumn } from "../api/footprint";
-import { FootprintCell, FootprintNotice, GapCards } from "../components/Footprint";
+import { FootprintCell, FootprintNotice, GapCards, formatValue } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
-import { fmtDate } from "../lib/format";
 
 // Users by manager (issue #21). Managers see their own reporting line (and the
 // lines below them); adoption users can pick any manager. The server enforces
@@ -277,56 +276,6 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
   );
 }
 
-function Licences({ m }: { m: TeamMember }) {
-  if (!m.licences.length) return <span className="text-slate-400 dark:text-slate-500">—</span>;
-  const named = m.licences.map((l) => l.name).filter((n): n is string => Boolean(n));
-  const unnamed = m.licences.length - named.length;
-  return (
-    <span>
-      {named.join(", ")}
-      {unnamed > 0 && (
-        <>
-          {named.length ? ", " : ""}
-          {unnamed} {named.length ? "more" : unnamed === 1 ? "licence" : "licences"}
-        </>
-      )}
-    </span>
-  );
-}
-
-function SignIn({ m }: { m: TeamMember }) {
-  const s = SIGN_IN[m.sign_in_state] ?? SIGN_IN.unknown;
-  return (
-    <div>
-      <span className={`inline-flex items-center gap-1 whitespace-nowrap ${s.tone}`}>
-        <span aria-hidden>{s.mark}</span> {s.word}
-      </span>
-      {m.last_sign_in && (
-        <div className="text-xs text-slate-500 dark:text-slate-400">{fmtDate(m.last_sign_in)}</div>
-      )}
-    </div>
-  );
-}
-
-function Devices({ m }: { m: TeamMember }) {
-  if (!m.device_count) return <span className="text-slate-400 dark:text-slate-500">—</span>;
-  const more = m.device_count - m.devices.length;
-  return (
-    <div>
-      <div className="tabular-nums">{m.device_count}</div>
-      <ul className="text-xs text-slate-500 dark:text-slate-400">
-        {m.devices.map((d) => (
-          <li key={d.id}>
-            {d.display_name || "Unnamed device"}
-            {d.operating_system ? ` · ${d.operating_system}` : ""}
-          </li>
-        ))}
-        {more > 0 && <li>+{more} more</li>}
-      </ul>
-    </div>
-  );
-}
-
 export default function UsersByManagerPage() {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
@@ -440,9 +389,9 @@ export default function UsersByManagerPage() {
         <div>
           <h1 className="text-2xl font-bold">Users by manager</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Pick a manager to see their reporting line and what's collected about each person:
-            job, department, licences, last sign-in, devices and their Microsoft 365 footprint.
-            Open a name for the full picture.
+            Pick a manager to see their reporting line and their team's
+            Microsoft 365 footprint, person by person (the same figures as My team and User 360), with team
+            totals under the table. Open a name for the full picture.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -638,19 +587,13 @@ export default function UsersByManagerPage() {
                     <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                       <tr>
                         <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
-                        <SortTh label="Level" col="level" sort={sort} dir={dir} onSort={onSort} />
-                        <SortTh label="Job title" col="job_title" sort={sort} dir={dir} onSort={onSort} />
-                        <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
-                        <th className={TH}>Licences</th>
-                        <th className={TH}>Last sign-in</th>
-                        <th className={TH}>Devices</th>
                         <th className={TH}>Team</th>
                         {(team.footprint_columns ?? []).map((c) => (
                           <SortTh key={c.key} label={c.label} col={`fp_${c.key}`} sort={sort} dir={dir} onSort={onSort} />
                         ))}
                       </tr>
                       <tr className="normal-case">
-                        <td className="px-4 pb-2" colSpan={8}>
+                        <td className="px-4 pb-2" colSpan={2}>
                           <span className="text-xs text-slate-500 dark:text-slate-400">Filter footprint columns:</span>
                         </td>
                         {(team.footprint_columns ?? []).map((c) => (
@@ -699,36 +642,6 @@ export default function UsersByManagerPage() {
                             </div>
                           </td>
                           <td className={`${TD} whitespace-nowrap`}>
-                            {m.level === 1 ? "Direct" : `Level ${m.level}`}
-                            {m.level > 1 && m.reports_to && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400">
-                                Reports to{" "}
-                                <button
-                                  type="button"
-                                  className="text-brand-700 hover:underline dark:text-brand-300"
-                                  onClick={() => pick(m.reports_to!.id)}
-                                >
-                                  {m.reports_to.display_name || "their manager"}
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
-                            {m.job_title || "—"}
-                          </td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
-                            {m.department || "—"}
-                          </td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
-                            <Licences m={m} />
-                          </td>
-                          <td className={TD}>
-                            <SignIn m={m} />
-                          </td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
-                            <Devices m={m} />
-                          </td>
-                          <td className={`${TD} whitespace-nowrap`}>
                             {m.direct_report_count > 0 ? (
                               <button
                                 type="button"
@@ -749,6 +662,32 @@ export default function UsersByManagerPage() {
                         </tr>
                       ))}
                     </tbody>
+                    {team.footprint_summary?.totals && (
+                      <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-medium dark:border-slate-700 dark:bg-slate-900/40">
+                        <tr>
+                          <td className={TD} colSpan={2}>
+                            Team total
+                            <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                              Whole line, not just this page
+                            </div>
+                          </td>
+                          {(team.footprint_columns ?? []).map((c) => {
+                            const v = team.footprint_summary?.totals?.[c.key];
+                            return (
+                              <td key={c.key} className={`${TD} text-slate-700 dark:text-slate-200`}>
+                                {!c.available ? (
+                                  <span className="text-xs text-slate-400 dark:text-slate-500">Not collected</span>
+                                ) : v === null || v === undefined ? (
+                                  <span className="text-slate-400 dark:text-slate-500">—</span>
+                                ) : (
+                                  <span className="tabular-nums">{formatValue(c, v)}</span>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm text-slate-600 dark:text-slate-300">

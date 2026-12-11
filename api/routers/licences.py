@@ -27,6 +27,7 @@ from api.routers.concerns import concern_filter
 from shared.concerns_store import object_id_set
 from shared.db import get_session
 from shared.threshold_settings import DEFAULTS, Thresholds, load_thresholds
+from shared.licence_classification import classify_row
 from shared.licence_health import HEALTH_STATES, sku_health
 from shared.models import (
     CollectionRun,
@@ -74,7 +75,12 @@ async def _freshness(session: AsyncSession, collector_id: str) -> dict[str, Any]
 
 def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None, t: Thresholds = DEFAULTS) -> dict[str, Any]:
     health = sku_health(row, thresholds=t)
+    kind = classify_row(row)
     return {
+        "kind": kind.kind,
+        "is_free": kind.is_free,
+        "is_trial": kind.is_trial,
+        "kind_reason": kind.reason,
         "sku_id": row.sku_id,
         "sku_part_number": row.sku_part_number,
         "display_name": row.display_name,
@@ -102,7 +108,11 @@ def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None, t: Thresholds = DEFAU
 _HEALTH_ORDER = {"exhausted": 0, "nearly_exhausted": 1, "at_risk": 2, "healthy": 3, "inactive": 4}
 
 
-async def licences_view(session: AsyncSession) -> dict[str, Any]:
+async def licences_view(
+    session: AsyncSession, *, exclude_free: bool = True, exclude_trial: bool = True
+) -> dict[str, Any]:
+    """The Licences view. Free and trial SKUs (``shared.licence_classification``) are left out of the list, the
+    totals and the health counts when excluded, and counted in ``totals.hidden_free`` / ``hidden_trial``."""
     rows = (
         await session.execute(select(LicenceSku).where(LicenceSku.deleted_at.is_(None)))
     ).scalars().all()
@@ -110,7 +120,11 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
         i.sku_id: i for i in (await session.execute(select(LicenceSkuIgnore))).scalars().all()
     }
     t = await load_thresholds(session)
-    skus = [_sku(r, ignores.get(r.sku_id), t) for r in rows]
+    every = [_sku(r, ignores.get(r.sku_id), t) for r in rows]
+    hidden_free = sum(1 for s in every if s["is_free"] and exclude_free)
+    hidden_trial = sum(1 for s in every if s["is_trial"] and exclude_trial)
+    skus = [s for s in every
+            if not (s["is_free"] and exclude_free) and not (s["is_trial"] and exclude_trial)]
     # Ignored last; then the ones that need attention; then the biggest.
     skus.sort(key=lambda s: (
         s["ignored"], _HEALTH_ORDER.get(s["health"], 9), -s["enabled"],
@@ -135,12 +149,17 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
         "totals": {
             "skus": len(counted),
             "ignored": len(skus) - len(counted),
+            "hidden_free": hidden_free,
+            "hidden_trial": hidden_trial,
+            "free_in_tenant": sum(1 for s in every if s["is_free"]),
+            "trial_in_tenant": sum(1 for s in every if s["is_trial"]),
             "enabled": enabled,
             "assigned": assigned,
             "available": max(0, enabled - assigned),
             "utilisation": round(assigned / enabled, 4) if enabled else None,
             "health": health,
         },
+        "filters": {"exclude_free": exclude_free, "exclude_trial": exclude_trial},
         "nearly_exhausted_percent": t.licence_nearly_exhausted_percent,
         "at_risk_percent": t.licence_at_risk_percent,
         "nearly_exhausted_seats_left": t.licence_nearly_exhausted_seats_left,
@@ -160,13 +179,16 @@ async def licences_view(session: AsyncSession) -> dict[str, Any]:
 @router.get("")
 async def get_licences(
     concern: str | None = Depends(concern_filter),
+    exclude_free: bool = Query(True, description="Leave free SKUs out of the list, totals and health counts"),
+    exclude_trial: bool = Query(True, description="Leave trial SKUs out of the list, totals and health counts"),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Every current SKU with utilisation and health, plus totals.
+    """Every current paid SKU with utilisation and health, plus totals.
 
+    Free and trial SKUs are left out unless ``exclude_free=false`` / ``exclude_trial=false``.
     ``?concern=`` (admin) keeps only the SKUs failing that check; totals stay tenant-wide.
     """
-    view = await licences_view(session)
+    view = await licences_view(session, exclude_free=exclude_free, exclude_trial=exclude_trial)
     if concern:
         ids = await object_id_set(session, concern)
         view["skus"] = [s for s in view["skus"] if s["sku_id"] in ids]

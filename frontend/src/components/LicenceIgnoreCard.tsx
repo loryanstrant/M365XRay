@@ -23,7 +23,7 @@ export default function LicenceIgnoreCard() {
   const load = useCallback(async () => {
     try {
       const [view, list] = await Promise.all([
-        api<LicencesView>("/inventory/licences"),
+        api<LicencesView>("/inventory/licences?exclude_free=false&exclude_trial=false"),
         api<{ ignores: LicenceIgnore[] }>("/admin/licences/ignores"),
       ]);
       const sorted = [...view.skus].sort((a, b) =>
