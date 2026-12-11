@@ -2,6 +2,15 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Ask, an optional language-model feature (#67)
+
+Maintainer decision: add Ask (questions about the tenant in plain language), borrowed from a sibling project's Ask feature.
+A Responses API endpoint (Azure OpenAI or OpenAI) is configured in Settings; every role can use it, scoped by the same
+server-gated functions as the pages; off until an admin enables it and records consent; conversations are private and
+kept 90 days (editable). The stack rule "no LLM dependency" becomes "LLM optional, used only by Ask". Plan: docs/plan/ask.md.
+
+Lesson: reuse the pages' own authorisation for every tool, so an assistant can never see more than its user.
+
 ## 2026-12-11 — Sharing on SharePoint sites: the beta usage report gives activity, not stock (#62, phase 1)
 
 The v1.0 `getSharePointSiteUsageDetail` has no sharing columns. The **beta** report (`/beta/reports/getSharePointSiteUsageDetail(period='D30')?$format=application/json`,
