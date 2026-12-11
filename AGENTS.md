@@ -46,7 +46,8 @@ reporting tools. It shares their scaffold and UI standard; keep it consistent wi
 - **Packaging:** Docker + docker compose (runs under Rancher Desktop or Docker Desktop). Cloud:
   Bicep → Azure Container Apps + Azure Database for PostgreSQL, with a Deploy to Azure button.
 - **Secrets:** encrypted at rest with Fernet; client secret entered in Settings, write-only.
-- No Azure OpenAI / LLM dependency in this product.
+- A language model is an **optional** dependency, used only by Ask (`docs/plan/ask.md`): a Responses API
+  endpoint configured in Settings, off until an admin enables it. Everything else works without it.
 
 The scaffold comes from the sibling `M365Copilot-Cowork-Insights` repository (auth, roles, Entra
 sign-in, setup wizard, installer, branding, run history). That repo is a *customer edition*; this

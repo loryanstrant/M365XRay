@@ -45,3 +45,5 @@ managers see their reporting line; everyone can see their own footprint.
 - Microsoft 365 Copilot usage reporting (covered by the sibling Usage Reporter).
 - Central multi-tenant management. Each deployment serves one tenant.
 - Writing to the tenant. M365 X-Ray is read-only.
+
+- [ask.md](ask.md): Ask, questions about the tenant in plain language (#67).
