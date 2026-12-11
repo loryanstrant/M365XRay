@@ -826,6 +826,17 @@ photo (`absent` only), no open To Do tasks, no Viva Engage posts. Totals and gap
 `/inventory/users/{id}/footprint` is 404 outside the caller's scope. Calendar-sharing detail is shown to the person and
 administrators only; admin roles, delegated grants and concerns only to administrators.
 
+## Partner tenant names (issue #186)
+
+Worked out at read time (`shared/tenant_names.py`), nothing stored. For each tenant, the first that applies:
+
+1. `graph`: `external_tenants.display_name` when its `name_status` is `found`, or the matching `cross_tenant_partners` row with status `found`.
+2. `partner`: a `cross_tenant_partners.display_name` Graph didn't confirm.
+3. `member_domain`: the domains of the tenant's current external shared channel members' emails and inbound shared profile UPNs, most common first (ties A to Z); label "Unknown tenant (a.example, b.example)" (at most two). A guest UPN `name_domain#EXT#@home` counts as `domain`.
+4. `none`: label "Tenant not found in Microsoft's directory" when `name_status` is `not_found`, else the tenant ID.
+
+`not_found` is true when the source is 3 or 4 and Graph said 404. A 404 is retried after `NAME_TTL_DAYS` (30). The "People in external shared channels" concern evidence lists partner tenants by this label.
+
 ## Duplicate semantic models (issue #162)
 
 `shared/powerbi_names.py`. A model's comparison name is its name trimmed, with runs of spaces collapsed, case folded,

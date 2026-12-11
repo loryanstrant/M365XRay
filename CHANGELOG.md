@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
+- Partner tenants show by name, not tenant ID (#186): when Graph can't name a tenant, the partner configuration or its people's email domains ("Unknown tenant (domain)") are used, and an unknown one reads "Tenant not found in Microsoft's directory"; the ID is secondary and copyable.
 
 ## 0.6.0 — 2026-12-11
 

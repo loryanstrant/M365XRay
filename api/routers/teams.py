@@ -28,6 +28,7 @@ from shared.concerns import shared_channel_key
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
+from shared.tenant_names import load_tenant_names, tenant_brief, tenant_label
 from shared.team_models import (
     Channel,
     ExternalTenant,
@@ -251,13 +252,17 @@ async def get_team(team_id: str, session: AsyncSession = Depends(get_session)) -
         select(SharedChannelTeam).where(SharedChannelTeam.team_id == t.id,
                                         SharedChannelTeam.deleted_at.is_(None))
         .order_by(func.lower(SharedChannelTeam.display_name).nulls_last()))).scalars().all()
+    tenants = await load_tenant_names(session)
     return {
         "team": team_detail(t),
         "hub": (await group_hubs(session, [t.id])).get(t.id),  # issue #154: team -> group's site -> hub
         "channels": [channel_view(c) for c in channels],
         "shared_with": [{"channel_id": s.channel_id, "team_id": s.shared_team_id, "tenant_id": s.tenant_id,
                          "display_name": s.display_name, "is_host_team": s.is_host_team,
-                         "is_external": bool(s.is_external)} for s in sharing],
+                         "is_external": bool(s.is_external),
+                         "tenant_name": tenant_label(tenants, s.tenant_id) if s.is_external else None,
+                         "tenant": tenant_brief(tenants, s.tenant_id) if s.is_external and s.tenant_id else None}
+                        for s in sharing],
         "freshness": await freshness(session, "teams.teams", Team),
     }
 
@@ -278,15 +283,15 @@ async def team_shared_channels(team_id: str, session: AsyncSession = Depends(get
                                           SharedChannelMember.deleted_at.is_(None))
         .order_by(func.lower(SharedChannelMember.display_name).nulls_last(),
                   SharedChannelMember.user_id))).scalars().all()
-    tenants = dict((await session.execute(
-        select(ExternalTenant.tenant_id, ExternalTenant.display_name)
-        .where(ExternalTenant.deleted_at.is_(None)))).all())
+    tenants = await load_tenant_names(session)
     names = {c.id: c.display_name for c in chans}
     return {
         "team_id": tid,
         "channels": [{
             "id": c.id, "display_name": c.display_name, "direction": "incoming" if c.is_incoming else "hosted",
-            "host_tenant_name": tenants.get(c.tenant_id), "is_archived": c.is_archived,
+            "host_tenant_id": c.tenant_id, "host_tenant_name": tenant_label(tenants, c.tenant_id) if c.tenant_id else None,
+            "host_tenant": tenant_brief(tenants, c.tenant_id) if c.tenant_id else None,
+            "is_archived": c.is_archived,
             "files_site_url": c.files_site_url, "web_url": c.web_url,
             "members_readable": not c.is_incoming,
         } for c in chans],
@@ -294,7 +299,8 @@ async def team_shared_channels(team_id: str, session: AsyncSession = Depends(get
             "user_id": m.user_id, "display_name": m.display_name, "email": m.email,
             "roles": list(m.roles or []), "is_external": bool(m.is_external),
             "origin": m.origin, "via_shared_team_id": m.via_shared_team_id,
-            "tenant_id": m.tenant_id, "tenant_name": tenants.get(m.tenant_id),
+            "tenant_id": m.tenant_id, "tenant_name": tenant_label(tenants, m.tenant_id),
+            "tenant": tenant_brief(tenants, m.tenant_id) if m.tenant_id else None,
             "channel_id": m.channel_id, "channel_name": names.get(m.channel_id),
         } for m in members if m.channel_id in names],
         "freshness": await freshness(session, "teams.shared_channels", SharedChannelMember),
@@ -325,7 +331,8 @@ async def shared_channels_view(
         select(ExternalTenant).where(ExternalTenant.deleted_at.is_(None))
         .order_by(func.lower(ExternalTenant.display_name).nulls_last(), ExternalTenant.tenant_id)
     )).scalars().all()
-    tenant_names = {t.tenant_id: t.display_name for t in tenants}
+    resolved = await load_tenant_names(session)
+    tenant_names = {t: v["label"] for t, v in resolved.items()}
 
     per_members: dict[tuple[str, str], list[SharedChannelMember]] = {}
     for m in members:
@@ -348,7 +355,9 @@ async def shared_channels_view(
             "id": c.id, "team_id": c.team_id, "team_name": team_names.get(c.team_id),
             "display_name": c.display_name,
             "direction": "incoming" if c.is_incoming else "hosted",
-            "host_tenant_id": c.tenant_id, "host_tenant_name": tenant_names.get(c.tenant_id),
+            "host_tenant_id": c.tenant_id,
+            "host_tenant_name": tenant_names.get(c.tenant_id) or c.tenant_id,
+            "host_tenant": tenant_brief(resolved, c.tenant_id) if c.tenant_id else None,
             "is_archived": c.is_archived, "created_date_time": _iso(c.created_date_time),
             "files_site_url": c.files_site_url, "web_url": c.web_url,
             # Members of incoming channels belong to another tenant and can't be read.
@@ -366,7 +375,8 @@ async def shared_channels_view(
             "user_id": m.user_id, "display_name": m.display_name, "email": m.email,
             "roles": list(m.roles or []), "is_external": bool(m.is_external),
             "origin": m.origin, "via_shared_team_id": m.via_shared_team_id,
-            "tenant_id": m.tenant_id, "tenant_name": tenant_names.get(m.tenant_id),
+            "tenant_id": m.tenant_id, "tenant_name": tenant_names.get(m.tenant_id) or m.tenant_id,
+            "tenant": tenant_brief(resolved, m.tenant_id) if m.tenant_id else None,
             "channel_id": m.channel_id, "team_id": m.team_id,
             "channel_name": next((c.display_name for c in chans
                                   if c.team_id == m.team_id and c.id == m.channel_id), None),
@@ -381,14 +391,21 @@ async def shared_channels_view(
         "channels": channel_rows,
         "tenants": [{
             "tenant_id": t.tenant_id, "display_name": t.display_name,
-            "default_domain_name": t.default_domain_name, "name_status": t.name_status,
+            "default_domain_name": (resolved.get(t.tenant_id) or {}).get("default_domain_name")
+            or t.default_domain_name,
+            "name_status": t.name_status,
+            "name": (resolved.get(t.tenant_id) or {}).get("name"),
+            "name_label": (resolved.get(t.tenant_id) or {}).get("label") or t.tenant_id,
+            "name_source": (resolved.get(t.tenant_id) or {}).get("name_source", "none"),
+            "not_found": bool((resolved.get(t.tenant_id) or {}).get("not_found")),
+            "inferred_domains": (resolved.get(t.tenant_id) or {}).get("inferred_domains", []),
             "is_configured_partner": t.is_configured_partner,
             "hosted_channel_count": t.hosted_channel_count,
             "incoming_channel_count": t.incoming_channel_count,
             "external_member_count": t.external_member_count,
             "inbound_profile_count": t.inbound_profile_count,
             "outbound_user_count": t.outbound_user_count,
-        } for t in tenants],
+        } for t in sorted(tenants, key=lambda t: (tenant_names.get(t.tenant_id) or t.tenant_id).lower())],
         "members": member_rows[:MAX_MEMBERS],
         "members_truncated": len(member_rows) > MAX_MEMBERS,
         "summary": {

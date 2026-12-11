@@ -480,7 +480,7 @@ export function FootprintSections({
             )}
             {s.teams_external.external_tenants.length > 0 && (
               <DataTable
-                columns={[nameColumn(), text("domain", "Domain")]}
+                columns={[nameColumn(), text("domain", "Domain"), text("id", "Tenant ID")]}
                 rows={s.teams_external.external_tenants}
                 getRowKey={(r, i) => `${r.id}-${i}`}
                 initialSort={{ key: "name", dir: "asc" }}

@@ -29,7 +29,12 @@ means the setting inherits the default. Tenant restrictions, identity synchronis
 ## Names
 
 Cached in `cross_tenant_partners`; a partner is looked up again only if never resolved, last
-errored, or older than 30 days. A 404 is stored as `not_found` and shows as an unnamed tenant.
+errored, or older than 30 days. A 404 is stored as `not_found` (with its lookup time, so it is retried after 30 days). On the
+Cross-tenant page such a partner shows "Tenant not found in Microsoft's directory", or "Unknown
+tenant (domain)" when people from it were seen in shared channels; see
+[teams.external_tenants](teams-external-tenants.md). The API adds `name`, `name_label`,
+`name_source`, `not_found` and `inferred_domains` to each partner; "Unnamed tenants" counts partners
+no source names.
 
 ## Live check
 

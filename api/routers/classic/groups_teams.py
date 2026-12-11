@@ -29,7 +29,8 @@ from shared.group_details_models import GroupDetail
 from shared.group_models import Group, GroupOwner
 from shared.planner_models import PlannerPlan
 from shared.site_models import Site, SiteList, SiteUsage
-from shared.team_models import Channel, ExternalTenant, ExternalUserProfile, Team
+from shared.team_models import Channel, ExternalUserProfile, Team
+from shared.tenant_names import load_tenant_names, tenant_label_map
 from shared.teams_app_models import TeamInstalledApp, TeamsApp
 
 router = APIRouter(prefix="/groups-teams", tags=["classic"])
@@ -223,9 +224,7 @@ async def apps(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
 @router.get("/external-profiles")
 async def external_profiles(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """B2B direct connect profiles: our people shared outward, and their people shared inward."""
-    names = dict((await session.execute(
-        select(ExternalTenant.tenant_id, ExternalTenant.display_name)
-        .where(ExternalTenant.deleted_at.is_(None)))).all())
+    names = tenant_label_map(await load_tenant_names(session))
     rows = (await session.execute(
         select(ExternalUserProfile.direction, ExternalUserProfile.user_id, ExternalUserProfile.tenant_id,
                ExternalUserProfile.display_name, ExternalUserProfile.user_principal_name)

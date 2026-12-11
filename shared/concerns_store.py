@@ -38,7 +38,8 @@ from shared.models import AppConfig, CollectorRun, Organisation
 from shared.powerbi_models import PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace
 from shared.role_models import RoleAssignment, RoleDefinition
 from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
-from shared.team_models import Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, Team
+from shared.team_models import Channel, ExternalUserProfile, SharedChannelMember, Team
+from shared.tenant_names import load_tenant_names, tenant_label_map
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
 from shared.thresholds import CONCERNS_MAX_PER_CHECK
@@ -287,9 +288,8 @@ async def _source_external_user_profiles(session, ctx) -> AsyncIterator[list[dic
     profiles = (await session.execute(
         select(P.direction, P.user_id, P.tenant_id, P.display_name, P.user_principal_name)
         .where(P.deleted_at.is_(None), P.direction == "outbound"))).all()
-    tenants = dict((await session.execute(
-        select(ExternalTenant.tenant_id, ExternalTenant.display_name)
-        .where(ExternalTenant.deleted_at.is_(None)))).all())
+    # Name, else "Unknown tenant (domain)", else "Tenant not found in ..." (issue #186).
+    tenants = tenant_label_map(await load_tenant_names(session))
     names = {}
     ids = sorted({p[1] for p in profiles})
     for i in range(0, len(ids), BATCH):
