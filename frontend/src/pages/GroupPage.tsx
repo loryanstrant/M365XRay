@@ -351,6 +351,17 @@ export default function GroupPage() {
             <Detail label="Mail nickname">{g.mail_nickname || "—"}</Detail>
             <Detail label="Group types">{g.group_types.length ? g.group_types.join(", ") : "—"}</Detail>
             <Detail label="Visibility">{visibilityLabel(g.visibility)}</Detail>
+            <Detail label="Hub">
+              {data.hub ? (
+                data.hub.name
+              ) : data.hub_filter && !data.hub_filter.available ? (
+                <span className="text-slate-500 dark:text-slate-400" title={data.hub_filter.reason ?? undefined}>
+                  Not collected
+                </span>
+              ) : (
+                "No hub"
+              )}
+            </Detail>
             <Detail label="Security enabled">{yesNo(g.security_enabled)}</Detail>
             <Detail label="Mail enabled">{yesNo(g.mail_enabled)}</Detail>
             {g.is_dynamic && (

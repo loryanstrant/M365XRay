@@ -4,17 +4,17 @@ The source is ``external_user_profiles`` with ``direction = "outbound"``: one ro
 (person, partner tenant). A person who shares a profile with three partner tenants
 has three rows but is **one finding**, with "3 tenants" as the evidence.
 
-These two functions are the pure part of the planned ``user_in_external_channels``
-concern. They are not in ``shared.concerns.CHECKS`` yet: the Concerns work registers
-the check (``Finding`` per row from :func:`external_user_rows` via
+These two functions are the pure part of the ``user_in_external_channels`` concern, registered in
+``shared.concerns.CHECKS`` (a ``Finding`` per row from :func:`external_user_rows` via
 :func:`eval_user_in_external_channels`). Nothing here touches the database.
 """
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from shared.concerns import Finding
+if TYPE_CHECKING:  # shared.concerns imports this module, so Finding is imported lazily at run time
+    from shared.concerns import Finding
 
 
 def external_user_rows(
@@ -50,6 +50,8 @@ def external_user_rows(
 
 def eval_user_in_external_channels(row: Mapping[str, Any], t: Any, now: Any, ctx: Any) -> Finding | None:
     """One finding for a person with at least one outbound profile in another tenant."""
+    from shared.concerns import Finding
+
     n = int(row.get("tenant_count") or 0)
     if n < 1:
         return None

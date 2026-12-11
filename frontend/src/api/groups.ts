@@ -40,6 +40,8 @@ export interface GroupListItem {
   guest_count: number | null;
   owners_supported: boolean;
   sensitivity_labels: string[];
+  /** The hub the group's site is in; null when it has none or hubs are not collected (list responses only). */
+  hub?: GroupHub | null;
 }
 
 export interface GroupSummary {
@@ -55,16 +57,30 @@ export interface GroupSummary {
   with_guests: number;
 }
 
+/** The hub a group's site belongs to (group, site, hub), when the optional SharePoint admin list is collected. */
+export interface GroupHub {
+  id: string;
+  name: string;
+}
+
+/** What the Hub filter offers, or why it is not offered. */
+export interface HubFilterFacet {
+  available: boolean;
+  reason: string | null;
+  options: { id: string; name: string; groups: number }[];
+}
+
 export interface GroupListResponse {
   items: GroupListItem[];
   total: number;
   page: number;
   page_size: number;
   summary: GroupSummary;
+  hub_filter?: HubFilterFacet;
   freshness: GroupFreshness;
 }
 
-export type GroupSortKey = "display_name" | "group_type" | "created" | "owners" | "members" | "guests" | "visibility" | "features";
+export type GroupSortKey = "display_name" | "group_type" | "created" | "owners" | "members" | "guests" | "visibility" | "features" | "hub";
 
 export interface GroupDetail extends GroupListItem {
   description: string | null;
@@ -159,6 +175,8 @@ export interface GroupDetailResponse {
   owners_supported: boolean;
   activity?: GroupActivity | null;
   activity_state?: GroupActivitySignals | null;
+  hub?: GroupHub | null;
+  hub_filter?: HubFilterFacet;
   freshness: GroupFreshness;
 }
 

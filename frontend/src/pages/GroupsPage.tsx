@@ -9,6 +9,7 @@ import {
   type GroupListResponse,
   type GroupSortKey,
   type GroupType,
+  type HubFilterFacet,
 } from "../api/groups";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
@@ -34,6 +35,7 @@ const FILTER_KEYS = [
   "hidden_outlook",
   "has_description",
   "has_shared_channels",
+  "hub",
   "concern",
   "sort",
   "dir",
@@ -50,6 +52,7 @@ const DEFAULT_DIR: Record<GroupSortKey, "asc" | "desc"> = {
   guests: "desc",
   visibility: "asc",
   features: "desc",
+  hub: "asc",
 };
 
 const TYPE_TONE: Record<GroupType, string> = {
@@ -158,6 +161,59 @@ function TriSelect({
         <option value="false">No</option>
       </select>
     </label>
+  );
+}
+
+/**
+ * Multi-select hub filter (issue #154): any number of hubs and "No hub", kept in the URL as `hub=id,id,none`.
+ * When hubs are not collected it shows the reason instead of an empty list.
+ */
+function HubFilter({
+  facet,
+  value,
+  onChange,
+}: {
+  facet: HubFilterFacet | undefined;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const chosen = value ? value.split(",").filter(Boolean) : [];
+  if (!facet) return null;
+  if (!facet.available) {
+    return (
+      <div className="block text-xs font-medium text-slate-500 dark:text-slate-400">
+        Hub
+        <p className="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-xs font-normal text-slate-500 dark:bg-slate-900/40 dark:text-slate-400">
+          {facet.reason}
+        </p>
+      </div>
+    );
+  }
+  const toggle = (id: string) => {
+    const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id];
+    onChange(next.join(","));
+  };
+  return (
+    <details className="relative block text-xs font-medium text-slate-500 dark:text-slate-400">
+      <summary className="cursor-pointer list-none">
+        Hub
+        <span className="input mt-1 block truncate">{chosen.length === 0 ? "Any" : `${chosen.length} selected`}</span>
+      </summary>
+      <div className="absolute z-10 mt-1 max-h-64 w-64 overflow-auto rounded-lg border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-600 dark:bg-slate-800">
+        {[{ id: "none", name: "No hub", groups: null as number | null }, ...facet.options].map((o) => (
+          <label key={o.id} className="flex items-center gap-2 px-1 py-1 text-sm font-normal text-slate-700 dark:text-slate-200">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-slate-300 dark:border-slate-600"
+              checked={chosen.includes(o.id)}
+              onChange={() => toggle(o.id)}
+            />
+            <span className="min-w-0 flex-1 truncate">{o.name}</span>
+            {o.groups !== null && <span className="tabular-nums text-slate-400 dark:text-slate-500">{o.groups}</span>}
+          </label>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -324,6 +380,19 @@ export default function GroupsPage() {
           count(g.owner_count)
         ),
     },
+    {
+      key: "hub",
+      header: "Hub",
+      sort: "hub",
+      render: (g) =>
+        g.hub ? (
+          <span className="whitespace-nowrap" title="The hub the group's SharePoint site belongs to">
+            {g.hub.name}
+          </span>
+        ) : (
+          <span className="text-slate-400 dark:text-slate-500">—</span>
+        ),
+    },
     { key: "members", header: "Members", sort: "members", align: "right", render: (g) => count(g.member_count) },
     { key: "guests", header: "Guests", sort: "guests", align: "right", render: (g) => count(g.guest_count) },
     {
@@ -478,6 +547,7 @@ export default function GroupsPage() {
                 value={get("has_shared_channels")}
                 onChange={(v) => update({ has_shared_channels: v })}
               />
+              <HubFilter facet={data.hub_filter} value={get("hub")} onChange={(v) => update({ hub: v })} />
               <div className="flex flex-col justify-end gap-1.5 pb-1 text-sm text-slate-700 dark:text-slate-200">
                 <label className="inline-flex items-center gap-2">
                   <input

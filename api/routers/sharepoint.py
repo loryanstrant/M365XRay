@@ -9,17 +9,23 @@ lists are filtered, sorted and paged on the server.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
+from api.routers.concerns import concern_filter
+from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
+from shared.sharepoint_states import (
+    ACTIVE_DAYS, ACTIVITY_SLUGS, NOT_REPORTED_SLUG, is_test_named, page_view_range, storage_range,
+)
 from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
+from shared.threshold_settings import load_thresholds
 
 SITES_COLLECTOR = "sharepoint.sites"
 LISTS_COLLECTOR = "sharepoint.lists"
@@ -90,8 +96,72 @@ def _site_base(query: Select) -> Select:
             .where(Site.deleted_at.is_(None)))
 
 
+def _bad(message: str) -> HTTPException:
+    return HTTPException(status_code=422, detail=message)
+
+
+async def test_named_site_ids(session: AsyncSession) -> set[str]:
+    """IDs of the sites whose title has the whole word "test" (the same rule as the overview's count).
+
+    SQL narrows the candidates with ``LIKE '%test%'``; the whole-word rule is then applied in Python.
+    """
+    like = "%test%"
+    rows = (await session.execute(
+        select(Site.id, Site.display_name, Site.name, Site.web_url).where(
+            Site.deleted_at.is_(None),
+            or_(func.lower(Site.display_name).like(like), func.lower(Site.name).like(like),
+                func.lower(Site.web_url).like(like), func.lower(Site.id).like(like))))).all()
+    return {i for i, d, n, u in rows if is_test_named(d or n or u or i)}
+
+
 def apply_site_filters(query: Select, *, q: str | None = None, kind: str | None = None,
-                       group: str | None = None, archived: str | None = None) -> Select:
+                       group: str | None = None, archived: str | None = None,
+                       activity: str | None = None, template: str | None = None,
+                       test_named: str | None = None, test_named_ids: set[str] | None = None,
+                       page_views: str | None = None, storage: str | None = None,
+                       today: date | None = None, stale_days: int = ACTIVE_DAYS,
+                       concern: str | None = None) -> Select:
+    """The Sites list filters (issue #47): the overview's chart slices drill to these, all from the URL.
+
+    ``activity`` is ``active``, ``stale``, ``never-active`` or ``unknown`` (the overview's derived states, with
+    ``stale_days`` the editable ``site_stale_days``); ``template`` is the usage report's template code, or
+    ``none``; ``page_views`` and ``storage`` are band slugs (``not-reported`` for a usage row without the
+    figure); ``test_named`` is ``yes`` or ``no`` (``test_named_ids`` from :func:`test_named_site_ids`).
+    """
+    if activity:
+        if activity not in ACTIVITY_SLUGS:
+            raise _bad(f"Unknown activity state {activity!r}; use one of {', '.join(ACTIVITY_SLUGS)}.")
+        cutoff = (today or date.today()) - timedelta(days=stale_days)
+        last = SiteUsage.last_activity_date
+        query = query.where({
+            "unknown": SiteUsage.site_id.is_(None),
+            "never-active": and_(SiteUsage.site_id.is_not(None), last.is_(None)),
+            "active": last > cutoff,
+            "stale": last <= cutoff,
+        }[activity])
+    if template:
+        query = query.where(SiteUsage.root_web_template.is_(None) if template == "none"
+                            else SiteUsage.root_web_template == template)
+    if test_named:
+        ids = test_named_ids or set()
+        query = query.where(Site.id.in_(ids) if test_named == "yes" else Site.id.not_in(ids))
+    for slug, col, band_range in ((page_views, SiteUsage.page_view_count, page_view_range),
+                                  (storage, SiteUsage.storage_used_bytes, storage_range)):
+        if not slug:
+            continue
+        if slug == NOT_REPORTED_SLUG:
+            query = query.where(SiteUsage.site_id.is_not(None), col.is_(None))
+            continue
+        rng = band_range(slug)
+        if rng is None:
+            raise _bad(f"Unknown band {slug!r}.")
+        low, high = rng
+        conds = [col >= low]
+        if high is not None:  # page views: the top is inclusive; storage: exclusive
+            conds.append(col <= high if band_range is page_view_range else col < high)
+        query = query.where(*conds)
+    if concern:
+        query = query.where(Site.id.in_(concern_ids(concern)))
     if q:
         like = f"%{q.strip().lower()}%"
         query = query.where(or_(
@@ -156,14 +226,27 @@ async def list_sites(
     kind: Literal["personal", "site"] | None = None,
     group: Literal["yes", "no"] | None = None,
     archived: Literal["yes", "no"] | None = None,
+    activity: str | None = Query(None, max_length=20, description="active, stale, never-active or unknown"),
+    template: str | None = Query(None, max_length=80, description="Usage report template code, or none"),
+    test_named: Literal["yes", "no"] | None = None,
+    page_views: str | None = Query(None, max_length=20, description="Page-view band, e.g. 1-10 or not-reported"),
+    storage: str | None = Query(None, max_length=20, description="Storage band, e.g. 1gb-10gb or not-reported"),
+    concern: str | None = Depends(concern_filter),
     sort: SiteSort = "name",
     order: Literal["asc", "desc"] = "asc",
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Sites with owner, storage, files and page views (from the usage report)."""
-    filters = dict(q=q, kind=kind, group=group, archived=archived)
+    """Sites with owner, storage, files and page views (from the usage report), filterable by the overview's
+    chart slices: activity state, template, test-named, page-view band and storage band (issue #47)."""
+    filters = dict(
+        q=q, kind=kind, group=group, archived=archived, activity=activity, template=template,
+        test_named=test_named, page_views=page_views, storage=storage, concern=concern,
+        today=datetime.now(timezone.utc).date(),
+        stale_days=(await load_thresholds(session)).site_stale_days,
+        test_named_ids=await test_named_site_ids(session) if test_named else None,
+    )
     total = await session.scalar(apply_site_filters(_site_base(select(func.count())), **filters)) or 0
     col = _SITE_SORTS[sort]
     ordered = col.desc() if order == "desc" else col.asc()
@@ -191,6 +274,10 @@ async def list_sites(
             "storage_used_bytes": int(agg[3]), "lists": int(agg[4]), "with_usage": agg[5],
         },
         "tenant_settings": detail.get("tenant_settings"),
+        "facets": {"templates": list((await session.scalars(
+            select(SiteUsage.root_web_template).where(
+                SiteUsage.deleted_at.is_(None), SiteUsage.root_web_template.is_not(None))
+            .distinct().order_by(SiteUsage.root_web_template))).all())},
         "freshness": await freshness(session, SITES_COLLECTOR, collected),
     }
 

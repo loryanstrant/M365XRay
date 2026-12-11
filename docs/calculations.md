@@ -42,6 +42,7 @@ pages and the concern checks read the effective values through
 | `group_inactive_days` | 365 days | 30 to 1,825 | Group activity (Stale at or above it); concern `group_stale` |
 | `calendar_mailboxes_per_run` | 50,000 mailboxes | 100 to 400,000 | Calendar sharing collector: most mailboxes read per run ([page](collectors/exchange-calendar-permissions.md)) |
 | `powerbi_max_workspaces_per_run` | 30,000 workspaces | 100 to 50,000 | Power BI inventory collector: most workspaces scanned per run, in batches of 100 ([page](collectors/powerbi-inventory.md)) |
+| `site_stale_days` | 180 days | 30 to 1,825 | SharePoint site activity (Stale at or above it; the overview, the Sites list filter and Site 360 agree); concern `site_stale` |
 | `profile_extras_refresh_days` | 7 days | 1 to 90 | Profile photo and To Do collector: a user is read again after this many days |
 | `profile_extras_per_run` | 20,000 users | 100 to 500,000 | Profile photo and To Do collector: most users read per run ([page](collectors/users-profile-extras.md)) |
 | `licence_at_risk_percent` | 75 % | 1 to 100 | Licence health |
@@ -401,7 +402,8 @@ File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`
 `/storage`, `/hubs`, `/team-storage`, `/site-360/{id}`). Sites are non-personal; usage joins on
 `sites.site_collection_id = site_usage.site_id`.
 
-- **Site activity:** *Active* when the last activity date is under 180 days ago, otherwise *Stale*. A site in the
+- **Site activity:** *Active* when the last activity date is under `site_stale_days` (default 180, editable in
+  Settings, Concern thresholds) days ago, otherwise *Stale*. A site in the
   usage report with no last activity date is *Never active* (its own state, not Stale). A site with no usage row is
   *Unknown*.
 - **Zero page views:** a reported `page_view_count = 0`. A blank count is "Not reported" and is shown apart, never
@@ -412,6 +414,26 @@ File: `shared/sharepoint_states.py`; API `api/routers/sharepoint_overview.py` (`
   upper bound is inclusive, so every reported value lands in exactly one bin (15 page views: "11 to 100").
 - **Storage:** used = sum of `storage_used_bytes`; **sum of site quotas** = sum of `storage_allocated_bytes` (not
   the tenant's pool, see DECISIONS, #158); remaining = quota sum minus used. Sites with no quota are counted apart.
+- **Storage pool, estimated from licences (#158)** (`shared/sharepoint_pool.py`, labelled "Estimated from licences"
+  beside used storage on the overview and in the storage response). The tenant's real pool is only in the SharePoint
+  admin centre (SharePoint REST with certificate sign-in, which X-Ray does not use), so it is estimated with
+  Microsoft's published rule: **1 TB + 10 GB per eligible licence + 1 GB per Office 365 Extra File Storage unit**
+  (1 TB = 1,024 GB, binary, as the admin centre counts). An *eligible licence* is one unit (`enabled_units`) of a
+  user-assigned SKU whose status is Enabled or Warning and whose service plans include a SharePoint Online plan that
+  is not Disabled: `SHAREPOINTSTANDARD`, `SHAREPOINTENTERPRISE` and their `_EDU` and `_GOV` variants. Frontline
+  (`SHAREPOINTDESKLESS`) and OneDrive-only plans are not eligible; suspended, deleted and locked-out SKUs add
+  nothing. The *add-on* is the SKU `SHAREPOINTSTORAGE` (SKU ID `99049c9c-6011-4908-bf17-15f496e6519d`, also matched
+  by service plan or the name "Extra File Storage"); it is never counted as a licence. A person with two eligible
+  SKUs counts twice, as Microsoft does. With no licence SKU collected there is no estimate ("Not collected", with the
+  reason), never 0. The estimate can differ from the admin centre (trial and free SKUs, plans not in the list above).
+- **Drill-through (#47).** Every chart slice opens `/sharepoint-sites` filtered, with the filter in the URL query
+  string and in the page's filter drop-downs; the overview counts sites only, so the link adds `kind=site`.
+  `/inventory/sharepoint/sites` takes `activity` (`active`, `stale`, `never-active`, `unknown`: the states above),
+  `template` (the usage report's template code, or `none`), `test_named` (`yes` or `no`, the whole-word rule above),
+  `page_views` (`0`, `1-10`, `11-100`, `101-1000`, `1001-5000`, `5001+`) and `storage` (`0gb-1gb`, `1gb-10gb`,
+  `10gb-100gb`, `100gb-1024gb`, `1024gb+`; lower bound inclusive, upper exclusive), where `not-reported` means the
+  usage row has no figure. The storage bands are a new overview chart (Under 1 GB, 1 to 10 GB, 10 to 100 GB,
+  100 GB to 1 TB, 1 TB or more). An unknown slug is a 422. Each slice's count equals the filtered list's total.
 - **Hubs** (optional admin-list source only): sites grouped by `hub_site_id`; the hub's name is the title of the site
   whose collection id equals the hub id. With the source off, hubs, sharing and guest columns are "Not collected".
 - **Team and channel storage:** one row per team for the team site (storage shown once), one row per channel.
@@ -524,6 +546,7 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `group_single_owner` | Group with a single owner | Low | `entra.groups` | Same population, `owner_count = 1` | None | Group, `/groups/{id}` |
 | `group_with_guests` | Group with guests | Low | `entra.groups` | `guest_count > 0` (any group type) | None | Group, `/groups/{id}` |
 | `group_stale` | Stale group | Low | `entra.groups`, `groups.mailbox_activity` | `group_activity.activity_state = stale` | `group_inactive_days`, 365 | Group, `/groups/{id}` |
+| `user_in_external_channels` | People in external shared channels | Low | `teams.external_tenants` | One finding per distinct person with a current outbound `external_user_profiles` row (a profile shared with another tenant, which shared channels use). Evidence: the number of partner tenants (`tenants`) and their names; people no longer in the directory are left out (issue #163) | None | User, `/users/{id}`; list is Shared channels |
 | `shared_channel_external_members` | Shared channel with external members | Medium | `teams.shared_channels` | Hosted shared channel with `external_member_count >= threshold`; the count includes people who reach the channel through a team in another tenant (`origin = "via team"`, #136) | `shared_channel_external_members`, 1 | Channel, key `{team}/{channel}`, Shared channels list |
 | `teams_app_rsc_write` | Teams app that can change team content | Medium; **High** when the app is not from the store | `teams.installed_apps` | App has at least one write RSC grant (see below) | None | Teams app, `/apps/{clientAppId}` when it has an Entra app, else `/teams-apps` |
 | `device_stale` | Stale device | Low | `entra.devices` | See below | `device_active_days`, 90 | Device, Devices list |
@@ -532,6 +555,8 @@ rebuild, "collected" state); derive step `concerns.build` (order 800).
 | `licence_at_risk` | Licence at risk | Low | `licences.skus` | Licence health state is At risk | `licence_at_risk_percent` 75, `licence_at_risk_seats_left` 5 | Licence SKU, Licences list |
 | `calendar_shared_externally` | Calendar shared outside the organisation | Medium base; per role below | `exchange.calendar_permissions` | Current `calendar_permissions` row with `is_external` true, not the default entry, and a `role` that is set and not `none` | None | Calendar grant, key `{user id}/{permission key}`, `/calendar-sharing` |
 | `large_list` | Large list | Low | `sharepoint.lists` | Current `site_lists` row with `template = genericList` and (`item_count_capped` true or `item_count >= 100,000`). Document libraries and other templates are not checked (issue #137) | None (fixed `LARGE_LIST_ITEMS`) | List, key `{site id}\|{list id}`, `/sharepoint-lists` |
+| `site_stale` | Stale SharePoint site | Low | `sharepoint.sites` | A site that is not OneDrive (`is_personal_site` false) and not archived (`archive_status` empty), whose usage report `last_activity_date` is `site_stale_days` or more days before today. A site with no activity date ("Never active") or no usage row is not judged (issue #47) | `site_stale_days`, 180 | Site, `/sharepoint-sites/{id}`; list is SharePoint sites (`?concern=site_stale`) |
+| `site_anyone_links` | Site allows anyone links | Medium | none can answer it yet | **Not collected, never raises findings.** `sites.sharing_capability` only holds "On"/"Off" (the admin list's ExternalSharing flag), and `anonymous_link_count` counts links that exist, so no field says whether a site's sharing level allows anyone links. The check is registered so it shows as "Not collected" with that reason; it starts once a source with the level is collected (issue #47) | None | Site; list is SharePoint sites |
 | `powerbi_published_to_web` | Power BI item published to the web | High | `powerbi.widely_shared` | Current `powerbi_widely_shared` row with `share_kind = published_to_web`; one finding per item (`artifact_id`) | None | Item, key `{artifact id}`, `/power-bi?tab=widely-shared` |
 | `powerbi_workspace_without_admin` | Power BI workspace without admin users | Medium | `powerbi.inventory` | Current workspace that is not personal (type starting `Personal`) and not deleted, with no workspace-level access row where `access_right = Admin` and principal type is User (null counts as User) | None | Workspace, key `{workspace id}`, `/power-bi/workspaces/{id}` |
 | `powerbi_duplicate_models` | Duplicate semantic models | Low | `powerbi.inventory` | Two or more current semantic models whose normalised full name is the same; one finding per model (issue #162). See below | None | Semantic model, key `{item id}`, `/power-bi?tab=duplicates` |
@@ -657,6 +682,7 @@ called by the scheduler and by `python -m worker.run`) and executes steps by `(o
 | 151 | `apps.service_principals` | `worker/collectors/entra_service_principals.py` | Permission counts and flags per service principal; app metrics |
 | 200 | `licences.metrics` | `worker/collectors/licences_skus.py` | Per-SKU assigned, enabled, available and health counts (does nothing when there are no SKUs) |
 | 700 | `groups.activity` | `worker/derive.py` | Rebuilds `group_activity` |
+| 750 | `footprint.build` | `worker/derive.py` | Rebuilds `user_footprint` and `user_footprint_column`: every current person's footprint figures (issue #58) |
 | 800 | `concerns.build` | `worker/derive.py` | Rebuilds `concerns` (reads `group_activity`, so it runs after 700) |
 | 900 | `metrics.objects` | `worker/derive.py` | Object counts per tracked type |
 | 910 | `metrics.changes` | `worker/derive.py` | Change counts for the run |
@@ -748,7 +774,18 @@ that was collected counts 0 for someone absent from it, except calendar sharing,
 
 **Photo (#164).** A 404 or a 1x1 placeholder is the only "no photo" (`absent`). No permission (403, `skipped`),
 throttling (429), a server error or any other failed call is `unknown` and is never counted as no photo; the pages show
-the unknown count beside the gap.
+the unknown count beside the gap. **Decided 11 Dec 2026:** the four stored values (`present`, `none`, `skipped`,
+`error`) stay as they are, with no migration; the shared three-state mapping above (`present` is present, `none` is
+absent, `skipped` and `error` are unknown) is the only place the states are derived, and every page uses it.
+
+**Stored table (#58).** The figures are precomputed: derive step `footprint.build` (order 750) rebuilds
+`user_footprint` (one row per current person, one nullable column per figure) and `user_footprint_column`
+(whether each column was collected) after every collection, from `api.footprint.footprints`. My footprint, User 360,
+My team and Users by manager all read this table, so they agree. A column not collected is `null` ("Not collected");
+the pages say when the table has not been built yet. Users by manager and My team sort and filter on the footprint
+columns on the server, over the whole line, with the state in the URL: `sort=fp_<key>` and repeated
+`fp=<key>:<op>`, where `op` is `some` (more than 0), `none` (0) or `unknown` (not read). People with no figure sort
+last in either direction. An unknown key or operator is a 422.
 
 **Adoption gaps (My team, Users by manager).** Over the **enabled, licensed members** of the line (user type member,
 account enabled, at least one live licence), per card: `count` = people with none of the thing, `base` = people whose
@@ -784,4 +821,4 @@ when the scanner gives none (stable between runs; two workbooks of the same name
 | Plans per group | Plans divided by groups that own at least one plan; one decimal | `api/routers/planner.py` |
 | Plans by number of tasks | Bins 0, 1 to 10, 11 to 100, 101 to 200, over 200 (inclusive upper bounds); plans whose tasks were not counted are a separate "Not read" bin | `api/routers/planner.py` (`TASK_BINS`) |
 | Bookings activity bands | Active (last appointment within 30 days), Quiet (within 90), Dormant (longer), None in the window, Not read; the same bands as the table's Activity column | `frontend/src/pages/BookingsPage.tsx` |
-| Users in external shared channels | One finding per distinct person with an outbound profile in another tenant; evidence is the number of tenants (pure functions in `shared/concerns_external_users.py`; not yet registered as a check) | `shared/concerns_external_users.py` |
+| Users in external shared channels | One finding per distinct person with an outbound profile in another tenant; evidence is the number of tenants (pure functions in `shared/concerns_external_users.py`; registered as the check `user_in_external_channels`, Low, issue #163) | `shared/concerns_external_users.py` |

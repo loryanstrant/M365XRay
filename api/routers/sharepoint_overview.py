@@ -5,8 +5,9 @@ at the router). Sites join to ``site_usage`` on ``sites.site_collection_id``; hu
 guest sign-in come only from the optional admin-list source and are ``None`` when it is off.
 
 The derived states and bins are the pure rules in ``shared.sharepoint_states``.
-The tenant's own storage pool needs a SharePoint certificate token, which X-Ray does not use:
-the storage figures are the sum of per-site quotas and say so (issue #158).
+The tenant's own storage pool needs a SharePoint certificate token, which X-Ray does not use: the pool is
+estimated from the licences (``shared.sharepoint_pool``, labelled "Estimated from licences") and the sum of
+per-site quotas is shown beside it and says what it is (issue #158).
 """
 from __future__ import annotations
 
@@ -24,11 +25,15 @@ from shared.db import get_session
 from shared.files_models import MediaFile, OneDriveAccount
 from shared.group_models import Group
 from shared.models import AppConfig
+from shared.licence_models import LicenceSku
+from shared.sharepoint_pool import estimate_pool
 from shared.sharepoint_states import (
-    ACTIVITY_STATES, NEVER_ACTIVE, STALE, activity_state, histogram, is_test_named, storage_summary,
+    ACTIVE_DAYS, ACTIVITY_SLUGS, ACTIVITY_STATES, NEVER_ACTIVE, NOT_REPORTED_SLUG, STALE, activity_state,
+    histogram, is_test_named, page_view_slug, storage_histogram, storage_slug, storage_summary,
 )
 from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
 from shared.team_models import Channel, Team
+from shared.threshold_settings import load_thresholds
 
 router = APIRouter(
     prefix="/inventory/sharepoint", tags=["adoption"], dependencies=[Depends(require_adoption)]
@@ -69,6 +74,14 @@ async def _sites(session: AsyncSession, personal: bool = False) -> list[tuple[Si
     return [(s, u) for s, u in (await session.execute(q)).all()]
 
 
+async def _pool(session: AsyncSession) -> dict[str, Any]:
+    """The storage pool estimated from the collected licences (issue #158)."""
+    cols = ("sku_id", "sku_part_number", "display_name", "applies_to", "capability_status", "enabled_units",
+            "service_plans", "deleted_at")
+    return estimate_pool([{c: getattr(k, c) for c in cols}
+                          for k in (await session.scalars(select(LicenceSku))).all()])
+
+
 def _name(s: Site) -> str:
     return s.display_name or s.name or s.web_url or s.id
 
@@ -81,14 +94,30 @@ def _counts(labels: list[str], order: list[str] | None = None) -> list[dict[str,
     return [{"label": k, "count": c[k]} for k in keys]
 
 
-def _row(s: Site, u: SiteUsage | None, today: date) -> dict[str, Any]:
+def _template_counts(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sites per template: ``label`` for people, ``value`` (the raw code, or ``none``) for the drill-through."""
+    c: dict[str | None, int] = defaultdict(int)
+    for i in items:
+        c[i["template"] or None] += 1
+    rows = [{"label": TEMPLATE_LABELS.get(k, k) if k else "Unknown", "count": n, "value": k or "none"}
+            for k, n in c.items()]
+    return sorted(rows, key=lambda r: (-r["count"], r["label"].lower()))
+
+
+def _histogram_view(h: dict[str, Any], slug_of: Any) -> dict[str, Any]:
+    """A histogram with each bin's drill-through ``slug`` (and ``not_reported``'s)."""
+    return {"bins": [{**b, "slug": slug_of(b["label"])} for b in h["bins"]], "not_reported": h["not_reported"],
+            "not_reported_slug": NOT_REPORTED_SLUG}
+
+
+def _row(s: Site, u: SiteUsage | None, today: date, stale_days: int = ACTIVE_DAYS) -> dict[str, Any]:
     used = u.storage_used_bytes if u else None
     quota = u.storage_allocated_bytes if u else None
     return {
         "id": s.id, "site_collection_id": s.site_collection_id, "name": _name(s), "url": s.web_url,
         "group_id": s.group_id, "hub_name": s.hub_name, "hub_site_id": s.hub_site_id,
         "template": u.root_web_template if u else None,
-        "state": activity_state(u.last_activity_date if u else None, u is not None, today),
+        "state": activity_state(u.last_activity_date if u else None, u is not None, today, stale_days),
         "last_activity_date": _iso(u.last_activity_date) if u else None,
         "page_views": u.page_view_count if u else None, "files": u.file_count if u else None,
         "storage_used_bytes": used, "storage_quota_bytes": quota,
@@ -102,10 +131,12 @@ def _row(s: Site, u: SiteUsage | None, today: date) -> dict[str, Any]:
 @router.get("/overview")
 async def overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     today = _today()
+    stale_days = (await load_thresholds(session)).site_stale_days
     rows = await _sites(session)
     admin = await _admin_list(session, rows)
-    items = [_row(s, u, today) for s, u in rows]
+    items = [_row(s, u, today, stale_days) for s, u in rows]
     has = [i for i, (_, u) in zip(items, rows) if u is not None]
+    pool = await _pool(session)
 
     od = (await session.execute(select(
         func.count(), func.coalesce(func.sum(OneDriveAccount.storage_used_bytes), 0),
@@ -139,17 +170,21 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict[str, An
             "hubs": sum(1 for s, _ in rows if s.hub_site_id and s.hub_site_id == s.site_collection_id)
             if admin["has_data"] else None,
             "onedrives": int(od[0]), "onedrive_storage_used_bytes": int(od[1]),
+            "stale_days": stale_days,
             "stale_sites": sum(1 for x in states if x == STALE),
             "never_active_sites": sum(1 for x in states if x == NEVER_ACTIVE),
             "zero_page_views": sum(1 for i in has if i["page_views"] == 0),
             "test_named": sum(1 for i in items if is_test_named(i["name"])),
         },
-        "storage": {**storage, "note": "The quota total is the sum of per-site quotas, not the tenant's storage pool."},
+        "storage": {**storage, "pool": pool,
+                    "note": "The quota total is the sum of per-site quotas, not the tenant's storage pool."},
         "charts": {
-            "templates": _counts([TEMPLATE_LABELS.get(i["template"], i["template"] or "Unknown") for i in items]),
-            "activity": _counts(states, list(ACTIVITY_STATES)),
-            "page_views": histogram(i["page_views"] for i in has),
+            "templates": _template_counts(items),
+            "activity": [{**a, "slug": next(k for k, v in ACTIVITY_SLUGS.items() if v == a["label"])}
+                         for a in _counts(states, list(ACTIVITY_STATES))],
+            "page_views": _histogram_view(histogram(i["page_views"] for i in has), page_view_slug),
             "file_counts": histogram(i["files"] for i in has),
+            "storage_bands": _histogram_view(storage_histogram(i["storage_used_bytes"] for i in has), storage_slug),
             "top_page_views": [{"name": i["name"], "id": i["id"], "value": i["page_views"]}
                                for i in top_views[:TOP_BARS]],
             "storage_treemap": treemap,
@@ -168,11 +203,13 @@ async def overview(session: AsyncSession = Depends(get_session)) -> dict[str, An
 @router.get("/storage")
 async def storage(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     today = _today()
-    items = [_row(s, u, today) for s, u in await _sites(session) if u is not None]
+    stale_days = (await load_thresholds(session)).site_stale_days
+    items = [_row(s, u, today, stale_days) for s, u in await _sites(session) if u is not None]
     return {
         "summary": {**storage_summary((i["storage_used_bytes"] for i in items),
                                       (i["storage_quota_bytes"] for i in items)),
                     "quota_label": "Sum of site quotas"},
+        "pool": await _pool(session),
         "items": items,  # A to Z by site
     }
 
@@ -183,6 +220,7 @@ async def storage(session: AsyncSession = Depends(get_session)) -> dict[str, Any
 @router.get("/hubs")
 async def hubs(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     today = _today()
+    stale_days = (await load_thresholds(session)).site_stale_days
     rows = await _sites(session)
     admin = await _admin_list(session, rows)
     if not admin["has_data"]:
@@ -191,7 +229,7 @@ async def hubs(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     for s, u in rows:
         if not s.hub_site_id:
             continue
-        r = _row(s, u, today)
+        r = _row(s, u, today, stale_days)
         h = groups.setdefault(s.hub_site_id, {"hub_site_id": s.hub_site_id, "name": None, "sites": []})
         h["sites"].append(r)
         if s.hub_site_id == s.site_collection_id:
@@ -312,7 +350,8 @@ async def site_360(site_id: str, session: AsyncSession = Depends(get_session)) -
     item = site_item(site, usage)
     return {
         "site": item,
-        "state": activity_state(usage.last_activity_date if usage else None, usage is not None, today),
+        "state": activity_state(usage.last_activity_date if usage else None, usage is not None, today,
+                                (await load_thresholds(session)).site_stale_days),
         "test_named": is_test_named(_name(site)),
         "template": usage.root_web_template if usage else None,
         "group": {"id": site.group_id, "name": group_name, "is_team": team is not None} if site.group_id else None,

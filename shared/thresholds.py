@@ -95,6 +95,11 @@ PROFILE_EXTRAS_REFRESH_DAYS = 7
 #: two to four batched Graph calls; at 330,000 users a full pass is about a million calls.
 PROFILE_EXTRAS_PER_RUN = 20_000
 
+# --- SharePoint sites (sharepoint.sites, issues #47 and #165) ---------------
+#: A site whose last activity (usage report) was this many days ago or more is **Stale** (a stale-site concern
+#: for sites that are not OneDrive and not archived). Fewer days is **Active**.
+SITE_STALE_DAYS = 180
+
 # --- Adoption gaps (Activity page, issues #56 and #166) ---------------------
 #: The "fewer than N" adoption-gap cards (SharePoint files viewed or edited, files synced, Viva Engage posts
 #: read) count people with fewer than this many in the report period. One setting drives all three.
@@ -147,6 +152,7 @@ EDITABLE: tuple[ThresholdSpec, ...] = (
     ThresholdSpec("powerbi_max_workspaces_per_run", "Power BI workspaces scanned per run", "The most workspaces one Power BI inventory run scans, to stay inside the scanner limit of 500 requests an hour (100 workspaces each). A run that reaches it is partial; run again to continue.", "workspaces", "Power BI", POWERBI_MAX_WORKSPACES_PER_RUN, 100, 50000),
     ThresholdSpec("profile_extras_refresh_days", "Refresh profile photo and To Do after", "How long before a user's photo presence and To Do counts are read again.", "days", "Collection", PROFILE_EXTRAS_REFRESH_DAYS, 1, 90),
     ThresholdSpec("profile_extras_per_run", "Profile photo and To Do users per run", "The most users read in one run. Each costs two to four batched Graph calls, so raise it for large tenants only.", "people", "Collection", PROFILE_EXTRAS_PER_RUN, 100, 500000),
+    ThresholdSpec("site_stale_days", "SharePoint site stale after", "A SharePoint site with no activity in the usage report for this many days is Stale, and a stale-site concern (OneDrive personal sites and archived sites are left out of the concern).", "days", "SharePoint", SITE_STALE_DAYS, 30, 1825),
     ThresholdSpec("adoption_gap_threshold", "Adoption gap: fewer than", "The Activity page's adoption-gap cards for SharePoint files viewed or edited, files synced and Viva Engage posts read count people with fewer than this many in the report period (30 days). Anyone absent from a collected report counts as zero.", "items", "Adoption", ADOPTION_GAP_THRESHOLD, 1, 100000),
     ThresholdSpec("licence_at_risk_percent", "Licence at risk at", "Assigned / enabled at or above this share is At risk.", "percent", "Licences", round(LICENCE_AT_RISK_RATIO * 100), 1, 100),
     ThresholdSpec("licence_nearly_exhausted_percent", "Licence nearly exhausted at", "Assigned / enabled at or above this share is Nearly exhausted.", "percent", "Licences", round(LICENCE_NEARLY_EXHAUSTED_RATIO * 100), 1, 100),

@@ -8,6 +8,10 @@ import { FreshnessLine } from "../GroupsPage";
 import type { GroupFreshness } from "../../api/groups";
 import { API, BarTable, Loading, NotCollected, siteLink, useGet, type Histogram } from "./parts";
 
+/** The Sites list filtered to a chart slice (issue #47). The overview counts sites only, so OneDrive is left out. */
+const sitesWhere = (filter: Record<string, string>) =>
+  `/sharepoint-sites?${new URLSearchParams({ kind: "site", ...filter })}`;
+
 // SharePoint & OneDrive overview (issues #47, #165). API: /inventory/sharepoint/overview.
 
 interface Overview {
@@ -15,14 +19,19 @@ interface Overview {
   kpis: {
     sites: number; group_connected: number; storage_used_bytes: number; files: number; lists: number;
     hubs: number | null; onedrives: number; onedrive_storage_used_bytes: number; stale_sites: number;
-    never_active_sites: number; zero_page_views: number; test_named: number;
+    never_active_sites: number; zero_page_views: number; test_named: number; stale_days: number;
   };
-  storage: { used_bytes: number; site_quota_sum_bytes: number | null; remaining_bytes: number | null; sites_without_quota: number; note: string };
+  storage: {
+    used_bytes: number; site_quota_sum_bytes: number | null; remaining_bytes: number | null; sites_without_quota: number; note: string;
+    pool: { available: boolean; label: string; formula: string; reason: string | null; estimated_bytes: number | null;
+      eligible_licences: number; addon_units: number };
+  };
   charts: {
-    templates: { label: string; count: number }[];
-    activity: { label: string; count: number }[];
-    page_views: Histogram;
+    templates: { label: string; count: number; value: string }[];
+    activity: { label: string; count: number; slug: string }[];
+    page_views: BandHistogram;
     file_counts: Histogram;
+    storage_bands: BandHistogram;
     top_page_views: { name: string; id: string; value: number }[];
     storage_treemap: { name: string; id: string | null; value: number }[];
     created_per_month: { month: string; count: number }[];
@@ -31,9 +40,19 @@ interface Overview {
   freshness: GroupFreshness;
 }
 
+type BandHistogram = Omit<Histogram, "bins"> & { bins: { label: string; count: number; slug: string }[]; not_reported_slug: string };
+
 const hist = (h: Histogram) => [
   ...h.bins.map((b) => ({ label: b.label, value: b.count })),
   ...(h.not_reported > 0 ? [{ label: "Not reported", value: h.not_reported }] : []),
+];
+
+/** A histogram whose bins open the Sites list filtered to that band. */
+const bandRows = (h: BandHistogram, param: string) => [
+  ...h.bins.map((b) => ({ label: b.label, value: b.count, to: sitesWhere({ [param]: b.slug }) })),
+  ...(h.not_reported > 0
+    ? [{ label: "Not reported", value: h.not_reported, to: sitesWhere({ [param]: h.not_reported_slug }) }]
+    : []),
 ];
 
 export default function SharePointOverviewPage() {
@@ -80,9 +99,15 @@ export default function SharePointOverviewPage() {
             />
             <KpiCard label="OneDrives" value={k.onedrives.toLocaleString()} />
             <KpiCard label="OneDrive storage" value={fmtBytes(k.onedrive_storage_used_bytes)} />
-            <KpiCard label="Stale sites" value={k.stale_sites.toLocaleString()} hint={`${k.never_active_sites.toLocaleString()} never active`} info="Stale: last activity 180 days ago or longer. Never active is counted separately." />
+            <KpiCard label="Stale sites" value={k.stale_sites.toLocaleString()} hint={`${k.never_active_sites.toLocaleString()} never active`} footer={<Link to={sitesWhere({ activity: "stale" })} className="text-xs text-brand-700 hover:underline dark:text-brand-400">Open these sites</Link>} info={`Stale: last activity ${k.stale_days} days ago or longer (change it in Settings, Concern thresholds). Never active is counted separately.`} />
             <KpiCard label="Sites with no page views" value={k.zero_page_views.toLocaleString()} info="Sites the usage report lists with 0 page views. Sites with no report row are not counted." />
-            <KpiCard label="Sites named “test”" value={k.test_named.toLocaleString()} info="The title has the whole word “test”, in any case (“Contest” doesn't match)." />
+            <KpiCard label="Sites named “test”" value={k.test_named.toLocaleString()} footer={<Link to={sitesWhere({ test_named: "yes" })} className="text-xs text-brand-700 hover:underline dark:text-brand-400">Open these sites</Link>} info="The title has the whole word “test”, in any case (“Contest” doesn't match)." />
+            <KpiCard
+              label="Estimated storage pool"
+              value={data.storage.pool.estimated_bytes === null ? "Not collected" : fmtBytes(data.storage.pool.estimated_bytes)}
+              hint={data.storage.pool.estimated_bytes === null ? data.storage.pool.reason ?? undefined : `${data.storage.pool.label} · ${fmtBytes(k.storage_used_bytes)} used`}
+              info={`${data.storage.pool.formula}. The real pool is only shown in the SharePoint admin centre, so this is an estimate: ${data.storage.pool.eligible_licences.toLocaleString()} eligible licences and ${data.storage.pool.addon_units.toLocaleString()} Extra File Storage units were counted.`}
+            />
             <KpiCard
               label="Sum of site quotas"
               value={data.storage.site_quota_sum_bytes === null ? "—" : fmtBytes(data.storage.site_quota_sum_bytes)}
@@ -93,16 +118,19 @@ export default function SharePointOverviewPage() {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <ChartCard title="Site activity" info="Active: some activity in the last 180 days. Stale: older. Never active: in the usage report with no activity date. Unknown: no usage report row.">
-              <Donut slices={data.charts.activity.map((a) => ({ name: a.label, value: a.count }))} centre={k.sites.toLocaleString()} centreLabel="sites" />
+              <Donut slices={data.charts.activity.map((a) => ({ name: a.label, value: a.count, to: sitesWhere({ activity: a.slug }) }))} centre={k.sites.toLocaleString()} centreLabel="sites" />
             </ChartCard>
             <ChartCard title="Site templates">
-              <BarTable rows={data.charts.templates.map((t) => ({ label: t.label, value: t.count }))} valueLabel="Sites" />
+              <BarTable rows={data.charts.templates.map((t) => ({ label: t.label, value: t.count, to: sitesWhere({ template: t.value }) }))} valueLabel="Sites" />
             </ChartCard>
             <ChartCard title="Page views" subtitle="Sites by number of page views">
-              <BarTable rows={hist(data.charts.page_views)} valueLabel="Sites" />
+              <BarTable rows={bandRows(data.charts.page_views, "page_views")} valueLabel="Sites" />
             </ChartCard>
             <ChartCard title="File counts" subtitle="Sites by number of files">
               <BarTable rows={hist(data.charts.file_counts)} valueLabel="Sites" />
+            </ChartCard>
+            <ChartCard title="Storage used" subtitle="Sites by storage used">
+              <BarTable rows={bandRows(data.charts.storage_bands, "storage")} valueLabel="Sites" />
             </ChartCard>
             <ChartCard title="Top 10 sites by page views">
               <BarTable

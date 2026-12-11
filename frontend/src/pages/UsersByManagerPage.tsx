@@ -409,6 +409,7 @@ export default function UsersByManagerPage() {
     if (deptParam) qs.set("department", deptParam);
     if (levelParam) qs.set("level", levelParam);
     if (signInParam) qs.set("sign_in", signInParam);
+    for (const f of fpKey ? fpKey.split("|") : []) qs.append("fp", f);
     api<TeamView>(`/inventory/managers/${encodeURIComponent(manager)}/team?${qs}`)
       .then((d) => {
         if (!live) return;
@@ -426,7 +427,7 @@ export default function UsersByManagerPage() {
     return () => {
       live = false;
     };
-  }, [manager, directOnly, page, qParam, sort, dir, deptParam, levelParam, signInParam, demoLoaded]);
+  }, [manager, directOnly, page, qParam, sort, dir, deptParam, levelParam, signInParam, fpKey, demoLoaded]);
 
   const t = team?.totals;
   const name = team?.manager.display_name || team?.manager.user_principal_name || "this manager";
@@ -558,6 +559,7 @@ export default function UsersByManagerPage() {
             />
           </div>
 
+          <FootprintNotice state={team.footprint_state} />
           <GapCards summary={team.footprint_summary} />
 
           <section className="card overflow-hidden">
@@ -620,7 +622,7 @@ export default function UsersByManagerPage() {
 
             {team.items.length === 0 ? (
               <div className="p-5">
-                {qParam || deptParam || levelParam || signInParam ? (
+                {qParam || deptParam || levelParam || signInParam || fpParams.length ? (
                   <EmptyState title="No one matches">Try another name or filter.</EmptyState>
                 ) : (
                   <EmptyState title={`No one reports to ${name} in the collected data`}>
@@ -644,9 +646,33 @@ export default function UsersByManagerPage() {
                         <th className={TH}>Devices</th>
                         <th className={TH}>Team</th>
                         {(team.footprint_columns ?? []).map((c) => (
-                          <th key={c.key} scope="col" className={`${TH} whitespace-nowrap`}>
-                            {c.label}
-                          </th>
+                          <SortTh key={c.key} label={c.label} col={`fp_${c.key}`} sort={sort} dir={dir} onSort={onSort} />
+                        ))}
+                      </tr>
+                      <tr className="normal-case">
+                        <td className="px-4 pb-2" colSpan={8}>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">Filter footprint columns:</span>
+                        </td>
+                        {(team.footprint_columns ?? []).map((c) => (
+                          <td key={c.key} className="px-4 pb-2">
+                            {c.available ? (
+                              <select
+                                className="input w-auto max-w-[9rem] py-1 text-xs"
+                                aria-label={`Filter by ${c.label}`}
+                                value={fpOp(c.key)}
+                                onChange={(e) => setFp(c.key, e.target.value)}
+                              >
+                                <option value="">Any</option>
+                                {footprintOps(c).map(([v, l]) => (
+                                  <option key={v} value={v}>
+                                    {l}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="text-xs text-slate-400 dark:text-slate-500">Not collected</span>
+                            )}
+                          </td>
                         ))}
                       </tr>
                     </thead>

@@ -17,11 +17,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 
 from shared.app_risk import credential_status, soonest_expiry
 from shared.bookings_naming import check_name
+from shared.concerns_external_users import eval_user_in_external_channels
 from shared.dates import SENTINEL_BEFORE_YEAR
 from shared.guest_activity import activity_basis
 from shared.powerbi_names import duplicate_models
@@ -97,6 +99,9 @@ class Check:
     #: Editable threshold keys the rule uses.
     thresholds: tuple[str, ...] = ()
     phase: int = 2
+    #: Set when no collected field can answer the check yet: it is registered so it shows as "Not collected"
+    #: with this reason, and never raises findings.
+    unavailable_reason: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +430,50 @@ def eval_large_list(row, t, now, ctx):
                     "site_id": row["site_id"]})
 
 
+def _as_date(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    return value if isinstance(value, date) else None
+
+
+def site_link(site_id: str) -> str:
+    return f"/sharepoint-sites/{quote(site_id, safe='')}"
+
+
+def eval_site_stale(row, t, now, ctx):
+    """A site with no activity for ``site_stale_days`` days or more (issue #47).
+
+    OneDrive personal sites and archived sites are left out. A site that the usage report lists with no activity
+    date ("Never active") or does not list at all is not judged: there is no date to age.
+    """
+    if row.get("is_personal_site") or row.get("archive_status"):
+        return None
+    last = _as_date(row.get("last_activity_date"))
+    if last is None:
+        return None
+    days = (aware(now).date() - last).days
+    if days < t.site_stale_days:
+        return None
+    return Finding(row["id"], row.get("display_name") or row.get("name") or row.get("web_url"),
+                   {"last_activity_date": last.isoformat(), "days_since_activity": days,
+                    "template": row.get("template"), "url": row.get("web_url")},
+                   link=site_link(row["id"]))
+
+
+#: Why "Site allows anyone links" cannot be judged yet. ``sites.sharing_capability`` holds only "On" or "Off"
+#: (the admin list's ExternalSharing flag), which does not say whether anyone links are allowed.
+ANYONE_LINKS_UNAVAILABLE = (
+    "No collected field gives a site's precise sharing level. The admin list only says whether external sharing "
+    "is on or off, which cannot tell anyone links from guest-only sharing. The check will start once a source "
+    "with the level (for example SharePoint REST, which needs certificate sign-in) is collected."
+)
+
+
+def eval_site_anyone_links(row, t, now, ctx):
+    """Never raises a finding while the sharing level is not collected (see :data:`ANYONE_LINKS_UNAVAILABLE`)."""
+    return None
+
+
 def eval_bookings_named_after_org(row, t, now, ctx):
     result = check_name(row.get("display_name"), ctx.get("organisation_name"),
                         ctx.get("acronyms") or ())
@@ -723,6 +772,15 @@ CHECKS: tuple[Check, ...] = (
           "Check the people from other tenants still need access to the channel, and that the "
           "partner tenants are ones you trust.",
           eval_shared_channel_external_members, ("shared_channel_external_members",), 3),
+    Check("user_in_external_channels", "People in external shared channels", "teams", LOW, "user",
+          "people", "external_user_profiles", ("teams.external_tenants",),
+          "/shared-channels", "Shared channels",
+          lambda t: "A person in this organisation has shared their profile with at least one other tenant "
+                    "(B2B direct connect, which shared channels use). One finding per person, with the number "
+                    "of partner tenants.",
+          "Check the person still needs to work with those tenants, and that the partner tenants are ones "
+          "you trust.",
+          eval_user_in_external_channels, (), 6),
     Check("teams_app_rsc_write", "Teams app that can change team content", "teams", MEDIUM,
           "teams_app", "Teams apps", "teams_apps", ("teams.installed_apps",), "/teams-apps",
           "Teams apps and permissions",
@@ -777,6 +835,19 @@ CHECKS: tuple[Check, ...] = (
           "Check the list's views filter on indexed columns, and archive or split old items "
           "before it hits SharePoint's list view threshold and sync limits.",
           eval_large_list, phase=4),
+    Check("site_stale", "Stale SharePoint site", "sharepoint", LOW, "site", "SharePoint sites", "sites",
+          ("sharepoint.sites",), "/sharepoint-sites", "SharePoint sites",
+          lambda t: f"A SharePoint site (not OneDrive, not archived) has had no activity for "
+                    f"{t.site_stale_days} days or more, from the usage report.",
+          "Ask the owner whether the site is still needed, then archive or delete it.",
+          eval_site_stale, ("site_stale_days",), 6),
+    Check("site_anyone_links", "Site allows anyone links", "sharepoint", MEDIUM, "site",
+          "SharePoint sites", "site_sharing", ("sharepoint.sites",), "/sharepoint-sites",
+          "SharePoint sites",
+          lambda t: "A site's sharing level allows links that anyone can use without signing in. "
+                    "Not collected: the sharing level is not available yet.",
+          "Lower the site's sharing level to new and existing guests or less, unless anyone links are needed.",
+          eval_site_anyone_links, (), 6, ANYONE_LINKS_UNAVAILABLE),
     Check("powerbi_published_to_web", "Power BI item published to the web", "power_bi", HIGH,
           "powerbi_item", "Power BI items", "powerbi_widely_shared", ("powerbi.widely_shared",),
           "/power-bi", "Power BI",
@@ -844,7 +915,7 @@ def check_view(check: Check, t: Thresholds) -> dict[str, Any]:
         "rule": check.rule(t), "suggestion": check.suggestion,
         "destination": {"path": check.destination, "label": check.destination_label},
         "thresholds": list(check.thresholds), "collectors": list(check.collectors),
-        "phase": check.phase,
+        "phase": check.phase, "unavailable_reason": check.unavailable_reason,
     }
 
 

@@ -32,7 +32,8 @@ class UserFootprintDemo(DemoGenerator):
         from shared import footprint_store
 
         try:
-            await footprint_store.rebuild(session, run_id=None, now=ctx.now)
+            async with session.begin_nested():  # a failure rolls back only this, not the demo rows
+                await footprint_store.rebuild(session, run_id=None, now=ctx.now)
         except Exception:  # demo data must still load; the pages say the figures are not built yet
             logger.exception("Building the demo footprint table failed")
 

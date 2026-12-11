@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import type { SiteRow, SitesResponse } from "../api/sharepoint";
 import ChartCard from "../components/ChartCard";
 import CollectorNoData from "../components/CollectorNoData";
+import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -73,8 +74,38 @@ const COLUMNS: ServerColumn<SiteRow>[] = [
   { key: "hub", header: "Hub · sharing · label", render: () => NOT_COLLECTED },
 ];
 
+/** The drop-down filters kept in the URL, so the overview's chart slices (and any link) open the list filtered. */
+const URL_FILTERS = ["kind", "group", "archived", "activity", "template", "test_named", "page_views", "storage"] as const;
+
+const PAGE_VIEW_BANDS: [string, string][] = [
+  ["0", "0"], ["1-10", "1 to 10"], ["11-100", "11 to 100"], ["101-1000", "101 to 1,000"],
+  ["1001-5000", "1,001 to 5,000"], ["5001+", "Over 5,000"], ["not-reported", "Not reported"],
+];
+const STORAGE_BANDS: [string, string][] = [
+  ["0gb-1gb", "Under 1 GB"], ["1gb-10gb", "1 to 10 GB"], ["10gb-100gb", "10 to 100 GB"],
+  ["100gb-1024gb", "100 GB to 1 TB"], ["1024gb+", "1 TB or more"], ["not-reported", "Not reported"],
+];
+
 export default function SharePointSitesPage() {
   const { demoLoaded } = useDemoStatus();
+  const concern = useConcernParam();
+  const [params, setParams] = useSearchParams();
+  const paramKey = URL_FILTERS.map((k) => params.get(k) ?? "").join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const external = useMemo(() => Object.fromEntries(URL_FILTERS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))), [paramKey]);
+  const syncUrl = (values: Record<string, string>) => {
+    const next = new URLSearchParams(params);
+    let changed = false;
+    for (const k of URL_FILTERS) {
+      const v = values[k] ?? "";
+      if ((next.get(k) ?? "") !== v) {
+        changed = true;
+        if (v) next.set(k, v);
+        else next.delete(k);
+      }
+    }
+    if (changed) setParams(next, { replace: true });
+  };
   const [data, setData] = useState<SitesResponse | null>(null);
   const summary = data?.summary;
   const ts = data?.tenant_settings;
@@ -93,6 +124,7 @@ export default function SharePointSitesPage() {
         </div>
       </div>
 
+      <ConcernFilterBanner />
       {!noSites && <LastRunWarning freshness={data?.freshness} what="SharePoint sites" />}
 
       <CollectorNoData
@@ -126,10 +158,22 @@ export default function SharePointSitesPage() {
           searchPlaceholder="Site, URL or owner"
           emptyMessage="No sites collected yet."
           refreshKey={demoLoaded}
+          concern={concern}
+          external={external}
+          onValuesChange={syncUrl}
           filters={[
             { key: "kind", label: "Kind", options: [["site", "Sites"], ["personal", "OneDrive personal"]] },
             { key: "group", label: "Group", options: [["yes", "Group-connected"], ["no", "Not group-connected"]] },
             { key: "archived", label: "Archived", options: [["yes", "Archived"], ["no", "Not archived"]] },
+            { key: "activity", label: "Activity", options: [["active", "Active"], ["stale", "Stale"], ["never-active", "Never active"], ["unknown", "Unknown"]] },
+            {
+              key: "template",
+              label: "Template",
+              options: [["none", "No template recorded"], ...(data?.facets?.templates ?? []).map((t) => [t, t] as [string, string])],
+            },
+            { key: "test_named", label: "Named “test”", options: [["yes", "Test-named"], ["no", "Not test-named"]] },
+            { key: "page_views", label: "Page views", options: PAGE_VIEW_BANDS },
+            { key: "storage", label: "Storage used", options: STORAGE_BANDS },
           ]}
           onData={(d) => setData(d as unknown as SitesResponse)}
         />

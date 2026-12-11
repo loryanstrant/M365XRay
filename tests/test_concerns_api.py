@@ -232,7 +232,11 @@ async def test_demo_data_fills_the_concerns_page(client):
     d = (await client.get("/admin/concerns", headers=ADMIN)).json()
     failing = {c["id"] for c in d["checks"] if c["count"]}
     assert len(failing) >= 10, failing
-    assert d["derived_at"] and all(c["collected"] for c in d["checks"])
+    # Every check is collected except "Site allows anyone links", which has no field to read yet (issue #47).
+    assert d["derived_at"] and all(c["collected"] for c in d["checks"] if c["id"] != "site_anyone_links")
+    anyone = next(c for c in d["checks"] if c["id"] == "site_anyone_links")
+    assert not anyone["collected"] and anyone["count"] == 0
+    assert "sharing level" in anyone["not_collected_reason"]
     some = next(c for c in d["checks"] if c["count"])
     assert len(some["trend"]) > 1
     # The filtered destination agrees with the count.

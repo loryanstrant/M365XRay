@@ -17,6 +17,7 @@ from sqlalchemy import Select, delete, func, insert, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import concerns as C
+from shared import concerns_external_users as C_EXT
 from shared.app_models import (
     Application,
     AppSignInActivity,
@@ -36,8 +37,8 @@ from shared.licence_models import LicenceSku, LicenceSkuIgnore
 from shared.models import AppConfig, CollectorRun, Organisation
 from shared.powerbi_models import PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace
 from shared.role_models import RoleAssignment, RoleDefinition
-from shared.site_models import GENERIC_LIST, Site, SiteList
-from shared.team_models import Channel, SharedChannelMember, Team
+from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
+from shared.team_models import Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, Team
 from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
 from shared.threshold_settings import Thresholds
 from shared.thresholds import CONCERNS_MAX_PER_CHECK
@@ -247,6 +248,64 @@ async def _source_site_lists(session, ctx) -> AsyncIterator[list[dict[str, Any]]
     )).all()
     yield [{"site_id": r[0], "id": r[1], "display_name": r[2], "item_count": r[3],
             "item_count_capped": r[4], "site_name": r[5]} for r in rows]
+
+
+_SITE_KEYS = ("id", "display_name", "name", "web_url", "is_personal_site", "archive_status",
+              "last_activity_date", "template")
+
+
+async def _source_sites(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """Sites the stale-site check can judge: not OneDrive, not archived, with a last activity date."""
+    last: str | None = None
+    while True:
+        q = (select(Site.id, Site.display_name, Site.name, Site.web_url, Site.is_personal_site,
+                    Site.archive_status, SiteUsage.last_activity_date, SiteUsage.root_web_template)
+             .select_from(Site)
+             .outerjoin(SiteUsage, (SiteUsage.site_id == Site.site_collection_id) & SiteUsage.deleted_at.is_(None))
+             .where(Site.deleted_at.is_(None), Site.is_personal_site.is_(False), Site.archive_status.is_(None),
+                    SiteUsage.last_activity_date.is_not(None)))
+        if last is not None:
+            q = q.where(Site.id > last)
+        rows = (await session.execute(q.order_by(Site.id).limit(BATCH))).all()
+        if not rows:
+            return
+        yield [dict(zip(_SITE_KEYS, r)) for r in rows]
+        last = rows[-1][0]
+        if len(rows) < BATCH:
+            return
+
+
+async def _source_site_sharing(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """No collected field gives a site's precise sharing level yet (see ``C.ANYONE_LINKS_UNAVAILABLE``)."""
+    return
+    yield []  # pragma: no cover  (makes this an async generator)
+
+
+async def _source_external_user_profiles(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
+    """One row per person with an outbound profile in another tenant, with their partner tenants."""
+    P = ExternalUserProfile
+    profiles = (await session.execute(
+        select(P.direction, P.user_id, P.tenant_id, P.display_name, P.user_principal_name)
+        .where(P.deleted_at.is_(None), P.direction == "outbound"))).all()
+    tenants = dict((await session.execute(
+        select(ExternalTenant.tenant_id, ExternalTenant.display_name)
+        .where(ExternalTenant.deleted_at.is_(None)))).all())
+    names = {}
+    ids = sorted({p[1] for p in profiles})
+    for i in range(0, len(ids), BATCH):
+        for uid, dn, upn in (await session.execute(
+                select(User.id, User.display_name, User.user_principal_name)
+                .where(User.deleted_at.is_(None), User.id.in_(ids[i:i + BATCH])))).all():
+            names[uid] = (dn, upn)
+    rows = []
+    for direction, uid, tid, dn, upn in profiles:
+        if uid not in names:  # people who left (or are not in this directory) are not findings
+            continue
+        rows.append({"direction": direction, "user_id": uid, "tenant_id": tid,
+                     "display_name": names[uid][0] or dn, "user_principal_name": names[uid][1] or upn})
+    yield C_EXT.external_user_rows(rows, tenants)
+
+
 async def _source_calendar_sharing(session, ctx) -> AsyncIterator[list[dict[str, Any]]]:
     names = (User.display_name, User.user_principal_name)
     last: tuple[str, str] | None = None
@@ -364,6 +423,9 @@ async def _source_runs_overall(session, ctx) -> AsyncIterator[list[dict[str, Any
 
 SOURCES = {
     "site_lists": _source_site_lists,
+    "sites": _source_sites,
+    "site_sharing": _source_site_sharing,
+    "external_user_profiles": _source_external_user_profiles,
     "applications": _source_applications,
     "service_principals": _source_service_principals,
     "role_assignments": _source_role_assignments,
@@ -401,6 +463,9 @@ async def _source_has_rows(session: AsyncSession, source: str) -> bool:
         "groups": Group, "devices": Device, "licence_skus": LicenceSku,
         "bookings": BookingBusiness, "shared_channels": Channel, "teams_apps": TeamInstalledApp,
         "site_lists": SiteList,
+        "sites": Site,
+        "site_sharing": Site,  # never read: the check is unavailable (see collected())
+        "external_user_profiles": ExternalUserProfile,
         "group_activity": GroupActivity,
         "calendar_sharing": CalendarPermission,
         "powerbi_widely_shared": PowerBIWidelyShared,
@@ -434,6 +499,9 @@ async def collected(session: AsyncSession) -> dict[str, bool]:
     has_rows: dict[str, bool] = {}
     out: dict[str, bool] = {}
     for check in C.CHECKS:
+        if check.unavailable_reason:  # no field can answer it yet: Not collected, whatever has run
+            out[check.id] = False
+            continue
         # A check with no collectors (X-Ray's own runs) is collected once its source has rows,
         # never vacuously: on an empty database nothing has been collected.
         if check.collectors and all(c in done for c in check.collectors):

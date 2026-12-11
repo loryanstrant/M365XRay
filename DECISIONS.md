@@ -2,6 +2,21 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Seven decisions agreed: footprint table, photo, SharePoint concerns and drill-through, pool estimate, hub filter, external-channel people (#58, #164, #47, #158, #154, #163)
+
+- **#58 footprint:** precompute a per-person table in a derive step (`footprint.build`, order 750, migration 0048) so
+  Users by manager can sort and filter the whole line on the server. All readers use the table so they agree.
+- **#164 photo:** keep the four stored values and the shared three-state mapping; no migration.
+- **#47 concerns:** "Stale site" at 180 days (editable `site_stale_days`), excluding OneDrive and archived sites, Low.
+  "Site allows anyone links" is registered but Not collected: `sharing_capability` is only On/Off and the admin list
+  stores no finer level, so it raises no findings.
+- **#47 drill-through:** overview slices open the Sites list with server-side filters held in the URL.
+- **#158 pool:** estimated from licences (1 TB + 10 GB per eligible licence + Extra File Storage units) and always
+  labelled "Estimated from licences". This supersedes the earlier "pool stays out" entry below.
+- **#154 hub:** group to site to hub; a note replaces the filter when the admin list is off or no hubs exist.
+- **#163:** People in external shared channels is a Low, threshold-free concern, one finding per person.
+- Lesson: when a field cannot answer a question precisely, register the check as Not collected rather than guess.
+
 ## 2026-12-11 — SharePoint overview rules; tenant storage pool stays out (#47, #165, #158)
 
 - **Rules (#165)** live in the pure `shared/sharepoint_states.py`: Active under 180 days, Stale otherwise, Never
