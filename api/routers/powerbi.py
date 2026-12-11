@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import Select, Text, and_, cast, exists, func, or_, select
+from sqlalchemy import Select, Text, and_, cast, exists, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -122,9 +122,11 @@ async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any
     by_type = dict((await session.execute(
         select(PowerBIItem.item_type, func.count()).where(live(PowerBIItem))
         .group_by(PowerBIItem.item_type))).all())
+    # Inlined literal: a bound parameter in both SELECT and GROUP BY is two parameters to Postgres, which then
+    # refuses the grouping (SQLite in the tests doesn't).
+    ws_type = func.coalesce(PowerBIWorkspace.workspace_type, literal_column("'Unknown'"))
     ws_types = dict((await session.execute(
-        select(func.coalesce(PowerBIWorkspace.workspace_type, "Unknown"), func.count())
-        .where(live(PowerBIWorkspace)).group_by(func.coalesce(PowerBIWorkspace.workspace_type, "Unknown")))).all())
+        select(ws_type, func.count()).where(live(PowerBIWorkspace)).group_by(ws_type))).all())
     kinds = dict((await session.execute(
         select(PowerBIWidelyShared.share_kind, func.count()).where(live(PowerBIWidelyShared))
         .group_by(PowerBIWidelyShared.share_kind))).all())

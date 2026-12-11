@@ -4,6 +4,7 @@
 
 - My team (#58) is now the Users by manager table fixed to your own line (direct reports first), with the same server-side sorting and filtering, adoption-gap cards and a "Direct reports / Whole line" switch; Users by manager gets the switch, Department, Level and Last sign-in columns back, counts that drill to the person (Groups owned opens Groups filtered by `owner`, other counts open User 360), and the access defaults (security pages admin only, groups under 5 fold into Other, sponsored guests only) are recorded.
 - Decisions recorded (#156, #161): the group mailbox newest-conversation read stays on whenever `Group.Read.All` is held (confirmed live, no Settings switch); About and User details now say OneNote notebooks are unavailable; per-user usage history is not kept (tenant totals only).
+- Fixed: the Power BI page failed with an internal server error on Postgres (workspace type summary grouping).
 
 - Better free and trial licence classification: `licences.skus` also reads `directory/subscriptions` (Microsoft's `isTrial`, trial units and end date; migration 0049), viral and seed-allocation SKUs (10,000 or 1,000,000+ units) are free, trials follow Microsoft's flag, and the Licences page shows "Trial ends" and partial-trial notes.
 - Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
