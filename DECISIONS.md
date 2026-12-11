@@ -5,8 +5,7 @@ Dated entries, newest first. Each records the decision, why, and a one-line reus
 ## 2026-12-11 — Free and trial licences follow Microsoft's flags and seed allocations
 
 Maintainer rule: viral and seed SKUs are free, not trial. Microsoft gives free self-service SKUs a seed allocation of units
-(exactly 10,000, or 1,000,000 and more) and reports `isTrial` false for them, while `isTrial` is true for real trials such as
-Windows Store for Business. So `licences.skus` now also reads `/directory/subscriptions` and the classifier tests free signals
+(exactly 10,000, or 1,000,000 and more) and reports `isTrial` false for them, while `isTrial` is true for real trials. One exception: Windows Store for Business is flagged as a trial by Microsoft but is free by the maintainer's list, and the curated free list wins over the flag. So `licences.skus` now also reads `/directory/subscriptions` and the classifier tests free signals
 (viral/free words, seed units, curated ids) first, then Microsoft's flag when every subscription is a trial, and the curated
 trial list and `TRIAL` word only when subscriptions were not collected. Extended the existing collector rather than adding one:
 same permission and schedule, and the data is merged into the SKU rows; a refusal leaves the columns null and the run succeeds.

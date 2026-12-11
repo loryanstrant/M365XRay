@@ -70,8 +70,10 @@ def test_seed_allocations_are_free():
 
 def test_microsoft_trial_flag_is_authoritative():
     # Every subscription is a trial: trial, even with a seed amount of units or no trial word.
-    assert classify_sku("WINDOWS_STORE", "Windows Store for Business", enabled_units=25,
-                        all_subscriptions_trial=True).kind == TRIAL
+    assert classify_sku("X_SUITE", "X Suite", enabled_units=25, all_subscriptions_trial=True).kind == TRIAL
+    # The curated free list comes before the flag: Windows Store for Business stays free.
+    assert classify_sku("WINDOWS_STORE", "Windows Store for Business", "6470687e-a428-4b7a-bef2-8a291ad947c9",
+                        enabled_units=25, all_subscriptions_trial=True).kind == FREE
     assert classify_sku("X_UNKNOWN", None, enabled_units=10_000, all_subscriptions_trial=True).kind == TRIAL
     # A free word still wins over the flag (viral trials are free).
     assert classify_sku("X_VIRAL", None, all_subscriptions_trial=True).kind == FREE
@@ -82,7 +84,7 @@ def test_microsoft_trial_flag_is_authoritative():
 
 def test_fallback_lists_apply_only_when_subscriptions_were_not_collected():
     assert classify_sku("X", None, "74FBF1BB-47C6-4796-9623-77DC7371723B").kind == TRIAL
-    assert classify_sku("WINDOWS_STORE", None).kind == TRIAL
+    assert classify_sku("WINDOWS_STORE", None).kind == FREE
     assert classify_sku("X", None, "74fbf1bb-47c6-4796-9623-77dc7371723b", all_subscriptions_trial=None).is_trial
 
 

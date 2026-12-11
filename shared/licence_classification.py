@@ -50,6 +50,9 @@ FREE_SKU_IDS = frozenset({
     "87bbbc60-4754-4998-8c88-227dca264858",  # Power Apps and Logic Flows
     "a403ebcc-fae0-4ca2-8c8c-7a907fd6c235",  # Power BI (free)
     "8c4ce438-32a7-4ac5-91a6-e22ae08d9c8b",  # Rights Management Adhoc
+    # Windows Store for Business: free by the maintainer's list, although Microsoft flags its subscription as a
+    # trial. The curated free list is checked before the trial flag, so it stays free.
+    "6470687e-a428-4b7a-bef2-8a291ad947c9",
 })
 #: Microsoft SKU ids (``skuId``, lower case) known to be trial. Used only when subscriptions were not collected.
 TRIAL_SKU_IDS = frozenset({
@@ -66,8 +69,6 @@ TRIAL_SKU_IDS = frozenset({
     "1f2f344a-700d-42c9-9427-5cea1d5d7ba6",  # Microsoft Stream Trial
     "74fbf1bb-47c6-4796-9623-77dc7371723b",  # Microsoft Teams Trial
     "606b54a9-78d8-4298-ad8b-df6ef4481c80",  # Power Virtual Agents Viral Trial
-    # Windows Store for Business: Microsoft flags its subscription as a trial (seen live), so it is not free.
-    "6470687e-a428-4b7a-bef2-8a291ad947c9",
 })
 
 #: Free SKUs whose part number and name don't say so. Kept short on purpose: add to it only when a SKU is known to
@@ -77,9 +78,10 @@ KNOWN_FREE = frozenset({
     "POWERAPPS_VIRAL",          # Power Apps (self-service sign-up)
     "MICROSOFT_BUSINESS_CENTER",
     "STREAM",                   # Microsoft Stream (classic) free sign-up
+    "WINDOWS_STORE",            # Windows Store for Business (maintainer's list)
 })
 #: Trial SKUs whose part number and name don't say so (fallback only). Uppercase part numbers.
-KNOWN_TRIAL: frozenset[str] = frozenset({"WINDOWS_STORE"})
+KNOWN_TRIAL: frozenset[str] = frozenset()
 
 _WORDS = re.compile(r"[A-Z0-9]+")
 _FREE_PART_WORDS = frozenset({"FREE", "VIRAL", "VTRIAL"})

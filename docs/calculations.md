@@ -250,8 +250,7 @@ Tested in this order, first match wins:
 reports `isTrial` false for them; paid SKUs on a lab tenant have tens of units, but a 330,000-user tenant can hold
 a paid SKU with more than 10,000 units, so the rule matches the seed amounts exactly (10,000, or at least
 1,000,000) rather than "lots of units". The seed rule never overrides Microsoft's trial flag. The id lists are the
-curated list the maintainer kept for the earlier solution; the trial list is now only a fallback. Windows Store for
-Business is a trial by Microsoft's flag, so it sits in the trial fallback list, not the free list. Name matching
+curated list the maintainer kept for the earlier solution; the trial list is now only a fallback. Windows Store for Business stays free by the maintainer's list even though Microsoft flags its subscription as a trial, because the curated free list is checked before the trial flag. Name matching
 is on whole words (`CAREFREE_SUITE` is paid).
 
 **API filters**: `exclude_free` and `exclude_trial` (both default `true`, so the page shows paid
