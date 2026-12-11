@@ -159,3 +159,40 @@ async def test_media_files_report_all_files_total_storage_and_top_creators(clien
     names = [(c["creator_name"] or c["creator_email"]).lower() for c in body["creators"]]
     assert body["creators"] and names == sorted(names)
     assert all(c["file_count"] > 0 and c["total_bytes"] > 0 for c in body["creators"])
+
+
+async def test_media_items_carry_a_size_band_and_a_site_360_reference(client):
+    await _demo()
+    items = (await client.get(MEDIA, headers=ADMIN)).json()["items"]
+    assert all("site_360_id" in i and "site_name" in i for i in items)
+    assert all(i["size_band"] in (None, "Under 100 MB", "100 MB to 1 GB", "1 to 5 GB", "Over 5 GB") for i in items)
+    assert any(i["size_band"] for i in items)
+
+
+async def test_accounts_have_percentages_and_sort_by_them(client):
+    await _demo()
+    r = (await client.get(ACCOUNTS, params={"sort": "pct_used", "order": "desc", "page_size": 200}, headers=ADOPTION)).json()
+    with_pct = [i["pct_used"] for i in r["items"] if i["pct_used"] is not None]
+    assert with_pct and with_pct == sorted(with_pct, reverse=True)
+    assert all("pct_active" in i for i in r["items"])
+    assert (await client.get(ACCOUNTS, params={"sort": "pct_active"}, headers=ADOPTION)).status_code == 200
+
+
+async def test_accounts_summary_has_the_top_storage_and_percent_used_charts(client):
+    await _demo()
+    charts = (await client.get(f"{ACCOUNTS}/summary", headers=ADOPTION)).json()["charts"]
+    used = [t["storage_used_bytes"] for t in charts["top_storage"]]
+    assert 0 < len(used) <= 10 and used == sorted(used, reverse=True)
+    h = charts["pct_used"]
+    assert [b["label"] for b in h["bins"]][0] == "Under 10%" and len(h["bins"]) == 6
+    # every live (not deleted) account is in exactly one band or in "not reported"
+    assert sum(b["count"] for b in h["bins"]) + h["not_reported"] == 122
+
+
+async def test_onedrive_files_have_a_per_person_table_a_to_z(client):
+    await _demo()
+    body = (await client.get(FILES, headers=ADMIN)).json()
+    names = [p["name"].lower() for p in body["people"]]
+    assert body["people"] and names == sorted(names)
+    assert all(set(p) == {"user_id", "name", "upn", "loop_files", "whiteboard_files", "lists"} for p in body["people"])
+    assert sum(p["loop_files"] + p["whiteboard_files"] for p in body["people"]) <= body["total"]

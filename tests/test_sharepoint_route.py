@@ -99,6 +99,44 @@ async def test_site_sorts_filters_and_pages(client):
     assert len(p2["items"]) == 5 and p2["page"] == 2
 
 
+async def test_sites_carry_state_days_since_and_the_admin_list_flag(client):
+    await _config(seed=True)
+    r = (await client.get(SITES, headers=ADOPTION, params={"page_size": 200})).json()
+    assert {i["activity_state"] for i in r["items"]} <= {"Active", "Stale", "Never active", "Unknown"}
+    assert all((i["days_since_activity"] is None) == (not (i["usage"] and i["usage"]["last_activity_date"]))
+               for i in r["items"])
+    assert all(i["usage"] is None or "root_web_template" in i["usage"] for i in r["items"])
+    assert r["admin_list"]["has_data"] is False and r["facets"]["sharing"] == []
+    # the optional-source filters accept their values and match nothing while the source is off
+    for params in ({"hub": "yes"}, {"sharing": "ExternalUserSharingOnly"}, {"guest": "yes"}):
+        assert (await client.get(SITES, headers=ADOPTION, params=params)).json()["total"] == 0
+    assert (await client.get(SITES, headers=ADOPTION, params={"hub": "no"})).json()["total"] == r["total"]
+
+
+async def test_sites_created_filter_and_new_sorts(client):
+    await _config(seed=True)
+    everything = (await client.get(SITES, headers=ADOPTION)).json()["total"]
+    recent = (await client.get(SITES, headers=ADOPTION, params={"created": "1y"})).json()["total"]
+    older = (await client.get(SITES, headers=ADOPTION, params={"created": "older"})).json()["total"]
+    assert recent + older <= everything  # the two bands never overlap
+    assert (await client.get(SITES, headers=ADOPTION, params={"created": "bogus"})).status_code == 422
+    for sort in ("template", "active_files", "quota", "hub", "sharing"):
+        assert (await client.get(SITES, headers=ADOPTION, params={"sort": sort})).status_code == 200
+
+
+async def test_lists_histogram_and_group_hub_filters(client):
+    await _config(seed=True)
+    body = (await client.get(LISTS, headers=ADOPTION)).json()
+    h = body["histogram"]
+    assert [b["label"] for b in h["bins"]][0] == "0" and len(h["bins"]) == 6
+    assert sum(b["count"] for b in h["bins"]) + h["not_counted"] == body["summary"]["lists"]
+    assert body["admin_list"]["has_data"] is False
+    yes = (await client.get(LISTS, headers=ADOPTION, params={"group": "yes"})).json()["total"]
+    no = (await client.get(LISTS, headers=ADOPTION, params={"group": "no"})).json()["total"]
+    assert yes + no == body["total"]
+    assert (await client.get(LISTS, headers=ADOPTION, params={"hub": "yes"})).json()["total"] == 0
+
+
 async def test_lists_a_to_z_filter_by_template_and_site(client):
     await _config(seed=True)
     body = (await client.get(LISTS, headers=ADOPTION, params={"page_size": 200})).json()

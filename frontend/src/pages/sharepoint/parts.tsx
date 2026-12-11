@@ -157,4 +157,17 @@ export function BarTable({
   );
 }
 
+/** A chart's numbers as a table, one click away (issue #47: every chart has a table view). */
+export function TableView({ rows, valueLabel }: { rows: { label: string; value: number; to?: string }[]; valueLabel: string }) {
+  if (rows.length === 0) return null;
+  return (
+    <details className="mt-3 text-sm">
+      <summary className="cursor-pointer text-xs font-medium text-brand-700 hover:underline dark:text-brand-400">Show as a table</summary>
+      <div className="mt-2">
+        <BarTable rows={rows} valueLabel={valueLabel} />
+      </div>
+    </details>
+  );
+}
+
 export const bytesFormat = (n: number) => fmtBytes(n);

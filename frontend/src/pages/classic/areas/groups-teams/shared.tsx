@@ -56,7 +56,7 @@ export interface GroupSurfaces {
     created_date_time: string | null;
   };
   owners: { id: string; display_name: string | null }[];
-  site: { url: string | null; title: string | null; file_count: number | null; storage_gb: number | null; last_activity: string | null } | null;
+  site: { id?: string; url: string | null; title: string | null; file_count: number | null; storage_gb: number | null; last_activity: string | null } | null;
   lists: { id: string; name: string | null; items: number | null; capped: boolean; last_item_modified: string | null }[];
   mailbox: {
     received: number | null;

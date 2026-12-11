@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { SiteRow, SitesResponse } from "../api/sharepoint";
 import ChartCard from "../components/ChartCard";
@@ -9,6 +9,7 @@ import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
 import { FreshnessLine, LastRunWarning } from "./GroupsPage";
+import { StateMark } from "./sharepoint/parts";
 
 // SharePoint sites (issue #42). API: /inventory/sharepoint/sites. Server-paged.
 
@@ -30,52 +31,75 @@ const NOT_COLLECTED = (
   </span>
 );
 
-const COLUMNS: ServerColumn<SiteRow>[] = [
-  {
-    key: "name",
-    header: "Site",
-    sort: "name",
-    render: (s) => (
-      <>
-        <Link to={`/sharepoint-sites/${encodeURIComponent(s.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
-          {s.name ?? "(No name)"}
-        </Link>
-        <div className="max-w-xs truncate text-xs text-slate-400 dark:text-slate-500" title={s.web_url ?? undefined}>
-          {s.is_personal_site ? "OneDrive · " : ""}
-          {s.web_url ?? "—"}
-        </div>
-      </>
-    ),
-  },
-  {
-    key: "owner",
-    header: "Owner",
-    sort: "owner",
-    render: (s) => (s.owner_display_name ? <span title={s.owner_principal_name ?? undefined}>{s.owner_display_name}</span> : "—"),
-  },
-  {
-    key: "group",
-    header: "Group",
-    render: (s) =>
-      s.group_id ? (
-        <Link to={`/groups/${encodeURIComponent(s.group_id)}`} className="text-brand-700 hover:underline dark:text-brand-400">
-          Open group
-        </Link>
-      ) : (
-        "—"
+/** The columns; hub, sharing, guest sign-in and creator are real values only when the optional admin-list source has data. */
+function siteColumns(adminList: boolean): ServerColumn<SiteRow>[] {
+  const optional = (render: (s: SiteRow) => ReactNode) => (s: SiteRow) => (adminList ? render(s) : NOT_COLLECTED);
+  return [
+    {
+      key: "name",
+      header: "Site",
+      sort: "name",
+      render: (s) => (
+        <>
+          <Link to={`/sharepoint-sites/${encodeURIComponent(s.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
+            {s.name ?? "(No name)"}
+          </Link>
+          <div className="max-w-xs truncate text-xs text-slate-400 dark:text-slate-500" title={s.web_url ?? undefined}>
+            {s.is_personal_site ? "OneDrive · " : ""}
+            {s.web_url ?? "—"}
+          </div>
+        </>
       ),
-  },
-  { key: "storage", header: "Storage used", sort: "storage", firstDir: "desc", render: (s) => fmtBytes(s.usage?.storage_used_bytes) },
-  { key: "files", header: "Files", sort: "files", firstDir: "desc", render: (s) => s.usage?.file_count?.toLocaleString() ?? "—" },
-  { key: "views", header: "Page views", sort: "page_views", firstDir: "desc", render: (s) => s.usage?.page_view_count?.toLocaleString() ?? "—" },
-  { key: "activity", header: "Last activity", sort: "last_activity", firstDir: "desc", render: (s) => fmtDate(s.usage?.last_activity_date) },
-  { key: "lists", header: "Lists", sort: "lists", firstDir: "desc", render: (s) => s.list_count?.toLocaleString() ?? "—" },
-  { key: "created", header: "Created", sort: "created", firstDir: "desc", render: (s) => fmtDate(s.created_at) },
-  { key: "hub", header: "Hub · sharing · label", render: () => NOT_COLLECTED },
-];
+    },
+    { key: "template", header: "Template", sort: "template", render: (s) => s.usage?.root_web_template ?? "—" },
+    {
+      key: "owner",
+      header: "Owner",
+      sort: "owner",
+      render: (s) => (s.owner_display_name ? <span title={s.owner_principal_name ?? undefined}>{s.owner_display_name}</span> : "—"),
+    },
+    {
+      key: "group",
+      header: "Group or team",
+      render: (s) =>
+        s.group_id ? (
+          <Link to={`/groups/${encodeURIComponent(s.group_id)}`} className="text-brand-700 hover:underline dark:text-brand-400">
+            Open group
+          </Link>
+        ) : (
+          "—"
+        ),
+    },
+    { key: "created", header: "Created", sort: "created", firstDir: "desc", render: (s) => fmtDate(s.created_at) },
+    { key: "activity", header: "Last activity", sort: "last_activity", firstDir: "desc", render: (s) => fmtDate(s.usage?.last_activity_date) },
+    { key: "days", header: "Days since", sort: "last_activity", firstDir: "asc", render: (s) => s.days_since_activity?.toLocaleString() ?? "—" },
+    { key: "state", header: "Activity state", render: (s) => <StateMark state={s.activity_state} /> },
+    { key: "views", header: "Page views", sort: "page_views", firstDir: "desc", render: (s) => s.usage?.page_view_count?.toLocaleString() ?? "—" },
+    { key: "files", header: "Files", sort: "files", firstDir: "desc", render: (s) => s.usage?.file_count?.toLocaleString() ?? "—" },
+    { key: "active_files", header: "Active files", sort: "active_files", firstDir: "desc", render: (s) => s.usage?.active_file_count?.toLocaleString() ?? "—" },
+    { key: "storage", header: "Storage used", sort: "storage", firstDir: "desc", render: (s) => fmtBytes(s.usage?.storage_used_bytes) },
+    { key: "quota", header: "Quota", sort: "quota", firstDir: "desc", render: (s) => fmtBytes(s.usage?.storage_allocated_bytes) },
+    { key: "lists", header: "Lists", sort: "lists", firstDir: "desc", render: (s) => s.list_count?.toLocaleString() ?? "—" },
+    { key: "hub", header: "Hub", sort: "hub", render: optional((s) => s.hub_name ?? (s.hub_site_id ? "Hub" : "—")) },
+    { key: "sharing", header: "Sharing", sort: "sharing", render: optional((s) => s.sharing_capability ?? "—") },
+    {
+      key: "guest",
+      header: "Guest sign-in",
+      render: optional((s) => (s.allow_guest_sign_in === null ? "—" : s.allow_guest_sign_in ? "Allowed" : "Not allowed")),
+    },
+    { key: "creator", header: "Creator", render: optional((s) => s.created_by ?? "—") },
+  ];
+}
 
 /** The drop-down filters kept in the URL, so the overview's chart slices (and any link) open the list filtered. */
-const URL_FILTERS = ["kind", "group", "archived", "activity", "template", "test_named", "page_views", "storage"] as const;
+const URL_FILTERS = [
+  "kind", "group", "archived", "activity", "template", "test_named", "page_views", "storage",
+  "created", "hub", "sharing", "guest",
+] as const;
+
+const CREATED_BANDS: [string, string][] = [
+  ["30d", "Last 30 days"], ["90d", "Last 90 days"], ["1y", "Last year"], ["older", "Over a year ago"],
+];
 
 const PAGE_VIEW_BANDS: [string, string][] = [
   ["0", "0"], ["1-10", "1 to 10"], ["11-100", "11 to 100"], ["101-1000", "101 to 1,000"],
@@ -110,6 +134,8 @@ export default function SharePointSitesPage() {
   const summary = data?.summary;
   const ts = data?.tenant_settings;
   const noSites = !!data && !!summary && summary.sites === 0;
+  const adminList = !!data?.admin_list.has_data;
+  const columns = useMemo(() => siteColumns(adminList), [adminList]);
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -152,7 +178,7 @@ export default function SharePointSitesPage() {
       <ChartCard title="Sites" size="section" flush subtitle={summary ? `${summary.sites.toLocaleString()} sites` : undefined}>
         <ServerList<SiteRow>
           endpoint="/inventory/sharepoint/sites"
-          columns={COLUMNS}
+          columns={columns}
           rowKey={(s) => s.id}
           defaultSort="name"
           searchPlaceholder="Site, URL or owner"
@@ -174,13 +200,28 @@ export default function SharePointSitesPage() {
             { key: "test_named", label: "Named “test”", options: [["yes", "Test-named"], ["no", "Not test-named"]] },
             { key: "page_views", label: "Page views", options: PAGE_VIEW_BANDS },
             { key: "storage", label: "Storage used", options: STORAGE_BANDS },
+            { key: "created", label: "Created", options: CREATED_BANDS },
+            // Hub, sharing and guest filters need the optional admin-list source: hidden while it has no data.
+            ...(adminList
+              ? [
+                  { key: "hub", label: "Hub", options: [["yes", "In a hub"], ["no", "Not in a hub"]] as [string, string][] },
+                  {
+                    key: "sharing",
+                    label: "Sharing capability",
+                    options: [["none", "Not set"] as [string, string], ...(data?.facets?.sharing ?? []).map((t) => [t, t] as [string, string])],
+                  },
+                  { key: "guest", label: "Guest sign-in", options: [["yes", "Allowed"], ["no", "Not allowed"]] as [string, string][] },
+                ]
+              : []),
           ]}
           onData={(d) => setData(d as unknown as SitesResponse)}
         />
         <p className="px-5 pb-4 pt-4 text-xs text-slate-400 dark:text-slate-500">
-          Hub site, sharing capability and sensitivity label aren't available from Microsoft Graph (they need the SharePoint admin
-          API with certificate sign-in), so they show as "Not collected". Storage, files and page views come from the usage report,
-          which can lag by a couple of days.
+          {adminList
+            ? "Hub, sharing capability, guest sign-in and creator come from the optional SharePoint admin-list source. "
+            : "Hub, sharing capability, guest sign-in and creator aren't available from Microsoft Graph; they need the optional SharePoint admin-list source, so they show as \"Not collected\". "}
+          Storage, files and page views come from the usage report, which can lag by a couple of days. Activity state is Active
+          (some activity in the last 180 days), Stale or Never active (in the report with no activity date).
         </p>
       </ChartCard>
     </div>

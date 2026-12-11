@@ -36,6 +36,7 @@ interface ChannelItem {
   is_incoming: boolean;
   is_archived: boolean | null;
   files_site_url: string | null;
+  files_site_id?: string | null;
   files_web_url: string | null;
   web_url: string | null;
 }
@@ -176,7 +177,16 @@ const CHANNEL_COLUMNS: Column<ChannelItem>[] = [
     key: "files",
     header: "Files site",
     accessor: (c) => c.files_site_url,
-    render: (c) => <ExtLink href={c.files_web_url || c.files_site_url}>Open</ExtLink>,
+    render: (c) => (
+      <span className="inline-flex items-center gap-3">
+        <ExtLink href={c.files_web_url || c.files_site_url}>Open</ExtLink>
+        {c.files_site_id && (
+          <Link to={`/sharepoint-sites/${encodeURIComponent(c.files_site_id)}`} className="text-brand-700 hover:underline dark:text-brand-400">
+            Site 360
+          </Link>
+        )}
+      </span>
+    ),
   },
 ];
 

@@ -124,6 +124,7 @@ def channel_view(c: Channel) -> dict[str, Any]:
         "web_url": c.web_url,
         "files_web_url": c.files_web_url,
         "files_site_url": c.files_site_url,
+        "files_site_id": c.files_site_id,  # the collected Site's id when known, for the Site 360 link (issue #47)
         "files_status": c.files_status,
     }
 

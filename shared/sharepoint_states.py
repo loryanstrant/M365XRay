@@ -151,6 +151,98 @@ def storage_histogram(values: Iterable[int | None]) -> dict:
     return {"bins": [{"label": k, "count": n} for k, n in counts.items()], "not_reported": not_reported}
 
 
+# ---------------------------------------------------------------------------
+# Lists, OneDrive and created-date bands (issue #47)
+# ---------------------------------------------------------------------------
+LIST_ITEM_CAP = 100_000
+# Items per list: (label, lowest, highest inclusive; None = no upper bound). A capped list (counting stopped at
+# 100,000) lands in the last band whatever its stored count.
+LIST_ITEM_BINS: tuple[tuple[str, int, int | None], ...] = (
+    ("0", 0, 0),
+    ("1 to 10", 1, 10),
+    ("11 to 100", 11, 100),
+    ("101 to 5,000", 101, 5000),
+    ("5,001 to 99,999", 5001, LIST_ITEM_CAP - 1),
+    ("100,000 or more", LIST_ITEM_CAP, None),
+)
+LIST_ITEM_BIN_LABELS = tuple(label for label, _, _ in LIST_ITEM_BINS)
+
+
+def list_item_bin(count: int | None, capped: bool = False) -> str | None:
+    """The items-per-list band; ``None`` (not counted) lands in none."""
+    if capped:
+        return LIST_ITEM_BIN_LABELS[-1]
+    if count is None or count < 0:
+        return None
+    for label, low, high in LIST_ITEM_BINS:
+        if count >= low and (high is None or count <= high):
+            return label
+    return None
+
+
+def list_item_histogram(rows: Iterable[tuple[int | None, bool]]) -> dict:
+    """Counts per items-per-list band in order, plus the lists whose items were not counted."""
+    counts = dict.fromkeys(LIST_ITEM_BIN_LABELS, 0)
+    not_counted = 0
+    for count, capped in rows:
+        label = list_item_bin(count, capped)
+        if label is None:
+            not_counted += 1
+        else:
+            counts[label] += 1
+    return {"bins": [{"label": k, "count": n} for k, n in counts.items()], "not_counted": not_counted}
+
+
+# Share of the allocation used (lower bound inclusive, next band's start exclusive).
+PCT_USED_BANDS: tuple[tuple[str, float, float | None], ...] = (
+    ("Under 10%", 0.0, 10.0),
+    ("10 to 24%", 10.0, 25.0),
+    ("25 to 49%", 25.0, 50.0),
+    ("50 to 74%", 50.0, 75.0),
+    ("75 to 89%", 75.0, 90.0),
+    ("90% or more", 90.0, None),
+)
+PCT_USED_BAND_LABELS = tuple(label for label, _, _ in PCT_USED_BANDS)
+
+
+def pct_used(used: int | None, allocated: int | None) -> float | None:
+    """Percent of the allocation used, one decimal; ``None`` without both figures or with no allocation."""
+    if used is None or not allocated:
+        return None
+    return round(100 * used / allocated, 1)
+
+
+def pct_band(pct: float | None) -> str | None:
+    if pct is None or pct < 0:
+        return None
+    for label, low, high in PCT_USED_BANDS:
+        if pct >= low and (high is None or pct < high):
+            return label
+    return None
+
+
+def pct_histogram(values: Iterable[float | None]) -> dict:
+    """Counts per percent-used band in order, plus the accounts with no allocation figure."""
+    counts = dict.fromkeys(PCT_USED_BAND_LABELS, 0)
+    not_reported = 0
+    for v in values:
+        label = pct_band(v)
+        if label is None:
+            not_reported += 1
+        else:
+            counts[label] += 1
+    return {"bins": [{"label": k, "count": n} for k, n in counts.items()], "not_reported": not_reported}
+
+
+#: The Sites "created" filter: slug to (label, days back from, days back to; None = no limit).
+CREATED_BANDS: dict[str, tuple[str, int | None, int | None]] = {
+    "30d": ("Last 30 days", None, 30),
+    "90d": ("Last 90 days", None, 90),
+    "1y": ("Last year", None, 365),
+    "older": ("Over a year ago", 365, None),
+}
+
+
 def storage_summary(used: Iterable[int | None], quota: Iterable[int | None]) -> dict:
     """Used, the sum of per-site quotas (not the tenant pool) and quota minus used.
 

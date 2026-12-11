@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import ChartCard from "../../components/ChartCard";
 import DataTable, { type Column } from "../../components/DataTable";
 import EmptyState from "../../components/EmptyState";
@@ -21,7 +22,16 @@ interface Hubs {
 }
 
 const HUB_COLUMNS: Column<Hub>[] = [
-  { key: "name", header: "Hub", accessor: (h) => h.name },
+  {
+    key: "name",
+    header: "Hub",
+    accessor: (h) => h.name,
+    render: (h) => (
+      <Link to={`/sharepoint-sites?hub=${encodeURIComponent(h.hub_site_id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
+        {h.name}
+      </Link>
+    ),
+  },
   { key: "sites", header: "Sites", type: "number", align: "right", accessor: (h) => h.site_count },
   { key: "storage", header: "Storage used", type: "number", align: "right", accessor: (h) => h.storage_used_bytes, render: (h) => fmtBytes(h.storage_used_bytes) },
   { key: "active", header: "Active", type: "number", align: "right", accessor: (h) => h.active },

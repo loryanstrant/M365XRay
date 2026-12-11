@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import type { Column } from "../../../../components/DataTable";
 import ChartCard from "../../../../components/ChartCard";
 import ClassicPage from "../../components/ClassicPage";
@@ -138,6 +139,16 @@ export default function GroupDetails() {
                     d.site.title || "Not known"
                   )}
                 </dd>
+                {d.site.id && (
+                  <>
+                    <dt className="text-slate-500 dark:text-slate-400">Site 360</dt>
+                    <dd>
+                      <Link className="text-brand-600 hover:underline dark:text-brand-400" to={`/sharepoint-sites/${encodeURIComponent(d.site.id)}`}>
+                        Open the site&apos;s 360 page
+                      </Link>
+                    </dd>
+                  </>
+                )}
                 <dt className="text-slate-500 dark:text-slate-400">Files</dt>
                 <dd>{num(d.site.file_count)}</dd>
                 <dt className="text-slate-500 dark:text-slate-400">Storage used</dt>

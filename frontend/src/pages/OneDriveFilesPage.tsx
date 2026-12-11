@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
@@ -21,7 +22,34 @@ interface FileItem {
   web_url: string | null;
 }
 
+interface PersonRow {
+  user_id: string;
+  name: string;
+  upn: string | null;
+  loop_files: number;
+  whiteboard_files: number;
+  lists: number;
+}
+
+const PEOPLE_COLUMNS: Column<PersonRow>[] = [
+  {
+    key: "name",
+    header: "Person",
+    accessor: (p) => p.name,
+    fill: true,
+    render: (p) => (
+      <Link to={`/users/${encodeURIComponent(p.user_id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
+        {p.name}
+      </Link>
+    ),
+  },
+  { key: "loop", header: "Loop files", type: "number", align: "right", accessor: (p) => p.loop_files, filterable: false },
+  { key: "wb", header: "Whiteboard files", type: "number", align: "right", accessor: (p) => p.whiteboard_files, filterable: false },
+  { key: "lists", header: "Lists in OneDrive", type: "number", align: "right", accessor: (p) => p.lists, filterable: false },
+];
+
 interface FilesView {
+  people: PersonRow[];
   items: FileItem[];
   total: number;
   counts: { kind: string; label: string; hit_count: number; truncated: boolean }[];
@@ -136,6 +164,23 @@ export default function OneDriveFilesPage() {
           {data.lists && data.lists !== "counted" && (
             <p className="text-xs text-slate-500 dark:text-slate-400">OneDrive Lists {data.lists}.</p>
           )}
+
+          <div className="card p-4">
+            <h2 className="mb-3 text-lg font-semibold">Per person</h2>
+            <DataTable
+              columns={PEOPLE_COLUMNS}
+              rows={data.people}
+              getRowKey={(p) => p.user_id}
+              initialSort={{ key: "name", dir: "asc" }}
+              filterable
+              emptyMessage="No Loop, Whiteboard or list owners matched to people yet."
+              maxBodyHeight="max(16rem, calc(100vh - 30rem))"
+            />
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              File counts are from the files listed below (a sample for a large tenant); list counts are complete and leave out
+              lists Microsoft creates itself.
+            </p>
+          </div>
 
           <div className="card p-4">
             <h2 className="mb-3 text-lg font-semibold">Files</h2>
