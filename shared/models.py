@@ -90,6 +90,16 @@ class AppConfig(Base):
     forms_usage_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
+    # --- Ask (issue #67, shared.ask_config): an optional language model. Off until an
+    # admin configures it and records consent. The API key is Fernet-encrypted, write-only.
+    ask_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    ask_base_url: Mapped[str | None] = mapped_column(Text)
+    ask_model: Mapped[str | None] = mapped_column(Text)
+    ask_reasoning_effort: Mapped[str | None] = mapped_column(Text)
+    ask_api_key_encrypted: Mapped[str | None] = mapped_column(Text)
+    ask_consented_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ask_consented_by: Mapped[str | None] = mapped_column(Text)
+    ask_retention_days: Mapped[int] = mapped_column(Integer, default=90, server_default="90")
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -327,3 +337,4 @@ from shared.powerbi_models import (  # noqa: E402,F401  (issues #51, #52)
     PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace,
 )
 from shared.footprint_models import UserFootprint, UserFootprintColumn  # noqa: E402,F401  (issue #58)
+from shared.ask_models import AskMessage, AskSession, AskUsage  # noqa: E402,F401  (issue #67)

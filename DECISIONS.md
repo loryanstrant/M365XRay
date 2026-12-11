@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: How Ask's backend keeps to the caller's scope (#67)
+
+Ask's tools (`api/ask_tools.py`) call the existing route handlers as plain functions through one helper,
+`call_route`, passing the caller's `CurrentUser`, `Roles` and session; a router-level gate is applied by calling the
+same dependency (`require_adoption`, `require_manager`, `require_admin`) first. `call_route` unwraps `Query(...)`
+defaults and refuses an unfilled dependency (the admin-only `?concern=` filter is always off), so a filter added to a
+route later can't arrive as a `Query` object. Tools only reshape and cap what a route returned. Choices that were not
+obvious: the answer runs in an `asyncio` task with its own database session and the roles resolved for the request
+(the request's session is not used after the question is stored); a saved API key is only sent to the host it was
+saved for (changing host needs the key again, and Test uses the saved key only against the saved host), so the
+write-only key can't be redirected; conversations are owned by the Entra object ID, or `local:<username>` for a local
+account; `list_concerns` is admin only because no route serves concerns to adoption (open question recorded); the
+conversation is named from its first question with no extra model call; `retention.prune` now also returns
+`ask_sessions`.
+
+Lesson: an assistant's tool should be a thin adapter over a route, never a query of its own.
+
 ## 2026-12-12: Ask, an optional language-model feature (#67)
 
 Maintainer decision: add Ask (questions about the tenant in plain language), borrowed from a sibling project's Ask feature.

@@ -248,6 +248,11 @@ def _register_routers() -> None:
     # the browser.
     app.include_router(branding.public_router)
     app.include_router(branding.admin_router)
+    from api.routers import admin_ask, ask as ask_routes  # issue #67: /ask/... (never /ask, a SPA route), /admin/ask/...
+
+    app.include_router(ask_routes.status_router)
+    app.include_router(ask_routes.router)
+    app.include_router(admin_ask.router)
 
 
 _register_routers()
