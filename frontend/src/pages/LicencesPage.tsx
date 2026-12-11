@@ -155,6 +155,11 @@ function skuColumns(threshold: number): Column<LicenceSku>[] {
   ];
 }
 
+function formatTrialDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
+}
+
 function SkuName({ sku }: { sku: LicenceSku }) {
   const unnamed = sku.name_source === "part_number";
   return (
@@ -185,6 +190,15 @@ function SkuName({ sku }: { sku: LicenceSku }) {
       </div>
       <div className="text-xs text-slate-500 dark:text-slate-400">
         <span className="font-mono">{sku.sku_part_number || sku.sku_id}</span>
+        {sku.is_trial && sku.trial_ends_at && (
+          <span className="ml-2">Trial ends {formatTrialDate(sku.trial_ends_at)}</span>
+        )}
+        {!sku.is_trial && !sku.is_free && sku.has_trial_subscription && (sku.trial_units ?? 0) > 0 && (
+          <span className="ml-2">
+            Includes {(sku.trial_units ?? 0).toLocaleString()} trial licences
+            {sku.trial_ends_at ? `, ending ${formatTrialDate(sku.trial_ends_at)}` : ""}
+          </span>
+        )}
         {unnamed && (
           <span className="ml-2" title="The licensing CSV has no name for this SKU yet">
             <span aria-hidden>◌</span> No friendly name

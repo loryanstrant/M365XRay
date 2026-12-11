@@ -20,6 +20,12 @@ part number.
 A tenant has tens of SKUs, not thousands, whatever its size: one call (the
 client still follows ``@odata.nextLink`` if Graph ever pages it).
 
+It also reads ``GET /v1.0/directory/subscriptions`` (companySubscription, same
+permissions) for Microsoft's ``isTrial`` flag, summarised per SKU
+(``has_trial_subscription``, ``all_subscriptions_trial``, ``trial_units``,
+``trial_ends_at``, ``subscription_count``). That call is optional: if it is
+refused the columns stay null and Run history says why (``subscriptions_skipped``).
+
 Run metrics per SKU (assigned, enabled, available) and health counts are added
 by the derive step ``licences.metrics`` below, for the trend on the Licences page.
 
@@ -29,6 +35,7 @@ Run it on its own::
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -39,6 +46,7 @@ from shared.models import LicenceSku, LicenceSkuIgnore, ReferenceProduct, Refere
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
 from worker.derive import DeriveContext, derive_step
+from worker.graph import GraphError, GraphPermissionError
 
 COLLECTOR_ID = "licences.skus"
 PERMISSION = "Organization.Read.All"
@@ -207,11 +215,86 @@ async def load_names(
     return by_sku, by_part, plans
 
 
+SUBSCRIPTIONS_PATH = "/directory/subscriptions"
+SUBSCRIPTION_SELECT = "id,skuId,skuPartNumber,isTrial,status,totalLicenses,nextLifecycleDateTime"
+#: Subscription statuses that count as live for the trial end date.
+_LIVE_STATUSES = frozenset({"enabled", "warning"})
+SUBSCRIPTION_FIELDS = (
+    "has_trial_subscription", "all_subscriptions_trial", "trial_units", "trial_ends_at",
+    "subscription_count",
+)
+
+
+def _when(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def transform_subscriptions(
+    payload: dict[str, Any] | list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """The ``GET /directory/subscriptions`` response (or its items) → per-SKU trial summary, keyed by ``skuId``.
+
+    A SKU can have several subscriptions. Deleted subscriptions are ignored. ``all_subscriptions_trial`` is true
+    only when every remaining subscription is a trial; ``trial_units`` sums ``totalLicenses`` of the trial ones;
+    ``trial_ends_at`` is the earliest ``nextLifecycleDateTime`` of a live (Enabled or Warning) trial.
+    """
+    items = payload.get("value") if isinstance(payload, dict) else payload
+    if not isinstance(items, list):
+        raise TransformError("Expected a collection of companySubscription objects.")
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        sku_id = _guid(item.get("skuId"))
+        if not sku_id or str(item.get("status") or "").strip().lower() == "deleted":
+            continue
+        grouped.setdefault(sku_id, []).append(item)
+    out: dict[str, dict[str, Any]] = {}
+    for sku_id, subs in grouped.items():
+        trials = [s for s in subs if s.get("isTrial") is True]
+        ends = [
+            when for s in trials
+            if str(s.get("status") or "").strip().lower() in _LIVE_STATUSES
+            and (when := _when(s.get("nextLifecycleDateTime"))) is not None
+        ]
+        out[sku_id] = {
+            "has_trial_subscription": bool(trials),
+            "all_subscriptions_trial": len(trials) == len(subs),
+            "trial_units": sum(_int(s.get("totalLicenses")) for s in trials),
+            "trial_ends_at": min(ends) if ends else None,
+            "subscription_count": len(subs),
+        }
+    return out
+
+
+def apply_subscriptions(
+    rows: list[dict[str, Any]], summary: dict[str, dict[str, Any]] | None
+) -> int:
+    """Merge the subscription summary into the SKU rows; returns the SKUs with no subscription listed.
+
+    ``summary`` None (not collected) and SKUs missing from it leave every field null (unknown).
+    """
+    missing = 0
+    for row in rows:
+        found = (summary or {}).get(row["sku_id"])
+        if summary is not None and found is None:
+            missing += 1
+        for field in SUBSCRIPTION_FIELDS:
+            row[field] = found[field] if found else None
+    return missing
+
+
 _COMPARE = [
     "graph_id", "sku_part_number", "display_name", "name_source", "account_id",
     "account_name", "applies_to", "capability_status", "consumed_units", "enabled_units",
     "suspended_units", "warning_units", "locked_out_units", "subscription_ids",
-    "service_plans",
+    "service_plans", *SUBSCRIPTION_FIELDS,
 ]
 
 
@@ -238,6 +321,19 @@ async def collect_licence_skus(ctx: CollectorContext) -> CollectorResult:
         items, names_by_sku=by_sku, names_by_part=by_part, plan_names=plans
     )
     ctx.add_items(len(items))
+    # Trial flags from the subscriptions. Optional: a refusal leaves the columns null and the run succeeds.
+    summary: dict[str, dict[str, Any]] | None = None
+    subscriptions_skipped: str | None = None
+    try:
+        subs = [s async for s in ctx.graph.paged(SUBSCRIPTIONS_PATH)]
+        summary = transform_subscriptions(subs)
+    except GraphPermissionError as exc:
+        subscriptions_skipped = (
+            f"Microsoft refused the subscriptions call ({exc}); trial status falls back to the SKU lists."
+        )
+    except (GraphError, TransformError) as exc:
+        subscriptions_skipped = f"Subscriptions could not be read ({exc}); trial status falls back to the SKU lists."
+    without_subscription = apply_subscriptions(rows, summary)
     # Track even with no rows, so SKUs the tenant no longer has are swept.
     ctx.track(LicenceSku)
     if rows:
@@ -252,6 +348,9 @@ async def collect_licence_skus(ctx: CollectorContext) -> CollectorResult:
             "skipped_items": skipped,
             "named_from_catalogue": len(rows) - len(unnamed),
             "unnamed_part_numbers": unnamed[:50],
+            "subscriptions": len(summary) if summary is not None else None,
+            "skus_without_subscription": without_subscription if summary is not None else None,
+            "subscriptions_skipped": subscriptions_skipped,
         }
     )
     if skipped:

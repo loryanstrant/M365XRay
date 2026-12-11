@@ -2,6 +2,18 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Free and trial licences follow Microsoft's flags and seed allocations
+
+Maintainer rule: viral and seed SKUs are free, not trial. Microsoft gives free self-service SKUs a seed allocation of units
+(exactly 10,000, or 1,000,000 and more) and reports `isTrial` false for them, while `isTrial` is true for real trials such as
+Windows Store for Business. So `licences.skus` now also reads `/directory/subscriptions` and the classifier tests free signals
+(viral/free words, seed units, curated ids) first, then Microsoft's flag when every subscription is a trial, and the curated
+trial list and `TRIAL` word only when subscriptions were not collected. Extended the existing collector rather than adding one:
+same permission and schedule, and the data is merged into the SKU rows; a refusal leaves the columns null and the run succeeds.
+The seed match is exact, not "10,000 or more", because a large tenant can hold a paid SKU with 300,000 units.
+
+Lesson: prefer the vendor's own flag over name guessing, and match a vendor's fixed seed amounts exactly rather than by size.
+
 ## 2026-12-11 — Demo markers must never match real rows (#186)
 
 The Secure Score controls demo marker matched rows by real Microsoft control ids, so a live tenant with no demo data

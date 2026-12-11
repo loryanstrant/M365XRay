@@ -1,24 +1,34 @@
 """Free and trial licence SKUs: the one place the rule lives (``docs/calculations.md`` -> Licences: free and trial).
 
-Graph's ``subscribedSku`` carries no free or trial flag, and the subscription trial flag
-(``directory/subscriptions``, ``isTrial``) is not collected. So the classification uses, first match wins:
+Graph's ``subscribedSku`` carries no free or trial flag, but ``directory/subscriptions`` (``isTrial``) does, and the
+collector stores a summary of it per SKU (``all_subscriptions_trial`` and friends; null when not collected).
+First match wins:
 
-1. **A curated list of Microsoft SKU ids** (:data:`FREE_SKU_IDS`, :data:`TRIAL_SKU_IDS`): SKUs known to be free or
-   trial, by ``skuId``. This is the most reliable signal and the list the maintainer kept for the earlier solution.
-2. **The part number** (Microsoft's ``skuPartNumber``, for example ``FLOW_FREE``): a ``TRIAL`` word means trial; a
-   ``FREE`` or ``VIRAL`` word (self-service sign-up) means free.
-3. **The friendly name** from the licensing catalogue (``reference.products``): the word "trial" or "free".
-4. A short list of part numbers whose names don't say it (:data:`KNOWN_FREE`, :data:`KNOWN_TRIAL`).
+1. **Free, seed or viral.** A ``VIRAL`` / ``VTRIAL`` / ``FREE`` word in the part number or friendly name, or enabled
+   units that are a Microsoft seed allocation (:data:`SEED_UNITS_EXACT`, :data:`SEED_UNITS_MIN`) while the SKU is not
+   all trial subscriptions.
+2. **Free, curated.** The SKU id is in :data:`FREE_SKU_IDS` (or the part number in :data:`KNOWN_FREE`).
+3. **Trial, Microsoft's flag.** Every subscription of the SKU is a trial (``all_subscriptions_trial``). If only some are,
+   the SKU stays paid and the caller shows the trial units and end date.
+4. **Trial, fallback.** Only when subscriptions were not collected: the SKU id is in :data:`TRIAL_SKU_IDS`, or a
+   ``TRIAL`` word is in the part number or name.
+5. Otherwise paid.
 
-Within steps 2 to 4 trial wins over free, so the two filters never overlap.
-
-Pure functions; the Licences API calls them on read, so nothing is stored and a change to the rule applies at once.
+Maintainer decision, 11 December 2026: viral and seed SKUs are free, never trial; Microsoft's ``isTrial`` is
+authoritative for trials. Pure functions; the Licences API calls them on read, so a change applies at once.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 from typing import Any
+
+#: Microsoft gives free self-service SKUs a large seed allocation of units: exactly 10,000 (Power Automate free,
+#: Power Apps viral, developer plans, Power Pages trial for makers) or 1,000,000 and more (Power BI free, Stream).
+#: Real paid SKUs don't arrive in these amounts, but a big tenant can hold more than 10,000 paid units (so the
+#: lower bound is exact, not "10,000 or more") and the seed rule never overrides Microsoft's trial flag.
+SEED_UNITS_EXACT = 10_000
+SEED_UNITS_MIN = 1_000_000
 
 #: Microsoft SKU ids (``skuId``, lower case) known to be free.
 FREE_SKU_IDS = frozenset({
@@ -40,9 +50,8 @@ FREE_SKU_IDS = frozenset({
     "87bbbc60-4754-4998-8c88-227dca264858",  # Power Apps and Logic Flows
     "a403ebcc-fae0-4ca2-8c8c-7a907fd6c235",  # Power BI (free)
     "8c4ce438-32a7-4ac5-91a6-e22ae08d9c8b",  # Rights Management Adhoc
-    "6470687e-a428-4b7a-bef2-8a291ad947c9",  # Windows Store for Business
 })
-#: Microsoft SKU ids (``skuId``, lower case) known to be trial.
+#: Microsoft SKU ids (``skuId``, lower case) known to be trial. Used only when subscriptions were not collected.
 TRIAL_SKU_IDS = frozenset({
     "1e615a51-59db-4807-9957-aa83c3657351",  # Dynamics 365 Customer Service Enterprise Viral Trial
     "61e6bd70-fbdb-4deb-82ea-912842f39431",  # Dynamics 365 Customer Service Insights Trial
@@ -57,6 +66,8 @@ TRIAL_SKU_IDS = frozenset({
     "1f2f344a-700d-42c9-9427-5cea1d5d7ba6",  # Microsoft Stream Trial
     "74fbf1bb-47c6-4796-9623-77dc7371723b",  # Microsoft Teams Trial
     "606b54a9-78d8-4298-ad8b-df6ef4481c80",  # Power Virtual Agents Viral Trial
+    # Windows Store for Business: Microsoft flags its subscription as a trial (seen live), so it is not free.
+    "6470687e-a428-4b7a-bef2-8a291ad947c9",
 })
 
 #: Free SKUs whose part number and name don't say so. Kept short on purpose: add to it only when a SKU is known to
@@ -64,16 +75,16 @@ TRIAL_SKU_IDS = frozenset({
 KNOWN_FREE = frozenset({
     "POWER_BI_STANDARD",        # Power BI (free)
     "POWERAPPS_VIRAL",          # Power Apps (self-service sign-up)
-    "WINDOWS_STORE",            # Windows Store for Business
     "MICROSOFT_BUSINESS_CENTER",
     "STREAM",                   # Microsoft Stream (classic) free sign-up
 })
-#: Trial SKUs whose part number and name don't say so. Uppercase part numbers.
-KNOWN_TRIAL: frozenset[str] = frozenset()
+#: Trial SKUs whose part number and name don't say so (fallback only). Uppercase part numbers.
+KNOWN_TRIAL: frozenset[str] = frozenset({"WINDOWS_STORE"})
 
 _WORDS = re.compile(r"[A-Z0-9]+")
+_FREE_PART_WORDS = frozenset({"FREE", "VIRAL", "VTRIAL"})
+_NAME_FREE = re.compile(r"\b(free|viral|vtrial)\b", re.IGNORECASE)
 _NAME_TRIAL = re.compile(r"\btrial\b", re.IGNORECASE)
-_NAME_FREE = re.compile(r"\bfree\b", re.IGNORECASE)
 
 FREE = "free"
 TRIAL = "trial"
@@ -95,35 +106,64 @@ class SkuClass:
         return self.kind == TRIAL
 
 
-def classify_sku(part_number: str | None, display_name: str | None = None, sku_id: str | None = None) -> SkuClass:
-    """``free``, ``trial`` or ``paid`` for one SKU from its id, part number and friendly name."""
+def is_seed_units(enabled_units: int | None) -> bool:
+    """Is this unit count one of Microsoft's seed allocations for free self-service SKUs?"""
+    n = enabled_units or 0
+    return n == SEED_UNITS_EXACT or n >= SEED_UNITS_MIN
+
+
+def classify_sku(
+    part_number: str | None,
+    display_name: str | None = None,
+    sku_id: str | None = None,
+    *,
+    enabled_units: int | None = None,
+    all_subscriptions_trial: bool | None = None,
+) -> SkuClass:
+    """``free``, ``trial`` or ``paid`` for one SKU. ``all_subscriptions_trial`` is None when not collected."""
     sid = (sku_id or "").strip().lower()
-    if sid in TRIAL_SKU_IDS:
-        return SkuClass(TRIAL, "A known trial SKU.")
-    if sid in FREE_SKU_IDS:
-        return SkuClass(FREE, "A known free SKU.")
     part = (part_number or "").strip().upper()
     words = set(_WORDS.findall(part))
     name = display_name or ""
-    if "TRIAL" in words:
-        return SkuClass(TRIAL, "The part number says trial.")
-    if _NAME_TRIAL.search(name):
-        return SkuClass(TRIAL, "The product name says trial.")
-    if part in KNOWN_TRIAL:
-        return SkuClass(TRIAL, "A known trial SKU.")
-    if words & {"FREE", "VIRAL"}:
-        return SkuClass(FREE, "The part number says free or self-service sign-up.")
+
+    # 1. Free: self-service words, or a Microsoft seed allocation (unless Microsoft says it is all trial).
+    if words & _FREE_PART_WORDS:
+        return SkuClass(FREE, "The part number says free, viral or self-service sign-up.")
     if _NAME_FREE.search(name):
-        return SkuClass(FREE, "The product name says free.")
-    if part in KNOWN_FREE:
+        return SkuClass(FREE, "The product name says free, viral or self-service sign-up.")
+    if all_subscriptions_trial is not True and is_seed_units(enabled_units):
+        return SkuClass(
+            FREE,
+            f"{enabled_units:,} enabled units is a Microsoft seed allocation for free self-service licences.",
+        )
+    # 2. Free: curated.
+    if sid in FREE_SKU_IDS or part in KNOWN_FREE:
         return SkuClass(FREE, "A known free SKU.")
+    # 3. Trial: Microsoft's flag on every subscription.
+    if all_subscriptions_trial is True:
+        return SkuClass(TRIAL, "Every subscription is flagged as a trial by Microsoft.")
+    # 4. Trial: fallback, only when subscriptions were not collected.
+    if all_subscriptions_trial is None:
+        if sid in TRIAL_SKU_IDS or part in KNOWN_TRIAL:
+            return SkuClass(TRIAL, "A known trial SKU (subscriptions were not collected).")
+        if "TRIAL" in words:
+            return SkuClass(TRIAL, "The part number says trial (subscriptions were not collected).")
+        if _NAME_TRIAL.search(name):
+            return SkuClass(TRIAL, "The product name says trial (subscriptions were not collected).")
     return SkuClass(PAID, None)
 
 
 def classify_row(row: Any) -> SkuClass:
     """:func:`classify_sku` for a ``licence_skus`` row (object or dict)."""
     get = row.get if isinstance(row, dict) else lambda k: getattr(row, k, None)
-    return classify_sku(get("sku_part_number"), get("display_name"), get("sku_id"))
+    return classify_sku(
+        get("sku_part_number"), get("display_name"), get("sku_id"),
+        enabled_units=get("enabled_units"),
+        all_subscriptions_trial=get("all_subscriptions_trial"),
+    )
 
 
-__all__ = ["FREE", "FREE_SKU_IDS", "KNOWN_FREE", "KNOWN_TRIAL", "TRIAL_SKU_IDS", "PAID", "SkuClass", "TRIAL", "classify_row", "classify_sku"]
+__all__ = [
+    "FREE", "FREE_SKU_IDS", "KNOWN_FREE", "KNOWN_TRIAL", "PAID", "SEED_UNITS_EXACT", "SEED_UNITS_MIN",
+    "SkuClass", "TRIAL", "TRIAL_SKU_IDS", "classify_row", "classify_sku", "is_seed_units",
+]

@@ -224,33 +224,41 @@ below.
 File: `shared/licence_classification.py` (`classify_sku`, `classify_row`), applied on read by
 `GET /inventory/licences`; nothing is stored, so a change to the rule applies at once.
 
-Graph's `subscribedSku` has no free or trial flag, and the subscription trial flag
-(`directory/subscriptions` `isTrial`) is not collected. The rule uses what is collected: the SKU's id
-(`sku_id`), its `sku_part_number` (split into words on anything that is not a letter or digit) and its
-friendly name (`display_name`, from `reference.products`). Tested in this order, first match wins:
+Graph's `subscribedSku` has no free or trial flag, but `GET /directory/subscriptions` (companySubscription)
+has `isTrial`. `licences.skus` reads both and stores, per SKU, `has_trial_subscription`,
+`all_subscriptions_trial`, `trial_units` (sum of `totalLicenses` on trial subscriptions), `trial_ends_at`
+(earliest `nextLifecycleDateTime` of an Enabled or Warning trial) and `subscription_count`; deleted
+subscriptions are ignored and a SKU can have several. All are null when the subscriptions call was refused or
+the SKU has none listed. Part numbers are split into words on anything that is not a letter or digit.
+Tested in this order, first match wins:
 
 | Order | Condition | Class |
 |---|---|---|
-| 1 | SKU id is in `TRIAL_SKU_IDS` (13 Microsoft SKU ids known to be trials) | Trial |
-| 2 | SKU id is in `FREE_SKU_IDS` (19 Microsoft SKU ids known to be free, e.g. Power BI (free), Microsoft Teams Exploratory, Teams Phone Resource Account, Office 365 A1 Plus) | Free |
-| 3 | Part number has the word `TRIAL` | Trial |
-| 4 | Friendly name has the word "trial" | Trial |
-| 5 | Part number is in `KNOWN_TRIAL` (empty today) | Trial |
-| 6 | Part number has the word `FREE` or `VIRAL` (self-service sign-up SKUs) | Free |
-| 7 | Friendly name has the word "free" | Free |
-| 8 | Part number is in `KNOWN_FREE` (`POWER_BI_STANDARD`, `POWERAPPS_VIRAL`, `WINDOWS_STORE`, `MICROSOFT_BUSINESS_CENTER`, `STREAM`) | Free |
-| 9 | otherwise | Paid |
+| 1 | Part number or friendly name has the word `VIRAL`, `vTrial` or `FREE`; **or** enabled units are a Microsoft seed allocation (exactly `SEED_UNITS_EXACT` = 10,000, or `SEED_UNITS_MIN` = 1,000,000 and more) and `all_subscriptions_trial` is not true. The reason names the signal that fired | Free |
+| 2 | SKU id is in `FREE_SKU_IDS` (Microsoft SKU ids known to be free, e.g. Power BI (free), Microsoft Teams Exploratory) or part number is in `KNOWN_FREE` | Free |
+| 3 | `all_subscriptions_trial` is true (Microsoft flags every subscription of the SKU as a trial) | Trial |
+| 4 | Only when subscriptions were not collected (`all_subscriptions_trial` null): SKU id is in `TRIAL_SKU_IDS`, part number is in `KNOWN_TRIAL`, or a `TRIAL` word is in the part number or name | Trial |
+| 5 | otherwise | Paid |
 
-The SKU id lists are the curated free and trial list the maintainer kept for the earlier solution, by
-Microsoft SKU id; they are the most reliable signal and are checked first. A SKU that is both free and
-trial counts as trial only, so the two filters never overlap. Name matching is on whole words
-(`CAREFREE_SUITE` is paid) and only catches SKUs missing from the id lists.
+**Partial trials.** If only some subscriptions of a SKU are trials, the SKU stays paid; the API returns
+`trial_units` and `trial_ends_at` and the page says "Includes N trial licences, ending <date>". A trial SKU shows
+"Trial ends <date>".
+
+**Why.** Maintainer decision, 11 December 2026: viral and seed SKUs are free, never trial, and Microsoft's
+`isTrial` is authoritative for trials. Microsoft gives free self-service SKUs a large seed allocation (live:
+1,000,000 for Power BI (free) and Stream, 10,000 for Power Automate free, Power Apps viral and developer plans), and
+reports `isTrial` false for them; paid SKUs on a lab tenant have tens of units, but a 330,000-user tenant can hold
+a paid SKU with more than 10,000 units, so the rule matches the seed amounts exactly (10,000, or at least
+1,000,000) rather than "lots of units". The seed rule never overrides Microsoft's trial flag. The id lists are the
+curated list the maintainer kept for the earlier solution; the trial list is now only a fallback. Windows Store for
+Business is a trial by Microsoft's flag, so it sits in the trial fallback list, not the free list. Name matching
+is on whole words (`CAREFREE_SUITE` is paid).
 
 **API filters**: `exclude_free` and `exclude_trial` (both default `true`, so the page shows paid
 licences only). A SKU left out is out of the list, the totals (`skus`, `enabled`, `assigned`,
 `available`, `utilisation`) and the health counts; `totals.hidden_free` and `hidden_trial` say how
 many were left out, and `free_in_tenant` / `trial_in_tenant` how many exist. Each SKU carries `kind`
-(`free`, `trial`, `paid`), `is_free`, `is_trial` and `kind_reason`. The page holds the filters in the URL
+(`free`, `trial`, `paid`), `is_free`, `is_trial` and `kind_reason`, `has_trial_subscription`, `trial_units` and `trial_ends_at`. The page holds the filters in the URL
 (`?free=show`, `?trial=show`) and shows a note while either is excluded.
 
 **What still includes free and trial**: the concerns `licence_exhausted`, `licence_nearly_exhausted`,
