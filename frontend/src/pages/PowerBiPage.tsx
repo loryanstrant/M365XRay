@@ -304,6 +304,7 @@ function WorkspaceNode({ ws, defaultOpen }: { ws: PbiContentWorkspace; defaultOp
         <span className="text-xs text-slate-500 dark:text-slate-400">
           {ws.workspace_type ? `${ws.workspace_type} · ` : ""}
           {ws.models.length.toLocaleString()} semantic model{ws.models.length === 1 ? "" : "s"} · {reports.toLocaleString()} report{reports === 1 ? "" : "s"}
+          {ws.apps.length > 0 ? ` · ${ws.apps.length.toLocaleString()} app${ws.apps.length === 1 ? "" : "s"}` : ""}
           {ws.other_items.length > 0 ? ` · ${ws.other_items.length.toLocaleString()} other` : ""}
         </span>
         <Link to={`/power-bi/workspaces/${ws.workspace_id}`} className="text-xs text-brand-700 hover:underline dark:text-brand-300">
@@ -329,6 +330,30 @@ function WorkspaceNode({ ws, defaultOpen }: { ws: PbiContentWorkspace; defaultOp
               </ul>
             </div>
           )}
+          {ws.apps.length > 0 && (
+            <div className="mt-2 text-sm">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Apps</div>
+              <ul className="ml-1 mt-0.5 space-y-1">
+                {ws.apps.map((a) => (
+                  <li key={a.id}>
+                    {a.name ?? a.id}{" "}
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      · App · publishes {a.items.length.toLocaleString()} item{a.items.length === 1 ? "" : "s"}
+                    </span>
+                    {a.items.length > 0 && (
+                      <ul className="ml-6 mt-0.5 space-y-0.5 border-l border-slate-200 pl-3 dark:border-slate-700">
+                        {a.items.map((i) => (
+                          <li key={i.id}>
+                            {i.name ?? i.id} <span className="text-xs text-slate-400 dark:text-slate-500">· {humanise(i.item_type)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {ws.other_items.length > 0 && (
             <div className="mt-2 text-sm">
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">Other items</div>
@@ -341,7 +366,7 @@ function WorkspaceNode({ ws, defaultOpen }: { ws: PbiContentWorkspace; defaultOp
               </ul>
             </div>
           )}
-          {ws.models.length === 0 && ws.orphan_reports.length === 0 && ws.other_items.length === 0 && (
+          {ws.models.length === 0 && ws.orphan_reports.length === 0 && ws.apps.length === 0 && ws.other_items.length === 0 && (
             <p className="py-1 text-xs text-slate-400 dark:text-slate-500">This workspace has no content.</p>
           )}
         </div>
@@ -383,7 +408,7 @@ function ContentExplorer() {
   }, [req]);
 
   return (
-    <ChartCard title="Content explorer" size="section" subtitle={`${total.toLocaleString()} workspace${total === 1 ? "" : "s"}, A to Z. Workspace, then semantic model, then the reports built on it.`}>
+    <ChartCard title="Content explorer" size="section" subtitle={`${total.toLocaleString()} workspace${total === 1 ? "" : "s"}, A to Z. Workspace, then semantic model, then the reports built on it; apps list the reports and dashboards they publish.`}>
       <label className="mb-3 block text-xs text-slate-500 dark:text-slate-400">
         Search
         <input className="input mt-1 block w-72" value={query} placeholder="Workspace, model or report name" onChange={(e) => setQuery(e.target.value)} />

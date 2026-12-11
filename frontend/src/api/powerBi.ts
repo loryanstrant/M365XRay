@@ -119,11 +119,18 @@ export interface PbiContentModel {
   reports: PbiContentReport[];
 }
 
+export interface PbiContentApp {
+  id: string;
+  name: string | null;
+  items: { id: string; name: string | null; item_type: string; dataset_id: string | null }[];
+}
+
 export interface PbiContentWorkspace {
   workspace_id: string;
   workspace_name: string | null;
   workspace_type: string | null;
   models: PbiContentModel[];
+  apps: PbiContentApp[];
   other_items: { id: string; name: string | null; item_type: string }[];
   orphan_reports: PbiContentReport[];
 }

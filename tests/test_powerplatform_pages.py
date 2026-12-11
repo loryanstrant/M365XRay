@@ -32,7 +32,7 @@ async def _seed() -> None:
     await base_tests._config_only()
     async with SessionLocal() as s:
         s.add(User(id=U1, display_name="Ada Maker", user_principal_name="ada@contoso.com"))
-        s.add(Group(id="grp-1", display_name="Finance makers"))
+        s.add(Group(id="grp-1", display_name="Finance makers", group_type="security"))
         s.add_all([
             PpEnvironment(id="env1", display_name="Production", type="Production", security_group_id="grp-1",
                           created_by_id=U1.upper()),

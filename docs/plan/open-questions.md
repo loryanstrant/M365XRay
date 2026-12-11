@@ -153,6 +153,6 @@ The hub filter waits for the optional site-settings source. `sites.hub_site_id` 
 has no site join yet, so the filter was not added. It needs the group to site link (`group_details.site_id`) joined
 to `sites.hub_site_id`.
 
-## Decision needed: Power BI content explorer, apps that publish reports (#52)
+## Resolved 11 Dec 2026: Power BI content explorer, apps that publish reports (#52)
 
-The explorer lists apps beside each workspace but cannot nest them under the reports they publish: the scanner stores no app-to-report link. Decide whether to collect it (Power BI app content, a new probe) or keep apps as a flat list.
+The link was already collected: the scan returns `appId` on reports and dashboards published through an app (stored as `powerbi_items.app_id`). On the live tenant 12 reports and 5 dashboards carry one, and all 17 match a collected app. The explorer now lists each app with the reports and dashboards it publishes.
