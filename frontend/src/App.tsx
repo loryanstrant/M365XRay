@@ -57,6 +57,7 @@ import PowerPlatformPage from "./pages/PowerPlatformPage";
 import PowerPlatformEnvironmentPage from "./pages/PowerPlatformEnvironmentPage";
 import ClassicIndexPage from "./pages/classic/ClassicIndexPage";
 import ClassicRoute from "./pages/classic/ClassicRoute";
+import AskPage from "./pages/AskPage";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -173,6 +174,8 @@ export default function App() {
           path="/my-team"
           element={only(user.is_manager || user.is_adoption, <MyTeamPage />)}
         />
+        {/* Ask (issue #67): every signed-in role; the page explains when it isn't available. */}
+        <Route path="/ask" element={<AskPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>
