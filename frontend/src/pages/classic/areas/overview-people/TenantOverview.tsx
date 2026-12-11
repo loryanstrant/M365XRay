@@ -42,7 +42,7 @@ function Pair({ collected, title, missing, why, children }: {
 
 export default function TenantOverview() {
   const tenant = useApi<Tenant>(`${BASE}/tenant`);
-  const lic = useApi<LicencesView>("/inventory/licences");
+  const lic = useApi<LicencesView>("/inventory/licences?exclude_free=false&exclude_trial=false");
   const t = tenant.data;
   if (!t) return <PageState loading={tenant.loading} error={tenant.error} />;
 

@@ -119,7 +119,7 @@ async def test_secure_score_controls_filter_and_sort(client):
     ident = (await client.get(f"{SS}/controls", headers=ADMIN, params={"category": "Identity"})).json()
     assert ident["items"] and all(i["category"] == "Identity" for i in ident["items"])
     found = (await client.get(f"{SS}/controls", headers=ADMIN, params={"q": "legacy"})).json()
-    assert [i["id"] for i in found["items"]] == ["BlockLegacyAuthentication"]
+    assert [i["id"] for i in found["items"]] == ["demo-BlockLegacyAuthentication"]  # demo ids are prefixed (#186)
     by_score = (await client.get(f"{SS}/controls", headers=ADMIN,
                                  params={"sort": "score", "order": "desc"})).json()
     scores = [i["score"] for i in by_score["items"] if i["score"] is not None]

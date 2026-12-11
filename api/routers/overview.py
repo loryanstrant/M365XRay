@@ -184,6 +184,72 @@ async def _freshness(session: AsyncSession, roles: Roles, now: datetime) -> list
     return out
 
 
+async def _live_count(session: AsyncSession, model: Any, *where: Any) -> int | None:
+    """Rows not soft-deleted, or ``None`` when the table is empty (source not collected)."""
+    q = select(func.count()).select_from(model).where(model.deleted_at.is_(None), *where)
+    n = int(await session.scalar(q) or 0)
+    return n or None
+
+
+async def _storage(session: AsyncSession, column: Any, model: Any, *where: Any) -> int | None:
+    q = select(func.sum(column)).select_from(model).where(*where)
+    v = await session.scalar(q)
+    return int(v) if v is not None else None
+
+
+async def overview_extras(session: AsyncSession, roles: Roles) -> dict[str, Any]:
+    """Key tenant counts for the Overview grid beyond the metric-backed KPIs.
+
+    A figure is ``None`` ("Not collected") when its source table is empty, so a source that
+    was never collected is never shown as 0. ``concerns`` is admin only (Concerns is an
+    admin view) and is ``None`` for everyone else.
+    """
+    from shared.app_models import Application, ServicePrincipal
+    from shared.concern_models import Concern
+    from shared.files_models import OneDriveAccount
+    from shared.powerbi_models import PowerBIItem, PowerBIWorkspace
+    from shared.powerplatform_models import PpApp, PpEnvironment, PpFlow
+    from shared.site_models import Site, SiteUsage
+    from shared import concerns as C
+    from shared.history_models import RunMetric
+
+    concerns: dict[str, Any] | None = None
+    if roles.is_admin:
+        by_sev = dict((await session.execute(
+            select(Concern.severity, func.count()).group_by(Concern.severity))).all())
+        derived = bool(by_sev) or (await session.scalar(
+            select(func.count()).select_from(RunMetric).where(RunMetric.metric == C.METRIC_TOTAL))) not in (0, None)
+        concerns = {"collected": derived,
+                    **{s: int(by_sev.get(s, 0)) if derived else None for s in C.SEVERITIES}}
+    return {
+        "sharepoint": {
+            "sites": await _live_count(session, Site, Site.is_personal_site.is_(False)),
+            "storage_bytes": await _storage(session, SiteUsage.storage_used_bytes, SiteUsage,
+                                            SiteUsage.deleted_at.is_(None), SiteUsage.is_deleted.is_(False)),
+        },
+        "onedrive": {
+            "accounts": await _live_count(session, OneDriveAccount, OneDriveAccount.is_deleted.is_(False)),
+            "storage_bytes": await _storage(session, OneDriveAccount.storage_used_bytes, OneDriveAccount,
+                                            OneDriveAccount.deleted_at.is_(None),
+                                            OneDriveAccount.is_deleted.is_(False)),
+        },
+        "apps": {
+            "registrations": await _live_count(session, Application),
+            "service_principals": await _live_count(session, ServicePrincipal),
+        },
+        "power_platform": {
+            "environments": await _live_count(session, PpEnvironment),
+            "apps": await _live_count(session, PpApp),
+            "flows": await _live_count(session, PpFlow),
+        },
+        "power_bi": {
+            "workspaces": await _live_count(session, PowerBIWorkspace),
+            "items": await _live_count(session, PowerBIItem),
+        },
+        "concerns": concerns,
+    }
+
+
 async def overview_view(
     session: AsyncSession, roles: Roles, *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -199,6 +265,7 @@ async def overview_view(
     kpis["licensed_enabled_members"] = {"value": await count_population(session)}
     return {
         "kpis": kpis,
+        "extras": await overview_extras(session, roles),
         "changes": changes,
         "freshness": await _freshness(session, roles, now),
         "generated_at": _iso(now),

@@ -11,7 +11,7 @@ import logging
 import random
 from typing import Any
 
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
@@ -49,5 +49,7 @@ class UserFootprintColumnDemo(DemoGenerator):
         return []
 
     def demo_rows(self) -> ColumnElement[bool]:
-        # Real rows always carry the collection run that built them; the demo seed has none.
-        return UserFootprintColumn.run_id.is_(None)
+        # A derive run outside a collection run also writes NULL run ids, so NULL alone is not enough:
+        # the column rows are demo rows only while the demo people's footprint rows exist beside them.
+        demo_people = select(UserFootprint.user_id).where(UserFootprint.user_id.startswith(DEMO_GUID_PREFIX))
+        return and_(UserFootprintColumn.run_id.is_(None), demo_people.exists())

@@ -219,6 +219,46 @@ exactly 365 days both say Dormant (before #130 the filter said Active at exactly
 concern `device_stale` flags the same devices (every state but Active that has a sign-in date): see
 below.
 
+## Licences: free and trial
+
+File: `shared/licence_classification.py` (`classify_sku`, `classify_row`), applied on read by
+`GET /inventory/licences`; nothing is stored, so a change to the rule applies at once.
+
+Graph's `subscribedSku` has no free or trial flag, and the subscription trial flag
+(`directory/subscriptions` `isTrial`) is not collected. The rule uses what is collected: the SKU's id
+(`sku_id`), its `sku_part_number` (split into words on anything that is not a letter or digit) and its
+friendly name (`display_name`, from `reference.products`). Tested in this order, first match wins:
+
+| Order | Condition | Class |
+|---|---|---|
+| 1 | SKU id is in `TRIAL_SKU_IDS` (13 Microsoft SKU ids known to be trials) | Trial |
+| 2 | SKU id is in `FREE_SKU_IDS` (19 Microsoft SKU ids known to be free, e.g. Power BI (free), Microsoft Teams Exploratory, Teams Phone Resource Account, Office 365 A1 Plus) | Free |
+| 3 | Part number has the word `TRIAL` | Trial |
+| 4 | Friendly name has the word "trial" | Trial |
+| 5 | Part number is in `KNOWN_TRIAL` (empty today) | Trial |
+| 6 | Part number has the word `FREE` or `VIRAL` (self-service sign-up SKUs) | Free |
+| 7 | Friendly name has the word "free" | Free |
+| 8 | Part number is in `KNOWN_FREE` (`POWER_BI_STANDARD`, `POWERAPPS_VIRAL`, `WINDOWS_STORE`, `MICROSOFT_BUSINESS_CENTER`, `STREAM`) | Free |
+| 9 | otherwise | Paid |
+
+The SKU id lists are the curated free and trial list the maintainer kept for the earlier solution, by
+Microsoft SKU id; they are the most reliable signal and are checked first. A SKU that is both free and
+trial counts as trial only, so the two filters never overlap. Name matching is on whole words
+(`CAREFREE_SUITE` is paid) and only catches SKUs missing from the id lists.
+
+**API filters**: `exclude_free` and `exclude_trial` (both default `true`, so the page shows paid
+licences only). A SKU left out is out of the list, the totals (`skus`, `enabled`, `assigned`,
+`available`, `utilisation`) and the health counts; `totals.hidden_free` and `hidden_trial` say how
+many were left out, and `free_in_tenant` / `trial_in_tenant` how many exist. Each SKU carries `kind`
+(`free`, `trial`, `paid`), `is_free`, `is_trial` and `kind_reason`. The page holds the filters in the URL
+(`?free=show`, `?trial=show`) and shows a note while either is excluded.
+
+**What still includes free and trial**: the concerns `licence_exhausted`, `licence_nearly_exhausted`,
+`licence_at_risk` and `licence_inactive` (and the `licences.health` run metric) are computed for every
+collected SKU not on the ignore list, free and trial included. They are unchanged by these filters.
+The `Need attention` KPI on the Licences page follows the filters and so may differ from the
+concern counts; its hint says so.
+
 ## Licence health
 
 File: `shared/licence_health.py` (`licence_health`, `sku_health`); derive step `licences.metrics`.
@@ -825,6 +865,17 @@ photo (`absent` only), no open To Do tasks, no Viva Engage posts. Totals and gap
 **Scope.** `/me/footprint` takes the person from the session; a local account (no directory identity) gets 403.
 `/inventory/users/{id}/footprint` is 404 outside the caller's scope. Calendar-sharing detail is shown to the person and
 administrators only; admin roles, delegated grants and concerns only to administrators.
+
+## Partner tenant names (issue #186)
+
+Worked out at read time (`shared/tenant_names.py`), nothing stored. For each tenant, the first that applies:
+
+1. `graph`: `external_tenants.display_name` when its `name_status` is `found`, or the matching `cross_tenant_partners` row with status `found`.
+2. `partner`: a `cross_tenant_partners.display_name` Graph didn't confirm.
+3. `member_domain`: the domains of the tenant's current external shared channel members' emails and inbound shared profile UPNs, most common first (ties A to Z); label "Unknown tenant (a.example, b.example)" (at most two). A guest UPN `name_domain#EXT#@home` counts as `domain`.
+4. `none`: label "Tenant not found in Microsoft's directory" when `name_status` is `not_found`, else the tenant ID.
+
+`not_found` is true when the source is 3 or 4 and Graph said 404. A 404 is retried after `NAME_TTL_DAYS` (30). The "People in external shared channels" concern evidence lists partner tenants by this label.
 
 ## Duplicate semantic models (issue #162)
 

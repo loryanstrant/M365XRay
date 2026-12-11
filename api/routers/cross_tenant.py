@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import require_admin
 from shared.cross_tenant import SETTING_LABELS, SETTINGS, compare_partner, partner_status, describe
 from shared.cross_tenant_models import CrossTenantDefault, CrossTenantPartner
+from shared.tenant_names import load_tenant_names
 from shared.db import get_session
 from shared.models import CollectorRun, CollectorState
 
@@ -36,13 +37,21 @@ def _settings(row: Any) -> dict[str, Any]:
     return {k: getattr(row, k) for k in SETTINGS}
 
 
-def partner_view(p: CrossTenantPartner, default: dict[str, Any]) -> dict[str, Any]:
+def partner_view(p: CrossTenantPartner, default: dict[str, Any],
+                 resolved: dict[str, Any] | None = None) -> dict[str, Any]:
     comparison = compare_partner(_settings(p), default)
+    resolved = resolved or {}
     return {
         "tenant_id": p.tenant_id,
         "display_name": p.display_name,
-        "default_domain_name": p.default_domain_name,
+        "default_domain_name": resolved.get("default_domain_name") or p.default_domain_name,
         "name_status": p.name_status,
+        # Name worked out across every source (issue #186): see shared/tenant_names.py.
+        "name": resolved.get("name"),
+        "name_source": resolved.get("name_source", "graph" if p.display_name else "none"),
+        "name_label": resolved.get("label", p.display_name or p.tenant_id),
+        "not_found": bool(resolved.get("not_found", p.name_status == "not_found" and not p.display_name)),
+        "inferred_domains": resolved.get("inferred_domains", []),
         "is_in_multi_tenant_organization": p.is_in_multi_tenant_organization,
         "is_service_provider": p.is_service_provider,
         "status": partner_status(comparison),
@@ -79,7 +88,8 @@ async def cross_tenant(session: AsyncSession = Depends(get_session)) -> dict[str
             .order_by(CrossTenantPartner.display_name.nulls_last(), CrossTenantPartner.tenant_id)
         )
     ).scalars().all()
-    rows = [partner_view(p, default) for p in partners]
+    resolved = await load_tenant_names(session)
+    rows = [partner_view(p, default, resolved.get(p.tenant_id)) for p in partners]
 
     def count(state: str, key: str) -> int:
         return sum(1 for r in rows for c in r["settings"] if c["key"] == key and c["state"] == state)
@@ -92,7 +102,7 @@ async def cross_tenant(session: AsyncSession = Depends(get_session)) -> dict[str
             1 for r in rows
             for c in r["settings"] if c["key"] == "b2b_direct_inbound" and c["state"] != "inherits"),
         "trust_mfa_differs": count("differs", "trust_mfa"),
-        "unnamed": sum(1 for r in rows if not r["display_name"]),
+        "unnamed": sum(1 for r in rows if r["name_source"] not in ("graph", "partner")),
     }
     last_run = await session.scalar(
         select(CollectorRun).where(CollectorRun.collector_id == COLLECTOR_ID)

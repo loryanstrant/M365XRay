@@ -52,7 +52,8 @@ from shared.powerbi_models import PowerBIItem, PowerBIWidelyShared, PowerBIWorks
 from shared.powerplatform_models import PpApp, PpConnection, PpEnvironment, PpFlow
 from shared.profile_extras_models import UserProfileExtras
 from shared.role_models import RoleAssignment, RoleDefinition
-from shared.team_models import Channel, ExternalTenant, ExternalUserProfile, SharedChannelMember, Team
+from shared.team_models import Channel, ExternalUserProfile, SharedChannelMember, Team
+from shared.tenant_names import load_tenant_names, tenant_brief
 from shared.teams_app_models import TeamsApp
 from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount
 from shared.usage_models import UsageReportRow
@@ -137,17 +138,20 @@ async def teams_external(session: AsyncSession, uid: str) -> dict[str, Any]:
         .outerjoin(Team, Team.id == Channel.team_id)
         .where(SharedChannelMember.user_id == uid, _live(SharedChannelMember), _live(Channel))
         .limit(LIMIT))).all()
-    tenants = (await session.execute(
-        select(ExternalUserProfile.tenant_id, ExternalTenant.display_name, ExternalTenant.default_domain_name)
-        .outerjoin(ExternalTenant, ExternalTenant.tenant_id == ExternalUserProfile.tenant_id)
+    partner_ids = (await session.execute(
+        select(ExternalUserProfile.tenant_id)
         .where(ExternalUserProfile.user_id == uid, ExternalUserProfile.direction == "outbound",
-               _live(ExternalUserProfile)).limit(LIMIT))).all()
+               _live(ExternalUserProfile)).limit(LIMIT))).scalars().all()
+    resolved = await load_tenant_names(session)
+    tenants = [(t, tenant_brief(resolved, t)) for t in partner_ids]
     available = (await _exists(session, SharedChannelMember, _live(SharedChannelMember))
                  or await _exists(session, ExternalUserProfile, _live(ExternalUserProfile)))
     return _section(available, "Shared channels and cross-tenant profiles have not been collected "
                     "(collectors teams.shared_channels and entra.cross_tenant).",
                     shared_channels=_az([{"id": i, "name": n, "team": t, "origin": o} for i, n, t, o in channels]),
-                    external_tenants=_az([{"id": i, "name": n or d or i, "domain": d} for i, n, d in tenants]))
+                    external_tenants=_az([{"id": i, "name": b["name"], "domain": b["domain"],
+                                           "name_source": b["source"], "not_found": b["not_found"]}
+                                          for i, b in tenants]))
 
 
 async def onedrive(session: AsyncSession, uid: str) -> dict[str, Any]:

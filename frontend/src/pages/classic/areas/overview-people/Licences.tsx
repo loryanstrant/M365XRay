@@ -39,7 +39,7 @@ const COLUMNS: Column<LicenceSku>[] = [
 ];
 
 export default function Licences() {
-  const { data, loading, error } = useApi<LicencesView>("/inventory/licences");
+  const { data, loading, error } = useApi<LicencesView>("/inventory/licences?exclude_free=false&exclude_trial=false");
   const slicers = useSlicers();
   const all = useMemo(() => data?.skus.filter((s) => !s.ignored) ?? [], [data]);
   const rows = useMemo(

@@ -3,7 +3,9 @@ import { api, ApiError } from "../api/client";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import EmptyState from "../components/EmptyState";
+import CopyButton from "../components/CopyButton";
 import KpiCard from "../components/KpiCard";
+import TenantName, { TENANT_NOT_FOUND, TENANT_NOT_FOUND_HINT } from "../components/TenantName";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDateTime } from "../lib/format";
 
@@ -26,6 +28,11 @@ interface PartnerRow {
   display_name: string | null;
   default_domain_name: string | null;
   name_status: string | null;
+  name: string | null;
+  name_source: "graph" | "partner" | "member_domain" | "none";
+  name_label: string;
+  not_found: boolean;
+  inferred_domains: string[];
   is_in_multi_tenant_organization: boolean | null;
   is_service_provider: boolean | null;
   status: PartnerStatus;
@@ -98,7 +105,7 @@ function SettingCell({ s }: { s: SettingRow | undefined }) {
 }
 
 function partnerName(p: PartnerRow): string {
-  return p.display_name ?? "Unnamed tenant";
+  return p.name ?? (p.not_found ? TENANT_NOT_FOUND : "Unnamed tenant");
 }
 
 function partnerType(p: PartnerRow): string {
@@ -180,12 +187,16 @@ export default function CrossTenantPage() {
         fill: true,
         render: (r) => (
           <span className="block min-w-0">
-            <span className="block truncate font-medium text-slate-900 dark:text-slate-100">
-              {partnerName(r)}
-            </span>
-            <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-              {[r.default_domain_name ?? r.tenant_id, partnerType(r) !== "Partner" ? partnerType(r) : null].filter(Boolean).join(" · ")}
-            </span>
+            <TenantName
+              name={r.name}
+              domain={[r.default_domain_name ?? r.inferred_domains[0] ?? null, partnerType(r) !== "Partner" ? partnerType(r) : null]
+                .filter(Boolean)
+                .join(" · ") || null}
+              tenantId={r.tenant_id}
+              notFound={r.not_found}
+              source={r.name_source}
+              compact
+            />
           </span>
         ),
       },
@@ -324,11 +335,14 @@ export default function CrossTenantPage() {
             <div className="card p-6" data-testid="cross-tenant-detail">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold">{partnerName(chosen)}</h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                  <h2 className="text-lg font-semibold" title={chosen.not_found ? TENANT_NOT_FOUND_HINT : undefined}>
+                    {partnerName(chosen)}
+                  </h2>
+                  <p className="flex flex-wrap items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
                     {chosen.default_domain_name ? `${chosen.default_domain_name} · ` : ""}
-                    <span className="font-mono text-xs">{chosen.tenant_id}</span> ·{" "}
-                    {partnerType(chosen)}
+                    <span className="font-mono text-xs">{chosen.tenant_id}</span>
+                    <CopyButton text={chosen.tenant_id} label="Copy ID" />
+                    <span>· {partnerType(chosen)}</span>
                   </p>
                 </div>
                 <Mark {...STATUS[chosen.status]} />

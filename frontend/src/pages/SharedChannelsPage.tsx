@@ -5,6 +5,7 @@ import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import TenantName from "../components/TenantName";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -32,6 +33,12 @@ interface TenantRow {
   display_name: string | null;
   default_domain_name: string | null;
   name_status: string | null;
+  /** Best name across Graph, partner configuration and member domains (null: nothing names it). */
+  name: string | null;
+  name_label: string;
+  name_source: "graph" | "partner" | "member_domain" | "none";
+  not_found: boolean;
+  inferred_domains: string[];
   is_configured_partner: boolean | null;
   hosted_channel_count: number;
   incoming_channel_count: number;
@@ -184,10 +191,17 @@ const TENANT_COLUMNS: Column<TenantRow>[] = [
   {
     key: "name",
     header: "Tenant",
-    accessor: (r) => tenantName(r.display_name, r.tenant_id),
+    accessor: (r) => r.name_label,
     fill: true,
-    render: (r) =>
-      nameCell(tenantName(r.display_name, r.tenant_id), r.default_domain_name ?? r.tenant_id),
+    render: (r) => (
+      <TenantName
+        name={r.name}
+        domain={r.default_domain_name ?? r.inferred_domains[0] ?? null}
+        tenantId={r.tenant_id}
+        notFound={r.not_found}
+        source={r.name_source}
+      />
+    ),
   },
   {
     key: "partner",

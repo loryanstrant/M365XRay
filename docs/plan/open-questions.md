@@ -67,7 +67,10 @@ before building.
 Overview rows link to Site 360, but the Sites list is server-paged and has no filter for the derived activity state,
 template, test-named or page-view bin. Decide whether to add those filters to `/inventory/sharepoint/sites` (and read
 them from the URL) so every chart slice can drill to the filtered list.
-## Decision needed: charts as bar-and-table, not graphic charts (#47)
+
+## Decided 11 Dec 2026: charts as bar-and-table, not graphic charts (#47)
+
+**Decision:** keep the bar charts with table views; no treemap or 100 % stacked bar.
 
 The SharePoint and OneDrive overview, Storage, Lists, OneDrive accounts and Media files pages show their histograms,
 top-N lists and the storage "treemap" as a bar-and-table (`BarTable`: label, bar and the number), which gives every

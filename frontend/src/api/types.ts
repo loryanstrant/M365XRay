@@ -357,6 +357,10 @@ export interface LicenceSku {
   ignored: boolean;
   ignore_reason: string | null;
   demo: boolean;
+  kind: "free" | "trial" | "paid";
+  is_free: boolean;
+  is_trial: boolean;
+  kind_reason: string | null;
 }
 
 export interface LicenceFreshness {
@@ -372,12 +376,17 @@ export interface LicencesView {
   totals: {
     skus: number;
     ignored: number;
+    hidden_free: number;
+    hidden_trial: number;
+    free_in_tenant: number;
+    trial_in_tenant: number;
     enabled: number;
     assigned: number;
     available: number;
     utilisation: number | null;
     health: Record<LicenceHealth, number>;
   };
+  filters: { exclude_free: boolean; exclude_trial: boolean };
   nearly_exhausted_percent: number;
   at_risk_percent: number;
   nearly_exhausted_seats_left: number;
@@ -562,6 +571,21 @@ export interface OverviewView {
     bookings: OverviewCount & { published: number };
     /** Enabled members with at least one licence (shared.population). */
     licensed_enabled_members: { value: number };
+  };
+  /** Null means the source has not been collected (show "Not collected", never 0). */
+  extras: {
+    sharepoint: { sites: number | null; storage_bytes: number | null };
+    onedrive: { accounts: number | null; storage_bytes: number | null };
+    apps: { registrations: number | null; service_principals: number | null };
+    power_platform: { environments: number | null; apps: number | null; flows: number | null };
+    power_bi: { workspaces: number | null; items: number | null };
+    /** Admin only: null for everyone else. */
+    concerns: {
+      collected: boolean;
+      high: number | null;
+      medium: number | null;
+      low: number | null;
+    } | null;
   };
   changes: OverviewChange[];
   freshness: CollectorFreshness[];

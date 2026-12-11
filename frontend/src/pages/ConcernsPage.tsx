@@ -7,38 +7,45 @@ import {
   type ConcernCheck,
   type ConcernObjectsPage,
   type ConcernsView,
+  type Severity,
 } from "../api/concerns";
-import ChartCard from "../components/ChartCard";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
+import InfoTip from "../components/InfoTip";
 import KpiCard from "../components/KpiCard";
 import SeverityMark, { SEVERITY_WORD } from "../components/SeverityMark";
 import Sparkline from "../components/Sparkline";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDateTime } from "../lib/format";
 
-// Concerns (issue #29): admin only. The server refuses everyone else
+// Concerns (issue #29, reworked in #186): admin only. The server refuses everyone else
 // (/admin/concerns, api/routers); the route guard only hides the page.
+//
+// Every concern is a collapsed one-line box. Boxes with findings come first, High to Low;
+// checks with nothing found, or that could not run yet, sit in a compact section at the bottom.
 
 type Status = "failing" | "passing" | "not_collected";
 const statusOf = (c: ConcernCheck): Status => (!c.collected ? "not_collected" : c.count > 0 ? "failing" : "passing");
-const STATUS_WORD: Record<Status, string> = { failing: "Failing", passing: "Passing", not_collected: "Not collected" };
+const STATUS_WORD: Record<Status, string> = {
+  failing: "Has findings",
+  passing: "Nothing found",
+  not_collected: "Not collected",
+};
 
-function StatusMark({ check }: { check: ConcernCheck }) {
-  const s = statusOf(check);
-  if (s === "passing")
-    return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-emerald-700 dark:text-emerald-400">
-        <span aria-hidden>✓</span> Passing
-      </span>
-    );
-  if (s === "not_collected")
-    return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
-        <span aria-hidden>–</span> Not collected
-      </span>
-    );
-  return <SeverityMark severity={check.severity} />;
+const SEV_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
+
+/** High first, then Medium, Low; within a severity by count descending, then name. */
+function bySeverity(a: ConcernCheck, b: ConcernCheck): number {
+  return (
+    SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.count - a.count || a.title.localeCompare(b.title, "en-GB")
+  );
+}
+
+const anchor = (id: string) => `concern-${id}`;
+
+/** What the check looks for, for tooltips: its rule, plus what to do about it. */
+function tipText(c: ConcernCheck): string {
+  return `${c.rule} ${c.suggestion}`.trim();
 }
 
 function evidenceText(e: Record<string, unknown>): string {
@@ -51,7 +58,7 @@ function evidenceText(e: Record<string, unknown>): string {
 const PAGE_SIZE = 50;
 type ObjSort = "object_name" | "severity";
 
-function ObjectsPanel({ check, onClose }: { check: ConcernCheck; onClose: () => void }) {
+function ObjectsPanel({ check }: { check: ConcernCheck }) {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: ObjSort; dir: "asc" | "desc" }>({ key: "object_name", dir: "asc" });
@@ -107,30 +114,15 @@ function ObjectsPanel({ check, onClose }: { check: ConcernCheck; onClose: () => 
   );
 
   return (
-    <div className="mx-5 mt-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700" data-testid="concern-objects">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {check.title}: {check.object_label}
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{check.rule}</p>
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
-            <span className="font-medium">Suggestion:</span> {check.suggestion}
-          </p>
-        </div>
-        <button type="button" className="btn-secondary" onClick={onClose}>
-          Close
-        </button>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-end gap-3">
+    <div data-testid="concern-objects">
+      <div className="flex flex-wrap items-end gap-3">
         <input
           type="search"
           className="input w-full max-w-xs"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by name…"
-          aria-label="Search objects"
+          aria-label={`Search ${check.title}`}
         />
         {data && (
           <span className="text-xs text-slate-400 dark:text-slate-500">
@@ -209,12 +201,81 @@ function ObjectsPanel({ check, onClose }: { check: ConcernCheck; onClose: () => 
   );
 }
 
+const HIGH_RING = "border-red-300 bg-red-50/60 dark:border-red-800 dark:bg-red-950/30";
+
+/** One concern: a one-line header that expands to its detail and objects. */
+function ConcernBox({
+  check,
+  open,
+  onToggle,
+}: {
+  check: ConcernCheck;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const highlight = check.severity === "high" && check.count > 0;
+  return (
+    <section
+      id={anchor(check.id)}
+      className={`rounded-xl border shadow-sm ${
+        highlight ? HIGH_RING : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
+      }`}
+    >
+      <div className="flex items-center gap-3 px-4 py-2.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${anchor(check.id)}-body`}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          <span aria-hidden className="w-4 text-slate-400">
+            {open ? "▾" : "▸"}
+          </span>
+          <SeverityMark severity={check.severity} />
+          <span className="min-w-0 truncate font-medium text-slate-900 dark:text-slate-100">{check.title}</span>
+          <span className="hidden truncate text-xs text-slate-500 sm:inline dark:text-slate-400">
+            {check.category_label}
+          </span>
+          <span className="ml-auto whitespace-nowrap text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+            {check.count.toLocaleString()} {check.count === 1 ? "object" : "objects"}
+          </span>
+        </button>
+        <InfoTip label={`About ${check.title}`}>{tipText(check)}</InfoTip>
+      </div>
+      {open && (
+        <div id={`${anchor(check.id)}-body`} className="space-y-3 border-t border-slate-200 px-4 py-4 dark:border-slate-700">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="font-medium">What it looks for:</span> {check.rule}
+          </p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            <span className="font-medium">Suggestion:</span> {check.suggestion}
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              to={`${check.destination.path}?concern=${encodeURIComponent(check.id)}`}
+              className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-300"
+            >
+              View {check.count.toLocaleString()} {check.object_label} in {check.destination.label}
+            </Link>
+            <div className="min-w-[8rem]">
+              <Sparkline points={check.trend} label={check.title} />
+            </div>
+          </div>
+          <ObjectsPanel check={check} />
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ConcernsPage() {
   const { demoLoaded } = useDemoStatus();
   const [view, setView] = useState<ConcernsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [showQuiet, setShowQuiet] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -230,89 +291,82 @@ export default function ConcernsPage() {
     };
   }, [demoLoaded]);
 
-  const columns = useMemo<Column<ConcernCheck>[]>(
+  const checks = view?.checks ?? [];
+  const withFindings = useMemo(() => checks.filter((c) => c.collected && c.count > 0).sort(bySeverity), [checks]);
+  const quiet = useMemo(() => checks.filter((c) => !(c.collected && c.count > 0)), [checks]);
+  const highs = withFindings.filter((c) => c.severity === "high");
+
+  const toggle = (id: string) =>
+    setOpenIds((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const jumpTo = (id: string) => {
+    setOpenIds((s) => new Set(s).add(id));
+    // The box exists already; scroll after the expanded body has rendered.
+    setTimeout(() => document.getElementById(anchor(id))?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
+
+  const quietColumns = useMemo<Column<ConcernCheck>[]>(
     () => [
-      { key: "title", header: "Check", accessor: (c) => c.title, render: (c) => <span className="font-medium">{c.title}</span> },
       {
-        key: "severity",
-        header: "Severity",
-        filter: "select",
-        accessor: (c) => SEVERITY_WORD[c.severity],
-        render: (c) => <StatusMark check={c} />,
+        key: "title",
+        header: "Check",
+        accessor: (c) => c.title,
+        render: (c) => (
+          <span className="inline-flex items-center gap-1 font-medium">
+            {c.title}
+            <InfoTip label={`About ${c.title}`}>{tipText(c)}</InfoTip>
+          </span>
+        ),
       },
       {
         key: "status",
         header: "Status",
         filter: "select",
         accessor: (c) => STATUS_WORD[statusOf(c)],
-        render: (c) => (
-          <span className="text-sm text-slate-600 dark:text-slate-300">{STATUS_WORD[statusOf(c)]}</span>
-        ),
-      },
-      {
-        key: "count",
-        header: "Count",
-        type: "number",
-        align: "right",
-        accessor: (c) => (c.collected ? c.count : null),
-        render: (c) => (c.collected ? c.count.toLocaleString() : "—"),
-      },
-      {
-        key: "trend",
-        header: "Trend",
-        sortable: false,
-        className: "min-w-[8rem]",
-        render: (c) => <Sparkline points={c.trend} label={c.title} />,
-      },
-      {
-        key: "rule",
-        header: "Rule",
-        accessor: (c) => c.rule,
-        render: (c) => <span className="text-xs">{c.rule}</span>,
-      },
-      {
-        key: "action",
-        header: "Action",
-        sortable: false,
         render: (c) =>
-          !c.collected ? (
-            <span className="text-xs text-slate-400 dark:text-slate-500">
-              {c.not_collected_reason ?? "Not collected yet."}
+          statusOf(c) === "passing" ? (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-emerald-700 dark:text-emerald-400">
+              <span aria-hidden>✓</span> Nothing found
             </span>
           ) : (
-            <div className="flex flex-col items-start gap-1 text-sm">
-              {c.count > 0 ? (
-                <>
-                  <Link
-                    to={`${c.destination.path}?concern=${encodeURIComponent(c.id)}`}
-                    className="font-medium text-brand-700 hover:underline dark:text-brand-300"
-                  >
-                    View {c.count.toLocaleString()} {c.object_label}
-                  </Link>
-                  <button
-                    type="button"
-                    className="text-xs text-slate-500 hover:underline dark:text-slate-400"
-                    aria-expanded={open === c.id}
-                    onClick={() => setOpen((o) => (o === c.id ? null : c.id))}
-                  >
-                    {open === c.id ? "Hide details" : "Details"}
-                  </button>
-                </>
-              ) : (
-                <span className="text-xs text-slate-400 dark:text-slate-500">Nothing to action</span>
-              )}
-            </div>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
+              <span aria-hidden>–</span> Not collected
+            </span>
+          ),
+      },
+      {
+        key: "severity",
+        header: "Severity if found",
+        filter: "select",
+        accessor: (c) => SEVERITY_WORD[c.severity],
+        render: (c) => <SeverityMark severity={c.severity} />,
+      },
+      { key: "category", header: "Category", filter: "select", accessor: (c) => c.category_label },
+      {
+        key: "note",
+        header: "Note",
+        sortable: false,
+        render: (c) =>
+          c.collected ? (
+            <span className="text-xs text-slate-400 dark:text-slate-500">Nothing to action</span>
+          ) : (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {c.not_collected_reason ?? "Not collected yet."}
+            </span>
           ),
       },
     ],
-    [open],
+    [],
   );
 
   const t = view?.totals;
-  const checks = view?.checks ?? [];
   const nothingYet = view !== null && (view.derived_at === null || checks.length === 0);
   const allPass = view !== null && !nothingYet && (t?.objects ?? 0) === 0;
-  const openCheck = checks.find((c) => c.id === open) ?? null;
+  const notCollected = checks.filter((c) => !c.collected).length;
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -353,43 +407,127 @@ export default function ConcernsPage() {
       {view && t && !nothingYet && (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <KpiCard label="Objects with concerns" value={t.objects.toLocaleString()} hint="Across all checks" />
             <KpiCard
-              label="Checks failing"
-              value={`${t.checks_failing} of ${t.checks}`}
-              hint="Checks with at least one object"
+              label="Objects with concerns"
+              value={t.objects.toLocaleString()}
+              hint="Across all checks"
+              info="The total number of objects (apps, groups, users, sites and so on) that fail at least one check. An object that fails two checks is counted once for each."
             />
-            <KpiCard label="▲ High" value={t.high.toLocaleString()} hint="Objects at high severity" />
-            <KpiCard label="◆ Medium" value={t.medium.toLocaleString()} hint="Objects at medium severity" />
-            <KpiCard label="● Low" value={t.low.toLocaleString()} hint="Objects at low severity" />
+            <KpiCard
+              label="Checks with findings"
+              value={`${t.checks_failing} of ${t.checks}`}
+              hint={notCollected ? `${notCollected} not collected yet` : "Every check could run"}
+              info="How many checks found at least one object that needs attention, out of all checks. Checks that couldn't run yet because their data hasn't been collected are not counted as findings; they are listed under 'Nothing found or not collected' at the bottom with the collector to run."
+            />
+            <KpiCard
+              label="▲ High"
+              value={t.high.toLocaleString()}
+              hint="Objects at high severity"
+              info="Objects found by high-severity checks: the most urgent things, such as expired credentials or risky permissions."
+            />
+            <KpiCard
+              label="◆ Medium"
+              value={t.medium.toLocaleString()}
+              hint="Objects at medium severity"
+              info="Objects found by medium-severity checks: worth fixing soon, such as unused roles or ownerless groups."
+            />
+            <KpiCard
+              label="● Low"
+              value={t.low.toLocaleString()}
+              hint="Objects at low severity"
+              info="Objects found by low-severity checks: housekeeping that can wait."
+            />
           </div>
 
-          {view.categories.map((cat) => {
-            const list = checks.filter((c) => c.category === cat.id);
-            if (list.length === 0) return null;
-            const failing = list.reduce((n, c) => n + (c.collected ? c.count : 0), 0);
-            const panel = openCheck && openCheck.category === cat.id ? openCheck : null;
-            return (
-              <ChartCard
-                key={cat.id}
-                id={`cat-${cat.id}`}
-                size="section"
-                flush
-                title={cat.label}
-                subtitle={`${failing.toLocaleString()} ${failing === 1 ? "object" : "objects"} with concerns across ${list.length} ${list.length === 1 ? "check" : "checks"}`}
+          {highs.length > 0 && (
+            <section
+              aria-label="High-severity concerns"
+              className={`rounded-xl border p-4 ${HIGH_RING}`}
+              data-testid="high-strip"
+            >
+              <h2 className="text-sm font-semibold text-red-800 dark:text-red-300">
+                <span aria-hidden>▲</span> High severity: {highs.length} {highs.length === 1 ? "check needs" : "checks need"}{" "}
+                attention first
+              </h2>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {highs.map((c) => (
+                  <li key={c.id}>
+                    <a
+                      href={`#${anchor(c.id)}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        jumpTo(c.id);
+                      }}
+                      title={tipText(c)}
+                      className="inline-flex items-center gap-2 rounded-full border border-red-300 bg-white px-3 py-1 text-sm text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-slate-900 dark:text-red-300 dark:hover:bg-red-950"
+                    >
+                      <span>{c.title}</span>
+                      <span className="font-semibold tabular-nums">{c.count.toLocaleString()}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {withFindings.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold">
+                  Concerns with findings{" "}
+                  <span className="text-sm font-normal text-slate-500 dark:text-slate-400">
+                    ({withFindings.length}, highest severity first)
+                  </span>
+                </h2>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setOpenIds(new Set(withFindings.map((c) => c.id)))}
+                  >
+                    Expand all
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setOpenIds(new Set())}>
+                    Collapse all
+                  </button>
+                </div>
+              </div>
+              {withFindings.map((c) => (
+                <ConcernBox key={c.id} check={c} open={openIds.has(c.id)} onToggle={() => toggle(c.id)} />
+              ))}
+            </div>
+          )}
+
+          {quiet.length > 0 && (
+            <section className="rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                aria-expanded={showQuiet}
+                onClick={() => setShowQuiet((v) => !v)}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left"
               >
-                <DataTable
-                  columns={columns}
-                  rows={list}
-                  getRowKey={(c) => c.id}
-                  initialSort={{ key: "title", dir: "asc" }}
-                  searchPlaceholder="Search checks"
-                  emptyMessage="No checks match."
-                />
-                {panel && <ObjectsPanel key={panel.id} check={panel} onClose={() => setOpen(null)} />}
-              </ChartCard>
-            );
-          })}
+                <span aria-hidden className="w-4 text-slate-400">
+                  {showQuiet ? "▾" : "▸"}
+                </span>
+                <span className="font-medium text-slate-900 dark:text-slate-100">Nothing found or not collected</span>
+                <span className="ml-auto text-sm text-slate-500 dark:text-slate-400">
+                  {quiet.length - notCollected} nothing found · {notCollected} not collected
+                </span>
+              </button>
+              {showQuiet && (
+                <div className="border-t border-slate-200 dark:border-slate-700">
+                  <DataTable
+                    columns={quietColumns}
+                    rows={quiet}
+                    getRowKey={(c) => c.id}
+                    initialSort={{ key: "title", dir: "asc" }}
+                    searchPlaceholder="Search checks"
+                    emptyMessage="No checks match."
+                  />
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

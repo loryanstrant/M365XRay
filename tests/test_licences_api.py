@@ -53,6 +53,9 @@ def _as(oid: str) -> dict[str, str]:
 ADOPTION = _as("adoption-oid")
 ADMIN = _as("admin-oid")
 PERSON = _as("person-oid")
+#: Show free and trial SKUs too (the page defaults to paid only).
+ALL = {"exclude_free": "false", "exclude_trial": "false"}
+SKU_T = "aaaaaaaa-0000-4000-8000-000000000003"
 
 
 async def _world(*, skus: bool = True) -> None:
@@ -90,7 +93,7 @@ async def test_person_is_refused(client):
 
 async def test_adoption_sees_skus_health_and_totals(client):
     await _world()
-    r = await client.get("/inventory/licences", headers=ADOPTION)
+    r = await client.get("/inventory/licences", headers=ADOPTION, params=ALL)
     assert r.status_code == 200, r.text
     data = r.json()
     skus = {s["sku_id"]: s for s in data["skus"]}
@@ -109,6 +112,36 @@ async def test_adoption_sees_skus_health_and_totals(client):
     assert data["at_risk_percent"] == 75
     assert data["totals"]["health"]["exhausted"] == 0
     assert data["catalogue"]["products"] == 0
+
+
+async def test_free_and_trial_are_excluded_by_default_and_filterable(client):
+    await _world()
+    async with SessionLocal() as s:
+        s.add(LicenceSku(sku_id=SKU_T, sku_part_number="CONTOSO_SUITE_E5_TRIAL",
+                         display_name="Contoso Suite E5 (Trial)", name_source="catalogue",
+                         applies_to="User", capability_status="Enabled",
+                         consumed_units=3, enabled_units=25, last_seen_run_id=1))
+        await s.commit()
+    paid = (await client.get("/inventory/licences", headers=ADOPTION)).json()
+    assert [s["sku_id"] for s in paid["skus"]] == [SKU_A]
+    assert paid["filters"] == {"exclude_free": True, "exclude_trial": True}
+    assert paid["totals"]["hidden_free"] == 1 and paid["totals"]["hidden_trial"] == 1
+    assert paid["totals"]["enabled"] == 100
+    assert paid["skus"][0]["kind"] == "paid"
+
+    everything = (await client.get("/inventory/licences", headers=ADOPTION, params=ALL)).json()
+    kinds = {s["sku_id"]: s["kind"] for s in everything["skus"]}
+    assert kinds == {SKU_A: "paid", SKU_B: "free", SKU_T: "trial"}
+    assert everything["totals"]["hidden_free"] == 0 and everything["totals"]["free_in_tenant"] == 1
+
+    free_only_hidden = (await client.get(
+        "/inventory/licences", headers=ADOPTION,
+        params={"exclude_free": "true", "exclude_trial": "false"})).json()
+    assert {s["sku_id"] for s in free_only_hidden["skus"]} == {SKU_A, SKU_T}
+    trial_only_hidden = (await client.get(
+        "/inventory/licences", headers=ADOPTION,
+        params={"exclude_free": "false", "exclude_trial": "true"})).json()
+    assert {s["sku_id"] for s in trial_only_hidden["skus"]} == {SKU_A, SKU_B}
 
 
 async def test_empty(client):
@@ -137,7 +170,7 @@ async def test_admin_ignores_a_sku_and_totals_leave_it_out(client):
     assert r.json()["created_by"] == "admin-oid@contoso.com"
     assert r.json()["display_name"] == "CONTOSO_FREE"
 
-    data = (await client.get("/inventory/licences", headers=ADMIN)).json()
+    data = (await client.get("/inventory/licences", headers=ADMIN, params=ALL)).json()
     skus = {s["sku_id"]: s for s in data["skus"]}
     assert skus[SKU_B]["ignored"] is True
     assert data["skus"][-1]["sku_id"] == SKU_B  # ignored last
@@ -207,7 +240,7 @@ async def test_demo_data_fills_the_page(client):
     await _world(skus=False)
     async with SessionLocal() as s:
         await seed_demo(s, now=NOW)
-    data = (await client.get("/inventory/licences", headers=ADOPTION)).json()
+    data = (await client.get("/inventory/licences", headers=ADOPTION, params=ALL)).json()
     states = {s["health"] for s in data["skus"]}
     assert states == {"healthy", "nearly_exhausted", "exhausted", "at_risk", "inactive"}
     assert any(s["ignored"] for s in data["skus"])

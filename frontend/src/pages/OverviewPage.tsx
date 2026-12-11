@@ -1,23 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type {
-  CollectorFreshness,
-  FreshnessState,
-  OverviewChange,
-  OverviewView,
-  TenantDomain,
-  TenantOrganisationView,
-} from "../api/types";
+import type { OverviewView, TenantDomain, TenantOrganisationView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
-import KpiCard from "../components/KpiCard";
-import Sparkline from "../components/Sparkline";
-import { CHART_COLORS } from "../components/chartTheme";
+import InfoTip from "../components/InfoTip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { useSetupStatus } from "../hooks/useSetupStatus";
+import { fmtBytes } from "../lib/bytes";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
 /** Run outcome as shape plus word, never colour alone. */
@@ -29,319 +21,201 @@ const RUN_STATE: Record<string, { mark: string; word: string; tone: string }> = 
   skipped: { mark: "○", word: "Skipped", tone: "text-slate-600 dark:text-slate-300" },
 };
 
-/** Collector freshness as shape plus word (issue #21). */
-const FRESH: Record<FreshnessState, { mark: string; word: string; tone: string }> = {
-  current: { mark: "●", word: "Current", tone: "text-emerald-700 dark:text-emerald-400" },
-  stale: { mark: "◐", word: "Stale", tone: "text-amber-700 dark:text-amber-400" },
-  failed: { mark: "○", word: "Last run failed", tone: "text-red-700 dark:text-red-400" },
-  skipped: { mark: "○", word: "Last run skipped", tone: "text-amber-700 dark:text-amber-400" },
-  never: { mark: "◇", word: "Not collected yet", tone: "text-slate-600 dark:text-slate-300" },
-  off: { mark: "–", word: "Turned off", tone: "text-slate-500 dark:text-slate-400" },
-};
-
-const SCHEDULE: Record<string, string> = {
-  daily: "Daily",
-  weekly: "Weekly",
-  fortnightly: "Fortnightly",
-  monthly: "Monthly",
-  off: "Off",
-};
-
 const n = (v: number) => v.toLocaleString("en-GB");
 
-const linkClass = "text-sm font-medium text-brand-600 hover:underline dark:text-brand-400";
+const NOT_COLLECTED = "Not collected";
 
-function FreshBadge({ state }: { state: FreshnessState }) {
-  const f = FRESH[state];
+/**
+ * One compact key-figure tile. The whole tile links to the page behind it and carries a
+ * tooltip. A null value is a source that was never collected: it says so rather than "0".
+ */
+function Stat({
+  label,
+  value,
+  hint,
+  info,
+  to,
+}: {
+  label: string;
+  value: number | string | null;
+  hint?: string;
+  info: string;
+  to?: string;
+}) {
+  const missing = value === null;
   return (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap ${f.tone}`}>
-      <span aria-hidden>{f.mark}</span> {f.word}
-    </span>
-  );
-}
-
-function SectionHeading({ title, action }: { title: string; action?: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {action}
+    <div className="relative rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-3 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:from-slate-800 dark:to-slate-900/60">
+      <div className="text-xs font-medium leading-tight text-slate-500 dark:text-slate-400">
+        {to ? (
+          <Link to={to} className="hover:underline">
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+        <InfoTip label={`About ${label}`}>{info}</InfoTip>
+      </div>
+      <div
+        className={`mt-1 font-bold tabular-nums ${
+          missing ? "text-base text-slate-400 dark:text-slate-500" : "text-2xl text-slate-900 dark:text-slate-100"
+        }`}
+      >
+        {missing ? NOT_COLLECTED : typeof value === "number" ? n(value) : value}
+      </div>
+      <div className="mt-0.5 min-h-[1rem] truncate text-xs text-slate-400 dark:text-slate-500">
+        {missing ? "Run its collector to fill this in" : hint}
+      </div>
     </div>
   );
 }
 
-function InventoryKpis({ k }: { k: OverviewView["kpis"] }) {
+/** A metric-backed count with no trend history was never collected. */
+const metric = (c: { value: number; trend: unknown[] }): number | null =>
+  c.value === 0 && c.trend.length === 0 ? null : c.value;
+
+function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
+  const k = o.kpis;
+  const x = o.extras;
   const lic = k.licences;
+  const licCollected = lic.enabled > 0;
+  const c = x.concerns;
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <KpiCard
-        label="Users"
-        value={n(k.members.value)}
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="tenant-stats">
+      <Stat
+        label="Members"
+        value={metric(k.members)}
         hint={`${n(k.licensed_enabled_members.value)} licensed, enabled`}
-        info="Entra ID user accounts that are not guests (userType Member), enabled or disabled. Soft-deleted accounts are left out. The line below counts the members whose account is enabled and who hold at least one licence: the headcount the Activity page uses by default."
-        footer={<Sparkline points={k.members.trend} label="Users" />}
+        info="Entra ID user accounts that are not guests, enabled or disabled. The line below counts members whose account is enabled and who hold at least one licence."
+        to="/users"
       />
-      <KpiCard
+      <Stat
         label="Guests"
-        value={n(k.guests.value)}
+        value={metric(k.guests)}
         hint="External people invited in"
-        info="Entra ID accounts with userType Guest (B2B collaboration), counted from the Users collector."
-        footer={<Sparkline points={k.guests.trend} label="Guests" color={CHART_COLORS[3]} />}
+        info="Entra ID accounts with userType Guest (B2B collaboration), from the Users collector."
+        to="/guests"
       />
-      <KpiCard
-        label="Groups"
-        value={n(k.groups.value)}
-        hint={`${n(k.teams.value)} with a team`}
-        info="Every Entra ID group: Microsoft 365, security, mail-enabled security and distribution. Groups by type has the split."
-        footer={<Sparkline points={k.groups.trend} label="Groups" color={CHART_COLORS[1]} />}
-      />
-      <KpiCard
-        label="Devices"
-        value={n(k.devices.value)}
-        hint="Registered or joined in Entra ID"
-        info="Devices registered, joined or hybrid joined in Microsoft Entra ID. Only the count is shown here; the Devices page is for administrators."
-        footer={<Sparkline points={k.devices.trend} label="Devices" color={CHART_COLORS[5]} />}
-      />
-      <KpiCard
+      <Stat
         label="Licences assigned"
-        value={n(lic.assigned)}
-        hint={
-          lic.enabled
-            ? `of ${n(lic.enabled)} · ${n(lic.available)} available · ${Math.round((lic.utilisation ?? 0) * 100)}% used`
-            : "No licences collected yet"
-        }
+        value={licCollected ? lic.assigned : null}
+        hint={`of ${n(lic.enabled)} · ${Math.round((lic.utilisation ?? 0) * 100)}% used`}
         info="Seats assigned across the subscriptions people are given, counted as on the Licences page: ignored, tenant-wide and inactive subscriptions are left out."
-        footer={<Sparkline points={lic.trend} label="Licences assigned" color={CHART_COLORS[2]} />}
+        to="/licences"
       />
-      <KpiCard
+      <Stat
+        label="Licences available"
+        value={licCollected ? lic.available : null}
+        hint="Enabled seats not yet assigned"
+        info="Enabled seats minus assigned seats, never below zero, across the same subscriptions as Licences assigned."
+        to="/licences"
+      />
+      <Stat
+        label="Groups"
+        value={metric(k.groups)}
+        hint="All group types"
+        info="Every Entra ID group: Microsoft 365, security, mail-enabled security and distribution."
+        to="/groups"
+      />
+      <Stat
+        label="Teams"
+        value={metric(k.teams)}
+        hint="Groups with a team"
+        info="Microsoft 365 groups that have a Microsoft Teams team."
+        to="/teams-overview"
+      />
+      <Stat
+        label="SharePoint sites"
+        value={x.sharepoint.sites}
+        hint="Excludes OneDrive personal sites"
+        info="SharePoint sites in the tenant, not counting deleted sites or OneDrive personal sites."
+        to="/sharepoint-sites"
+      />
+      <Stat
+        label="SharePoint storage"
+        value={x.sharepoint.storage_bytes === null ? null : fmtBytes(x.sharepoint.storage_bytes)}
+        hint="Used across site collections"
+        info="Storage used by SharePoint site collections, summed from the site usage report."
+        to="/sharepoint-storage"
+      />
+      <Stat
+        label="OneDrive accounts"
+        value={x.onedrive.accounts}
+        hint={x.onedrive.storage_bytes === null ? undefined : `${fmtBytes(x.onedrive.storage_bytes)} used`}
+        info="OneDrive accounts from the OneDrive usage report, not counting deleted accounts, with the storage they use."
+        to="/onedrive-accounts"
+      />
+      <Stat
+        label="Devices"
+        value={metric(k.devices)}
+        hint="Registered or joined in Entra ID"
+        info="Devices registered, joined or hybrid joined in Microsoft Entra ID."
+        to={isAdmin ? "/devices" : undefined}
+      />
+      <Stat
+        label="App registrations"
+        value={x.apps.registrations}
+        hint="Apps your tenant owns"
+        info="Application registrations in Entra ID."
+        to="/apps"
+      />
+      <Stat
+        label="Service principals"
+        value={x.apps.service_principals}
+        hint="Enterprise apps and identities"
+        info="Service principals in Entra ID: enterprise applications, managed identities and Microsoft first-party apps."
+        to="/service-principals"
+      />
+      <Stat
+        label="Power Platform environments"
+        value={x.power_platform.environments}
+        hint={
+          x.power_platform.apps === null && x.power_platform.flows === null
+            ? undefined
+            : `${n(x.power_platform.apps ?? 0)} apps · ${n(x.power_platform.flows ?? 0)} flows`
+        }
+        info="Power Platform environments, with the canvas and model-driven apps and flows found in them. Needs the optional Power Platform source."
+        to="/power-platform"
+      />
+      <Stat
+        label="Power BI workspaces"
+        value={x.power_bi.workspaces}
+        hint={x.power_bi.items === null ? undefined : `${n(x.power_bi.items)} items`}
+        info="Power BI workspaces and the reports, dashboards and datasets in them. Needs the optional Power BI source."
+        to="/power-bi"
+      />
+      <Stat
         label="Bookings calendars"
-        value={n(k.bookings.value)}
+        value={metric(k.bookings)}
         hint={`${n(k.bookings.published)} published`}
         info="Microsoft Bookings calendars (booking businesses) in the tenant. Published ones take bookings from their public page."
-        footer={
-          <Sparkline points={k.bookings.trend} label="Bookings calendars" color={CHART_COLORS[6]} />
-        }
+        to="/bookings"
       />
+      {c && (
+        <>
+          <Stat
+            label="▲ High concerns"
+            value={c.collected ? c.high : null}
+            hint="Objects at high severity"
+            info="Objects failing a high-severity check on the Concerns page, such as expired credentials or unused admin roles."
+            to="/concerns"
+          />
+          <Stat
+            label="◆ Medium concerns"
+            value={c.collected ? c.medium : null}
+            hint="Objects at medium severity"
+            info="Objects failing a medium-severity check on the Concerns page."
+            to="/concerns"
+          />
+          <Stat
+            label="● Low concerns"
+            value={c.collected ? c.low : null}
+            hint="Objects at low severity"
+            info="Objects failing a low-severity check on the Concerns page."
+            to="/concerns"
+          />
+        </>
+      )}
     </div>
-  );
-}
-
-/** Groups by type as labelled bars: the number is always printed; the bar only helps. */
-function GroupsByType({ data }: { data: OverviewView["kpis"]["groups"] }) {
-  const max = Math.max(1, ...data.by_type.map((t) => t.count));
-  return (
-    <section className="card p-5">
-      <SectionHeading
-        title="Groups by type"
-        action={
-          <Link to="/groups" className={linkClass}>
-            View groups
-          </Link>
-        }
-      />
-      {data.value === 0 ? (
-        <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-          No groups collected yet. They appear after Groups (
-          <code className="font-mono text-xs">entra.groups</code>) has run.
-        </p>
-      ) : (
-        <ul className="mt-4 space-y-3">
-          {data.by_type.map((t, i) => (
-            <li key={t.group_type}>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-700 dark:text-slate-200">{t.label}</span>
-                <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {n(t.count)}
-                </span>
-              </div>
-              <div className="mt-1 h-2 rounded-full bg-slate-100 dark:bg-slate-700" aria-hidden>
-                <div
-                  className="h-2 rounded-full"
-                  style={{
-                    width: `${(100 * t.count) / max}%`,
-                    background: CHART_COLORS[i % CHART_COLORS.length],
-                  }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function changeWords(c: OverviewChange): string {
-  const parts: string[] = [];
-  if (c.added) parts.push(`${n(c.added)} added`);
-  if (c.removed) parts.push(`${n(c.removed)} removed`);
-  if (c.changed) parts.push(`${n(c.changed)} changed`);
-  return parts.join(" · ");
-}
-
-const CHANGE_MARK: Record<string, { mark: string; word: string }> = {
-  added: { mark: "+", word: "Added" },
-  removed: { mark: "−", word: "Removed" },
-  changed: { mark: "~", word: "Changed" },
-};
-
-function ChangesSince({ changes }: { changes: OverviewChange[] }) {
-  return (
-    <section className="card p-5">
-      <SectionHeading title="Changed since last run" />
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        What the latest run of each collector added, removed or changed, from the change log.
-      </p>
-      {changes.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-          No changes recorded yet. A collector's first run records what it found; later runs
-          record what changed.
-        </p>
-      ) : (
-        <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-700">
-          {changes.map((c) => (
-            <li key={c.object_type} className="py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-medium text-slate-900 dark:text-slate-100">{c.label}</span>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Run {c.run_id} · {fmtDateTime(c.at)}
-                </span>
-              </div>
-              <div className="mt-0.5 text-sm text-slate-700 dark:text-slate-200">
-                {changeWords(c)}
-              </div>
-              {c.fields.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {c.fields.map((f) => (
-                    <span
-                      key={f.field}
-                      className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700 dark:bg-slate-700 dark:text-slate-200"
-                    >
-                      {f.label}: {n(f.count)}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {c.examples.length > 0 && (
-                <ul className="mt-2 space-y-0.5 text-sm">
-                  {c.examples.map((e) => {
-                    const m = CHANGE_MARK[e.change] ?? CHANGE_MARK.changed;
-                    const name = e.name || e.object_id;
-                    return (
-                      <li key={`${e.object_id}-${e.change}`} className="flex min-w-0 gap-2">
-                        <span className="w-24 shrink-0 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                          <span aria-hidden>{m.mark}</span> {m.word}
-                        </span>
-                        {e.link ? (
-                          <Link
-                            to={e.link}
-                            className="truncate text-brand-600 hover:underline dark:text-brand-400"
-                          >
-                            {name}
-                          </Link>
-                        ) : (
-                          <span className="truncate text-slate-700 dark:text-slate-200">{name}</span>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-const FRESHNESS_COLUMNS: Column<CollectorFreshness>[] = [
-  {
-    key: "collector",
-    header: "Collector",
-    accessor: (r) => r.title,
-    render: (r) => (
-      <>
-        <div className="font-medium text-slate-900 dark:text-slate-100">{r.title}</div>
-        <div className="font-mono text-xs font-normal text-slate-500 dark:text-slate-400">
-          {r.collector_id}
-        </div>
-      </>
-    ),
-  },
-  {
-    key: "state",
-    header: "State",
-    filter: "select",
-    accessor: (r) => FRESH[r.state].word,
-    render: (r) => (
-      <>
-        <FreshBadge state={r.state} />
-        {r.reason && (
-          <div className="mt-0.5 max-w-md text-xs text-slate-500 dark:text-slate-400">
-            {r.reason}
-            {r.setup_link && (
-              <>
-                {" "}
-                <a href={r.setup_link} className="font-semibold underline">
-                  How to fix it
-                </a>
-              </>
-            )}
-          </div>
-        )}
-      </>
-    ),
-  },
-  {
-    key: "collected",
-    header: "Data as of",
-    type: "date",
-    accessor: (r) => r.collected_at,
-    render: (r) => (r.collected_at ? fmtDateTime(r.collected_at) : "—"),
-  },
-  {
-    key: "last_run",
-    header: "Last run",
-    type: "date",
-    accessor: (r) => r.last_run_at,
-    render: (r) => (r.last_run_at ? fmtDateTime(r.last_run_at) : "—"),
-  },
-  {
-    key: "schedule",
-    header: "Schedule",
-    filter: "select",
-    accessor: (r) => SCHEDULE[r.schedule] ?? r.schedule,
-  },
-];
-
-function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin: boolean }) {
-  return (
-    <section className="card overflow-hidden">
-      <div className="px-5 pt-5">
-        <SectionHeading
-          title="Data freshness"
-          action={
-            isAdmin ? (
-              <Link to="/run-history" className={linkClass}>
-                Run history
-              </Link>
-            ) : undefined
-          }
-        />
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          When each collector last brought data in. Stale means older than its schedule allows.
-        </p>
-      </div>
-      <div className="mt-4">
-        <DataTable
-          columns={FRESHNESS_COLUMNS}
-          rows={rows}
-          getRowKey={(r) => r.collector_id}
-          searchPlaceholder="Search collectors"
-          emptyMessage="No collectors."
-        />
-      </div>
-    </section>
   );
 }
 
@@ -447,13 +321,28 @@ export default function OverviewPage() {
     fresh?.last_run_status === "partial";
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Overview</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Your Microsoft 365 organisation at a glance: what's in it, how it's trending, what
-          changed in the last run and how fresh the data is.
-        </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold">Overview</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Key figures for your Microsoft 365 organisation. Select a figure to open its page.
+          </p>
+        </div>
+        <div className="text-sm text-slate-500 dark:text-slate-400">
+          {fresh?.collected_at && <span className="mr-3">Data as of {fmtDate(fresh.collected_at)}</span>}
+          <Link to="/data-freshness" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+            Data freshness and changes
+          </Link>
+          {isAdmin && (
+            <>
+              {" · "}
+              <Link to="/run-history" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+                Run history
+              </Link>
+            </>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -468,6 +357,8 @@ export default function OverviewPage() {
           the organisation view.
         </EmptyState>
       )}
+
+      {overview && <TenantStats o={overview} isAdmin={isAdmin} />}
 
       {data && !org && (
         <>
@@ -496,22 +387,11 @@ export default function OverviewPage() {
         </>
       )}
 
-      {overview && (
-        <>
-          <InventoryKpis k={overview.kpis} />
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <GroupsByType data={overview.kpis.groups} />
-            <ChangesSince changes={overview.changes} />
-          </div>
-          <FreshnessTable rows={overview.freshness} isAdmin={isAdmin} />
-        </>
-      )}
-
       {org && fresh && (
         <>
           {lastRunNotOk && lastRun && (
             <EmptyState title={`The last Organisation run: ${lastRun.mark} ${lastRun.word}`}>
-              {fresh.last_run_reason ?? "See Run history for details."} The figures below are
+              {fresh.last_run_reason ?? "See Run history for details."} The figures above are
               from the last successful collection.
               {fresh.setup_link && (
                 <>
@@ -524,41 +404,9 @@ export default function OverviewPage() {
             </EmptyState>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard
-              label="Verified domains"
-              value={data.domains.length}
-              hint={org.default_domain ? `Default: ${org.default_domain}` : undefined}
-              info="Domains verified in Microsoft Entra ID for this tenant, including the initial onmicrosoft.com domain."
-            />
-            <KpiCard
-              label="Country or region"
-              value={countryName(org.country_letter_code, org.country)}
-              hint={org.country_letter_code ?? undefined}
-              info="The country or region set on the organisation in Microsoft Entra ID."
-            />
-            <KpiCard
-              label="Tenant created"
-              value={fmtDate(org.created_date_time)}
-              info="When the Microsoft Entra tenant was created."
-            />
-            <KpiCard
-              label="Data as of"
-              value={fmtDate(fresh.collected_at)}
-              hint={
-                lastRun
-                  ? `${lastRun.mark} Last run ${lastRun.word.toLowerCase()} · ${fmtDateTime(fresh.last_run_at)}`
-                  : org.demo
-                    ? "◐ Demo data"
-                    : undefined
-              }
-              info="When the Organisation collector last wrote these details. Collection runs weekly by default; see Run history for every run."
-            />
-          </div>
-
           <section className="card p-5">
             <h2 className="text-lg font-semibold">Organisation</h2>
-            <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+            <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
               <Detail label="Name">{org.display_name || "—"}</Detail>
               <Detail label="Tenant ID">
                 <span className="font-mono text-[13px]">{org.tenant_id}</span>
@@ -568,6 +416,8 @@ export default function OverviewPage() {
               </Detail>
               <Detail label="Default domain">{org.default_domain || "—"}</Detail>
               <Detail label="Initial domain">{org.initial_domain || "—"}</Detail>
+              <Detail label="Country or region">{countryName(org.country_letter_code, org.country)}</Detail>
+              <Detail label="Tenant created">{fmtDate(org.created_date_time)}</Detail>
               <Detail label="Directory sync">
                 {org.on_premises_sync_enabled
                   ? `● On · last sync ${fmtDateTime(org.on_premises_last_sync_date_time)}`
