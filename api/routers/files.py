@@ -188,8 +188,10 @@ async def media_files(session: AsyncSession = Depends(get_session)) -> dict[str,
 # ---------------------------------------------------------------------------
 # OneDrive accounts
 # ---------------------------------------------------------------------------
-def _account_filters(q, *, q_text, state, matched):
+def _account_filters(q, *, q_text, state, matched, user_id=None):
     q = q.where(OneDriveAccount.deleted_at.is_(None))
+    if user_id and user_id.strip():  # drill-through from the footprint (issue #58)
+        q = q.where(OneDriveAccount.user_id == user_id.strip().lower())
     if q_text:
         like = _like(q_text)
         q = q.where(or_(func.lower(OneDriveAccount.owner_display_name).like(like),
@@ -219,6 +221,7 @@ async def list_accounts(
     q: str | None = Query(None, description="Search owner name, UPN and site URL"),
     state: Literal["active", "inactive", "deleted"] | None = None,
     matched: Literal["yes", "no"] | None = Query(None, description="Matched to a user"),
+    user_id: str | None = Query(None, max_length=64, description="Object ID of the owner (drill-through from Users by manager)"),
     sort: AccountSort = "owner",
     order: Order = "asc",
     page: int = Query(1, ge=1),
@@ -226,7 +229,7 @@ async def list_accounts(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     A = OneDriveAccount
-    f = dict(q_text=q, state=state, matched=matched)
+    f = dict(q_text=q, state=state, matched=matched, user_id=user_id)
     total = await session.scalar(_account_filters(select(func.count()).select_from(A), **f)) or 0
     owner = func.lower(func.coalesce(A.owner_display_name, A.owner_upn, A.site_url, A.site_id))
     sorts = {"owner": owner, "site_url": func.lower(A.site_url), "files": A.file_count,
@@ -302,7 +305,7 @@ async def accounts_summary(session: AsyncSession = Depends(get_session)) -> dict
 # ---------------------------------------------------------------------------
 # Loop, Fluid, Whiteboard files
 # ---------------------------------------------------------------------------
-async def _people(session: AsyncSession, rows: list[OneDriveFile]) -> list[dict[str, Any]]:
+async def _people(session: AsyncSession, rows: list[OneDriveFile], owner: str | None = None) -> list[dict[str, Any]]:
     """Per person (issue #47): Loop (and Fluid) files, Whiteboard files and lists in their OneDrive.
 
     The file counts come from the stored files, which are capped per run, so they are a sample for a large
@@ -314,11 +317,14 @@ async def _people(session: AsyncSession, rows: list[OneDriveFile]) -> list[dict[
             continue
         p = people.setdefault(r.owner_user_id, {"loop_files": 0, "whiteboard_files": 0, "lists": 0})
         p["whiteboard_files" if r.kind == "whiteboard" else "loop_files"] += 1
-    lists = (await session.execute(
+    list_query = (
         select(OneDriveUserList.user_id, func.coalesce(func.sum(OneDriveUserList.list_count), 0))
         .where(OneDriveUserList.deleted_at.is_(None), OneDriveUserList.user_id.is_not(None),
                OneDriveUserList.list_count > 0)
-        .group_by(OneDriveUserList.user_id))).all()
+        .group_by(OneDriveUserList.user_id))
+    if owner:
+        list_query = list_query.where(OneDriveUserList.user_id == owner)
+    lists = (await session.execute(list_query)).all()
     for uid, n in lists:
         people.setdefault(uid, {"loop_files": 0, "whiteboard_files": 0, "lists": 0})["lists"] = int(n)
     names = await _owner_names(session, list(people))
@@ -330,10 +336,20 @@ async def _people(session: AsyncSession, rows: list[OneDriveFile]) -> list[dict[
 
 
 @files_router.get("")
-async def onedrive_files(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
-    rows = (await session.scalars(
-        select(OneDriveFile).where(OneDriveFile.deleted_at.is_(None))
-        .order_by(func.lower(OneDriveFile.name), OneDriveFile.drive_item_id))).all()
+async def onedrive_files(
+    owner: str | None = Query(None, max_length=64, description="Object ID of the owner (drill-through from Users by manager)"),
+    kind: Literal["loop", "fluid", "whiteboard", "list"] | None = Query(None, description="Only files of this kind"),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """Files and the per-person table. ``owner`` narrows both to one person; ``kind`` narrows the files only
+    (the footprint's Loop and Whiteboard counts are ``owner`` plus ``kind`` and equal this list's ``total``)."""
+    owner = owner.strip().lower() if owner and owner.strip() else None
+    file_query = select(OneDriveFile).where(OneDriveFile.deleted_at.is_(None))
+    if owner:
+        file_query = file_query.where(OneDriveFile.owner_user_id == owner)
+    all_rows = (await session.scalars(
+        file_query.order_by(func.lower(OneDriveFile.name), OneDriveFile.drive_item_id))).all()
+    rows = [r for r in all_rows if kind is None or r.kind == kind]
     names = await _owner_names(session, [r.owner_user_id for r in rows if r.owner_user_id])
     latest = await session.scalar(select(func.max(OneDriveFileCount.run_id)))
     counts: list[dict[str, Any]] = []
@@ -347,7 +363,7 @@ async def onedrive_files(session: AsyncSession = Depends(get_session)) -> dict[s
                            "hit_count": c.hit_count, "truncated": c.truncated,
                            "private_index_ready": c.private_index_ready})
     detail = await _last_detail(session, FILES_ID)
-    people = await _people(session, rows)
+    people = await _people(session, list(all_rows), owner)
     return {
         "people": people,
         "items": [{

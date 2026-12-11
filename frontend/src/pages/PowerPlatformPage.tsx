@@ -21,6 +21,7 @@ import CollectorNoData from "../components/CollectorNoData";
 import DataTable, { type Column } from "../components/DataTable";
 import { BarChartCard, Count, Dash, DonutChartCard, humanise, PersonLink, TabBar, type ChartRow } from "../components/InventoryBits";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip from "../components/PersonFilterChip";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { fmtDate } from "../lib/format";
 
@@ -526,7 +527,13 @@ export default function PowerPlatformPage() {
           <CollectorNoData collectorId="powerplatform.apps" collectorTitle="Power Platform apps" freshness={fr?.apps} empty={!!summary && summary.apps === 0} what="Power Apps" />
           <CollectorNoData collectorId="powerplatform.flows" collectorTitle="Power Automate flows" freshness={fr?.flows} empty={!!summary && summary.flows === 0} what="Power Automate flows" />
           <ChartCard title="Apps and flows" size="section" flush subtitle={summary ? `${(summary.apps + summary.flows).toLocaleString()} in total` : undefined}>
+            {params.get("owner") && (
+              <div className="px-5 pb-3">
+                <PersonFilterChip param="owner" what="apps and flows they own" />
+              </div>
+            )}
             <ServerList<PpItem>
+              key={params.get("owner") ?? "all"}
               endpoint={`${API}/items`}
               external={itemsExternal}
               columns={itemColumns}

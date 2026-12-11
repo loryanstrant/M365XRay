@@ -137,6 +137,21 @@ export interface PbiContentWorkspace {
 
 export type PbiContentExplorer = PbiList<PbiContentWorkspace>;
 
+/** One row of `/inventory/powerbi/items`: any Power BI item (report, semantic model, dataflow ...). */
+export interface PbiItem {
+  id: string;
+  workspace_id: string | null;
+  workspace_name: string | null;
+  item_type: string;
+  name: string | null;
+  owner: string | null;
+  owner_object_id: string | null;
+  modified_date_time: string | null;
+  created_date_time: string | null;
+  endorsement: string | null;
+  users: number | null;
+}
+
 export interface PbiDuplicate {
   id: string;
   normalised_name: string | null;

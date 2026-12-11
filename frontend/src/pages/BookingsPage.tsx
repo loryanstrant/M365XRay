@@ -9,6 +9,7 @@ import ChartCard from "../components/ChartCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -202,9 +203,15 @@ export default function BookingsPage() {
   const [staff, setStaff] = useState<StaffView | null>(null);
   const [staffError, setStaffError] = useState<string | null>(null);
 
+  // `?user_id=` lists the calendars one person is the mailbox or a staff member of (drill-through, issue #58).
+  const personId = usePersonParam("user_id");
+
   useEffect(() => {
     let live = true;
-    api<BookingsView>(`/inventory/bookings${concern ? `?concern=${encodeURIComponent(concern)}` : ""}`)
+    const qs = new URLSearchParams();
+    if (concern) qs.set("concern", concern);
+    if (personId) qs.set("user_id", personId);
+    api<BookingsView>(`/inventory/bookings${qs.toString() ? `?${qs}` : ""}`)
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -218,7 +225,7 @@ export default function BookingsPage() {
     return () => {
       live = false;
     };
-  }, [demoLoaded, concern]);
+  }, [demoLoaded, concern, personId]);
 
   useEffect(() => {
     if (!selected) {
@@ -369,6 +376,7 @@ export default function BookingsPage() {
       </div>
 
       <ConcernFilterBanner />
+      <PersonFilterChip param="user_id" what="calendars they staff or hold the mailbox of" />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

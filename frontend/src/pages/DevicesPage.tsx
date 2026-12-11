@@ -16,6 +16,7 @@ import DataTable, { type Column } from "../components/DataTable";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -200,6 +201,8 @@ export default function DevicesPage() {
   // `?q=` pre-fills the name search, so the User page can link to a device by name.
   const [searchParams] = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
+  // `?user_id=` lists only the devices one person owns or uses (drill-through from the footprint, issue #58).
+  const personId = usePersonParam("user_id");
   const [filters, setFilters] = useState<Filters>({ ...NO_FILTERS, q: initialQuery });
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
@@ -227,7 +230,7 @@ export default function DevicesPage() {
     return () => clearTimeout(t);
   }, [query]);
 
-  useEffect(() => setPage(1), [filters, sort, concern]);
+  useEffect(() => setPage(1), [filters, sort, concern, personId]);
 
   useEffect(() => {
     if (!summary || summary.total === 0) return;
@@ -235,6 +238,7 @@ export default function DevicesPage() {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => v && params.set(k, v));
     if (concern) params.set("concern", concern);
+    if (personId) params.set("user_id", personId);
     params.set("sort", sort.key);
     params.set("direction", sort.dir);
     params.set("page", String(page));
@@ -249,7 +253,7 @@ export default function DevicesPage() {
     return () => {
       live = false;
     };
-  }, [summary, filters, sort, page, concern]);
+  }, [summary, filters, sort, page, concern, personId]);
 
   const set = (k: keyof Filters, v: string) => setFilters((f) => ({ ...f, [k]: f[k] === v ? "" : v }));
   const fresh = summary?.freshness;
@@ -472,6 +476,11 @@ export default function DevicesPage() {
             id="device-list"
             subtitle={list ? `${list.total.toLocaleString()} of ${total.toLocaleString()} devices` : undefined}
           >
+            {personId && (
+              <div className="px-5 pb-3">
+                <PersonFilterChip param="user_id" what="devices they own or use" />
+              </div>
+            )}
             <div className="flex flex-wrap items-end gap-3 px-5 pb-4">
               <label className="text-xs text-slate-500 dark:text-slate-400">
                 Name

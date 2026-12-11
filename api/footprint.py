@@ -150,8 +150,10 @@ async def _extras(session: AsyncSession, ids: list[str]) -> tuple[dict[str, str 
         reasons["bookings"] = None
         pairs: set[tuple[str, str]] = set()
         for uid, bid in (await session.execute(
-            select(BookingStaffMember.user_id, BookingStaffMember.business_id).where(
-                BookingStaffMember.user_id.in_(ids), _live(BookingStaffMember)))).all():
+            select(BookingStaffMember.user_id, BookingStaffMember.business_id)
+            .join(BookingBusiness, BookingBusiness.id == BookingStaffMember.business_id)
+            .where(BookingStaffMember.user_id.in_(ids), _live(BookingStaffMember),
+                   _live(BookingBusiness)))).all():
             pairs.add((uid, bid))
         for uid, bid in (await session.execute(
             select(BookingBusiness.mailbox_user_id, BookingBusiness.id).where(
