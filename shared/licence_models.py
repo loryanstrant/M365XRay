@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, Text, func
+from sqlalchemy import Boolean, DateTime, Integer, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.db import Base
@@ -95,6 +95,14 @@ class LicenceSku(ObjectMixin, Base):
     warning_units: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_out_units: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     subscription_ids: Mapped[list | None] = mapped_column(JsonType)
+    # From directory/subscriptions (migration 0049). All null = subscriptions not collected.
+    has_trial_subscription: Mapped[bool | None] = mapped_column(Boolean)
+    all_subscriptions_trial: Mapped[bool | None] = mapped_column(Boolean)
+    # Sum of totalLicenses on trial subscriptions.
+    trial_units: Mapped[int | None] = mapped_column(Integer)
+    # Earliest nextLifecycleDateTime of an active trial subscription.
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    subscription_count: Mapped[int | None] = mapped_column(Integer)
     # [{"service_plan_id", "service_plan_name", "friendly_name",
     #   "provisioning_status", "applies_to"}]
     service_plans: Mapped[list | None] = mapped_column(JsonType)

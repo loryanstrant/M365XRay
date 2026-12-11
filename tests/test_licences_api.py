@@ -144,6 +144,55 @@ async def test_free_and_trial_are_excluded_by_default_and_filterable(client):
     assert {s["sku_id"] for s in trial_only_hidden["skus"]} == {SKU_A, SKU_B}
 
 
+async def test_trial_fields_and_the_new_classification(client):
+    await _world()
+    ends = datetime(2027, 1, 2, tzinfo=timezone.utc)
+    async with SessionLocal() as s:
+        s.add_all([
+            # Microsoft says every subscription is a trial (no trial word anywhere).
+            LicenceSku(sku_id="aaaaaaaa-0000-4000-8000-0000000000a1", sku_part_number="CONTOSO_STORE",
+                       display_name="Contoso Store", applies_to="User", capability_status="Enabled",
+                       consumed_units=1, enabled_units=25, last_seen_run_id=1,
+                       has_trial_subscription=True, all_subscriptions_trial=True, trial_units=25,
+                       trial_ends_at=ends, subscription_count=1),
+            # Some trial licences on a paid SKU: stays paid, with the trial units and end date.
+            LicenceSku(sku_id="aaaaaaaa-0000-4000-8000-0000000000a2", sku_part_number="CONTOSO_PLAN",
+                       display_name="Contoso Plan", applies_to="User", capability_status="Enabled",
+                       consumed_units=10, enabled_units=40, last_seen_run_id=1,
+                       has_trial_subscription=True, all_subscriptions_trial=False, trial_units=5,
+                       trial_ends_at=ends, subscription_count=2),
+            # Seed allocation with no free word: free.
+            LicenceSku(sku_id="aaaaaaaa-0000-4000-8000-0000000000a3", sku_part_number="CONTOSO_SELF",
+                       display_name="Contoso Self-service", applies_to="User", capability_status="Enabled",
+                       consumed_units=2, enabled_units=1_000_000, last_seen_run_id=1,
+                       all_subscriptions_trial=False, subscription_count=1),
+            # A large paid SKU with no signal: paid.
+            LicenceSku(sku_id="aaaaaaaa-0000-4000-8000-0000000000a4", sku_part_number="CONTOSO_ENTERPRISE",
+                       display_name="Contoso Enterprise", applies_to="User", capability_status="Enabled",
+                       consumed_units=250_000, enabled_units=300_000, last_seen_run_id=1),
+        ])
+        await s.commit()
+    data = (await client.get("/inventory/licences", headers=ADOPTION, params=ALL)).json()
+    skus = {s["sku_id"]: s for s in data["skus"]}
+    store = skus["aaaaaaaa-0000-4000-8000-0000000000a1"]
+    assert store["kind"] == "trial" and store["kind_reason"]
+    assert store["trial_units"] == 25 and store["has_trial_subscription"] is True
+    assert store["trial_ends_at"].startswith("2027-01-02")
+    plan = skus["aaaaaaaa-0000-4000-8000-0000000000a2"]
+    assert plan["kind"] == "paid" and plan["trial_units"] == 5 and plan["subscription_count"] == 2
+    assert plan["trial_ends_at"].startswith("2027-01-02")
+    selfservice = skus["aaaaaaaa-0000-4000-8000-0000000000a3"]
+    assert selfservice["kind"] == "free" and "seed" in selfservice["kind_reason"]
+    assert skus["aaaaaaaa-0000-4000-8000-0000000000a4"]["kind"] == "paid"
+    # Subscriptions not collected: the fields are null, the SKU-list fallback applies.
+    assert skus[SKU_A]["trial_units"] is None and skus[SKU_A]["trial_ends_at"] is None
+    assert skus[SKU_A]["has_trial_subscription"] is None
+
+    paid = (await client.get("/inventory/licences", headers=ADOPTION)).json()
+    assert {s["sku_id"] for s in paid["skus"]} == {
+        SKU_A, "aaaaaaaa-0000-4000-8000-0000000000a2", "aaaaaaaa-0000-4000-8000-0000000000a4"}
+
+
 async def test_empty(client):
     await _world(skus=False)
     data = (await client.get("/inventory/licences", headers=ADOPTION)).json()

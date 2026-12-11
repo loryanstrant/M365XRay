@@ -414,13 +414,118 @@ async def test_skus_throttled_then_ok(downloads):
     run_id = await _run([PRODUCTS_ID, SKUS_ID], handler)
     row = (await _rows(run_id))[SKUS_ID]
     assert row.status == "succeeded"
-    assert row.throttle_waits == 1
+    # One 429, then subscribedSkus and directory/subscriptions both succeed. Sleeps are faked here, so the host's
+    # shared pause is still open when the subscriptions call starts and counts as a second wait.
+    assert calls["n"] == 3
+    assert row.throttle_waits in (1, 2)
 
 
 def load_framework_throttled() -> dict:
     from tests.payloads.framework.fakes import load as load_framework
 
     return load_framework("throttled")
+
+
+# ---------------------------------------------------------------------------
+# licences.skus: directory/subscriptions (trial flags)
+# ---------------------------------------------------------------------------
+def _sub(sku, *, trial=False, status="Enabled", total=10, ends="2026-12-31T00:00:00Z", sid=None):
+    return {"id": sid or f"sub-{sku[-4:]}-{total}-{trial}", "skuId": sku.upper(), "isTrial": trial,
+            "status": status, "totalLicenses": total, "nextLifecycleDateTime": ends}
+
+
+def test_subscription_transform_summarises_per_sku():
+    from worker.collectors.licences_skus import transform_subscriptions
+
+    out = transform_subscriptions({"value": [
+        _sub(SUITE, trial=False, total=100),
+        _sub(SUITE, trial=True, total=25, ends="2027-01-15T00:00:00Z"),
+        _sub(SUITE, trial=True, total=5, ends="2027-01-02T00:00:00Z"),
+        _sub(SUITE, trial=True, total=99, status="Deleted"),  # ignored
+        _sub(ANALYTICS, trial=True, total=30, ends="2027-02-01T00:00:00Z"),
+        _sub(UNLISTED, trial=False, total=3),
+        {"id": "no-sku", "isTrial": True},
+        "junk",
+    ]})
+    suite = out[SUITE]
+    assert suite["has_trial_subscription"] is True and suite["all_subscriptions_trial"] is False
+    assert (suite["trial_units"], suite["subscription_count"]) == (30, 3)
+    assert suite["trial_ends_at"].isoformat() == "2027-01-02T00:00:00+00:00"  # earliest live trial
+    analytics = out[ANALYTICS]
+    assert analytics["all_subscriptions_trial"] is True and analytics["trial_units"] == 30
+    unlisted = out[UNLISTED]
+    assert unlisted["has_trial_subscription"] is False and unlisted["all_subscriptions_trial"] is False
+    assert unlisted["trial_units"] == 0 and unlisted["trial_ends_at"] is None
+    assert len(out) == 3
+    with pytest.raises(ValueError):
+        transform_subscriptions({"nope": 1})
+
+
+def test_subscription_trial_end_ignores_suspended_and_bad_dates():
+    from worker.collectors.licences_skus import transform_subscriptions
+
+    out = transform_subscriptions([
+        _sub(SUITE, trial=True, status="Suspended", ends="2026-12-20T00:00:00Z"),
+        _sub(SUITE, trial=True, ends="not a date"),
+    ])
+    assert out[SUITE]["trial_ends_at"] is None and out[SUITE]["trial_units"] == 20
+
+
+def _graph_with_subscriptions(subs, *, refuse=False, seen=None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request)
+        if request.url.path.endswith("/directory/subscriptions"):
+            if refuse:
+                return json_response(403, {"error": {"code": "Authorization_RequestDenied",
+                                                     "message": "Insufficient privileges."}})
+            return json_response(200, {"value": subs})
+        return json_response(200, load("subscribed_skus"))
+    return handler
+
+
+async def test_skus_store_the_trial_summary(downloads):
+    await _configure()
+    downloads.add(CSV_URL, csv_ok())
+    seen: list[httpx.Request] = []
+    subs = [_sub(SUITE, total=100), _sub(SUITE, trial=True, total=5, ends="2027-01-02T00:00:00Z"),
+            _sub(ANALYTICS, trial=True, total=10)]
+    run_id = await _run([PRODUCTS_ID, SKUS_ID], _graph_with_subscriptions(subs, seen=seen))
+    row = (await _rows(run_id))[SKUS_ID]
+    assert row.status == "succeeded", row.error
+    assert row.detail["subscriptions"] == 2
+    assert row.detail["skus_without_subscription"] == 1  # the unlisted SKU
+    assert row.detail["subscriptions_skipped"] is None
+    assert any(r.url.path == "/v1.0/directory/subscriptions" for r in seen)
+    skus = {s.sku_id: s for s in await _all(LicenceSku)}
+    assert (skus[SUITE].has_trial_subscription, skus[SUITE].all_subscriptions_trial) == (True, False)
+    assert (skus[SUITE].trial_units, skus[SUITE].subscription_count) == (5, 2)
+    assert skus[SUITE].trial_ends_at is not None
+    assert skus[ANALYTICS].all_subscriptions_trial is True
+    assert skus[UNLISTED].all_subscriptions_trial is None and skus[UNLISTED].subscription_count is None
+
+
+async def test_skus_succeed_when_subscriptions_are_refused(downloads):
+    await _configure()
+    downloads.add(CSV_URL, csv_ok())
+    run_id = await _run([PRODUCTS_ID, SKUS_ID], _graph_with_subscriptions([], refuse=True))
+    row = (await _rows(run_id))[SKUS_ID]
+    assert row.status == "succeeded", row.error
+    assert row.detail["skus"] == 3
+    assert "refused" in row.detail["subscriptions_skipped"]
+    assert row.detail["subscriptions"] is None
+    skus = await _all(LicenceSku)
+    assert len(skus) == 3
+    assert all(s.all_subscriptions_trial is None and s.trial_units is None for s in skus)
+
+
+async def test_a_refusal_clears_earlier_trial_flags(downloads):
+    await _configure()
+    downloads.add(CSV_URL, csv_ok())
+    await _run([PRODUCTS_ID, SKUS_ID], _graph_with_subscriptions([_sub(ANALYTICS, trial=True)]))
+    run_id = await _run([SKUS_ID], _graph_with_subscriptions([], refuse=True))
+    assert (await _rows(run_id))[SKUS_ID].status == "succeeded"
+    assert all(s.all_subscriptions_trial is None for s in await _all(LicenceSku))
 
 
 async def test_ignored_skus_are_left_out_of_health_metrics(downloads):

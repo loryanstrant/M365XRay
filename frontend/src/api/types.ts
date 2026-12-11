@@ -361,6 +361,11 @@ export interface LicenceSku {
   is_free: boolean;
   is_trial: boolean;
   kind_reason: string | null;
+  /** Trial units across trial subscriptions; null when subscriptions were not collected. */
+  trial_units: number | null;
+  /** Earliest end of an active trial subscription (ISO), if any. */
+  trial_ends_at: string | null;
+  has_trial_subscription: boolean | null;
 }
 
 export interface LicenceFreshness {

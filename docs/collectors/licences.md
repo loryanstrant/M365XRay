@@ -59,6 +59,17 @@ Graph ever pages it). `capabilityStatus` is `Enabled`, `Warning`, `Suspended`, `
 `LockedOut`; `prepaidUnits` has `enabled`, `suspended`, `warning` and `lockedOut`;
 `consumedUnits` is the number assigned.
 
+**Trial flags (optional second call).** The same run reads `GET /v1.0/directory/subscriptions`
+(companySubscription: `skuId`, `isTrial`, `status`, `totalLicenses`, `nextLifecycleDateTime`), paged, with the
+same permission (`Organization.Read.All` or `Directory.Read.All`; no new permission to grant). Per SKU it stores
+`has_trial_subscription`, `all_subscriptions_trial`, `trial_units`, `trial_ends_at` (earliest end of an
+Enabled or Warning trial) and `subscription_count` (migration 0049; deleted subscriptions are ignored). It is
+extended into this collector, not a new one, because it needs the same permission and schedule and is merged into
+the SKU rows. If Microsoft refuses it (403) or it fails, the columns stay null, the run still **succeeds**, and
+Run history records `subscriptions_skipped` with the reason; the Licences page then falls back to the curated
+trial lists and the word `TRIAL`. Run history also shows `subscriptions` (SKUs covered) and
+`skus_without_subscription`. See `docs/calculations.md` → Licences: free and trial.
+
 **Names.** By SKU ID from `reference_products`, then by part number; with neither, the part number
 is shown and the page marks it "No friendly name". Run history lists the unnamed part numbers.
 

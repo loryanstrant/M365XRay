@@ -96,7 +96,14 @@ def _sku(row: LicenceSku, ignore: LicenceSkuIgnore | None, t: Thresholds = DEFAU
         "utilisation": round(health.utilisation, 4) if health.utilisation is not None else None,
         "health": health.state,
         "health_reasons": list(health.reasons),
-        "subscription_count": len(row.subscription_ids or []),
+        "subscription_count": (
+            row.subscription_count if row.subscription_count is not None
+            else len(row.subscription_ids or [])
+        ),
+        # Null: subscriptions were not collected. Partial trial = paid SKU with some trial units.
+        "has_trial_subscription": row.has_trial_subscription,
+        "trial_units": row.trial_units,
+        "trial_ends_at": _iso(row.trial_ends_at),
         "service_plans": list(row.service_plans or []),
         "first_seen_run_id": row.first_seen_run_id,
         "ignored": ignore is not None,
