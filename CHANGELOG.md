@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Power Platform pages (#189): makers now include owners who no longer match a person in Entra ID (shown as given),
+  new `/inventory/power-platform/makers` list, Environment, Owner and Connector filters on Apps and flows,
+  Environment, Connector and Creator filters on Connections, and security group and creator names (linked to
+  Group / Team 360 and User 360) on environments and Environment 360.
+
 ## 0.5.0 — 2026-12-11
 
 - SharePoint and OneDrive pages, remaining #47 additions: Sites gains activity state, days since, active files, quota,

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption
 from shared.db import get_session
+from shared.group_models import Group
 from shared.models import CollectorRun, CollectorState
 from shared.powerplatform_models import (
     PpApp, PpConnection, PpCustomConnector, PpDlpPolicy, PpEnvironment, PpFlow, PpResourceConnector,
@@ -72,8 +73,26 @@ _ENV_SORTS = {
 }
 
 
-def environment_item(e: PpEnvironment, apps: int, flows: int) -> dict[str, Any]:
+async def _env_lookups(session: AsyncSession, envs: list[PpEnvironment]) -> dict[str, dict[str, Any]]:
+    """Names for the security group and the creator of each environment, keyed by environment ID."""
+    group_ids = {e.security_group_id for e in envs if e.security_group_id}
+    creator_ids = {e.created_by_id.lower() for e in envs if e.created_by_id}
+    groups = dict((await session.execute(
+        select(Group.id, Group.display_name).where(Group.id.in_(group_ids)))).all()) if group_ids else {}
+    users = {r[0]: r[1] for r in (await session.execute(
+        select(User.id, User.display_name).where(User.id.in_(creator_ids)))).all()} if creator_ids else {}
+    return {e.id: {
+        "security_group_name": groups.get(e.security_group_id) if e.security_group_id else None,
+        "security_group_resolved": bool(e.security_group_id and e.security_group_id in groups),
+        "created_by_name": users.get(e.created_by_id.lower()) if e.created_by_id else None,
+        "created_by_object_id": e.created_by_id.lower() if e.created_by_id and e.created_by_id.lower() in users else None,
+    } for e in envs}
+
+
+def environment_item(e: PpEnvironment, apps: int, flows: int, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
+        **(extra or {"security_group_name": None, "security_group_resolved": False,
+                     "created_by_name": None, "created_by_object_id": None}),
         "id": e.id,
         "display_name": e.display_name,
         "type": e.type,
@@ -118,6 +137,7 @@ async def list_environments(
         .offset((page - 1) * page_size).limit(page_size)
     )).all()
     ids = [e.id for e in envs]
+    lookups = await _env_lookups(session, list(envs))
     app_counts = dict((await session.execute(
         select(PpApp.environment_id, func.count()).where(
             PpApp.deleted_at.is_(None), PpApp.environment_id.in_(ids)).group_by(PpApp.environment_id)
@@ -131,7 +151,8 @@ async def list_environments(
                                          PpEnvironment.type.is_not(None)).distinct()
     )).all()
     return {
-        "items": [environment_item(e, app_counts.get(e.id, 0), flow_counts.get(e.id, 0)) for e in envs],
+        "items": [environment_item(e, app_counts.get(e.id, 0), flow_counts.get(e.id, 0), lookups[e.id])
+                  for e in envs],
         "total": total, "page": page, "page_size": page_size,
         "types": sorted(types, key=str.lower),
         "freshness": await freshness(session, "powerplatform.environments", PpEnvironment),
@@ -395,6 +416,7 @@ async def list_connections(
     q: str | None = Query(None, description="Search connection, connector, creator and environment names"),
     environment_id: str | None = None,
     connector_id: str | None = None,
+    creator: str | None = Query(None, description="Creator's Entra object ID"),
     status: str | None = None,
     sort: Literal["name", "connector", "environment", "creator", "created", "status"] = "name",
     order: Order = "asc",
@@ -417,6 +439,8 @@ async def list_connections(
         query = query.where(PpConnection.environment_id == environment_id.strip())
     if connector_id:
         query = query.where(func.lower(PpConnection.connector_id) == connector_id.strip().lower())
+    if creator:
+        query = query.where(PpConnection.created_by_object_id == creator.strip().lower())
     if status:
         query = query.where(func.lower(PpConnection.status) == status.strip().lower())
     total, rows = await _page(session, query, _CONNECTION_SORTS[sort], order, PpConnection.id, page, page_size)
@@ -450,7 +474,7 @@ def _item_branch(kind: str, model: Any, *, q: str | None, environment_id: str | 
     query = (select(
         literal(kind).label("kind"), model.id.label("id"), model.display_name.label("display_name"),
         model.environment_id.label("environment_id"), PpEnvironment.display_name.label("environment_name"),
-        model.owner_object_id.label("owner_object_id"),
+        model.owner_object_id.label("owner_object_id"), model.owner_id.label("owner_id"),
         (func.coalesce(User.display_name, model.owner_name) if is_app else User.display_name).label("owner_name"),
         (func.coalesce(User.user_principal_name, model.owner_upn) if is_app
          else User.user_principal_name).label("owner_upn"),
@@ -514,7 +538,7 @@ async def list_items(
     return {
         "items": [{
             "kind": r.kind, "id": r.id, "display_name": r.display_name, "environment_id": r.environment_id,
-            "environment_name": r.environment_name, "owner_object_id": r.owner_object_id,
+            "environment_name": r.environment_name, "owner_object_id": r.owner_object_id, "owner_id": r.owner_id,
             "owner_name": r.owner_name, "owner_upn": r.owner_upn, "owner_resolved": r.owner_object_id is not None,
             "created_date_time": _iso(r.created_date_time),
             "last_modified_date_time": _iso(r.last_modified_date_time),
@@ -527,24 +551,45 @@ async def list_items(
 
 
 def _makers(apps: list[Any], flows: list[Any]) -> list[dict[str, Any]]:
-    """Distinct makers with their app and flow counts. ``apps``/``flows`` are (owner id, name, upn) tuples."""
+    """Distinct makers with their app and flow counts.
+
+    ``apps``/``flows`` are (owner object id, name, upn, owner id as given) tuples. An owner that did
+    not resolve to an Entra ID user (they have left, say) is still a maker, listed by the UPN or ID
+    the service gave, so the counts are never short.
+    """
     out: dict[tuple[str | None, str | None], dict[str, Any]] = {}
     for key, rows in (("apps", apps), ("flows", flows)):
-        for oid, name, upn in rows:
-            entry = out.setdefault((oid, upn if oid is None else None), {
-                "owner_object_id": oid, "name": name, "upn": upn, "apps": 0, "flows": 0})
+        for row in rows:
+            oid, name, upn = row[0], row[1], row[2]
+            raw = row[3] if len(row) > 3 else None
+            if not (oid or upn or raw):
+                continue
+            entry = out.setdefault((oid, None) if oid else (None, (upn or raw or "").lower()), {
+                "owner_object_id": oid, "name": name, "upn": upn, "owner_id": raw,
+                "resolved": oid is not None, "apps": 0, "flows": 0})
             entry[key] += 1
             entry["name"] = entry["name"] or name
             entry["upn"] = entry["upn"] or upn
-    return sorted(out.values(), key=lambda m: (-(m["apps"] + m["flows"]), (m["name"] or m["upn"] or "~").lower()))
+    return sorted(out.values(), key=lambda m: (-(m["apps"] + m["flows"]),
+                                               (m["name"] or m["upn"] or m["owner_id"] or "~").lower()))
 
 
 async def _owner_rows(session: AsyncSession, model: Any, *where: Any) -> list[Any]:
     name = func.coalesce(User.display_name, model.owner_name) if model is PpApp else User.display_name
     upn = func.coalesce(User.user_principal_name, model.owner_upn) if model is PpApp else User.user_principal_name
     return (await session.execute(
-        select(model.owner_object_id, name, upn).select_from(model).outerjoin(User, User.id == model.owner_object_id)
-        .where(model.deleted_at.is_(None), model.owner_object_id.is_not(None), *where))).all()
+        select(model.owner_object_id, name, upn, model.owner_id).select_from(model)
+        .outerjoin(User, User.id == model.owner_object_id)
+        .where(model.deleted_at.is_(None), *where))).all()
+
+
+@router.get("/makers")
+async def list_makers(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+    """Every maker (app or flow owner) with counts, A to Z; unresolved owners are listed as given."""
+    makers = _makers(await _owner_rows(session, PpApp), await _owner_rows(session, PpFlow))
+    makers.sort(key=lambda m: (m["name"] or m["upn"] or m["owner_id"] or "~").lower())
+    return {"items": makers, "total": len(makers),
+            "unresolved": sum(1 for m in makers if not m["resolved"])}
 
 
 @router.get("/summary")
@@ -722,11 +767,11 @@ async def environment_detail(environment_id: str, session: AsyncSession = Depend
         _custom_query().where(PpCustomConnector.environment_id == eid)
         .order_by(func.lower(PpCustomConnector.display_name), PpCustomConnector.id))).all()
     makers = _makers(
-        [(a[0].owner_object_id, a[2] or a[0].owner_name, a[3] or a[0].owner_upn) for a in apps],
-        [(f[0].owner_object_id, f[2], f[3]) for f in flows])
+        [(a[0].owner_object_id, a[2] or a[0].owner_name, a[3] or a[0].owner_upn, a[0].owner_id) for a in apps],
+        [(f[0].owner_object_id, f[2], f[3], f[0].owner_id) for f in flows])
     n_app, n_flow = len(apps), len(flows)
     return {
-        "environment": environment_item(env, n_app, n_flow),
+        "environment": environment_item(env, n_app, n_flow, (await _env_lookups(session, [env]))[env.id]),
         "apps": [app_item(*r) for r in apps], "flows": [flow_item(*r) for r in flows],
         "connections": [connection_item(*r) for r in conns], "makers": makers,
         "connectors": [{"connector_id": cid, "connector_name": name, "tier": tier, "app_count": int(a or 0),
