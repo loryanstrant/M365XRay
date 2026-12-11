@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the Power BI page failed with an internal server error on Postgres (workspace type summary grouping).
+
 - Better free and trial licence classification: `licences.skus` also reads `directory/subscriptions` (Microsoft's `isTrial`, trial units and end date; migration 0049), viral and seed-allocation SKUs (10,000 or 1,000,000+ units) are free, trials follow Microsoft's flag, and the Licences page shows "Trial ends" and partial-trial notes.
 - Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
 - Partner tenants show by name, not tenant ID (#186): when Graph can't name a tenant, the partner configuration or its people's email domains ("Unknown tenant (domain)") are used, and an unknown one reads "Tenant not found in Microsoft's directory"; the ID is secondary and copyable.
