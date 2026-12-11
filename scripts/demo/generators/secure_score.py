@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import ColumnElement
 
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
-from scripts.demo.tenant import DEMO_GUID_PREFIX, DEMO_TENANT_ID
+from scripts.demo.tenant import DEMO_GUID_PREFIX, DEMO_PREFIX, DEMO_TENANT_ID
 from shared.secure_score_models import SecureScore, SecureScoreControl
 
 DAYS = 90
@@ -40,7 +40,7 @@ def _scores(ctx: DemoContext) -> list[dict[str, Any]]:
         created = datetime.combine(day, time(hour=5), tzinfo=timezone.utc)
         progress = (DAYS - back) / DAYS
         control_scores = [
-            {"control_name": name, "control_category": cat,
+            {"control_name": f"{DEMO_PREFIX}{name}", "control_category": cat,
              "score": float(mx if (i / len(_CONTROLS)) < progress * 0.8 else mx * 0.3),
              "description": title}
             for i, (name, title, _svc, cat, mx, *_rest) in enumerate(_CONTROLS)
@@ -85,7 +85,7 @@ class SecureScoreControlsDemo(DemoGenerator):
     def generate(self, rng: random.Random, ctx: DemoContext) -> list[dict[str, Any]]:
         seen = ctx.now.replace(hour=5, minute=0, second=0, microsecond=0)
         return [{
-            "id": name, "title": title, "service": svc, "control_category": cat,
+            "id": f"{DEMO_PREFIX}{name}", "title": title, "service": svc, "control_category": cat,
             "action_type": "Config", "action_url": "https://security.example/secure-score",
             "tier": tier, "max_score": float(mx), "rank": 10 * (i + 1),
             "implementation_cost": cost, "user_impact": impact, "threats": ["Account breach"],
@@ -95,5 +95,5 @@ class SecureScoreControlsDemo(DemoGenerator):
         } for i, (name, title, svc, cat, mx, tier, cost, impact, state) in enumerate(_CONTROLS)]
 
     def demo_rows(self) -> ColumnElement[bool]:
-        # Real control ids are plain names too; the demo and real data never mix (seed refuses).
-        return SecureScoreControl.id.in_([c[0] for c in _CONTROLS])
+        # Real control ids are plain Microsoft names, so the demo ids carry a prefix the API never uses.
+        return SecureScoreControl.id.startswith(DEMO_PREFIX)

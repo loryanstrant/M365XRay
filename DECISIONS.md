@@ -2,6 +2,17 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Demo markers must never match real rows (#186)
+
+The Secure Score controls demo marker matched rows by real Microsoft control ids, so a live tenant with no demo data
+showed the "demo data loaded" banner and "Clear demo data" would have deleted 7 real rows. Demo control ids now carry the
+`demo-` prefix. All other generators were audited: they key on the demo GUID prefix, `demo-` ids, the demo host,
+`region = "DEMO"`, run id 0 or the demo collection run. The footprint column marker (NULL run id) could also match a derive
+run outside a collection run, so it now needs the demo people's footprint rows too. A generic test seeds, then checks every
+marker matches exactly the seeded rows.
+
+Lesson: a demo marker must never be able to match real data; use an id real sources cannot produce, never a real name.
+
 ## 2026-12-11 — Seven decisions agreed: footprint table, photo, SharePoint concerns and drill-through, pool estimate, hub filter, external-channel people (#58, #164, #47, #158, #154, #163)
 
 - **#58 footprint:** precompute a per-person table in a derive step (`footprint.build`, order 750, migration 0048) so

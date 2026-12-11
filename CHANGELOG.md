@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix (#186): demo markers can no longer match real rows. Demo Secure Score controls now use `demo-` ids (real control ids matched, so the banner said demo data was loaded and "Clear demo data" would have deleted them), and the footprint column marker also needs demo people present.
+
 ## 0.6.0 — 2026-12-11
 
 - Power BI content explorer: each app now lists the reports and dashboards it publishes, matched on the scan's `appId`.
