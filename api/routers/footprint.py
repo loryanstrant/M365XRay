@@ -246,7 +246,8 @@ async def power_platform(session: AsyncSession, uid: str) -> dict[str, Any]:
 
 async def power_bi(session: AsyncSession, uid: str) -> dict[str, Any]:
     rows = (await session.execute(
-        select(PowerBIItem.id, PowerBIItem.name, PowerBIItem.item_type, PowerBIWorkspace.name)
+        select(PowerBIItem.id, PowerBIItem.name, PowerBIItem.item_type, PowerBIWorkspace.name,
+               PowerBIItem.workspace_id)
         .outerjoin(PowerBIWorkspace, PowerBIWorkspace.id == PowerBIItem.workspace_id)
         .where(PowerBIItem.owner_object_id == uid, _live(PowerBIItem)).limit(LIMIT))).all()
     shared = (await session.execute(
@@ -255,8 +256,8 @@ async def power_bi(session: AsyncSession, uid: str) -> dict[str, Any]:
         .where(PowerBIWidelyShared.sharer_object_id == uid, _live(PowerBIWidelyShared)).limit(LIMIT))).all()
     return _section(await _exists(session, PowerBIWorkspace, _live(PowerBIWorkspace)),
                     "The Power BI scanner has not run (collector powerbi.inventory).",
-                    _az([{"id": i, "name": n, "type": (t or "").replace("_", " "), "workspace": w}
-                         for i, n, t, w in rows]),
+                    _az([{"id": i, "name": n, "type": (t or "").replace("_", " "), "workspace": w,
+                          "workspace_id": wid} for i, n, t, w, wid in rows]),
                     widely_shared=_az([{"id": i, "name": n, "type": (t or "").replace("_", " "),
                                         "share_kind": k, "access_right": a} for i, n, t, k, a in shared]))
 

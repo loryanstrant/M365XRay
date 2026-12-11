@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Power BI pages (#52): the Workspaces tab gains a Capacity column, the widely shared list counts every unmatched sharer (not just the page), Workspace 360 access filters by role, User 360 links each Power BI item to its Workspace 360, and the "published to the web" concern now opens the Widely shared tab filtered to that kind.
+
 ## 0.5.0 — 2026-12-11
 
 - SharePoint and OneDrive pages, remaining #47 additions: Sites gains activity state, days since, active files, quota,

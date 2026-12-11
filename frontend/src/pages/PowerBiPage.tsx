@@ -104,6 +104,18 @@ const WS_COLUMNS: ServerColumn<PbiWorkspace>[] = [
   { key: "state", header: "State", sort: "state", render: (w) => w.state ?? "—" },
   { key: "owner", header: "Owner", sort: "owner", render: (w) => <PersonLink objectId={w.owner_object_id} name={w.owner} /> },
   {
+    key: "capacity",
+    header: "Capacity",
+    render: (w) =>
+      w.is_on_dedicated_capacity === null ? (
+        <span className="text-slate-400 dark:text-slate-500">Not collected</span>
+      ) : w.is_on_dedicated_capacity ? (
+        <span className="text-xs">Dedicated{w.capacity_id ? <span className="ml-1 font-mono">{w.capacity_id}</span> : null}</span>
+      ) : (
+        "Shared"
+      ),
+  },
+  {
     key: "items",
     header: "Content",
     sort: "items",
@@ -624,7 +636,7 @@ export default function PowerBiPage() {
             title="Widely shared"
             size="section"
             flush
-            subtitle={sharedUnmatched === null ? "Items shared with the whole organisation or published to the web" : `${sharedUnmatched.toLocaleString()} sharer${sharedUnmatched === 1 ? "" : "s"} on this page not matched to Entra ID`}
+            subtitle={sharedUnmatched === null ? "Items shared with the whole organisation or published to the web" : `${sharedUnmatched.toLocaleString()} sharer${sharedUnmatched === 1 ? "" : "s"} not matched to Entra ID`}
           >
             <ServerList<PbiWidelySharedRow>
               endpoint="/inventory/powerbi/widely-shared"
@@ -636,7 +648,7 @@ export default function PowerBiPage() {
               searchPlaceholder="Item, sharer or workspace"
               emptyMessage="Nothing is shared widely."
               filters={[{ key: "share_kind", label: "Shared", options: [["published_to_web", "Published to the web"], ["org_link", "Organisation-wide link"]] }]}
-              onData={(d) => setSharedUnmatched(((d.items as PbiWidelySharedRow[]) ?? []).filter((s) => !s.sharer_object_id && (s.sharer_email || s.sharer_display_name)).length)}
+              onData={(d) => setSharedUnmatched(typeof d.unresolved_total === "number" ? d.unresolved_total : null)}
             />
           </ChartCard>
         </>

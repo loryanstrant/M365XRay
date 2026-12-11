@@ -492,7 +492,11 @@ async def list_widely_shared(
     rows = (await session.execute(
         query.order_by((col.desc() if order == "desc" else col.asc()).nulls_last(), S.id)
         .offset((page - 1) * page_size).limit(page_size))).all()
-    return {"items": [{
+    unmatched = await session.scalar(
+        select(func.count()).select_from(S).where(
+            S.deleted_at.is_(None), S.sharer_object_id.is_(None),
+            or_(S.sharer_email.is_not(None), S.sharer_display_name.is_not(None)))) or 0
+    return {"unresolved_total": unmatched, "items": [{
         "artifact_id": s.artifact_id, "artifact_type": s.artifact_type, "display_name": s.display_name,
         "share_kind": s.share_kind, "share_type": s.share_type, "access_right": s.access_right,
         "workspace_id": wid, "workspace_name": wn,

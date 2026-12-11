@@ -597,7 +597,7 @@ def eval_powerbi_published_to_web(row, t, now, ctx):
         return None
     return Finding(row["artifact_id"], row.get("display_name"),
                    {"artifact_type": row.get("artifact_type"), "shared_by": row.get("sharer_display_name"),
-                    "shared_by_email": row.get("sharer_email")}, link="/power-bi?tab=widely-shared")
+                    "shared_by_email": row.get("sharer_email")}, link="/power-bi?tab=shared&kind=published_to_web")
 
 
 def eval_powerbi_workspace_without_admin(row, t, now, ctx):

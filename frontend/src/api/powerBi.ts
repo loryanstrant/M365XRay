@@ -195,4 +195,6 @@ export interface PbiWidelySharedRow {
   sharer_display_name: string | null;
 }
 
-export type PbiWidelySharedList = PbiList<PbiWidelySharedRow>;
+export interface PbiWidelySharedList extends PbiList<PbiWidelySharedRow> {
+  unresolved_total: number;
+}

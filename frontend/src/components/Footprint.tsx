@@ -432,7 +432,21 @@ export function FootprintSections({
         title="Power BI"
         section={s.power_bi}
         empty={`${who} ${ownView ? "own" : "owns"} no Power BI items.`}
-        columns={[nameColumn(), text("type", "Type", "select"), text("workspace", "Workspace", "select")]}
+        columns={[
+          nameColumn(),
+          text("type", "Type", "select"),
+          {
+            ...text("workspace", "Workspace", "select"),
+            render: (r) =>
+              r.workspace_id ? (
+                <Link to={`/power-bi/workspaces/${r.workspace_id}`} className="text-brand-700 hover:underline dark:text-brand-300">
+                  {(r.workspace as string | null) ?? String(r.workspace_id)}
+                </Link>
+              ) : (
+                ((r.workspace as string | null) ?? "—")
+              ),
+          },
+        ]}
       />
       {s.power_bi.available && s.power_bi.widely_shared.length > 0 && (
         <Section title="Power BI items shared widely" count={s.power_bi.widely_shared.length}>

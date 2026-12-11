@@ -152,3 +152,7 @@ hub; a note shows when the admin list is off or no hubs exist.
 The hub filter waits for the optional site-settings source. `sites.hub_site_id` is collected, but the Groups list
 has no site join yet, so the filter was not added. It needs the group to site link (`group_details.site_id`) joined
 to `sites.hub_site_id`.
+
+## Decision needed: Power BI content explorer, apps that publish reports (#52)
+
+The explorer lists apps beside each workspace but cannot nest them under the reports they publish: the scanner stores no app-to-report link. Decide whether to collect it (Power BI app content, a new probe) or keep apps as a flat list.
