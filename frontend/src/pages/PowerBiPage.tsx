@@ -8,6 +8,7 @@ import type {
   PbiContentWorkspace,
   PbiDataSource,
   PbiDuplicate,
+  PbiItem,
   PbiSummary,
   PbiWidelySharedRow,
   PbiWorkspace,
@@ -19,15 +20,17 @@ import CollectorNoData from "../components/CollectorNoData";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import { BarChartCard, Count, Dash, DonutChartCard, humanise, PersonLink, TabBar, type ChartRow } from "../components/InventoryBits";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip from "../components/PersonFilterChip";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { fmtDate } from "../lib/format";
 
 // Power BI adoption (docs/plan/pages-and-charts.md, Power Platform & Power BI). API: /inventory/powerbi.
 
-type TabId = "workspaces" | "explorer" | "permissions" | "datasources" | "shared" | "duplicates";
+type TabId = "workspaces" | "items" | "explorer" | "permissions" | "datasources" | "shared" | "duplicates";
 const ADMIN_TABS: TabId[] = ["permissions", "shared"];
 const ALL_TABS: { id: TabId; label: string }[] = [
   { id: "workspaces", label: "Workspaces" },
+  { id: "items", label: "Items" },
   { id: "explorer", label: "Content explorer" },
   { id: "permissions", label: "Permissions" },
   { id: "datasources", label: "Data sources" },
@@ -176,6 +179,15 @@ export const ACCESS_COLUMNS:ServerColumn<PbiAccessRow>[] = [
   },
   { key: "itype", header: "Item type", sort: "item_type", render: (r) => (r.item_type ? humanise(r.item_type) : "Workspace") },
   { key: "workspace", header: "Workspace", sort: "workspace", render: (r) => <WorkspaceLink id={r.workspace_id} name={r.workspace_name} /> },
+];
+
+const ITEM_COLUMNS: ServerColumn<PbiItem>[] = [
+  { key: "name", header: "Item", sort: "name", render: (i) => <span className="font-medium">{i.name ?? i.id}</span> },
+  { key: "type", header: "Type", sort: "type", render: (i) => itemTypeWord(i.item_type) },
+  { key: "workspace", header: "Workspace", sort: "workspace", render: (i) => <WorkspaceLink id={i.workspace_id} name={i.workspace_name} /> },
+  { key: "owner", header: "Owner", sort: "owner", render: (i) => <PersonLink objectId={i.owner_object_id} name={i.owner} /> },
+  { key: "modified", header: "Modified", sort: "modified", firstDir: "desc", render: (i) => fmtDate(i.modified_date_time) },
+  { key: "users", header: "Users", sort: "users", firstDir: "desc", render: (i) => <Count value={i.users} /> },
 ];
 
 const SOURCE_COLUMNS: ServerColumn<PbiDataSource>[] = [
@@ -465,6 +477,9 @@ export default function PowerBiPage() {
   const tab: TabId = tabs.some((t) => t.id === requested) ? requested : "workspaces";
   const kindParam = params.get("kind") ?? (concern === "powerbi_published_to_web" ? "published_to_web" : null);
   const wtypeParam = params.get("wtype");
+  // `?owner_object_id=` lists one person's items (drill-through from the footprint, issue #58).
+  const ownerParam = params.get("owner_object_id");
+  const itemsExternal = useMemo(() => (ownerParam ? { owner_object_id: ownerParam } : undefined), [ownerParam]);
 
   const go = (id: TabId, extra?: Record<string, string>) =>
     setParams(
@@ -474,6 +489,7 @@ export default function PowerBiPage() {
         n.delete("concern");
         n.delete("kind");
         n.delete("wtype");
+        n.delete("owner_object_id");
         for (const [k, v] of Object.entries(extra ?? {})) n.set(k, v);
         return n;
       },
@@ -595,6 +611,27 @@ export default function PowerBiPage() {
               { key: "state", label: "State", options: typesLists.states.map((t) => [t, t] as [string, string]) },
             ]}
             onData={(d) => setTypesLists((s) => ({ ...s, types: (d.types as string[]) ?? s.types, states: (d.states as string[]) ?? s.states }))}
+          />
+        </ChartCard>
+      )}
+
+      {tab === "items" && (
+        <ChartCard title="Items" size="section" flush subtitle={summary ? `${Object.values(summary.items_by_type).reduce((a, b) => a + b, 0).toLocaleString()} items` : undefined}>
+          {ownerParam && (
+            <div className="px-5 pb-3">
+              <PersonFilterChip param="owner_object_id" what="Power BI items they own" />
+            </div>
+          )}
+          <ServerList<PbiItem>
+            key={ownerParam ?? "all"}
+            endpoint="/inventory/powerbi/items"
+            external={itemsExternal}
+            columns={ITEM_COLUMNS}
+            rowKey={(i) => i.id}
+            defaultSort="name"
+            searchPlaceholder="Item or owner"
+            emptyMessage="No Power BI items collected yet."
+            filters={[{ key: "item_type", label: "Type", options: Object.keys(summary?.items_by_type ?? {}).sort().map((t) => [t, itemTypeWord(t)] as [string, string]) }]}
           />
         </ChartCard>
       )}

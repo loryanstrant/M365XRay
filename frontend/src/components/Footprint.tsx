@@ -84,13 +84,59 @@ export function FootprintCell({
 }
 
 /**
- * Where a footprint count drills to. Groups owned goes to the Groups list filtered to the person, but only for
- * adoption and admin roles (the list is theirs); every other count opens the person's User 360, where the same
- * figure is listed. A role without access to the target gets no link.
+ * Where a footprint count drills to (issue #58): the list behind the number, filtered to the person by Entra object
+ * ID on the server, so the list's total is the number in the cell. Each list keeps its own role: Groups, OneDrive
+ * accounts, Power Platform, Power BI and Bookings are adoption (and admin); Devices, Loop and Whiteboard files and
+ * Calendar sharing are admin only. A viewer whose role can't open the list gets the person's User 360 instead,
+ * where the same figure is listed. Counts with no list of their own (mailbox, usage-report activity, To Do, Teams
+ * apps, external tenants) open User 360 too.
  */
-export function drillTarget(key: string, personId: string, role: { isAdoption: boolean }): string | null {
-  if (key === "groups_owned" && role.isAdoption) return `/groups?owner=${encodeURIComponent(personId)}`;
-  return `/users/${encodeURIComponent(personId)}`;
+export function drillTarget(
+  key: string,
+  personId: string,
+  role: { isAdoption: boolean; isAdmin?: boolean },
+): string | null {
+  const id = encodeURIComponent(personId);
+  const adoption = role.isAdoption || Boolean(role.isAdmin);
+  const admin = Boolean(role.isAdmin);
+  switch (key) {
+    case "groups_owned":
+      if (adoption) return `/groups?owner=${id}`;
+      break;
+    case "devices":
+      if (admin) return `/devices?user_id=${id}`;
+      break;
+    case "onedrive_gb":
+      if (adoption) return `/onedrive-accounts?user_id=${id}`;
+      break;
+    case "power_apps":
+      if (adoption) return `/power-platform?tab=items&kind=app&owner=${id}`;
+      break;
+    case "power_automate":
+      if (adoption) return `/power-platform?tab=items&kind=flow&owner=${id}`;
+      break;
+    case "pbi_items":
+      if (adoption) return `/power-bi?tab=items&owner_object_id=${id}`;
+      break;
+    case "bookings":
+      if (adoption) return `/bookings?user_id=${id}`;
+      break;
+    case "loop_files":
+      if (admin) return `/onedrive-files?owner=${id}&kind=loop`;
+      break;
+    case "whiteboard_files":
+      if (admin) return `/onedrive-files?owner=${id}&kind=whiteboard`;
+      break;
+    case "onedrive_lists":
+      if (admin) return `/onedrive-files?owner=${id}`;
+      break;
+    case "calendar_shared_with":
+      if (admin) return `/calendar-sharing?user_id=${id}`;
+      break;
+    default:
+      break;
+  }
+  return `/users/${id}`;
 }
 
 /** DataTable columns for the footprint figures: every one sortable and filterable. */

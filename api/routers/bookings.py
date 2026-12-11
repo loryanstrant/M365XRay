@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -128,6 +128,7 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
 @router.get("", dependencies=[Depends(require_adoption)])
 async def list_bookings(
     concern: str | None = Depends(concern_filter),
+    user_id: str | None = Query(None, max_length=64, description="Object ID of a person: only the calendars they are the mailbox or a staff member of (drill-through from Users by manager)"),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     """Every current Bookings calendar with its figures and naming check."""
@@ -148,6 +149,13 @@ async def list_bookings(
     if concern:  # admin only; the summary stays tenant-wide
         ids = await object_id_set(session, concern)
         rows = [r for r in rows if r["id"] in ids]
+    if user_id and user_id.strip():
+        # The footprint's Bookings count: calendars the person is the mailbox of or a staff member of.
+        uid = user_id.strip().lower()
+        staffed = set((await session.scalars(
+            select(BookingStaffMember.business_id).where(
+                BookingStaffMember.user_id == uid, BookingStaffMember.deleted_at.is_(None)))).all())
+        rows = [r for r in rows if r["id"] in staffed or r["mailbox_user_id"] == uid]
 
     last_run = await session.scalar(
         select(CollectorRun)

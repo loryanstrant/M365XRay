@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import ChartCard from "../components/ChartCard";
 import { BarTable } from "./sharepoint/parts";
@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import ServerList, { type ServerColumn, type ServerFilter } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtBytes } from "../lib/bytes";
@@ -118,6 +119,10 @@ export default function OneDriveAccountsPage() {
     };
   }, [demoLoaded]);
 
+  // `?user_id=` lists one person's OneDrive (drill-through from the footprint, issue #58). Keyed on the person so
+  // that removing the chip starts the list again unfiltered.
+  const personId = usePersonParam("user_id");
+  const external = useMemo(() => (personId ? { user_id: personId } : undefined), [personId]);
   const t = summary?.totals;
   const empty = summary && t && t.accounts === 0;
 
@@ -202,7 +207,14 @@ export default function OneDriveAccountsPage() {
 
       {summary && !summary.names_concealed && !empty && (
         <div className="card py-4">
+          {personId && (
+            <div className="px-5 pb-3">
+              <PersonFilterChip param="user_id" what="their OneDrive" />
+            </div>
+          )}
           <ServerList<AccountRow>
+            key={personId ?? "all"}
+            external={external}
             endpoint="/inventory/onedrive/accounts"
             columns={COLUMNS}
             filters={FILTERS}

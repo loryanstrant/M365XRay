@@ -318,6 +318,7 @@ export function TeamLine({
   const [params, setParams] = useSearchParams();
   const isAdoption = Boolean(user?.is_adoption);
   const isManager = Boolean(user?.is_manager);
+  const isAdmin = Boolean(user?.is_admin);
 
   const manager = fixed ?? (params.get("manager") || (isAdoption ? null : "me"));
   const directParam = params.get("direct");
@@ -709,7 +710,7 @@ export function TeamLine({
                               <FootprintCell
                                 column={c}
                                 value={m.footprint?.[c.key]}
-                                to={drillTarget(c.key, m.id, { isAdoption })}
+                                to={drillTarget(c.key, m.id, { isAdoption, isAdmin })}
                               />
                             </td>
                           ))}

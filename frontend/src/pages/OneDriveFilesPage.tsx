@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import DataTable, { type Column } from "../components/DataTable";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -96,16 +97,24 @@ export default function OneDriveFilesPage() {
   const { demoLoaded } = useDemoStatus();
   const [data, setData] = useState<FilesView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // `?owner=` (and `?kind=`) list one person's files (drill-through from the footprint, issue #58).
+  const owner = usePersonParam("owner");
+  const [params] = useSearchParams();
+  const kindParam = params.get("kind");
+  const kind = kindParam && ["loop", "fluid", "whiteboard", "list"].includes(kindParam) ? kindParam : null;
 
   useEffect(() => {
     let live = true;
-    api<FilesView>("/inventory/onedrive/files")
+    const qs = new URLSearchParams();
+    if (owner) qs.set("owner", owner);
+    if (kind) qs.set("kind", kind);
+    api<FilesView>(`/inventory/onedrive/files${qs.toString() ? `?${qs}` : ""}`)
       .then((d) => live && setData(d))
       .catch((e) => live && setError(e instanceof Error ? e.message : "Couldn't load files"));
     return () => {
       live = false;
     };
-  }, [demoLoaded]);
+  }, [demoLoaded, owner, kind]);
 
   const empty = data && data.total === 0 && data.counts.length === 0;
   const truncated = data?.counts.some((c) => c.truncated);
@@ -122,6 +131,8 @@ export default function OneDriveFilesPage() {
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Collected {fmtDateTime(data.collected_at)}</p>
         )}
       </div>
+
+      <PersonFilterChip param="owner" what={kind ? `${kind} files they own` : "their files and lists"} />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>

@@ -72,6 +72,7 @@ async def list_grants(
     q: str | None = Query(None, max_length=200),
     kind: Kind | None = None,
     role: str | None = Query(None, max_length=60),
+    user_id: str | None = Query(None, max_length=64, description="Object ID of the calendar's owner (drill-through from Users by manager)"),
     sort: Sort = "owner",
     order: Order = "asc",
     page: int = Query(1, ge=1),
@@ -80,8 +81,15 @@ async def list_grants(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     conds: list[Any] = [P.deleted_at.is_(None)]
+    person = user_id.strip().lower() if user_id and user_id.strip() else None
+    if person:
+        conds.append(P.user_id == person)
     if kind == "default":
         conds.append(P.is_default_entry.is_(True))
+    elif person and kind is None:
+        # One person's calendar: every entry the collector stored, the whole-organisation default included,
+        # because the footprint's "Calendar shared with" is the stored permission count (``permission_count``).
+        pass
     else:
         conds.append(P.is_default_entry.is_(False))
         if kind == "external":

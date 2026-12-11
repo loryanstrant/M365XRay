@@ -32,9 +32,13 @@ stored values (migration plus readers) or keep the mapping.
 sort and filter; My team and User 360 read it too.
 
 Done: both Users by manager and My team sort and filter every footprint column on the server (one shared table
-component). Decision needed: only Groups owned drills to a list filtered to the person; the other lists (Devices,
-OneDrive, Power Platform, Power BI, Bookings, Loop and Whiteboard files, calendar sharing) have no per-person filter, so
-their counts open the person's User 360. Add a per-person filter to those lists if you want the counts to open the list.
+component). Open question: should the other counts (Devices, OneDrive, Power Platform, Power BI, Bookings, Loop and
+Whiteboard files, calendar sharing) also drill to their list filtered to the person?
+
+**Decided 11 Dec 2026: yes, built.** Each of those lists now has a server-side per-person filter (by Entra object ID),
+reads it from the URL and shows a removable "Filtered to <person>" chip; the footprint count links to it for roles that
+can open the list (see "Team views and drill-through" in `docs/calculations.md`). Counts with no list of their own
+(mailbox, usage-report activity, To Do, photo, Teams apps, external tenants) still open the person's User 360.
 
 ## Decided 11 Dec 2026: estimate the storage pool from licences (#158)
 

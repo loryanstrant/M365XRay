@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { CalendarGrantRow, CalendarSharingSummary } from "../api/calendarSharing";
 import { Mark, RUN_STATE } from "../components/AppBits";
@@ -7,6 +7,7 @@ import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilte
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import CollectorNoData from "../components/CollectorNoData";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import ServerList, { type ServerColumn } from "../components/ServerList";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDateTime } from "../lib/format";
@@ -71,6 +72,9 @@ export default function CalendarSharingPage() {
     };
   }, [demoLoaded]);
 
+  // `?user_id=` lists one person's calendar grants (drill-through from the footprint, issue #58).
+  const personId = usePersonParam("user_id");
+  const external = useMemo(() => (personId ? { user_id: personId } : undefined), [personId]);
   const t = summary?.totals;
   const read = t?.mailboxes_read ?? 0;
   const fresh = summary?.freshness;
@@ -111,7 +115,14 @@ export default function CalendarSharingPage() {
           </div>
 
           <ChartCard title="Calendar permissions" size="section" flush subtitle={`${t.grants.toLocaleString()} grants`}>
+            {personId && (
+              <div className="px-5 pb-3">
+                <PersonFilterChip param="user_id" what="their calendar, including the whole-organisation default" />
+              </div>
+            )}
             <ServerList<CalendarGrantRow>
+              key={personId ?? "all"}
+              external={external}
               endpoint="/inventory/calendar-sharing"
               concern={concern}
               columns={COLUMNS}

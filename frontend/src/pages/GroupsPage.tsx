@@ -15,6 +15,7 @@ import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilte
 import EmptyState from "../components/EmptyState";
 import InfoTip from "../components/InfoTip";
 import KpiCard from "../components/KpiCard";
+import PersonFilterChip from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { stateLook } from "../lib/runStatus";
@@ -419,6 +420,7 @@ export default function GroupsPage() {
       </div>
 
       <ConcernFilterBanner />
+      <PersonFilterChip param="owner" what="groups they own" />
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">

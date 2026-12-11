@@ -876,8 +876,25 @@ last in either direction. An unknown key or operator is a 422.
 
 **Team views and drill-through (#58).** My team is Users by manager fixed to the session's own line (`me`) and starting
 on direct reports; both pages sort A to Z by name and offer a "Direct reports / Whole line" switch (`direct_only`).
-A count drills to the list filtered to that person: Groups owned opens `/groups?owner=<object id>` (adoption and admin
-roles), every other count opens the person's User 360. A figure that was never collected shows "Not collected", one not
+A count drills to the list behind it, filtered **on the server** to that person by Entra object ID, so the list's total is
+the number in the cell (each filter has a test that seeds data and asserts it). The list shows a removable "Filtered to
+<name>" chip and keeps its own role: where the viewer's role can't open the list, the count opens the person's User 360.
+
+| Column | List (role) | Filter | List total equals |
+|---|---|---|---|
+| Groups owned | `/groups` (adoption) | `owner=` | live groups the person owns |
+| Devices | `/devices` (admin) | `user_id=` | distinct live devices with the person as registered owner or user |
+| OneDrive used (GB) | `/onedrive-accounts` (adoption) | `user_id=` | the person's accounts (a deleted account is listed, and not in the GB figure) |
+| Power Apps, Power Automate flows | `/power-platform?tab=items` (adoption) | `owner=` with `kind=app` or `kind=flow` | live apps or flows the person owns |
+| Power BI items owned | `/power-bi?tab=items` (adoption) | `owner_object_id=` | live items of every type the person owns |
+| Bookings calendars | `/bookings` (adoption) | `user_id=` | live calendars where the person is the mailbox or a live staff member |
+| Loop, Whiteboard files | `/onedrive-files` (admin) | `owner=` with `kind=loop` or `kind=whiteboard` | live stored files of that kind the person owns |
+| Lists in OneDrive | `/onedrive-files` per-person table (admin) | `owner=` | the person's list count (system-created lists left out) |
+| Calendar shared with | `/calendar-sharing` (admin) | `user_id=` | the stored permission count: every entry of the person's calendar, the whole-organisation default included (the unfiltered list leaves default entries out unless `kind=default`) |
+
+Mailbox, Viva Engage posts, SharePoint files synced or viewed, To Do, profile photo, Teams apps installed and External
+tenants have no list of their own to filter (they are per-person usage-report rows, flags or distinct-tenant counts), so
+they open User 360. A figure that was never collected shows "Not collected", one not
 yet read for this person "Not read", never 0. Departments under 5 people fold into "Other" in adoption breakdowns
 (`MIN_GROUP_SIZE = 5`, default chosen 11 Dec 2026; no breakdown exists yet).
 
