@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from shared.licence_classification import FREE, PAID, TRIAL, classify_row, classify_sku
+from shared.licence_classification import FREE, FREE_SKU_IDS, PAID, TRIAL, TRIAL_SKU_IDS, classify_row, classify_sku
 
 
 @pytest.mark.parametrize(
@@ -18,7 +18,7 @@ from shared.licence_classification import FREE, PAID, TRIAL, classify_row, class
         ("SOMETHING", "Some Product (free)", FREE),
         ("ENTERPRISEPREMIUM_TRIAL", "Office 365 E5", TRIAL),
         ("SOMETHING", "Microsoft Defender Trial", TRIAL),
-        ("TEAMS_EXPLORATORY", "Microsoft Teams Exploratory", TRIAL),
+        ("TEAMS_EXPLORATORY", "Microsoft Teams Exploratory", PAID),  # free only by its SKU id
         # Both words: trial only, so the two filters never overlap.
         ("FREE_TRIAL_PACK", None, TRIAL),
         # Words, not substrings.
@@ -46,3 +46,13 @@ def test_classify_row_reads_objects_and_dicts():
 
     assert classify_row(Row()).kind == FREE
     assert classify_row({"sku_part_number": "X_TRIAL", "display_name": None}).kind == TRIAL
+
+
+def test_known_sku_ids_win_over_names():
+    # Teams Exploratory: the name says neither, the curated SKU id says free.
+    assert classify_sku("TEAMS_EXPLORATORY", "Microsoft Teams Exploratory", "710779E8-3D4A-4C88-ADB9-386C958D1FDF").kind == FREE
+    # A trial id stays trial even if the part number says free.
+    assert classify_sku("SOMETHING_FREE", None, "74fbf1bb-47c6-4796-9623-77dc7371723b").kind == TRIAL
+    assert classify_row({"sku_id": "a403ebcc-fae0-4ca2-8c8c-7a907fd6c235", "sku_part_number": "X", "display_name": None}).kind == FREE
+    assert not FREE_SKU_IDS & TRIAL_SKU_IDS
+    assert all(i == i.lower() and len(i) == 36 for i in FREE_SKU_IDS | TRIAL_SKU_IDS)

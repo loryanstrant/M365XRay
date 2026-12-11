@@ -225,23 +225,26 @@ File: `shared/licence_classification.py` (`classify_sku`, `classify_row`), appli
 `GET /inventory/licences`; nothing is stored, so a change to the rule applies at once.
 
 Graph's `subscribedSku` has no free or trial flag, and the subscription trial flag
-(`directory/subscriptions` `isTrial`) is not collected. The rule uses what is collected: the SKU's
-`sku_part_number` (split into words on anything that is not a letter or digit) and its friendly name
-(`display_name`, from `reference.products`). Tested in this order, first match wins:
+(`directory/subscriptions` `isTrial`) is not collected. The rule uses what is collected: the SKU's id
+(`sku_id`), its `sku_part_number` (split into words on anything that is not a letter or digit) and its
+friendly name (`display_name`, from `reference.products`). Tested in this order, first match wins:
 
 | Order | Condition | Class |
 |---|---|---|
-| 1 | Part number has the word `TRIAL` | Trial |
-| 2 | Friendly name has the word "trial" | Trial |
-| 3 | Part number is in `KNOWN_TRIAL` (`TEAMS_EXPLORATORY`) | Trial |
-| 4 | Part number has the word `FREE` or `VIRAL` (self-service sign-up SKUs) | Free |
-| 5 | Friendly name has the word "free" | Free |
-| 6 | Part number is in `KNOWN_FREE` (`POWER_BI_STANDARD`, `POWERAPPS_VIRAL`, `WINDOWS_STORE`, `MICROSOFT_BUSINESS_CENTER`, `STREAM`) | Free |
-| 7 | otherwise | Paid |
+| 1 | SKU id is in `TRIAL_SKU_IDS` (13 Microsoft SKU ids known to be trials) | Trial |
+| 2 | SKU id is in `FREE_SKU_IDS` (19 Microsoft SKU ids known to be free, e.g. Power BI (free), Microsoft Teams Exploratory, Teams Phone Resource Account, Office 365 A1 Plus) | Free |
+| 3 | Part number has the word `TRIAL` | Trial |
+| 4 | Friendly name has the word "trial" | Trial |
+| 5 | Part number is in `KNOWN_TRIAL` (empty today) | Trial |
+| 6 | Part number has the word `FREE` or `VIRAL` (self-service sign-up SKUs) | Free |
+| 7 | Friendly name has the word "free" | Free |
+| 8 | Part number is in `KNOWN_FREE` (`POWER_BI_STANDARD`, `POWERAPPS_VIRAL`, `WINDOWS_STORE`, `MICROSOFT_BUSINESS_CENTER`, `STREAM`) | Free |
+| 9 | otherwise | Paid |
 
-A SKU that is both free and trial counts as trial only, so the two filters never overlap. Matching is on
-whole words (`CAREFREE_SUITE` is paid). The two known lists are short on purpose: only SKUs whose part
-number and name don't say it.
+The SKU id lists are the curated free and trial list the maintainer kept for the earlier solution, by
+Microsoft SKU id; they are the most reliable signal and are checked first. A SKU that is both free and
+trial counts as trial only, so the two filters never overlap. Name matching is on whole words
+(`CAREFREE_SUITE` is paid) and only catches SKUs missing from the id lists.
 
 **API filters**: `exclude_free` and `exclude_trial` (both default `true`, so the page shows paid
 licences only). A SKU left out is out of the list, the totals (`skus`, `enabled`, `assigned`,
