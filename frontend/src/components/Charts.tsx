@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "react-router-dom";
 import { Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, RadialBar, RadialBarChart, ResponsiveContainer, Tooltip } from "recharts";
 import ChartTooltip from "./ChartTooltip";
 import { CHART_COLORS } from "./chartTheme";
@@ -5,6 +6,8 @@ import { CHART_COLORS } from "./chartTheme";
 export interface Slice {
   name: string;
   value: number;
+  /** Where the slice (and its legend entry) drills to, e.g. a filtered list. */
+  to?: string;
 }
 
 /** Keep the largest slices and fold the rest into "Other", so a donut stays readable. */
@@ -33,6 +36,7 @@ export function Donut({
   centreLabel?: string;
   colors?: string[];
 }) {
+  const navigate = useNavigate();
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   if (total === 0) {
     return <p className="text-sm text-slate-500 dark:text-slate-400">Nothing in this period yet.</p>;
@@ -51,9 +55,13 @@ export function Donut({
               paddingAngle={slices.length > 1 ? 2 : 0}
               stroke="none"
               isAnimationActive={false}
+              onClick={(_, i) => {
+                const to = slices[i]?.to;
+                if (to) navigate(to);
+              }}
             >
               {slices.map((s, i) => (
-                <Cell key={s.name} fill={colors[i % colors.length]} />
+                <Cell key={s.name} fill={colors[i % colors.length]} style={s.to ? { cursor: "pointer" } : undefined} />
               ))}
             </Pie>
             <Tooltip content={<ChartTooltip />} />
@@ -71,7 +79,13 @@ export function Donut({
           <li key={s.name} className="flex items-start gap-2">
             <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: colors[i % colors.length] }} aria-hidden />
             <span className="min-w-0 flex-1 break-words leading-snug text-slate-700 dark:text-slate-200">
-              {s.name}
+              {s.to ? (
+                <Link to={s.to} className="text-brand-700 hover:underline dark:text-brand-400">
+                  {s.name}
+                </Link>
+              ) : (
+                s.name
+              )}
             </span>
             <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
               {Math.round((100 * s.value) / total)}%

@@ -15,6 +15,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from api.auth import require_adoption as require_audience
 from api.routers.concerns import concern_filter
@@ -28,6 +29,7 @@ from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group, GroupOwner
 from shared.team_models import Team
 from shared.models import CollectorRun, CollectorState
+from shared.site_models import Site
 
 COLLECTOR_ID = "entra.groups"
 MAX_PAGE_SIZE = 200
@@ -37,7 +39,8 @@ router = APIRouter(
 )
 
 GroupType = Literal["m365", "security", "mail_security", "distribution"]
-SortKey = Literal["display_name", "group_type", "created", "owners", "members", "guests", "visibility", "features"]
+SortKey = Literal["display_name", "group_type", "created", "owners", "members", "guests", "visibility", "features",
+                  "hub"]
 
 _SORT_COLUMNS = {
     "display_name": func.lower(Group.display_name),
@@ -149,6 +152,88 @@ async def freshness(session: AsyncSession) -> dict[str, Any]:
     }
 
 
+NO_HUB = "none"
+
+
+def _hub_filter(values: list[str]) -> Any:
+    """Groups whose site (``sites.group_id``) is in one of the hubs, or has no hub for ``none`` (issue #154)."""
+    in_hub = select(Site.group_id).where(Site.deleted_at.is_(None), Site.group_id.is_not(None),
+                                         Site.hub_site_id.is_not(None))
+    conds = []
+    ids = [v for v in values if v != NO_HUB]
+    if ids:
+        conds.append(Group.id.in_(in_hub.where(Site.hub_site_id.in_(ids))))
+    if NO_HUB in values:
+        conds.append(Group.id.not_in(in_hub))
+    return or_(*conds)
+
+
+def _hub_sort_key() -> Any:
+    """The group's hub name (lower case), for sorting; groups with no hub sort last."""
+    same_hub, hub_site = aliased(Site), aliased(Site)
+    # The same resolution as hub_names(): the collected hub name, else the hub site's own title, else its ID.
+    named = (select(func.max(same_hub.hub_name))
+             .where(same_hub.hub_site_id == Site.hub_site_id, same_hub.deleted_at.is_(None)).scalar_subquery())
+    titled = (select(func.max(func.coalesce(hub_site.display_name, hub_site.name)))
+              .where(hub_site.site_collection_id == Site.hub_site_id, hub_site.deleted_at.is_(None))
+              .scalar_subquery())
+    return (select(func.lower(func.coalesce(named, titled, Site.hub_site_id)))
+            .where(Site.group_id == Group.id, Site.deleted_at.is_(None), Site.hub_site_id.is_not(None))
+            .order_by(Site.id).limit(1).scalar_subquery())
+
+
+async def hub_names(session: AsyncSession, hub_ids: list[str]) -> dict[str, str]:
+    """Hub site-collection ID to its name: ``hub_name`` as collected, else the hub site's own title, else the ID."""
+    if not hub_ids:
+        return {}
+    named = dict((await session.execute(
+        select(Site.hub_site_id, func.max(Site.hub_name)).where(
+            Site.deleted_at.is_(None), Site.hub_site_id.in_(hub_ids), Site.hub_name.is_not(None))
+        .group_by(Site.hub_site_id))).all())
+    titles = dict((await session.execute(
+        select(Site.site_collection_id, func.max(func.coalesce(Site.display_name, Site.name))).where(
+            Site.deleted_at.is_(None), Site.site_collection_id.in_(hub_ids))
+        .group_by(Site.site_collection_id))).all())
+    return {h: named.get(h) or titles.get(h) or h for h in hub_ids}
+
+
+async def group_hubs(session: AsyncSession, group_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """``{group_id: {"id", "name"}}`` for the groups whose site is in a hub (group → site → hub)."""
+    if not group_ids:
+        return {}
+    rows = (await session.execute(
+        select(Site.group_id, Site.hub_site_id).where(
+            Site.deleted_at.is_(None), Site.group_id.in_(group_ids), Site.hub_site_id.is_not(None))
+        .order_by(Site.id))).all()
+    first: dict[str, str] = {}
+    for gid, hub in rows:
+        first.setdefault(gid, hub)
+    names = await hub_names(session, sorted(set(first.values())))
+    return {g: {"id": h, "name": names[h]} for g, h in first.items()}
+
+
+async def hub_facet(session: AsyncSession) -> dict[str, Any]:
+    """What the Hub filter offers, or why it is not offered (admin list off, or no hubs found)."""
+    from shared.models import AppConfig
+
+    counts = (await session.execute(
+        select(Site.hub_site_id, func.count(func.distinct(Site.group_id))).where(
+            Site.deleted_at.is_(None), Site.group_id.is_not(None), Site.hub_site_id.is_not(None))
+        .group_by(Site.hub_site_id))).all()
+    if counts:
+        names = await hub_names(session, [h for h, _ in counts])
+        options = sorted(({"id": h, "name": names[h], "groups": int(n)} for h, n in counts),
+                         key=lambda o: (o["name"].lower(), o["id"]))
+        return {"available": True, "reason": None, "options": options}
+    cfg = await session.get(AppConfig, 1)
+    if cfg is not None and not cfg.sharepoint_admin_list_enabled:
+        reason = ("Hubs are not collected: the optional SharePoint admin list is off (turn it on in Settings, "
+                  "then run SharePoint sites).")
+    else:
+        reason = "No hubs found yet. Hubs come from the SharePoint admin list, read by the SharePoint sites collector."
+    return {"available": False, "reason": reason, "options": []}
+
+
 def _flag(col: Any, value: bool | None) -> Any:
     return None if value is None else (col.is_(True) if value else col.is_(False))
 
@@ -197,6 +282,8 @@ async def list_groups(
     has_description: bool | None = None,
     has_shared_channels: bool | None = None,
     activity_state: Literal["active", "dormant", "inactive", "stale", "unknown"] | None = None,
+    hub: str | None = Query(None, max_length=2000, description=(
+        "Comma-separated hub site-collection IDs, and/or none for groups whose site is in no hub")),
     concern: str | None = Depends(concern_filter),
     sort: SortKey = "display_name",
     dir: Literal["asc", "desc"] = "asc",  # noqa: A002
@@ -237,12 +324,14 @@ async def list_groups(
         conds.append(Group.id.in_(shared) if has_shared_channels else Group.id.not_in(shared))
     if concern:
         conds.append(Group.id.in_(concern_ids(concern)))
+    if hub and (hub_values := [h.strip().lower() for h in hub.split(",") if h.strip()]):
+        conds.append(_hub_filter(hub_values))
     if activity_state:  # issue #39
         conds.append(Group.id.in_(
             select(GroupActivity.group_id).where(GroupActivity.activity_state == activity_state)))
 
     total = int(await session.scalar(select(func.count()).select_from(Group).where(*conds)) or 0)
-    col = _SORT_COLUMNS[sort]
+    col = _hub_sort_key() if sort == "hub" else _SORT_COLUMNS[sort]
     order = col.desc().nulls_last() if dir == "desc" else col.asc().nulls_last()
     rows = (
         await session.execute(
@@ -251,8 +340,10 @@ async def list_groups(
         )
     ).scalars().all()
     states = await activity_for(session, [g.id for g in rows])  # issue #39
+    hubs = await group_hubs(session, [g.id for g in rows])  # issue #154
     return {
-        "items": [{**group_summary(g), **activity_fields(states.get(g.id))} for g in rows],
+        "items": [{**group_summary(g), **activity_fields(states.get(g.id)), "hub": hubs.get(g.id)} for g in rows],
+        "hub_filter": await hub_facet(session),
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -322,6 +413,8 @@ async def get_group(group_id: str, session: AsyncSession = Depends(get_session))
         "group": {**group_detail(g), **activity_fields(state)},
         "activity_state": activity_signals(state),
         "details": settings_detail(details),
+        "hub": (await group_hubs(session, [g.id])).get(g.id),  # issue #154: group -> site -> hub
+        "hub_filter": await hub_facet(session),
         "owners": [
             {
                 "id": o.principal_id,

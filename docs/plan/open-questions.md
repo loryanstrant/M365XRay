@@ -15,7 +15,9 @@ Decisions the maintainer needs to make. Each is a "Decision needed" note from th
 - **Decision needed: who edits N.** The "fewer than N" default (30) is a Settings threshold, so only administrators
   save it; the adoption role can override N per view on the Adoption gaps tab (it is not stored). Is that enough, or
   should the adoption role be able to save the default?
-## Decision needed: rename the stored photo statuses (#164)
+## Decided 11 Dec 2026: keep the stored photo statuses and the three-state mapping (#164)
+
+**Decision:** keep the four stored values and the shared mapping; no migration. Documented in `docs/calculations.md`.
 
 The issue asks for `photo_status` to be stored as `present`, `absent` or `unknown`. The collector already
 separates the cases correctly (only a 404 or a placeholder is `none`; 403 is `skipped`; 429 and other failures are
@@ -24,14 +26,21 @@ and the classic gap cards read `none`, `skipped` and `error`, and renaming needs
 change in every reader. Readers use `api.footprint.photo_state` for the three-state view. Decide whether to rename the
 stored values (migration plus readers) or keep the mapping.
 
-## Decision needed: sorting and filtering footprint columns on Users by manager (#58)
+## Decided 11 Dec 2026: precomputed footprint table for Users by manager (#58)
+
+**Decision:** a precomputed table (`user_footprint`, migration 0048, derive step `footprint.build`) with server-side
+sort and filter; My team and User 360 read it too.
 
 My team sorts and filters every footprint column in the browser (up to 200 people per page). Users by manager pages
 on the server, so its footprint columns are shown but are not yet sortable or filterable on the server. Server-side
 sort and filter of footprint columns needs either SQL per column or a precomputed footprint table; decide which.
 Decisions the maintainer needs to make. Add a "Decision needed" entry rather than guessing.
 
-## Decision needed: SharePoint certificate sign-in (#158)
+## Decided 11 Dec 2026: estimate the storage pool from licences (#158)
+
+**Decision:** no certificate sign-in. The pool is estimated as 1 TB + 10 GB per eligible licence + Office 365 Extra
+File Storage units, labelled "Estimated from licences" (formula in `docs/calculations.md`). The text below is the
+earlier question, kept for history.
 
 The tenant's total SharePoint storage allocation needs SharePoint REST with a certificate token. X-Ray has no
 certificate authentication, and Microsoft Graph does not return the pool. Tonight's build shows the sum of per-site
@@ -41,19 +50,27 @@ Decide whether to add an optional certificate credential (app registration certi
 other secrets). If yes, add the pool to the SharePoint storage page and keep the sum of site quotas beside it. #158
 stays open.
 
-## Decision needed: concerns for SharePoint (#47)
+## Decided 11 Dec 2026: concerns for SharePoint (#47)
+
+**Decision:** "Stale site" at 180 days (editable), excluding OneDrive and archived sites, Low. "Site allows anyone
+links" is registered as Not collected: `sharing_capability` is only On/Off, so it raises no findings.
 
 The plan adds a "Stale site" concern and a "Site allows anyone links" concern (reports Not collected while the
 admin-list source is off). Neither is built: both need a threshold setting (stale days, default 180) and a concern
 catalogue entry with its tests, which was left for a run that can execute the concern tests. Confirm the default
 before building.
 
-## Decision needed: drill-through filters on Sites (#47)
+## Decided 11 Dec 2026: drill-through filters on Sites (#47)
+
+**Decision:** add server-side filters (activity, template, test-named, page-view band, storage band) held in the URL.
 
 Overview rows link to Site 360, but the Sites list is server-paged and has no filter for the derived activity state,
 template, test-named or page-view bin. Decide whether to add those filters to `/inventory/sharepoint/sites` (and read
 them from the URL) so every chart slice can drill to the filtered list.
-## Decision needed: Power Platform admin endpoints for DLP and custom connectors (#65, #151)
+## Answered by live runs 11 Dec 2026: Power Platform admin endpoints for DLP and custom connectors (#65, #151)
+
+Live runs on 11 Dec 2026: DLP policies read (5 policies); custom connectors read (11 across 46 environments). Both
+endpoints work. The text below is the original question.
 
 The `powerplatform.dlp` and `powerplatform.custom_connectors` collectors use the admin endpoints the Power Apps admin
 tooling uses (`api.bap.microsoft.com .../scopes/admin/v2/apiPolicies` and `api.powerapps.com .../environments/{env}/apis`
@@ -90,7 +107,10 @@ tenant and read `detail.report_headers` in Run history, then correct `FORMS_SPEC
 `report_id = forms` (one `_usage(...)` measure in `api/routers/classic/overview_people.py`).
 Decisions that need a person. Each entry says what is blocked and what was done meanwhile.
 
-## Decision needed: group conversations call (#156)
+## Partly answered by live run 11 Dec 2026: group conversations call (#156)
+
+Live run on 11 Dec 2026: `$orderby=lastDeliveredDateTime desc` is accepted (first bullet answered). The permission
+and cost points below, and the Settings switch decision, remain open.
 
 `groups.mailbox_activity` can read each active Microsoft 365 group's newest conversation date with
 `GET /groups/{id}/conversations?$orderby=lastDeliveredDateTime desc&$top=1`. It was built from Microsoft Learn
@@ -106,14 +126,20 @@ without a live probe, so three things are unconfirmed:
 Meanwhile the step is skipped without `Group.Read.All` and never fails the run. Decide: keep it on whenever the
 permission is held (as built), or add a Settings switch (default off).
 
-## Decision needed: register the "Users in external shared channels" concern (#163)
+## Decided 11 Dec 2026: register the "People in external shared channels" concern (#163)
+
+**Decision:** registered as `user_in_external_channels`, Low, one finding per person with the partner count, no
+threshold, drills to Shared channels. The text below is the earlier question.
 
 The distinct-person rule is built and tested as pure functions (`shared/concerns_external_users.py`) but the check
 is not in `CHECKS`, because the Concerns work owns the catalogue (the test pins its size) and adds the other
 checks listed in `docs/plan/pages-and-charts.md`. Register it there with source `external_user_profiles`, category
 Teams, and destination `/shared-channels`.
 
-## Decision needed: hub filter on Groups (#154)
+## Decided 11 Dec 2026: hub filter on Groups (#154)
+
+**Decision:** Hub column and multi-select filter (with "No hub") on Groups, Hub on Group and Team 360, via group, site,
+hub; a note shows when the admin list is off or no hubs exist.
 
 The hub filter waits for the optional site-settings source. `sites.hub_site_id` is collected, but the Groups list
 has no site join yet, so the filter was not added. It needs the group to site link (`group_details.site_id`) joined

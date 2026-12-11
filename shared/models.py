@@ -326,3 +326,4 @@ from shared.calendar_models import CalendarPermission, CalendarSharingCheck  # n
 from shared.powerbi_models import (  # noqa: E402,F401  (issues #51, #52)
     PowerBIDataSource, PowerBIItem, PowerBIItemAccess, PowerBIWidelyShared, PowerBIWorkspace,
 )
+from shared.footprint_models import UserFootprint, UserFootprintColumn  # noqa: E402,F401  (issue #58)

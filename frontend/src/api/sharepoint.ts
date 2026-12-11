@@ -55,6 +55,8 @@ export interface SitesResponse {
     with_usage: number;
   };
   tenant_settings: TenantSettingsInfo | null;
+  /** Usage report template codes present, for the Template filter. */
+  facets?: { templates: string[] };
   freshness: GroupFreshness;
 }
 

@@ -38,13 +38,18 @@ BIN_LABELS = tuple(label for label, _, _ in BINS)
 _TEST_WORD = re.compile(r"(?<![A-Za-z0-9])test(?![A-Za-z0-9])", re.IGNORECASE)
 
 
-def activity_state(last_activity: date | None, has_usage: bool, today: date) -> str:
-    """Active (under 180 days), Stale, Never active (reported, no date) or Unknown (no report row)."""
+def activity_state(last_activity: date | None, has_usage: bool, today: date,
+                   stale_days: int = ACTIVE_DAYS) -> str:
+    """Active (under ``stale_days``, default 180), Stale, Never active (reported, no date) or Unknown (no report row).
+
+    ``stale_days`` is the editable ``site_stale_days`` threshold, so the overview, the Sites list and the
+    stale-site concern agree.
+    """
     if not has_usage:
         return UNKNOWN
     if last_activity is None:
         return NEVER_ACTIVE
-    return ACTIVE if (today - last_activity).days < ACTIVE_DAYS else STALE
+    return ACTIVE if (today - last_activity).days < stale_days else STALE
 
 
 def is_test_named(title: str | None) -> bool:
@@ -68,6 +73,77 @@ def histogram(values: Iterable[int | None]) -> dict:
     not_reported = 0
     for v in values:
         label = bin_label(v)
+        if label is None:
+            not_reported += 1
+        else:
+            counts[label] += 1
+    return {"bins": [{"label": k, "count": n} for k, n in counts.items()], "not_reported": not_reported}
+
+
+# ---------------------------------------------------------------------------
+# Drill-through values: the slug of each chart slice, as the Sites list reads it from the URL (issue #47)
+# ---------------------------------------------------------------------------
+NOT_REPORTED_SLUG = "not-reported"
+ACTIVITY_SLUGS = {"active": ACTIVE, "stale": STALE, "never-active": NEVER_ACTIVE, "unknown": UNKNOWN}
+
+GB = 1024 ** 3
+# (label, lowest byte count, first byte count of the next band; None = no upper bound). Lower bound inclusive.
+STORAGE_BANDS: tuple[tuple[str, int, int | None], ...] = (
+    ("Under 1 GB", 0, GB),
+    ("1 to 10 GB", GB, 10 * GB),
+    ("10 to 100 GB", 10 * GB, 100 * GB),
+    ("100 GB to 1 TB", 100 * GB, 1024 * GB),
+    ("1 TB or more", 1024 * GB, None),
+)
+STORAGE_BAND_LABELS = tuple(label for label, _, _ in STORAGE_BANDS)
+
+
+def page_view_slug(label: str) -> str:
+    """``"1 to 10"`` is ``1-10``; ``"0"`` is ``0``; ``"Over 5,000"`` is ``5001+``."""
+    for text, low, high in BINS:
+        if text == label:
+            return str(low) if low == high else (f"{low}+" if high is None else f"{low}-{high}")
+    raise KeyError(label)
+
+
+def page_view_range(slug: str) -> tuple[int, int | None] | None:
+    """The inclusive ``(low, high)`` of a page-view slug (``high`` is ``None`` for the open band), or ``None``."""
+    for text, low, high in BINS:
+        if page_view_slug(text) == slug:
+            return low, high
+    return None
+
+
+def storage_slug(label: str) -> str:
+    for text, low, high in STORAGE_BANDS:
+        if text == label:
+            return f"{low // GB}gb" + ("+" if high is None else f"-{high // GB}gb")
+    raise KeyError(label)
+
+
+def storage_range(slug: str) -> tuple[int, int | None] | None:
+    """``(low, high)`` in bytes, ``low`` inclusive and ``high`` exclusive (``None`` = open), or ``None``."""
+    for text, low, high in STORAGE_BANDS:
+        if storage_slug(text) == slug:
+            return low, high
+    return None
+
+
+def storage_band_label(used: int | None) -> str | None:
+    if used is None or used < 0:
+        return None
+    for label, low, high in STORAGE_BANDS:
+        if used >= low and (high is None or used < high):
+            return label
+    return None
+
+
+def storage_histogram(values: Iterable[int | None]) -> dict:
+    """Counts per storage band in order, plus the sites with no storage figure."""
+    counts = dict.fromkeys(STORAGE_BAND_LABELS, 0)
+    not_reported = 0
+    for v in values:
+        label = storage_band_label(v)
         if label is None:
             not_reported += 1
         else:

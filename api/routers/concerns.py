@@ -103,8 +103,9 @@ async def _views(session: AsyncSession, t: Thresholds, only: str | None = None) 
             **C.check_view(check, t),
             "count": n if is_collected else 0,
             "collected": is_collected,
-            "not_collected_reason": None if is_collected else
-            "Not collected yet: run " + " and ".join(check.collectors) + " first.",
+            "not_collected_reason": None if is_collected else (
+                check.unavailable_reason
+                or "Not collected yet: run " + " and ".join(check.collectors) + " first."),
             "trend": trends.get(check.id, []),
         })
     return out

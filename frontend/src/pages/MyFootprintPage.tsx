@@ -62,7 +62,7 @@ export default function MyFootprintPage() {
 
       {data && data.in_directory && (
         <>
-          <FootprintKpis columns={data.columns} values={data.footprint} keys={KPI_KEYS} />
+          <FootprintKpis columns={data.columns} values={data.footprint} keys={KPI_KEYS} state={data.footprint_state} />
           {data.direct_report_count > 0 && (
             <p className="text-sm text-slate-600 dark:text-slate-300">
               You have {data.direct_report_count} direct {data.direct_report_count === 1 ? "report" : "reports"}.{" "}

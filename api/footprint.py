@@ -1,9 +1,12 @@
 """One server function for a person's Microsoft 365 footprint (issues #57, #58).
 
-My footprint, User 360 and the Users by manager / My team tables all read their figures from
-:func:`footprints`, so the same person shows the same numbers everywhere. The figures reuse the data other
-collectors already store: groups owned, devices, OneDrive, Loop / Whiteboard files, lists, Power Platform,
-Power BI, Bookings, calendar sharing, usage reports, To Do and the profile photo.
+:func:`footprints` is the one computation of every figure. It is not called per request any more: the
+``footprint.build`` derive step runs it for every person after each collection and stores the result in
+``user_footprint`` (:mod:`shared.footprint_store`), and My footprint, User 360 and the Users by manager / My team
+tables all read that table, so the same person shows the same numbers everywhere and the tables can be sorted
+and filtered on the server. The figures reuse the data other collectors already store: groups owned, devices,
+OneDrive, Loop / Whiteboard files, lists, Power Platform, Power BI, Bookings, calendar sharing, usage reports,
+To Do and the profile photo.
 
 * A value is ``None`` when its source was never collected (the page says "Not collected"), never ``0``.
 * The profile photo is a three-state value (:func:`photo_state`): ``present``, ``absent`` (the collector's
@@ -25,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import Roles
 from api.routers.classic.overview_people import BY_KEY, _all_measure_values, _fmt
 from shared.bookings_models import BookingBusiness, BookingStaffMember
+from shared import footprint_store
 from shared.calendar_models import CalendarSharingCheck
 from shared.mailbox_quota import used_ratio
 from shared.powerbi_models import PowerBIItem, PowerBIWorkspace
@@ -74,6 +78,13 @@ COLUMN_ORDER = ("pbi_items", "groups_owned", "onedrive_gb", "mailbox_gb", "mailb
 _SUMMABLE = tuple(k for k in COLUMN_ORDER if k not in ("photo", "mailbox_percent"))
 #: Device counts are admin-only elsewhere; a person's own devices and their team's are shown here.
 _ALL = Roles(is_admin=True, is_adoption=True, is_manager=True, has_person_view=True)
+
+
+def column_meta() -> list[tuple[str, str, str]]:
+    """``(key, label, unit)`` of every footprint column in :data:`COLUMN_ORDER`, with no database."""
+    meta = {k: (BY_KEY[k].label, BY_KEY[k].unit) for k in _CLASSIC}
+    meta.update({k: (label, unit) for k, label, unit in _EXTRA})
+    return [(k, meta[k][0], meta[k][1]) for k in COLUMN_ORDER]
 
 
 def photo_state(status: str | None) -> str | None:
@@ -327,12 +338,14 @@ async def line_summary(session: AsyncSession, ids: Sequence[str]) -> dict[str, A
     if len(ids) > LINE_CAP:
         return {"totals": None, "gaps": None,
                 "note": f"Totals and adoption gaps are shown for lines of up to {LINE_CAP:,} people."}
-    fp = await footprints(session, ids)
+    fp = await footprint_store.read(session, ids)
+    if not fp["computed"]:
+        return {"totals": None, "gaps": None, "note": footprint_store.NOT_COMPUTED}
     population = await licensed_members(session, ids)
     return {"totals": sum_columns(fp["columns"], fp["people"]),
             "gaps": compute_gaps(fp["columns"], fp["people"], population),
             "population": len(population), "note": None}
 
 
-__all__ = ["COLUMN_ORDER", "GAPS", "LINE_CAP", "compute_gaps", "footprints", "licensed_members",
+__all__ = ["COLUMN_ORDER", "GAPS", "LINE_CAP", "column_meta", "compute_gaps", "footprints", "licensed_members",
            "line_summary", "photo_state", "sum_columns"]

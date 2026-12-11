@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_adoption as require_audience
 from api.routers.concerns import concern_filter
+from api.routers.groups import group_hubs
 from shared.concerns import shared_channel_key
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
@@ -251,6 +252,7 @@ async def get_team(team_id: str, session: AsyncSession = Depends(get_session)) -
         .order_by(func.lower(SharedChannelTeam.display_name).nulls_last()))).scalars().all()
     return {
         "team": team_detail(t),
+        "hub": (await group_hubs(session, [t.id])).get(t.id),  # issue #154: team -> group's site -> hub
         "channels": [channel_view(c) for c in channels],
         "shared_with": [{"channel_id": s.channel_id, "team_id": s.shared_team_id, "tenant_id": s.tenant_id,
                          "display_name": s.display_name, "is_host_team": s.is_host_team,

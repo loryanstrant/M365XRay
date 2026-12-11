@@ -144,6 +144,15 @@ async def _group_activity(session: AsyncSession, ctx: DeriveContext) -> None:
         ctx.add_metric("groups.activity", n, state)
 
 
+@derive_step("footprint.build", order=750)
+async def _footprint(session: AsyncSession, ctx: DeriveContext) -> None:
+    """Rebuild ``user_footprint`` wholesale (issue #58): every person's footprint, once per collection."""
+    from shared import footprint_store
+
+    counts = await footprint_store.rebuild(session, run_id=ctx.run_id, now=datetime.now(timezone.utc))
+    ctx.add_metric("footprint.people", counts["people"])
+
+
 @derive_step("concerns.build", order=800)
 async def _concerns(session: AsyncSession, ctx: DeriveContext) -> None:
     """Rebuild ``concerns`` wholesale (issue #29), after the other derived states."""

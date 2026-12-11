@@ -15,6 +15,14 @@ export interface FootprintColumn {
   reason: string | null;
 }
 
+/** Whether the stored footprint table has been built (it is rebuilt after every collection run). */
+export interface FootprintState {
+  computed: boolean;
+  computed_at: string | null;
+  /** Why there are no figures yet, when `computed` is false. */
+  message: string | null;
+}
+
 /** One person's figures by column key. `null` is "not collected", never zero. */
 export type FootprintValues = Record<string, number | PhotoState | null | undefined>;
 
@@ -56,6 +64,7 @@ export interface FootprintResponse {
   direct_report_count: number;
   columns: FootprintColumn[];
   footprint: FootprintValues;
+  footprint_state?: FootprintState;
   sections: {
     groups_owned: FootprintSection<NamedItem>;
     guests_sponsored: FootprintSection<NamedItem>;

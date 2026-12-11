@@ -68,6 +68,10 @@ class DemoGenerator:
         """SQL condition matching this table's demo rows, and only those."""
         raise NotImplementedError
 
+    async def after_seed(self, session: AsyncSession, ctx: DemoContext) -> None:
+        """Optional hook, run for every generator once all the demo tables are inserted (derived tables)."""
+        return None
+
     async def clear(self, session: AsyncSession) -> int:
         """Delete this table's demo rows. Returns how many went."""
         result = await session.execute(delete(self.model).where(self.demo_rows()))

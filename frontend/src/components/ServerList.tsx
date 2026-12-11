@@ -38,6 +38,8 @@ interface Props<T> {
   onClear?: () => void;
   /** Concerns check id: the list returns only the objects failing it. */
   concern?: string | null;
+  /** Called when the drop-down filters change, so a page can keep them in the URL (drill-through links). */
+  onValuesChange?: (values: Record<string, string>) => void;
 }
 
 export default function ServerList<T>({
@@ -54,10 +56,17 @@ export default function ServerList<T>({
   external,
   onClear,
   concern,
+  onValuesChange,
 }: Props<T>) {
   const [query, setQuery] = useState("");
   const [q, setQ] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  // Start from the outside filters (a drill-through link), so the first request is already filtered.
+  const [values, setValues] = useState<Record<string, string>>(() => ({ ...external }));
+  const onValuesChangeRef = useRef(onValuesChange);
+  onValuesChangeRef.current = onValuesChange;
+  useEffect(() => {
+    onValuesChangeRef.current?.(values);
+  }, [values]);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: defaultSort, dir: "asc" });
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<T[] | null>(null);

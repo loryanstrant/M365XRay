@@ -19,6 +19,7 @@ from scripts.demo.generators.run_metrics import metric_contributor
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from shared import concerns as C
 from shared.concern_models import Concern
+from shared.concerns_external_users import external_user_rows
 from shared.concerns_store import finding_row
 from shared.models import CollectionRun
 from shared.threshold_settings import DEFAULTS
@@ -49,6 +50,26 @@ def _calendar_rows(ctx: DemoContext) -> list[dict[str, Any]]:
             for p in _current(_rows(ctx, "calendar_permissions"))]
 
 
+def _site_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    usage = {u["site_id"]: u for u in _current(_rows(ctx, "site_usage"))}
+    out = []
+    for s in _current(_rows(ctx, "sites")):
+        u = usage.get(s.get("site_collection_id"))
+        if u is not None and u.get("last_activity_date") is not None:
+            out.append({**s, "last_activity_date": u["last_activity_date"],
+                        "template": u.get("root_web_template")})
+    return out
+
+
+def _external_user_rows(ctx: DemoContext) -> list[dict[str, Any]]:
+    users = {u["id"]: u for u in _current(_rows(ctx, "users"))}
+    tenants = {t["tenant_id"]: t.get("display_name") for t in _current(_rows(ctx, "external_tenants"))}
+    profiles = [{**p, "display_name": users[p["user_id"]].get("display_name") or p.get("display_name"),
+                 "user_principal_name": users[p["user_id"]].get("user_principal_name")}
+                for p in _current(_rows(ctx, "external_user_profiles")) if p["user_id"] in users]
+    return external_user_rows(profiles, tenants)
+
+
 def _powerbi_workspace_rows(ctx: DemoContext) -> list[dict[str, Any]]:
     admins = {a["workspace_id"] for a in _current(_rows(ctx, "powerbi_item_access"))
               if a.get("item_id") is None and a.get("access_right") == "Admin"}
@@ -74,6 +95,9 @@ def demo_findings(ctx: DemoContext) -> list[tuple[C.Check, C.Finding]]:
     sources: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
         "site_lists": ([{**r, "site_name": site_names.get(r["site_id"])}
                         for r in _current(_rows(ctx, "site_lists"))], {}),
+        "sites": (_site_rows(ctx), {}),
+        "site_sharing": ([], {}),  # the sharing level is not collected: no findings (issue #47)
+        "external_user_profiles": (_external_user_rows(ctx), {}),
         "applications": (_current(_rows(ctx, "applications")), {}),
         "service_principals": (
             C.sp_rows(_rows(ctx, "service_principals"), _rows(ctx, "service_principal_app_roles"),

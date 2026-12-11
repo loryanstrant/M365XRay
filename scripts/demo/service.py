@@ -105,5 +105,7 @@ async def seed_demo(
         await session.flush()
         ctx.inserted[gen.table] = objs
         counts[gen.table] = len(objs)
+    for gen in gens:
+        await gen.after_seed(session, ctx)
     await session.commit()
     return SeedResult(status="seeded", counts=counts)

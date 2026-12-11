@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Seven agreed decisions (#47, #58, #154, #158, #163, #164):
+  - Footprint table (#58): migration 0048 adds `user_footprint`; derive step `footprint.build` rebuilds it after each
+    collection. Users by manager and My team sort and filter on the footprint columns on the server (`sort=fp_<key>`,
+    `fp=<key>:<op>`, in the URL); User 360 reads the same table.
+  - Profile photo (#164): the four stored values and the three-state mapping stay; documented. No migration.
+  - SharePoint concerns (#47): "Stale site" (new setting `site_stale_days`, 180) and "Site allows anyone links",
+    which shows as Not collected because no field holds the precise sharing level.
+  - SharePoint overview drill-through (#47): chart slices open the Sites list filtered (`activity`, `template`,
+    `test_named`, `page_views`, `storage`, in the URL and the filter UI); new storage-band chart.
+  - Storage pool (#158): "Estimated from licences" (1 TB + 10 GB per eligible licence + Extra File Storage units)
+    beside used storage on the SharePoint overview.
+  - Hub filter (#154): Hub column and multi-select hub filter (with "No hub") on Groups, Hub on Group and Team 360.
+  - People in external shared channels (#163): new Low concern, one finding per person with their partner count.
+
 - Activity page (#56, #144, #166): `/activity` shows adoption by workload, Teams, email, files, Viva Engage and
   Microsoft 365 apps, plus adoption gaps, for the licensed, enabled members by default (a switch shows all users),
   with department, company, country, office and licence filters. The licensed, enabled member count is also a
