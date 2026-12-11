@@ -414,7 +414,10 @@ async def test_skus_throttled_then_ok(downloads):
     run_id = await _run([PRODUCTS_ID, SKUS_ID], handler)
     row = (await _rows(run_id))[SKUS_ID]
     assert row.status == "succeeded"
-    assert row.throttle_waits == 1
+    # One 429, then subscribedSkus and directory/subscriptions both succeed. Sleeps are faked here, so the host's
+    # shared pause is still open when the subscriptions call starts and counts as a second wait.
+    assert calls["n"] == 3
+    assert row.throttle_waits in (1, 2)
 
 
 def load_framework_throttled() -> dict:
