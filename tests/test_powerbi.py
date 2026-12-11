@@ -417,3 +417,6 @@ async def test_demo_lists_sorted_filtered_and_paged(client):
     assert acc["total"] == 2 and all(a["object_id"] for a in acc["items"])
     shared = (await client.get("/inventory/powerbi/widely-shared", headers=admin, params={"share_kind": "published_to_web"})).json()
     assert shared["total"] == 1
+    all_shared = (await client.get("/inventory/powerbi/widely-shared", headers=admin)).json()
+    # The unmatched-sharer count covers every row, not only the filtered page.
+    assert isinstance(all_shared["unresolved_total"], int) and 0 <= all_shared["unresolved_total"] <= all_shared["total"]

@@ -95,6 +95,8 @@ async def _seed_tiny() -> None:
             PowerBIItem(id="m3", workspace_id="w2", item_type="semantic_model", name="Sales Reporting"),
             PowerBIItem(id="r1", workspace_id="w1", item_type="report", name="Sales", dataset_id="m1"),
             PowerBIItem(id="wb1", workspace_id="w1", item_type="workbook", name="Budget.xlsx"),
+            PowerBIItem(id="a1", workspace_id="w1", item_type="app", name="Sales app"),
+            PowerBIItem(id="r2", workspace_id="w1", item_type="report", name="Sales (app)", dataset_id="m1", app_id="A1"),
             PowerBIItemAccess(id="w1||a", workspace_id="w1", item_id=None, item_type="workspace",
                               principal_type="User", display_name="Ann", access_right="Admin", resolved=True),
             PowerBIWidelyShared(id="web|r1|x", share_kind="published_to_web", artifact_id="r1",
@@ -136,6 +138,8 @@ async def test_routes_duplicates_workspace_360_and_content_explorer(client):
     ws1 = tree["items"][0]
     assert ws1["workspace_id"] == "w1" and ws1["models"][0]["reports"][0]["id"] == "r1"
     assert [i["item_type"] for i in ws1["other_items"]] == ["workbook"]
+    # The app lists what it publishes (matched on appId, case-insensitive) and is not an "other item".
+    assert [(a["id"], [i["id"] for i in a["items"]]) for a in ws1["apps"]] == [("a1", ["r2"])]
     items = (await client.get(f"{base}/items", headers=h, params={"item_type": "workbook"})).json()
     assert items["total"] == 1
     # The admin-only widely shared list carries the workspace.

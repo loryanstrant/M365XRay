@@ -311,7 +311,7 @@ async def content_explorer(
     q: str | None = None, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Workspace → semantic model → reports (other items listed beside), workspaces A to Z."""
+    """Workspace → semantic model → reports, and app → the reports and dashboards it publishes; A to Z."""
     W, I = PowerBIWorkspace, PowerBIItem
     query = select(W).where(W.deleted_at.is_(None))
     if q:
@@ -323,9 +323,19 @@ async def content_explorer(
     ids = [w.id for w in wss]
     items = list((await session.scalars(
         select(I).where(I.workspace_id.in_(ids), I.deleted_at.is_(None)).order_by(func.lower(I.name), I.id))).all()) if ids else []
+    # Reports and dashboards published through an app carry the app's id (``appId`` in the scan),
+    # so each app lists what it publishes, wherever those items sit.
+    app_ids = [i.id for i in items if i.item_type == "app"]
+    published = list((await session.scalars(
+        select(I).where(func.lower(I.app_id).in_([a.lower() for a in app_ids]), I.deleted_at.is_(None))
+        .order_by(func.lower(I.name), I.id))).all()) if app_ids else []
     out = []
     for w in wss:
         mine = [i for i in items if i.workspace_id == w.id]
+        apps = [{"id": a.id, "name": a.name,
+                 "items": [{"id": p.id, "name": p.name, "item_type": p.item_type, "dataset_id": p.dataset_id}
+                           for p in published if (p.app_id or "").lower() == a.id.lower()]}
+                for a in mine if a.item_type == "app"]
         models = {i.id: {"id": i.id, "name": i.name, "owner": i.owner, "owner_object_id": i.owner_object_id,
                          "reports": []} for i in mine if i.item_type == "semantic_model"}
         orphans = []
@@ -335,8 +345,9 @@ async def content_explorer(
                 (models[i.dataset_id]["reports"] if i.dataset_id in models else orphans).append(entry)
         out.append({"workspace_id": w.id, "workspace_name": w.name, "workspace_type": w.workspace_type,
                     "models": list(models.values()),
+                    "apps": apps,
                     "other_items": [{"id": i.id, "name": i.name, "item_type": i.item_type} for i in mine
-                                    if i.item_type not in ("semantic_model", "report")],
+                                    if i.item_type not in ("semantic_model", "report", "app")],
                     "orphan_reports": orphans})
     return {"items": out, "total": total, "page": page, "page_size": page_size,
             "freshness": await freshness(session)}
@@ -492,7 +503,11 @@ async def list_widely_shared(
     rows = (await session.execute(
         query.order_by((col.desc() if order == "desc" else col.asc()).nulls_last(), S.id)
         .offset((page - 1) * page_size).limit(page_size))).all()
-    return {"items": [{
+    unmatched = await session.scalar(
+        select(func.count()).select_from(S).where(
+            S.deleted_at.is_(None), S.sharer_object_id.is_(None),
+            or_(S.sharer_email.is_not(None), S.sharer_display_name.is_not(None)))) or 0
+    return {"unresolved_total": unmatched, "items": [{
         "artifact_id": s.artifact_id, "artifact_type": s.artifact_type, "display_name": s.display_name,
         "share_kind": s.share_kind, "share_type": s.share_type, "access_right": s.access_right,
         "workspace_id": wid, "workspace_name": wn,

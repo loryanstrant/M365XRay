@@ -226,6 +226,7 @@ export default function PowerBiWorkspacePage() {
               searchPlaceholder="Name or email"
               emptyMessage="No workspace access collected."
               filters={[
+                { key: "access_right", label: "Role", options: [["Admin", "Admin"], ["Member", "Member"], ["Contributor", "Contributor"], ["Viewer", "Viewer"]] },
                 { key: "principal_type", label: "Kind", options: [["User", "User"], ["Group", "Group"], ["App", "App"]] },
                 { key: "unresolved", label: "Entra ID match", options: [["yes", "Not matched"]] },
               ]}
