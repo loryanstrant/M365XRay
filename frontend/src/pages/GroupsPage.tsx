@@ -37,6 +37,7 @@ const FILTER_KEYS = [
   "has_shared_channels",
   "hub",
   "concern",
+  "owner",
   "sort",
   "dir",
   "page",

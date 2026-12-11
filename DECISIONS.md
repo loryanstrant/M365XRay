@@ -2,6 +2,16 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-11 — Access defaults settled; My team is Users by manager fixed to your own line (#58)
+
+Default chosen 11 Dec 2026, change if wanted: (1) adoption users do not see security pages (admin only, as now);
+(2) department breakdowns in adoption views fold departments under 5 people into "Other" (`MIN_GROUP_SIZE = 5`, only
+documented because no adoption view breaks down by department yet); (3) a person sees guests they sponsor, not guests
+they invited. Recorded in `docs/plan/access-model.md`. My team reuses the one `TeamLine` table component (server sort and
+filter, "Direct reports / Whole line" switch) so it cannot drift from Users by manager, which keeps its department,
+level and sign-in filters and KPI cards. Groups gained an `owner` filter so "Groups owned" can drill to the list.
+Lesson: one component for two pages beats two tables kept in step.
+
 ## 2026-12-11 — Free and trial licences follow Microsoft's flags and seed allocations
 
 Maintainer rule: viral and seed SKUs are free, not trial. Microsoft gives free self-service SKUs a seed allocation of units

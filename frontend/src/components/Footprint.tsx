@@ -41,7 +41,16 @@ export function formatValue(column: FootprintColumn, value: FootprintValues[stri
 
 /** One figure: "Not collected" (with the reason) when the source was never collected, "Not read" when this
  *  person has not been read yet, never a bare zero in place of either. */
-export function FootprintCell({ column, value }: { column: FootprintColumn; value: FootprintValues[string] }) {
+export function FootprintCell({
+  column,
+  value,
+  to,
+}: {
+  column: FootprintColumn;
+  value: FootprintValues[string];
+  /** Where a count drills to (the list filtered to this person, or their User 360). */
+  to?: string | null;
+}) {
   if (!column.available) {
     return (
       <span className={`text-xs ${MUTED}`} title={column.reason ?? undefined}>
@@ -64,7 +73,24 @@ export function FootprintCell({ column, value }: { column: FootprintColumn; valu
       </span>
     );
   }
+  if (to && typeof value === "number" && value > 0 && column.unit !== "percent") {
+    return (
+      <Link to={to} className="tabular-nums text-brand-700 hover:underline dark:text-brand-400">
+        {formatValue(column, value)}
+      </Link>
+    );
+  }
   return <span className="tabular-nums">{formatValue(column, value)}</span>;
+}
+
+/**
+ * Where a footprint count drills to. Groups owned goes to the Groups list filtered to the person, but only for
+ * adoption and admin roles (the list is theirs); every other count opens the person's User 360, where the same
+ * figure is listed. A role without access to the target gets no link.
+ */
+export function drillTarget(key: string, personId: string, role: { isAdoption: boolean }): string | null {
+  if (key === "groups_owned" && role.isAdoption) return `/groups?owner=${encodeURIComponent(personId)}`;
+  return `/users/${encodeURIComponent(personId)}`;
 }
 
 /** DataTable columns for the footprint figures: every one sortable and filterable. */

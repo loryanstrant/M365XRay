@@ -31,10 +31,10 @@ stored values (migration plus readers) or keep the mapping.
 **Decision:** a precomputed table (`user_footprint`, migration 0048, derive step `footprint.build`) with server-side
 sort and filter; My team and User 360 read it too.
 
-My team sorts and filters every footprint column in the browser (up to 200 people per page). Users by manager pages
-on the server, so its footprint columns are shown but are not yet sortable or filterable on the server. Server-side
-sort and filter of footprint columns needs either SQL per column or a precomputed footprint table; decide which.
-Decisions the maintainer needs to make. Add a "Decision needed" entry rather than guessing.
+Done: both Users by manager and My team sort and filter every footprint column on the server (one shared table
+component). Decision needed: only Groups owned drills to a list filtered to the person; the other lists (Devices,
+OneDrive, Power Platform, Power BI, Bookings, Loop and Whiteboard files, calendar sharing) have no per-person filter, so
+their counts open the person's User 360. Add a per-person filter to those lists if you want the counts to open the list.
 
 ## Decided 11 Dec 2026: estimate the storage pool from licences (#158)
 

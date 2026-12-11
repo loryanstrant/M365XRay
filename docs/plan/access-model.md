@@ -55,9 +55,21 @@ denies.
 - The front end hides navigation the user cannot use **and** never fetches data it cannot see.
 - Exact page-by-page access is listed in [insights.md](insights.md).
 
-## Open decisions (settle in phase 6)
+## Decisions settled in phase 6 (default chosen 11 Dec 2026, change if wanted)
 
-- Whether adoption users see security pages read-only.
-- Minimum group size for department breakdowns in adoption views (the sibling uses a
-  `MIN_TEAM_PEERS`-style fold).
-- Whether a person can see guests they invited even when they are not the sponsor.
+- **Security pages:** adoption users do **not** see them, not even read-only. Concerns, app registrations, service
+  principals, admin roles, cross-tenant access and sharing exposure stay admin only, as now.
+- **Small groups in department breakdowns:** in adoption views that break people down by department, a department with
+  fewer than **5** people is folded into "Other" (constant `MIN_GROUP_SIZE = 5`). No adoption view builds such a
+  breakdown yet (the Users page lists department values only as filter choices), so nothing is folded today; the first
+  breakdown chart must apply this rule.
+- **Guests a person sees:** only the guests they **sponsor**. A guest they merely invited, without being the sponsor,
+  is not shown to them (My footprint "Guests sponsored" lists sponsored guests only).
+
+## Team views (issue #58)
+
+My team (`/my-team`) and Users by manager (`/managers`) are one server-sorted, server-filtered table over a reporting
+line, read from the stored footprint table. A manager's line is always their own (`me`, or a person below them); another
+manager's line returns 404 for a manager and is open to adoption and admin roles. A person with no reports gets 403.
+Counts drill to the matching list filtered to that person where the viewer's role may open that list (Groups owned, for
+adoption and admin roles) and otherwise to the person's User 360; names open User 360.

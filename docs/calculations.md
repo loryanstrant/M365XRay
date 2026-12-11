@@ -863,6 +863,13 @@ columns on the server, over the whole line, with the state in the URL: `sort=fp_
 `fp=<key>:<op>`, where `op` is `some` (more than 0), `none` (0) or `unknown` (not read). People with no figure sort
 last in either direction. An unknown key or operator is a 422.
 
+**Team views and drill-through (#58).** My team is Users by manager fixed to the session's own line (`me`) and starting
+on direct reports; both pages sort A to Z by name and offer a "Direct reports / Whole line" switch (`direct_only`).
+A count drills to the list filtered to that person: Groups owned opens `/groups?owner=<object id>` (adoption and admin
+roles), every other count opens the person's User 360. A figure that was never collected shows "Not collected", one not
+yet read for this person "Not read", never 0. Departments under 5 people fold into "Other" in adoption breakdowns
+(`MIN_GROUP_SIZE = 5`, default chosen 11 Dec 2026; no breakdown exists yet).
+
 **Adoption gaps (My team, Users by manager).** Over the **enabled, licensed members** of the line (user type member,
 account enabled, at least one live licence), per card: `count` = people with none of the thing, `base` = people whose
 figure is known, `unknown` = people not read. Cards: no Power Apps, no flows, no Loop or Whiteboard files, no profile
