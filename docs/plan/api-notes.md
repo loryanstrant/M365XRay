@@ -90,8 +90,8 @@ It is **not a documented Microsoft API**: Microsoft may rename the list, change 
 without notice. Fields confirmed live (10 Dec 2026): `SiteId`, `ExternalSharing`, `HubSiteId`, `AllowGuestUserSignIn`, `CreatedBy`,
 `State` (int; values undocumented, so stored raw and shown as "Unknown (n)"), `ArchiveStatus`, `AnonymousLinkCount`,
 `CompanyLinkCount`, `SiteUrl`, `GroupId`, `TemplateName`, `TimeCreated`, `LastActivityOn`, `StorageUsed`,
-`StorageQuota`; there is no `IsHubSite` and no `LockState`. The source is on by default (issue #180,
-`app_config.sharepoint_admin_list_enabled`, switch in Settings), fail-soft and labelled as undocumented in Settings and docs. The
+`StorageQuota`; there is no `IsHubSite` and no `LockState`. The source is always on (issue #180; no Settings
+switch, the column was dropped in migration 0052), fail-soft and labelled as undocumented in the docs. The
 admin host comes from `GET /v1.0/sites/root` (`siteCollection.hostname`), not from the initial domain (issue
 #148). Probe: `mxr-tools/probes/133-137.py` prints the real field names.
 

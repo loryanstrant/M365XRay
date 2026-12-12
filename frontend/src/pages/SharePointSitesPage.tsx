@@ -243,7 +243,7 @@ export default function SharePointSitesPage() {
         <p className="px-5 pb-4 pt-4 text-xs text-slate-400 dark:text-slate-500">
           {adminList
             ? "Hub, sharing capability, guest sign-in and creator come from the optional SharePoint admin-list source. "
-            : "Hub, sharing capability, guest sign-in and creator aren't available from Microsoft Graph; they need the optional SharePoint admin-list source, so they show as \"Not collected\". "}
+            : "Hub, sharing capability, guest sign-in and creator aren't available from Microsoft Graph; they show once the SharePoint admin list has been collected, until then as \"Not collected\". "}
           {sharingActivity
             ? "The four sharing columns count sharing events in the last 30 days (how many times items were shared with an Anyone, organisation, guest or member link), not links that exist today. They come from a beta Microsoft report. "
             : "Sharing activity (events in the last 30 days, from a beta Microsoft report) isn't collected yet: run SharePoint sharing activity (beta) on the Collectors page, or it was skipped with a reason shown there. "}

@@ -427,13 +427,6 @@ async def test_an_earlier_count_survives_when_the_expand_cannot_count_the_list()
 
 
 # --- issue #133: the optional admin list --------------------------------------
-async def _enable_admin_list() -> None:
-    async with SessionLocal() as s:
-        cfg = (await s.execute(select(AppConfig))).scalar_one()
-        cfg.sharepoint_admin_list_enabled = True
-        await s.commit()
-
-
 def _admin_items() -> list[dict]:
     return [
         {"id": "1", "fields": {"SiteId": "{" + cid(1).upper() + "}", "ExternalSharing": "ExternalUserAndGuestSharing",
@@ -445,31 +438,18 @@ def _admin_items() -> list[dict]:
     ]
 
 
-async def test_the_admin_list_is_on_by_default():
+async def test_the_admin_list_is_always_read_without_any_settings_switch():
     await _seed()
-    async with SessionLocal() as s:
-        cfg = (await s.execute(select(AppConfig))).scalar_one()
-        assert cfg.sharepoint_admin_list_enabled is True
-
-
-async def test_the_admin_list_is_not_called_when_switched_off():
-    await _seed()
-    async with SessionLocal() as s:
-        cfg = (await s.execute(select(AppConfig))).scalar_one()
-        cfg.sharepoint_admin_list_enabled = False
-        await s.commit()
     fake = FakeGraph()
     fake.admin_items = _admin_items()
     row = await _run(fake, "sharepoint.sites")
-    assert row.detail["admin_list"]["status"] == "skipped" and "Settings" in row.detail["admin_list"]["reason"]
-    assert "/v1.0/sites/root" not in fake.calls and not any("DO_NOT_DELETE" in c for c in fake.calls)
-    sites = {s.id: s for s in await _all(Site)}
-    assert all(s.sharing_capability is None and s.lock_state_code is None for s in sites.values())
+    assert row.detail["admin_list"]["status"] == "collected"
+    assert any("DO_NOT_DELETE" in c for c in fake.calls)
+    assert not hasattr(AppConfig, "sharepoint_admin_list_enabled")
 
 
-async def test_the_admin_list_fills_the_five_columns_when_on():
+async def test_the_admin_list_fills_the_five_columns():
     await _seed()
-    await _enable_admin_list()
     fake = FakeGraph()
     fake.admin_items = _admin_items()
     row = await _run(fake, "sharepoint.sites")
@@ -488,7 +468,6 @@ async def test_the_admin_list_fills_the_five_columns_when_on():
 
 async def test_a_missing_admin_list_is_a_warning_and_keeps_what_was_known():
     await _seed()
-    await _enable_admin_list()
     ok = FakeGraph()
     ok.admin_items = _admin_items()
     await _run(ok, "sharepoint.sites")
@@ -504,7 +483,6 @@ async def test_a_missing_admin_list_is_a_warning_and_keeps_what_was_known():
 
 async def test_an_admin_list_without_recognisable_site_ids_lists_field_names_only():
     await _seed()
-    await _enable_admin_list()
     fake = FakeGraph()
     fake.admin_items = [{"id": "1", "fields": {"Title": "x", "Other": "y"}}]
     row = await _run(fake, "sharepoint.sites")

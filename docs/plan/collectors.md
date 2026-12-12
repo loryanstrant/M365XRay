@@ -108,7 +108,7 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 | `usage.engage_community` | `getYammerGroupsActivityDetail` | display name only, no ID (0 rows on the test tenant) |
 | `usage.m365_apps` | `getM365AppUserDetail` | UPN (114) |
 | `usage.m365_active_users` | `getOffice365ActiveUserDetail` | UPN (126) |
-| `usage.forms` | **beta** `getFormsUserActivityUserDetail` (v1.0 answers 400). Optional: off until `forms_usage_enabled` is on in Settings; skipped with a reason on 400, 403 or 404 | UPN |
+| `usage.forms` | **beta** `getFormsUserActivityUserDetail` (v1.0 answers 400). Always on, no Settings switch; skipped with a reason on 400, 403 or 404 | UPN |
 
 **Covered by an existing collector (no second collector):** `getOneDriveUsageAccountDetail`
 (`onedrive.accounts`), `getSharePointSiteUsageDetail` (`sharepoint.sites`),

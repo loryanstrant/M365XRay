@@ -191,16 +191,12 @@ export function useSiteSlicers(rows: SiteRow[], slicers: Record<string, string[]
   return useMemo(() => applySlicers(rows, slicers, SITE_SLICERS), [rows, slicers]);
 }
 
-export function AdminListNote({ enabled, className }: { enabled: boolean; className?: string }) {
+export function AdminListNote({ className }: { className?: string }) {
   return (
     <NotAvailable
       title="Hub, external sharing and guest sign-in"
       missing="Each site's hub, external sharing setting and whether guests can sign in"
-      why={
-        enabled
-          ? "The optional SharePoint admin-list source is on, but its last run returned no values."
-          : "Microsoft Graph does not return these. They come only from the optional SharePoint admin-list source, which is off by default."
-      }
+      why="Microsoft Graph does not return these. Shown once the SharePoint admin list has been collected."
       className={className ?? "col-span-12"}
     />
   );

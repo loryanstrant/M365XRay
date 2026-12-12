@@ -64,7 +64,7 @@ export default function DuplicateSites() {
       />
       <ClassicTable
         title="Sites with a duplicated title"
-        subtitle={adminData ? undefined : "The creator is only collected with the optional SharePoint admin-list source, which is off or empty."}
+        subtitle={adminData ? undefined : "The creator is only available once the SharePoint admin list has been collected."}
         columns={columns}
         rows={dupRows}
         getRowKey={(s) => s.id}

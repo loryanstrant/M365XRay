@@ -103,11 +103,7 @@ export default function Sites() {
         <NotAvailable
           title="Guests allowed and external sharing"
           missing="Guest sign-in and external sharing per site"
-          why={
-            data.admin_list.enabled
-              ? "The optional SharePoint admin-list source is on, but its last run returned no values."
-              : "Microsoft Graph does not return them. They come only from the optional SharePoint admin-list source, which is off by default."
-          }
+          why="Microsoft Graph does not return them. Shown once the SharePoint admin list has been collected."
           className="col-span-12 xl:col-span-4"
         />
       )}

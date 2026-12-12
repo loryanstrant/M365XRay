@@ -135,26 +135,18 @@ for _spec in SPECS:
 # ---------------------------------------------------------------------------
 # Forms (issue #142): optional, beta only
 # ---------------------------------------------------------------------------
-FORMS_OFF_REASON = (
-    "The Forms usage report is off. It exists only on the beta Graph endpoint, which Microsoft does "
-    "not support for production use, so it is optional. Turn on \"Forms usage report (beta)\" in "
-    "Settings to collect it."
-)
-
 
 def forms_skip_reason(status: int | None, detail: str) -> str:
     """The plain-language reason a refused Forms report call is skipped, not failed."""
     return (
         f"The beta Forms usage report was refused (HTTP {status}): {detail[:200]}. "
         "Microsoft can remove or change a beta report without notice, and some tenants don't have it. "
-        "Nothing else is affected; turn the switch off in Settings to stop asking."
+        "Nothing else is affected; the report is asked for again on the next run."
     )
 
 
 async def collect_forms(ctx: CollectorContext) -> CollectorResult:
-    """``usage.forms``: the beta Forms report, only when switched on, skipped when refused."""
-    if not getattr(ctx.config, "forms_usage_enabled", False):
-        ctx.skip(FORMS_OFF_REASON)
+    """``usage.forms``: the beta Forms report, always requested, skipped when refused."""
     try:
         result = await collect_report(FORMS_SPEC, ctx)
     except GraphError as exc:
@@ -172,7 +164,7 @@ def register_forms() -> None:
         id=FORMS_SPEC.collector_id, title=FORMS_SPEC.title, source="graph", depends_on=["entra.users"],
         permissions=PERMISSIONS, default_schedule="weekly", phase=6,
         description=f"{FORMS_SPEC.description} From {FORMS_SPEC.function} on the beta endpoint "
-                    "(last 30 days). Optional: off until switched on in Settings.",
+                    "(last 30 days). Always requested; skipped with a reason when Microsoft refuses the beta report.",
     )(collect_forms)
 
 

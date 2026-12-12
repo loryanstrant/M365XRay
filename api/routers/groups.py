@@ -213,9 +213,7 @@ async def group_hubs(session: AsyncSession, group_ids: list[str]) -> dict[str, d
 
 
 async def hub_facet(session: AsyncSession) -> dict[str, Any]:
-    """What the Hub filter offers, or why it is not offered (admin list off, or no hubs found)."""
-    from shared.models import AppConfig
-
+    """What the Hub filter offers, or why it is not offered (no hubs found)."""
     counts = (await session.execute(
         select(Site.hub_site_id, func.count(func.distinct(Site.group_id))).where(
             Site.deleted_at.is_(None), Site.group_id.is_not(None), Site.hub_site_id.is_not(None))
@@ -225,12 +223,7 @@ async def hub_facet(session: AsyncSession) -> dict[str, Any]:
         options = sorted(({"id": h, "name": names[h], "groups": int(n)} for h, n in counts),
                          key=lambda o: (o["name"].lower(), o["id"]))
         return {"available": True, "reason": None, "options": options}
-    cfg = await session.get(AppConfig, 1)
-    if cfg is not None and not cfg.sharepoint_admin_list_enabled:
-        reason = ("Hubs are not collected: the optional SharePoint admin list is off (turn it on in Settings, "
-                  "then run SharePoint sites).")
-    else:
-        reason = "No hubs found yet. Hubs come from the SharePoint admin list, read by the SharePoint sites collector."
+    reason = "No hubs found yet. Hubs come from the SharePoint admin list, read by the SharePoint sites collector."
     return {"available": False, "reason": reason, "options": []}
 
 
