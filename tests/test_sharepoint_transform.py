@@ -96,4 +96,5 @@ def test_hidden_lists_are_dropped_on_the_client():
     assert [r["id"] for r in rows] == ["l1", "l3"]
     assert rows[0]["template"] == "documentLibrary" and rows[0]["content_types_enabled"] is True
     assert rows[0]["is_system"] is False and rows[1]["is_system"] is True
-    assert "item_count" not in rows[0]  # Graph v1.0 has none
+    assert rows[0]["item_count"] is None  # libraries and system lists are never counted
+    assert rows[1]["item_count"] is None and rows[1]["items_delta_link"] is None

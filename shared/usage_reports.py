@@ -323,6 +323,21 @@ def parse_csv(text: str) -> list[dict[str, str]]:
     return out
 
 
+def header_row(values: Iterable[str]) -> list[str]:
+    """A CSV header record as normalised column names (for row-by-row parsing)."""
+    return [_header(h) for h in values]
+
+
+def row_dict(headers: list[str], values: list[str]) -> dict[str, str] | None:
+    """One CSV record as a dict keyed by ``headers``; ``None`` for a blank record.
+
+    The same rule as :func:`parse_csv`, for a record read from a stream.
+    """
+    if not any(v.strip() for v in values):
+        return None
+    return {h: (v or "").strip() for h, v in zip(headers, values) if h}
+
+
 def headers_of(text: str) -> list[str]:
     text = (text or "").lstrip("﻿")
     if not text.strip():

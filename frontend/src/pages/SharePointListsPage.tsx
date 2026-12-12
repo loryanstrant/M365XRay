@@ -14,7 +14,14 @@ import { BarTable, SiteLink } from "./sharepoint/parts";
 
 /** An item count; a capped list (counting stopped at 100,000) shows "100,000+". */
 export function ItemCount({ list }: { list: SiteListRow }) {
-  if (list.item_count === null) return <span className="text-slate-400 dark:text-slate-500">Not counted</span>;
+  if (list.item_count === null) {
+    return (
+      <span className="text-slate-400 dark:text-slate-500" title={list.not_counted_reason ?? "Not counted yet."}>
+        Not counted
+        {list.not_counted_reason && <span className="sr-only">: {list.not_counted_reason}</span>}
+      </span>
+    );
+  }
   return (
     <span className={`whitespace-nowrap tabular-nums ${list.item_count_capped ? "text-amber-700 dark:text-amber-400" : ""}`}>
       {list.item_count_capped && <span aria-hidden>▲ </span>}
@@ -71,8 +78,9 @@ export default function SharePointListsPage() {
       <div>
         <h1 className="text-2xl font-bold">SharePoint lists</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          The visible lists and libraries of every site (not OneDrive), with how many items each holds and when the newest item
-          changed. Counting stops at 100,000, shown as "100,000+".
+          The visible lists and libraries of every site (not OneDrive). Generic lists show how many items they hold and when the
+          newest item changed; counting stops at 100,000, shown as "100,000+". Libraries and classic list types (events, tasks,
+          announcements, discussions) are listed but not counted.
         </p>
         <div className="mt-2">
           <FreshnessLine freshness={data?.freshness} what="Lists" />
@@ -94,7 +102,7 @@ export default function SharePointListsPage() {
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <KpiCard label="Lists" value={summary.lists.toLocaleString()} info="Visible lists and libraries. Hidden and system lists are left out." />
           <KpiCard label="Sites with lists" value={summary.sites.toLocaleString()} />
-          <KpiCard label="Counted" value={summary.counted.toLocaleString()} info="Lists whose items have been counted." />
+          <KpiCard label="Counted" value={summary.counted.toLocaleString()} info="Generic lists whose items have been counted. Libraries and classic list types aren't counted." />
           <KpiCard
             label="Large lists"
             value={summary.large.toLocaleString()}

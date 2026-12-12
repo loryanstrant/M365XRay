@@ -20,6 +20,7 @@ from api.auth import require_adoption
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
+from shared.list_counting import not_counted_reason
 from shared.models import CollectorRun, CollectorState
 from shared.sharepoint_states import (
     ACTIVE_DAYS, ACTIVITY_SLUGS, CREATED_BANDS, NOT_REPORTED_SLUG, activity_state,
@@ -418,6 +419,10 @@ def apply_list_filters(query: Select, *, q: str | None = None, template: str | N
 
 
 def list_item(item: SiteList, site: Site | None) -> dict[str, Any]:
+    # Only visible generic lists are counted. A count an older version stored for a library or a
+    # classic list type isn't shown: "not counted", with the reason, until the next read clears it.
+    reason = not_counted_reason(item.template, is_hidden=bool(item.is_hidden), is_system=bool(item.is_system))
+    counted = reason is None
     return {
         "site_id": item.site_id,
         "id": item.id,
@@ -430,9 +435,10 @@ def list_item(item: SiteList, site: Site | None) -> dict[str, Any]:
         "created_at": _iso(item.created_at),
         "last_modified_at": _iso(item.last_modified_at),
         # Counted by paging the items. Capped lists are "100,000+": item_count is 100000.
-        "item_count": item.item_count,
-        "item_count_capped": bool(item.item_count_capped),
-        "last_item_modified_at": _iso(item.last_item_modified_at),
+        "item_count": item.item_count if counted else None,
+        "item_count_capped": bool(item.item_count_capped) if counted else False,
+        "not_counted_reason": reason if item.item_count is None or not counted else None,
+        "last_item_modified_at": _iso(item.last_item_modified_at) if counted else None,
         "site_name": (site.display_name or site.name) if site else None,
         "site_web_url": site.web_url if site else None,
     }

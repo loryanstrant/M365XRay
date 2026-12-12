@@ -13,6 +13,12 @@ for the API facts), both for driveItems of a video file type:
   resolved to a user through ``principals``). If sorting is refused, B falls back to the
   largest files by size, up to :data:`MAX_FILES`, and no totals are stored.
 
+Weekly runs are incremental: B adds ``AND LastModifiedTime>=`` (the last complete read, minus one
+day), so only new and changed files are upserted, and the all-files and per-creator totals are
+carried forward from the last full read. A full enumeration, which computes the totals and sweeps
+deleted files, is made every 28 days or more (see ``search_common.plan_read``). Between full reads a
+deleted file stays in ``media_files``.
+
 Hits carry no creator ID: a file in a personal OneDrive is attributed to a user from the
 personal-site URL (``/personal/user_contoso_com``); a file in a team site has no owner.
 Loop workspaces and Teams chat notes live in SharePoint Embedded, which app-only search
@@ -26,6 +32,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any
+
+from sqlalchemy import func, select
 
 from shared.files_models import MediaCreatorTotal, MediaFile, MediaFileSummary
 from shared.files_search import (
@@ -42,6 +50,7 @@ from worker.collectors.registry import collector
 from worker.collectors.search_common import (
     PAGE,
     Enumeration,
+    plan_read,
     private_index_seen,
     require_region,
     search,
@@ -145,12 +154,15 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
     extensions = extension_counts(agg)
     bands = size_band_counts(agg)
 
-    # B: every media file, streamed page by page (keyset paging on the index document ID).
+    # B: every media file, streamed page by page (keyset paging on the index document ID). Weekly
+    # runs read only files changed since the last complete read; the totals (every file, bytes per
+    # creator) need the whole index, so they come from the last full read and are carried forward.
     owners = await user_index(ctx)
     ctx.track(MediaFile)
+    plan = await plan_read(ctx, now)
     rows_seen: dict[str, dict[str, Any]] = {}
     totals = MediaTotals()
-    en = Enumeration(graph, region=region, kql=KQL, private=private)
+    en = Enumeration(graph, region=region, kql=plan.narrow(KQL), private=private)
     async for hits in en.pages():
         if en.method != "keyset":
             break  # the fallback below reads the largest files instead
@@ -161,7 +173,8 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
             t = transform_hit(hit)
             if t is None:
                 continue
-            totals.add(t)
+            if not plan.incremental:
+                totals.add(t)
             if (t["size_bytes"] or 0) > LARGE_BYTES:
                 row = media_row(hit, owners)
                 if row:
@@ -172,6 +185,7 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
             await ctx.upsert(MediaFile, values, key=["drive_item_id"], compare=list(_COLUMNS))
         ctx.add_items(len(hits))
     total_large = len(rows_seen)
+    incremental = plan.incremental and en.method == "keyset"
     totals_complete = en.method == "keyset" and not en.truncated
     if en.method != "keyset":
         # Fallback (sorting refused): the largest files by size, at most MAX_FILES.
@@ -183,8 +197,10 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
             await ctx.upsert(MediaFile, values[i:i + 1000], key=["drive_item_id"],
                              compare=list(_COLUMNS))
     values = list(rows_seen.values())
-    if en.method == "keyset" and en.truncated:
-        result.complete = False  # not every file was seen: nothing is swept
+    if (en.method == "keyset" and en.truncated) or incremental:
+        # Not every file was seen (a cap, or an incremental read that can't see deletions):
+        # nothing is swept. A deleted file stays until the next full read finds it missing.
+        result.complete = False
 
     summary = [
         {"run_id": ctx.run_id, "region": region, "extension": e, "size_band": None,
@@ -195,9 +211,24 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
     ]
     async with ctx.session_factory() as session:
         session.add_all(MediaFileSummary(**s) for s in summary)
-        creators = totals.top(TOP_CREATORS) if en.method == "keyset" else []
+        creators = totals.top(TOP_CREATORS) if en.method == "keyset" and not incremental else []
         resolved = await resolve_identifiers(session, [c["creator_email"] for c in creators])
-        if en.method == "keyset":
+        carried_total: tuple[int | None, int | None] | None = None  # (files, bytes) of the "total" row
+        if incremental:
+            # The totals need every file: carry the last full read's rows over to this run, so the
+            # page (which shows the newest run's totals) keeps them between full reads.
+            prev = await session.scalar(select(func.max(MediaCreatorTotal.run_id)).where(
+                MediaCreatorTotal.run_id != ctx.run_id))
+            if prev is not None:
+                for old in (await session.scalars(
+                        select(MediaCreatorTotal).where(MediaCreatorTotal.run_id == prev))).all():
+                    if old.scope == "total":
+                        carried_total = (old.file_count, old.total_bytes)
+                    session.add(MediaCreatorTotal(
+                        run_id=ctx.run_id, region=old.region, scope=old.scope, creator_email=old.creator_email,
+                        creator_user_id=old.creator_user_id, creator_display_name=old.creator_display_name,
+                        file_count=old.file_count, total_bytes=old.total_bytes, collected_at=old.collected_at))
+        if en.method == "keyset" and not incremental:
             session.add(MediaCreatorTotal(
                 run_id=ctx.run_id, region=region, scope="total", file_count=totals.files,
                 total_bytes=totals.bytes, collected_at=now))
@@ -206,9 +237,22 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
                 creator_user_id=resolved.get(c["creator_email"]),
                 creator_display_name=c["creator_display_name"], file_count=c["file_count"],
                 total_bytes=c["total_bytes"], collected_at=now) for c in creators)
+        live_large = await session.scalar(
+            select(func.count()).select_from(MediaFile).where(MediaFile.deleted_at.is_(None)))
         await session.commit()
 
+    if incremental:
+        # Figures that need every file are from the last full read (carried_total), not this run.
+        totals_complete = carried_total is not None
+        enumerated, total_bytes = carried_total if carried_total else (0, None)
+        total_large = live_large or 0
+    else:
+        enumerated, total_bytes = totals.files, totals.bytes if totals_complete else None
+    result.detail.update(plan.detail() if en.method == "keyset" else {
+        **plan.detail(), "read_mode": "full", "read_reason": "sorting was refused; the largest files were read"})
     result.detail.update({
+        # A complete read lets the next weekly run be incremental from here.
+        "read_complete": totals_complete and en.method == "keyset" and not en.truncated,
         "regions": [region],
         "total_hits": agg["total"],
         "large_files": total_large,
@@ -216,12 +260,12 @@ async def collect_media_files(ctx: CollectorContext) -> CollectorResult:
         "truncated": en.truncated if en.method == "keyset" else total_large > len(values),
         "enumeration": en.method,
         "enumeration_note": en.note,
-        "enumerated_files": totals.files,
-        "total_bytes": totals.bytes if totals_complete else None,
+        "enumerated_files": enumerated,
+        "total_bytes": total_bytes,
         "totals_complete": totals_complete,
         "creators_stored": len(creators),
         "creators_unresolved": sum(1 for c in creators if not resolved.get(c["creator_email"])),
-        "files_without_creator_email": totals.without_creator,
+        "files_without_creator_email": None if incremental else totals.without_creator,
         "private_content_requested": private,
         "private_index_ready": ready,
         "attributed_to_users": sum(1 for r in values if r["owner_user_id"]),

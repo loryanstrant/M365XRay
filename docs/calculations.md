@@ -796,8 +796,15 @@ Rules of the loop:
 
 * **Lists, default view (#137).** `GET /inventory/sharepoint/lists` filters `site_lists.template = 'genericList'`
   unless `libraries=true` (all visible templates) or an explicit `template` is given. The summary (lists,
-  sites, counted, large) follows the same filter. An item count below 200 comes from the `$expand` of the lists
-  call (exact); 200 or more is counted by paging, stopping at 100,000.
+  sites, counted, large) follows the same filter. **Only visible, non-system `genericList` lists are counted**
+  (12 Dec 2026): document libraries, the site pages library, system lists and the classic list types (events,
+  tasks, announcements, discussions and so on) keep their metadata but have no count, and the API shows "not
+  counted" with the reason (`not_counted_reason`), never 0. An item count below 200 comes from the `$expand` of
+  the lists call (exact); 200 or more is counted by paging at 5,000 a page, stopping at 100,000, and skipped
+  while the list's `lastModifiedDateTime` hasn't moved since the last count. A large list (200 to 99,999) is
+  afterwards kept current from list item delta: new count = old count + items created since the previous delta
+  link - items reported deleted, never below 0; an item created and deleted between two syncs can make it read
+  one low, so every list is counted in full again after 90 days, or at once if Graph refuses the link.
 * **Media totals (#134).** `media_creator_totals` `total` row: count and sum of `size` over every media file
   enumerated by keyset paging; valid only when the run's `totals_complete` is true. Creator rows: group by
   lower-cased `createdBy.user.email`, count and sum of `size`; the top 200 by count plus the top 200 by bytes

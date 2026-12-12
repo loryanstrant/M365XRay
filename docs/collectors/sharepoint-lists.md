@@ -13,7 +13,7 @@ sites, with an item count and the time of the newest item. Source:
 | Licence | None |
 | Depends on | `sharepoint.sites` |
 | Default schedule | Weekly |
-| Tables | `site_lists` (key `site_id`, `id`); columns `list_count` and `lists_collected_at` on `sites` |
+| Tables | `site_lists` (key `site_id`, `id`; delta columns from migration 0055); columns `list_count` and `lists_collected_at` on `sites` |
 | API | `GET /inventory/sharepoint/lists` (adoption): **generic lists only by default**; `libraries=true` includes document libraries and other templates; an explicit `template` wins |
 | Concern | `large_list` (see [calculations](../calculations.md#concern-checks)) |
 
@@ -45,24 +45,61 @@ libraries on the API.
   the site's `list_count` and `lists_collected_at` are updated. A 404 for a site sets
   `list_count = NULL`.
 
+## Which lists are counted (12 Dec 2026)
+
+**Only visible, non-system lists whose `list.template` is `genericList` are counted.** Every list keeps its
+metadata (it comes in the same per-site call), but these are never counted: document libraries
+(`documentLibrary`, the site pages library, picture and other libraries), system lists, and the classic list
+types (events, tasks, announcements, discussions, surveys, links, contacts). Nothing reads their counts, and
+paging them was most of the SharePoint call budget. Such a list stores no count (the count columns are cleared
+on the next read of its site, which also removes counts stored by older versions), and the Lists page and API
+show **"Not counted"** with the reason (`not_counted_reason`, `shared/list_counting.py`), never 0. The run
+detail's `lists_not_counted` says how many were left out.
+
 ## Pass 2: item counts
 
 A separate keyset pass over `site_lists` by (`site_id`, `id`), pages of 100, **8** lists counted at once. It
-only pages the lists the inline count could not settle, which is why the page count per run falls on a
+only counts the generic lists the inline count could not settle, which is why the page count per run falls on a
 tenant with many small lists (the "changed since last count" skip still applies to the rest).
 
 * A list is counted when it has no count, no count time or no `last_modified_at`, or its
-  `last_modified_at` is later than its last count. Others are `lists_count_unchanged`.
-* Items are read with `$select=id,lastModifiedDateTime&$top=5000` and followed by `nextLink`. Only the
-  count, the newest modified time (`last_item_modified_at`) and the number of pages (`item_pages`) are
-  kept, never the items.
+  `last_modified_at` is later than its last count. Others are `lists_count_unchanged`. Checked live (12 Dec
+  2026, six largest generic lists): a list's date was at or after its newest item's, so an unchanged list date
+  means no item changed and the list isn't read.
+* Items are read with `$select=id,lastModifiedDateTime&$top=5000` (honoured live: a 66,254-item list took 14
+  pages) and followed by `nextLink`. Only the count, the newest modified time (`last_item_modified_at`) and the
+  number of pages (`item_pages`) are kept, never the items.
 * **Cap: 100,000 items** (`ITEM_COUNT_CAP`). Counting stops there and the row stores
-  `item_count = 100000` with `item_count_capped = true` (shown as "100,000+").
+  `item_count = 100000` with `item_count_capped = true` (shown as "100,000+"). A capped list is always counted
+  by paging (it has no delta link).
 * A 404 on a list is `lists_count_not_found` and leaves the row alone.
+
+### List item delta for large lists (B9, migration 0055)
+
+For a generic list of 200 to 99,999 items, the first count is by paging; straight after it
+`GET …/lists/{id}/items/delta?token=latest&$select=id,createdDateTime,lastModifiedDateTime` returns a delta link
+for the list's state without reading any item. It is stored on the row (`items_delta_link`, `items_delta_at`, the
+time it was taken, and `items_full_count_at`). When the list has changed, the next run follows the link and reads
+**only the changes** (1 RU with a token, against 2 RU a page), then stores the new link.
+
+**How the count is kept right.** Delta gives changed items, not a count change, so it is worked out per item:
+
+* an item with the `deleted` facet takes 1 off;
+* any other item whose `createdDateTime` is later than `items_delta_at` adds 1 (it was created since the last
+  link was taken); an item that was only edited changes nothing;
+* the result is `old count + added - removed`, never below 0, and a result of 100,000 or more is stored as capped
+  with the link dropped; `last_item_modified_at` is the newest of the old value and the changed items.
+
+This is exact except when an item was created and deleted between two syncs: it is reported as deleted but was
+never counted, so the count reads one low for each. The count is therefore **corrected by a full count by
+paging** every 90 days (`DELTA_RECOUNT_AFTER`) and **immediately** when Graph refuses or expires the link (410, a
+response without a delta link, any other Graph error): the run falls back to paging and takes a new link
+(`delta_fallbacks`). A count that would go below 0 is counted in `delta_counts_clamped`.
+Lists under 200 items are never given a link (one page is as cheap).
 
 ## Change detection and checkpoints
 
-* **Incremental by age and change**, as above; no delta query.
+* **Incremental by age and change**, as above, and list item delta for large generic lists (not `sites/delta`).
 * **Checkpoint** after every page of pass 1: `{after_id}`; at the end of pass 1 `{metadata_done: true,
   count_after: ["", ""]}`, then `count_after` after every page of pass 2. A resumed run continues in
   the pass it was in.
@@ -83,6 +120,7 @@ None. `site_lists.site_id` is the composite site ID, joined to `sites.id`; there
   fails with a non-404 Graph error (`count_errors`); a partial run is not complete.
 
 Run detail: `sites_read`, `sites_unchanged`, `lists`, `sites_not_found`, `lists_counted_inline`, `lists_counted`,
+`lists_counted_by_delta`, `lists_counted_in_full`, `delta_fallbacks`, `delta_counts_clamped`, `lists_not_counted`,
 `lists_count_unchanged`, `lists_count_not_found`, `lists_capped`, `item_pages_fetched`,
 `count_errors`, `errors`, `error_sample`.
 

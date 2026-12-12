@@ -25,6 +25,7 @@ from typing import Any
 
 from shared.principals import is_concealed, normalise_object_id
 from shared.dates import parse_iso_datetime, parse_report_date
+from shared.list_counting import is_counted_list, not_counted_reason  # noqa: F401  (re-exported)
 
 SITE_SELECT = (
     "id,name,displayName,webUrl,isPersonalSite,createdDateTime,lastModifiedDateTime,"
@@ -289,11 +290,20 @@ def expanded_count(item: Mapping[str, Any]) -> dict[str, Any] | None:
             "last_item_modified_at": newest, "item_pages": 0}
 
 
+#: The count columns of a list that is not counted (and of a list that shrank below the delta threshold).
+NO_COUNT: dict[str, Any] = {
+    "item_count": None, "item_count_capped": False, "last_item_modified_at": None, "item_pages": None,
+    "item_count_collected_at": None, "items_delta_link": None, "items_delta_at": None,
+    "items_full_count_at": None,
+}
+
 def visible_lists(site_id: str, items: list[Mapping[str, Any]], *, now: datetime) -> list[dict[str, Any]]:
     """The non-hidden lists of a site, as rows. Filtered here because ``$filter`` on
-    ``list/hidden`` isn't supported (HTTP 400). A list that the expanded ``items`` could count
-    carries its count columns (``item_count_collected_at`` is ``now``); the others don't, so an
-    earlier count is left alone until the list is counted by paging."""
+    ``list/hidden`` isn't supported (HTTP 400). Every list keeps its metadata, but only a
+    ``genericList`` is counted. A generic list that the expanded ``items`` could count carries its
+    count columns (``item_count_collected_at`` is ``now``); the others of that template don't, so
+    an earlier count is left alone until the list is counted by paging. A list that is not counted
+    carries empty count columns (:data:`NO_COUNT`), which clears any count an earlier version stored."""
     rows = []
     for item in items:
         facet = item.get("list") if isinstance(item.get("list"), dict) else {}
@@ -303,9 +313,14 @@ def visible_lists(site_id: str, items: list[Mapping[str, Any]], *, now: datetime
             row = transform_list(site_id, item, now=now)
         except TransformError:
             continue
-        counted = expanded_count(item)
-        if counted is not None:
-            row.update(counted, item_count_collected_at=now)
+        if not is_counted_list(row["template"], is_hidden=row["is_hidden"], is_system=row["is_system"]):
+            row.update(NO_COUNT)
+        else:
+            counted = expanded_count(item)
+            if counted is not None:
+                # A list small enough to count inline needs no delta link.
+                row.update(counted, item_count_collected_at=now, items_delta_link=None,
+                           items_delta_at=None, items_full_count_at=None)
         rows.append(row)
     return rows
 
@@ -330,6 +345,9 @@ _ADMIN_FIELDS = {
     "anonymous_links": ("AnonymousLinkCount",),
     "company_links": ("CompanyLinkCount",),
 }
+#: ``$expand`` for the admin list: only the confirmed field name of each value (the first candidate),
+#: so the call returns those columns and not the list's whole row (issue A8, 12 Dec 2026).
+ADMIN_EXPAND = "fields($select=" + ",".join(names[0] for names in _ADMIN_FIELDS.values()) + ")"
 _ZERO_GUID = "00000000-0000-0000-0000-000000000000"
 
 

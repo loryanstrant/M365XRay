@@ -31,17 +31,25 @@ admin list ([sharepoint-sites](sharepoint-sites.md)) and are shown under "Sharin
 ## How it runs
 
 1. One call for the first page; each page is read through `download_report`, which accepts a direct `200` or a `302` to a
-   download URL. The JSON body's `value` is collected and `@odata.nextLink` followed (at most 500 pages).
+   download URL. The JSON body's `value` is parsed and `@odata.nextLink` followed.
 2. `parse_sharing_report` matches columns case-insensitively and ignoring spaces, so `siteId`, `Site Id` and `site id`
    are the same. Rows without a usable `siteId` are skipped. `reportPeriod` `30` is stored as `D30`.
-3. Rows are upserted in chunks of 2,000.
+3. **Each page is upserted as it is read** and the next link is saved as a checkpoint (`{next_link, pages_total}`).
+4. **Paced.** The beta reports allow about 100 requests every 10 minutes, so requests start at least 6.5 seconds apart
+   (`PACE_SECONDS`, about 92 an interval), inside the collector. The Graph client's 429 handling still applies.
+5. **A page budget per run** (`PAGES_PER_RUN` = 450, about 50 minutes). A tenant with 500,000 sites has about 2,500
+   pages, so it finishes over about six runs: a run that stops at its budget ends **partial** ("The next run continues
+   from here"), keeps its checkpoint, and the next run starts from the saved link. If the saved link is refused (expired),
+   the report restarts from its first page.
 
 ## Change detection
 
-* **Full read every run**, no delta. Only changes to columns other than `site_id` and `report_date` count as an update.
-* **Deletions.** A site that is not in a complete, succeeded run is soft-deleted by the runner (`deleted_at`), never
-  removed. Nothing is wiped and reloaded.
-* **Caps.** None apart from the 500-page stop.
+* **Full read per pass, resumable.** One pass is the whole report, taken over one or more runs. Only changes to columns
+  other than `site_id` and `report_date` count as an update.
+* **Deletions.** A site that is not in the report is soft-deleted by the runner (`deleted_at`), never removed, but only
+  by the run that reaches the last page: the sweep counts every site seen since the run the pass began in, so the sites
+  read by the earlier runs of the pass survive. Nothing is wiped and reloaded.
+* **Caps.** 5,000 pages in one pass (`MAX_PAGES`, 1,000,000 sites); a pass that long ends partial without a checkpoint.
 
 ## Identity resolution
 
@@ -52,13 +60,16 @@ admin list ([sharepoint-sites](sharepoint-sites.md)) and are shown under "Sharin
 
 **Fails soft.** The run ends *skipped*, with the reason in the run detail and on the Collectors page, and nothing stored, when:
 
-* Graph answers 4xx or 5xx on any page (beta endpoint not served, permission refused, still throttled after retries);
-* the answer isn't JSON, has no rows, no `siteId`, or none of the four count columns (Microsoft changed or removed them).
+* Graph answers 4xx or 5xx on the **first** page (beta endpoint not served, permission refused, still throttled after retries);
+* the first page isn't JSON, has no rows, no `siteId`, or none of the four count columns (Microsoft changed or removed them).
 
-It never fails the run, and the v1.0 `sharepoint.sites` path is not touched. If some, but not all, of the four columns
-are missing, the run succeeds and `missing_columns` lists them.
+A **later** page that fails, or isn't usable, ends the run *partial* with the reason ("page 7 failed: ...") and the
+checkpoint kept, so the pages already read are stored and the next run resumes from the failed one. It never fails the
+run, and the v1.0 `sharepoint.sites` path is not touched. If some, but not all, of the four columns are missing, the run
+succeeds and `missing_columns` lists them.
 
-Run detail: `beta` (true), `pages`, `rows_read`, `sites`, `missing_columns`, `sites_with_sharing_activity`, `all_zero`.
+Run detail: `beta` (true), `pages` (this run), `pages_total` (this pass), `resumed_from_link`, `finished`, `stopped_because`,
+`rows_read`, `sites` (stored this run), `missing_columns`, `sites_with_sharing_activity`, `all_zero`.
 
 Run it on its own: `python -m worker.run sharepoint.sharing_activity`.
 
