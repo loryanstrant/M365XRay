@@ -191,6 +191,9 @@ class FakeSearch:
                                               {"key": "range(1073741824,5368709120)", "count": 1},
                                               {"key": "range(5368709120,)", "count": 0}]}]))
         data = self._dataset(req)
+        since = re.search(r"LastModifiedTime>=(\d{4}-\d{2}-\d{2})", kql)
+        if since:  # an incremental read: only what changed on or after that day
+            data = [h for h in data if h["resource"].get("lastModifiedDateTime", "")[:10] >= since.group(1)]
         sort = (req.get("sortProperties") or [{}])[0].get("name")
         if sort == "[DocId]":
             if self.refuse_sort:
@@ -427,6 +430,124 @@ async def test_onedrive_lists_failure_only_means_not_counted():
     assert row.status == "succeeded" and row.detail["lists"].startswith("not counted")
     assert "list" not in {c.kind for c in await _all(OneDriveFileCount)}
     assert await _all(OneDriveUserList) == []
+
+
+# --- efficiency B8: weekly incremental reads, monthly full enumeration ---------------------
+def _changed(hit: dict) -> dict:
+    """The same hit, modified long after any watermark."""
+    hit = json.loads(json.dumps(hit))
+    hit["resource"]["lastModifiedDateTime"] = "2099-01-01T00:00:00Z"
+    return hit
+
+
+async def _age_runs(days: int) -> None:
+    """Make every recorded run look ``days`` old, so the next run decides full or incremental from that."""
+    from datetime import timedelta
+
+    async with SessionLocal() as s:
+        for r in (await s.execute(select(CollectorRun))).scalars():
+            r.started_at = datetime.now(timezone.utc) - timedelta(days=days)
+        await s.commit()
+
+
+def _keyset_queries(fake: FakeSearch, entity: str = "driveItem") -> list[str]:
+    return [r["query"]["queryString"] for r in fake.requests
+            if r.get("sortProperties") and r["entityTypes"] == [entity]]
+
+
+def test_a_read_plan_narrows_only_an_incremental_query():
+    from datetime import date
+
+    from worker.collectors.search_common import ReadPlan
+
+    assert ReadPlan("full", None, None, "x").narrow("filetype:loop") == "filetype:loop"
+    inc = ReadPlan("incremental", date(2026, 12, 1), None, "x")
+    assert inc.narrow("filetype:loop") == "(filetype:loop) AND LastModifiedTime>=2026-12-01"
+    assert inc.incremental and inc.detail()["read_since"] == "2026-12-01"
+
+
+async def test_media_files_first_run_is_full_then_weekly_runs_read_only_what_changed():
+    await _seed()
+    full = FakeSearch()
+    row1 = await _row(await _run("sharepoint.media_files", full, FILES_ROLES))
+    assert row1.status == "succeeded", row1.error
+    assert row1.detail["read_mode"] == "full" and row1.detail["read_complete"] is True
+    assert all("LastModifiedTime" not in q for q in _keyset_queries(full))
+    assert len(await _all(MediaFile)) == 2
+
+    # A week later: one file changed (and grew); the other is untouched.
+    fake = FakeSearch(media=[_changed(_hit(1, size=4_000_000_000)), _hit(2, personal=False, size=3_000_000_000)])
+    row2 = await _row(await _run("sharepoint.media_files", fake, FILES_ROLES))
+    assert row2.status == "succeeded", row2.error
+    assert row2.detail["read_mode"] == "incremental" and row2.detail["read_since"]
+    assert all("LastModifiedTime>=" in q for q in _keyset_queries(fake))
+    assert row2.detail["rows_stored"] == 1 and row2.detail["enumeration"] == "keyset"
+    files = {f.drive_item_id: f for f in await _all(MediaFile)}
+    assert files["b!d1:ITEM1"].size_bytes == 4_000_000_000  # updated
+    assert files["b!d1:ITEM2"].deleted_at is None  # untouched file kept, not swept
+    assert row2.detail["complete"] is False  # an incremental read never sweeps
+    # The all-files and per-creator totals come from the last full read and are carried to the new run.
+    assert row2.detail["totals_complete"] is True and row2.detail["enumerated_files"] == 2
+    assert row2.detail["total_bytes"] == 5_000_000_000 and row2.detail["large_files"] == 2
+    carried = [r for r in await _all(MediaCreatorTotal) if r.run_id == row2.collection_run_id]
+    assert {r.scope for r in carried} == {"total", "creator"}
+    assert [r.total_bytes for r in carried if r.scope == "total"] == [5_000_000_000]
+
+
+async def test_media_files_full_enumeration_returns_after_28_days_and_sweeps_deleted_files():
+    await _seed()
+    await _run("sharepoint.media_files", FakeSearch(), FILES_ROLES)
+    await _age_runs(30)
+    fake = FakeSearch(media=[_hit(1)])  # the second file was deleted
+    row = await _row(await _run("sharepoint.media_files", fake, FILES_ROLES))
+    assert row.detail["read_mode"] == "full" and "28 days" in row.detail["read_reason"]
+    assert all("LastModifiedTime" not in q for q in _keyset_queries(fake))
+    files = {f.drive_item_id: f for f in await _all(MediaFile)}
+    assert files["b!d1:ITEM1"].deleted_at is None and files["b!d1:ITEM2"].deleted_at is not None
+
+
+async def test_onedrive_files_weekly_runs_read_only_changes_and_keep_the_tenant_counts():
+    await _seed()
+    first = FakeSearch(private_total=19, shared_total=19)
+    row1 = await _row(await _run("onedrive.files", first, FILES_ROLES))
+    assert row1.detail["read_mode"] == "full" and row1.detail["read_complete"] is True
+    assert all("LastModifiedTime" not in q for q in _keyset_queries(first))
+    loops = [_hit(i, name=f"plan{i}.loop") for i in (1, 2)]
+    kinds = {"loop": [_changed(loops[0]), loops[1]], "fluid": [_hit(3, name="x.fluid", personal=False)],
+             "whiteboard": [_hit(4, name="b.whiteboard")]}
+    fake = FakeSearch(kinds=kinds, private_total=23, shared_total=23)
+    row2 = await _row(await _run("onedrive.files", fake, FILES_ROLES))
+    assert row2.status == "succeeded", row2.error
+    assert row2.detail["read_mode"] == "incremental" and row2.detail["complete"] is False
+    assert all("LastModifiedTime>=" in q for q in _keyset_queries(fake))
+    assert not any("LastModifiedTime" in q for q in _keyset_queries(fake, "list"))  # Lists are always counted in full
+    # Only the changed loop file was read, but the tenant count still comes from the whole index.
+    assert row2.detail["counts"]["loop"] == 23 and row2.detail["rows_stored"] == 1
+    files = {f.name: f for f in await _all(OneDriveFile)}
+    assert files["plan2.loop"].deleted_at is None  # not seen this run, and not swept either
+
+
+async def test_onedrive_files_deleted_files_are_swept_by_the_monthly_full_read():
+    await _seed()
+    await _run("onedrive.files", FakeSearch(), FILES_ROLES)
+    await _age_runs(35)
+    kinds = {"loop": [_hit(1, name="plan1.loop")], "fluid": [_hit(3, name="x.fluid", personal=False)],
+             "whiteboard": [_hit(4, name="b.whiteboard")]}
+    row = await _row(await _run("onedrive.files", FakeSearch(kinds=kinds), FILES_ROLES))
+    assert row.detail["read_mode"] == "full" and row.detail["complete"] is True
+    files = {f.name: f for f in await _all(OneDriveFile)}
+    assert files["plan2.loop"].deleted_at is not None and files["plan1.loop"].deleted_at is None
+
+
+async def test_a_run_that_was_not_complete_cannot_be_the_base_of_an_incremental_read():
+    await _seed()
+    await _run("onedrive.files", FakeSearch(), FILES_ROLES)
+    async with SessionLocal() as s:  # pretend that run was cut short (a cap, say)
+        for r in (await s.execute(select(CollectorRun))).scalars():
+            r.detail = {**(r.detail or {}), "read_complete": False}
+        await s.commit()
+    row = await _row(await _run("onedrive.files", FakeSearch(), FILES_ROLES))
+    assert row.detail["read_mode"] == "full" and "no complete full read" in row.detail["read_reason"]
 
 
 # --- onedrive.accounts --------------------------------------------------------

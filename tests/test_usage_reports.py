@@ -257,6 +257,105 @@ async def test_empty_report_and_unreadable_settings_are_not_failures():
 
 
 # ---------------------------------------------------------------------------
+# Streaming (efficiency A8): the CSV is read in chunks, never held whole
+# ---------------------------------------------------------------------------
+class Chunked(httpx.AsyncByteStream):
+    """A response body that arrives in the given pieces."""
+
+    def __init__(self, chunks: list[bytes]) -> None:
+        self.chunks = chunks
+
+    async def __aiter__(self):
+        for c in self.chunks:
+            yield c
+
+
+def _pieces(data: bytes, size: int) -> list[bytes]:
+    return [data[i:i + size] for i in range(0, len(data), size)]
+
+
+class ChunkedGraph(FakeGraph):
+    def __init__(self, files, size=7, **kw):
+        super().__init__(files, **kw)
+        self.size = size
+
+    def __call__(self, request):
+        if str(request.url).startswith(DOWNLOAD):
+            fn = str(request.url).rsplit("/", 1)[1]
+            body = b"\xef\xbb\xbf" + self.files[fn].encode("utf-8")  # the BOM Microsoft puts on the file
+            return httpx.Response(200, stream=Chunked(_pieces(body, self.size)))
+        return super().__call__(request)
+
+
+async def test_a_multi_chunk_download_is_streamed_and_parses_like_the_whole_text():
+    from worker.collectors.report_stream import stream_report
+    from worker.collectors.usage_reports import read_report
+    from shared.usage_reports import SPEC_BY_ID, parse_report
+
+    raw = (P / "mailbox.csv").read_bytes().decode("utf-8")
+    graph = make_client(ChunkedGraph({"getMailboxUsageDetail": raw}, size=5), roles=["Reports.Read.All"])
+    try:
+        chunks = [c async for c in stream_report(graph, "/reports/getMailboxUsageDetail(period='D30')")]
+        assert len(chunks) > 5 and "".join(chunks) == raw  # many pieces; BOM gone, even split across chunks
+        spec = SPEC_BY_ID["usage.mailbox"]
+        parsed, headers = await read_report(graph, spec)
+        assert parsed == parse_report(spec, raw) and "Report Refresh Date" in headers
+    finally:
+        await graph.aclose()
+
+
+async def test_the_collector_stores_the_same_rows_from_a_chunked_download():
+    await _seed()
+    fake = ChunkedGraph({"getMailboxUsageDetail": text("mailbox.csv")}, size=11)
+    row = await _row(await _run(["usage.mailbox"], fake), "usage.mailbox")
+    assert row.status == "succeeded", row.error or row.skip_reason
+    assert row.detail["resolved"] == 2 and row.detail["unresolved"] == 1 and row.detail["stored"] == 3
+    assert (await _stored("mailbox"))["adele@contoso.test"].metrics["storage_bytes"] == 52428800
+
+
+async def test_a_missing_key_column_is_found_from_the_header_before_the_body_is_read():
+    from shared.usage_reports import ReportError
+
+    await _seed()
+    bad = "Report Refresh Date,Something Else\n2026-12-08,x\n"
+    row = await _row(await _run(["usage.mailbox"], ChunkedGraph({"getMailboxUsageDetail": bad})), "usage.mailbox")
+    assert row.status == "failed" and ReportError.__name__ in row.error
+
+
+async def test_csv_records_handle_quoted_newlines_doubled_quotes_and_one_character_chunks():
+    from worker.collectors.report_stream import csv_records
+
+    source = 'a,b\r\n"x\ny",2\r\n"he said ""hi""",3\r\n\r\nlast,4'  # no final newline
+
+    async def chars():
+        for ch in source:
+            yield ch
+
+    rows = [r async for r in csv_records(chars())]
+    assert rows == [["a", "b"], ["x\ny", "2"], ['he said "hi"', "3"], [], ["last", "4"]]
+
+
+async def test_a_failed_download_raises_a_graph_error():
+    import pytest as _pytest
+
+    from worker.collectors.report_stream import stream_report
+    from worker.graph import GraphError
+
+    class Broken(FakeGraph):
+        def __call__(self, request):
+            if str(request.url).startswith(DOWNLOAD):
+                return json_response(500, {"error": {"code": "x", "message": "boom"}})
+            return super().__call__(request)
+
+    graph = make_client(Broken({}), roles=["Reports.Read.All"])
+    try:
+        with _pytest.raises(GraphError):
+            [c async for c in stream_report(graph, "/reports/getMailboxUsageDetail(period='D30')")]
+    finally:
+        await graph.aclose()
+
+
+# ---------------------------------------------------------------------------
 # Read API
 # ---------------------------------------------------------------------------
 ORG_GROUP, ADMIN_GROUP = "org-group", "admin-group"

@@ -25,6 +25,7 @@ from worker.collectors.sharepoint_common import SharingReportError, parse_sharin
 
 PAYLOADS = Path(__file__).parent / "payloads" / "sharepoint"
 PATH = "/beta/reports/getSharePointSiteUsageDetail(period='D30')"
+PATH_URL = "https://graph.microsoft.com/beta/reports/getSharePointSiteUsageDetail(period='D30')?$format=application/json"
 A, B, C = (f"aaaaaaaa-0000-0000-0000-00000000000{n}" for n in (1, 2, 3))
 
 
@@ -179,7 +180,7 @@ async def test_a_report_without_the_sharing_columns_is_skipped_with_a_reason():
     assert await _stored() == {}
 
 
-async def test_a_later_page_failing_skips_the_run_and_stores_nothing_partial():
+async def test_a_later_page_failing_keeps_the_pages_read_and_resumes_next_run():
     await _seed()
 
     class Flaky(FakeBeta):
@@ -189,7 +190,108 @@ async def test_a_later_page_failing_skips_the_run_and_stores_nothing_partial():
             return super().__call__(request)
 
     row = await _run(Flaky())
-    assert row.status == "skipped" and await _stored() == {}
+    assert row.status == "partial" and "page 2 failed" in row.error
+    assert set(await _stored()) == {A, B}  # page 1 was kept
+    assert await _checkpoint() == {"next_link": payload("page1")["@odata.nextLink"], "pages_total": 1}
+    # The next run starts from page 2 (not from the top) and, reaching the end, finishes the pass.
+    healthy = FakeBeta()
+    row = await _run(healthy)
+    assert row.status == "succeeded" and row.detail["resumed_from_link"] is True
+    assert [q.get("$skiptoken") for q in healthy.queries] == [["page2"]]
+    assert set(await _stored()) == {A, B, C} and await _checkpoint() is None
+
+
+# --- efficiency B5: checkpoint, pacing, a page budget per run ---------------------------
+async def _checkpoint():
+    from shared.models import CollectorState
+
+    async with SessionLocal() as s:
+        state = await s.get(CollectorState, "sharepoint.sharing_activity")
+        return (state.checkpoint or {}).get("data") if state and state.checkpoint else None
+
+
+@pytest.fixture(autouse=True)
+def _no_pacing(monkeypatch):
+    from worker.collectors import sharepoint_sharing_activity as mod
+
+    monkeypatch.setattr(mod, "PACE_SECONDS", 0)
+
+
+async def test_a_run_stops_at_its_page_budget_and_the_next_run_continues_from_the_saved_link(monkeypatch):
+    from worker.collectors import sharepoint_sharing_activity as mod
+
+    await _seed()
+    monkeypatch.setattr(mod, "PAGES_PER_RUN", 1)
+    first = FakeBeta()
+    row = await _run(first)
+    assert row.status == "partial" and "1 pages were read this run" in row.error and "next run continues" in row.error
+    assert row.detail["pages"] == 1 and row.detail["finished"] is False
+    assert set(await _stored()) == {A, B}
+    assert (await _checkpoint())["next_link"].endswith("$skiptoken=page2")
+    second = FakeBeta()
+    row = await _run(second)
+    assert row.status == "succeeded" and row.detail["finished"] is True and row.detail["pages_total"] == 2
+    assert [q.get("$skiptoken") for q in second.queries] == [["page2"]]
+    assert "$format" in second.queries[0] and set(await _stored()) == {A, B, C}
+    assert await _checkpoint() is None
+
+
+async def test_a_site_missing_from_the_finished_pass_is_swept_even_when_it_took_several_runs(monkeypatch):
+    from worker.collectors import sharepoint_sharing_activity as mod
+
+    await _seed()
+    await _run(FakeBeta())  # all three sites known
+    monkeypatch.setattr(mod, "PAGES_PER_RUN", 1)
+    row = await _run(FakeBeta())  # run 1 of the next pass: page 1 only, nothing may be swept yet
+    assert row.status == "partial" and (await _stored())[C].deleted_at is None
+    changed = {"value": payload("page1")["value"][:1]}  # page 2 no longer lists C
+    row = await _run(FakeBeta(pages=[payload("page1"), changed]))
+    assert row.status == "succeeded"
+    assert (await _stored())[C].deleted_at is not None  # gone from the report, found out when the pass ended
+
+
+async def test_requests_are_paced_apart(monkeypatch):
+    from worker.collectors import sharepoint_sharing_activity as mod
+
+    await _seed()
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(mod, "PACE_SECONDS", 6.5)
+    monkeypatch.setattr(mod, "_sleep", fake_sleep)
+    monkeypatch.setattr(mod, "_clock", lambda: 100.0)  # no time passes between requests
+    row = await _run(FakeBeta())
+    assert row.status == "succeeded" and sleeps == [6.5]  # two pages: one wait, none before the first
+
+
+async def test_an_expired_saved_link_restarts_the_report_from_the_first_page(monkeypatch):
+    from shared.models import CollectorState
+
+    await _seed()
+    async with SessionLocal() as s:
+        s.add(CollectorState(collector_id="sharepoint.sharing_activity", enabled=True, checkpoint={
+            "run_id": 1, "data": {"next_link": PATH_URL + "&$skiptoken=stale", "pages_total": 7},
+            "saved_at": "2026-12-01T00:00:00+00:00"}))
+        await s.commit()
+
+    class StaleLink(FakeBeta):
+        def __call__(self, request):
+            if "stale" in request.url.query.decode():
+                return json_response(410, {"error": {"code": "gone", "message": "expired"}})
+            return super().__call__(request)
+
+    row = await _run(StaleLink())
+    assert row.status == "succeeded" and row.detail["resumed_from_link"] is False
+    assert row.detail["pages_total"] == 2 and set(await _stored()) == {A, B, C}
+
+
+def test_the_cap_covers_a_million_sites():
+    from worker.collectors import sharepoint_sharing_activity as mod
+
+    assert mod.MAX_PAGES * 200 >= 1_000_000
+    assert mod.PAGES_PER_RUN * mod.PACE_SECONDS < 3600  # a run lasts under an hour
 
 
 # ---------------------------------------------------------------------------

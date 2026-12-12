@@ -2,6 +2,37 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: SharePoint lists, sharing activity, OneDrive and media files, usage reports: efficiency changes (A2, A8, B5, B8, B9)
+
+* **Only `genericList` is counted (maintainer decision).** Visible, non-system lists of that template get an item
+  count; document libraries, the site pages library, system lists and the classic types (events, tasks, announcements,
+  discussions) keep their metadata but show "Not counted" with the reason, never 0. Nothing used their counts and
+  paging them was most of the SharePoint budget (6,250 RU a minute at 50,000+ licences). Old counts on such rows are
+  cleared when their site is next read, and the API hides them meanwhile.
+* **List item delta, with the count kept by arithmetic.** Delta returns changed items, not a count change. Removed =
+  `deleted` facet; added = `createdDateTime` after the time the previous link was taken; edits change nothing. Exact
+  except for an item created and deleted between two syncs (counted as a removal, reads one low), so a full count by
+  paging runs every 90 days, at once if the link is refused, expired or missing, and the result is clamped at 0. Links
+  are taken with `token=latest` after the full count, so no extra paging. Lists under 200 items or at the 100,000 cap
+  never get a link. Chosen over a probabilistic gate because the error is bounded and self-correcting.
+* **Sharing activity is resumable and paced in the collector.** `worker/graph.py` is the plumbing agent's, so the
+  6.5-second spacing (about 92 requests every 10 minutes, under the beta 100) lives in the collector. A run reads at
+  most 450 pages, ends partial with its checkpoint kept, and the next run resumes; the sweep still covers the whole
+  pass because the runner sweeps from the run the pass began in. A first-page failure still skips; a later-page
+  failure is now partial (earlier pages are kept) instead of discarding everything.
+* **OneDrive files and media files: incremental weekly, full about monthly.** The mode comes from run history (no new
+  table): the last succeeded run with `read_complete` fixes the watermark (minus one day for index lag); the last
+  complete full read must be under 28 days old or the run is full. Deletions are visible only to a full read, so
+  incremental runs never sweep and a deleted file stays up to about four weeks. Media totals (all files, bytes per
+  creator) need every file, so they are copied from the last full read into each incremental run. The OneDrive Lists
+  count stays a full read every run (it is grouped per site and swept as a whole).
+* **Usage reports are streamed, through the client's own request path.** `report_stream.py` mirrors
+  `download_report` (retries, one credential-free redirect) but yields chunks, which a record reader turns into rows;
+  the file text and a dict per row are no longer held. A proper `GraphClient` streaming method belongs in `worker/graph.py`
+  later. The admin list asks `$expand=fields($select=…)` with the confirmed names, falling back to `fields` on a 400.
+
+Lesson: when a source gives changes but not totals, keep the total by arithmetic and say exactly where it can drift, with a scheduled full recount and an immediate one on any doubt.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and

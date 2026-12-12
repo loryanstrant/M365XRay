@@ -60,11 +60,17 @@ class FakeGraph:
         self.list_urls: list[str] = []
         self.admin_status = 200
         self.admin_items: list[dict] = []
+        self.admin_queries: list[dict[str, list[str]]] = []
+        # List item delta (B9): token=latest answers a delta link; a link is answered with the
+        # changes in ``delta_changes[list id]``. ``delta_status`` makes every delta call fail.
+        self.delta_status = 200
+        self.delta_calls: list[dict[str, list[str]]] = []
+        self.delta_changes: dict[str, list[dict]] = {}
         self.lists = {
             "default": [
                 {"id": "l1", "displayName": "Documents", "webUrl": "https://x/d",
                  "lastModifiedDateTime": "2026-11-02T00:00:00Z",
-                 "list": {"template": "documentLibrary", "hidden": False, "contentTypesEnabled": False}},
+                 "list": {"template": "genericList", "hidden": False, "contentTypesEnabled": False}},
                 {"id": "l2", "displayName": "appdata", "list": {"template": "genericList", "hidden": True}},
             ]
         }
@@ -99,10 +105,24 @@ class FakeGraph:
             body["@odata.nextLink"] = f"{request.url.copy_with(query=None)}?$skiptoken={end}"
         return json_response(200, body)
 
+    def _delta(self, url, request) -> httpx.Response:
+        parts = unquote(url.path).split("/")
+        lid, q = parts[5], parse_qs(url.query)
+        self.delta_calls.append({"list": [lid], **q})
+        if self.delta_status != 200:
+            return json_response(self.delta_status, {"error": {"code": "resyncRequired", "message": "gone"}})
+        link = f"{request.url.copy_with(query=None)}?token=next{len(self.delta_calls)}"
+        if q.get("token") == ["latest"]:
+            return json_response(200, {"value": [], "@odata.deltaLink": link})
+        return json_response(200, {"value": self.delta_changes.get(lid, []), "@odata.deltaLink": link})
+
     def __call__(self, request: httpx.Request) -> httpx.Response:
         url = urlsplit(str(request.url))
         self.calls.append(url.path)
+        if "/lists/" in url.path and url.path.endswith("/items/delta"):
+            return self._delta(url, request)
         if url.path == f"/v1.0/sites/{ADMIN_HOST}/lists/{ADMIN_LIST}/items":
+            self.admin_queries.append(parse_qs(url.query))
             if self.admin_status != 200:
                 return json_response(self.admin_status, {"error": {"code": "x", "message": "no"}})
             return json_response(200, {"value": self.admin_items})
@@ -261,7 +281,7 @@ async def test_lists_keep_visible_lists_and_skip_personal_and_archived_sites():
     assert sorted(read) == [sid(1), sid(2), sid(3)]
     lists = await _all(SiteList)
     assert len(lists) == 3 and {li.id for li in lists} == {"l1"}  # the hidden list is dropped
-    assert all(li.template == "documentLibrary" for li in lists)
+    assert all(li.template == "genericList" for li in lists)
     # Items are counted by paging (3 a page here): 7 items, 3 pages, newest modified time kept.
     assert all(li.item_count == 7 and li.item_pages == 3 and not li.item_count_capped for li in lists)
     assert all(li.last_item_modified_at is not None and li.item_count_collected_at for li in lists)
@@ -488,3 +508,289 @@ async def test_an_admin_list_without_recognisable_site_ids_lists_field_names_onl
     row = await _run(fake, "sharepoint.sites")
     d = row.detail["admin_list"]
     assert row.status == "succeeded" and d["status"] == "unavailable" and d["field_names"] == ["Other", "Title"]
+
+
+# --- efficiency A2: only generic lists are counted ------------------------------
+def _meta(lid: str, template: str, *, hidden: bool = False, system: bool = False, items: list | None = None) -> dict:
+    item = {"id": lid, "displayName": lid, "lastModifiedDateTime": "2026-01-01T00:00:00Z",
+            "list": {"template": template, "hidden": hidden}}
+    if system:
+        item["system"] = {}
+    if items is not None:
+        item["items"] = items
+    return item
+
+
+async def test_only_generic_lists_are_counted_and_the_rest_keep_metadata_without_a_count():
+    await _seed_sites_for_lists(1)
+    fake = FakeGraph()
+    fake.lists[1] = [
+        _meta("gen", "genericList"),
+        _meta("docs", "documentLibrary", items=_items(5)),  # the expand could count it: still not counted
+        _meta("pages", "webPageLibrary"),
+        _meta("cal", "events"),
+        _meta("todo", "tasks"),
+        _meta("news", "announcements"),
+        _meta("talk", "discussionBoard"),
+        _meta("sys", "genericList", system=True),
+        _meta("secret", "genericList", hidden=True),
+    ]
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    by = {li.id: li for li in await _all(SiteList)}
+    assert set(by) == {"gen", "docs", "pages", "cal", "todo", "news", "talk", "sys"}  # hidden dropped, rest kept
+    assert by["gen"].item_count == 7
+    for lid in ("docs", "pages", "cal", "todo", "news", "talk", "sys"):
+        assert by[lid].item_count is None and by[lid].item_count_collected_at is None, lid
+    assert {c[0] for c in fake.item_calls} == {"gen"}  # nothing else was paged
+    assert row.detail["lists_not_counted"] == 7 and row.detail["lists_counted"] == 1
+
+
+async def test_a_count_an_earlier_version_stored_for_a_library_is_cleared_on_the_next_read():
+    await _seed_sites_for_lists(1)
+    fake = FakeGraph()
+    fake.lists[1] = [_meta("docs", "documentLibrary")]
+    await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    async with SessionLocal() as s:
+        li = (await s.execute(select(SiteList))).scalars().one()
+        li.item_count, li.item_count_collected_at = 900, datetime.now(timezone.utc)
+        site = await s.get(Site, sid(1))
+        site.lists_collected_at = None  # read the site again
+        await s.commit()
+    again = FakeGraph()
+    again.lists[1] = [_meta("docs", "documentLibrary")]
+    await _run(again, "sharepoint.lists", roles=["Sites.Read.All"])
+    async with SessionLocal() as s:
+        docs = (await s.execute(select(SiteList).where(SiteList.id == "docs"))).scalars().one()
+    assert docs.item_count is None
+
+
+def test_not_counted_reasons_say_why():
+    from shared.list_counting import is_counted_list, not_counted_reason
+
+    assert is_counted_list("genericList") and not_counted_reason("genericList") is None
+    assert not is_counted_list("genericList", is_hidden=True) and not is_counted_list("genericList", is_system=True)
+    assert "Document libraries" in not_counted_reason("documentLibrary")
+    assert "generic lists" in not_counted_reason("events") and "events" in not_counted_reason("tasks")
+    assert "Hidden" in not_counted_reason("genericList", is_hidden=True)
+    assert "System" in not_counted_reason("genericList", is_system=True)
+    assert not_counted_reason(None).startswith("Only generic lists")
+
+
+def test_the_lists_api_shows_not_counted_with_the_reason_never_zero():
+    from api.routers.sharepoint import list_item
+
+    lib = list_item(SiteList(site_id="s", id="l", template="documentLibrary", item_count=900,
+                             item_count_capped=False, is_hidden=False, is_system=False), None)
+    assert lib["item_count"] is None and lib["not_counted_reason"].startswith("Document libraries")
+    gen = list_item(SiteList(site_id="s", id="g", template="genericList", item_count=0,
+                             item_count_capped=False, is_hidden=False, is_system=False), None)
+    assert gen["item_count"] == 0 and gen["not_counted_reason"] is None
+    waiting = list_item(SiteList(site_id="s", id="w", template="genericList", item_count=None,
+                                 item_count_capped=False, is_hidden=False, is_system=False), None)
+    assert waiting["item_count"] is None and waiting["not_counted_reason"] is None
+
+
+async def test_a_small_generic_list_gets_no_delta_link():
+    await _seed_sites_for_lists(1)
+    fake = FakeGraph()
+    await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert fake.delta_calls == []  # 7 items: counted in one page, nothing to keep up to date
+    assert (await _all(SiteList))[0].items_delta_link is None
+
+
+# --- efficiency B9: list item delta for large generic lists ---------------------------
+BIG = [{"id": "big", "displayName": "Big", "lastModifiedDateTime": "2026-11-01T00:00:00Z",
+        "list": {"template": "genericList", "hidden": False}}]
+
+
+async def _big_list_counted(total: int = 6000) -> FakeGraph:
+    await _seed_sites_for_lists(1)
+    fake = FakeGraph()
+    fake.lists[1] = BIG
+    fake.item_totals["big"] = total
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    return fake
+
+
+async def _touch_list(**changes) -> None:
+    async with SessionLocal() as s:
+        li = (await s.execute(select(SiteList))).scalars().one()
+        li.last_modified_at = datetime.now(timezone.utc) + timedelta(minutes=5)
+        for k, v in changes.items():
+            setattr(li, k, v)
+        await s.commit()
+
+
+async def test_a_large_list_is_counted_in_full_once_and_a_delta_link_is_kept():
+    first = await _big_list_counted()
+    assert len(first.item_calls) == 2  # 6,000 items at 5,000 a page
+    assert [c["token"] for c in first.delta_calls] == [["latest"]]  # a link for the list's state now, no items read
+    li = (await _all(SiteList))[0]
+    assert li.item_count == 6000 and li.items_delta_link and li.items_delta_at and li.items_full_count_at
+
+
+async def test_later_runs_read_only_the_changes_and_keep_the_count_exact():
+    await _big_list_counted()
+    await _touch_list()
+    fake = FakeGraph()
+    fake.delta_changes["big"] = [
+        {"id": "n1", "createdDateTime": "2099-01-01T00:00:00Z", "lastModifiedDateTime": "2099-01-01T00:00:00Z"},
+        {"id": "n2", "createdDateTime": "2099-01-02T00:00:00Z", "lastModifiedDateTime": "2099-01-02T00:00:00Z"},
+        {"id": "old", "createdDateTime": "2020-01-01T00:00:00Z", "lastModifiedDateTime": "2026-12-01T00:00:00Z"},  # an edit
+        {"id": "gone", "deleted": {"state": "deleted"}},
+    ]
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    assert fake.item_calls == []  # no item was paged
+    assert len(fake.delta_calls) == 1 and "token" in fake.delta_calls[0]
+    li = (await _all(SiteList))[0]
+    assert li.item_count == 6000 + 2 - 1 and not li.item_count_capped and li.item_pages == 1
+    assert li.last_item_modified_at.replace(tzinfo=None) == datetime(2099, 1, 2)
+    assert li.items_delta_link and li.items_full_count_at is not None
+    assert row.detail["lists_counted_by_delta"] == 1 and row.detail["lists_counted_in_full"] == 0
+    # The new link is used next time.
+    await _touch_list()
+    again = FakeGraph()
+    again.delta_changes["big"] = []
+    await _run(again, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert again.item_calls == [] and again.delta_calls[0]["token"][0].startswith("next")
+    assert (await _all(SiteList))[0].item_count == 6001
+
+
+async def test_an_unchanged_list_is_not_read_at_all():
+    await _big_list_counted()
+    fake = FakeGraph()  # the list date hasn't moved since the count
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert fake.item_calls == [] and fake.delta_calls == [] and row.detail["lists_count_unchanged"] == 1
+
+
+async def test_a_refused_or_expired_delta_link_falls_back_to_a_full_count():
+    await _big_list_counted()
+    await _touch_list()
+    fake = FakeGraph()
+    fake.item_totals["big"] = 6010
+    fake.delta_status = 410  # resyncRequired: the link expired
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert row.status == "succeeded", row.error or row.skip_reason
+    li = (await _all(SiteList))[0]
+    assert li.item_count == 6010 and len(fake.item_calls) == 2
+    assert row.detail["delta_fallbacks"] == 1 and row.detail["lists_counted_in_full"] == 1
+    assert li.items_delta_link is None  # the list can't give a new link now: counted in full next time
+
+
+async def test_a_list_last_counted_in_full_over_90_days_ago_is_counted_in_full_again():
+    await _big_list_counted()
+    await _touch_list(items_full_count_at=datetime.now(timezone.utc) - timedelta(days=91))
+    fake = FakeGraph()
+    fake.item_totals["big"] = 6003
+    row = await _run(fake, "sharepoint.lists", roles=["Sites.Read.All"])
+    assert len(fake.item_calls) == 2 and row.detail["lists_counted_in_full"] == 1
+    assert [c.get("token") for c in fake.delta_calls] == [["latest"]]  # only a fresh link, no delta read
+    li = (await _all(SiteList))[0]
+    assert li.item_count == 6003 and li.items_full_count_at is not None
+
+
+class _Req:
+    """A stand-in graph for ``delta_count``: serves the given bodies in order."""
+
+    def __init__(self, *bodies: dict) -> None:
+        self.bodies, self.urls = list(bodies), []
+
+    async def request(self, url, params=None, **_kw):
+        self.urls.append(url)
+        return self.bodies.pop(0)
+
+
+def _row(count: int, **kw):
+    from worker.collectors.sharepoint_sites import ListRow
+
+    base = dict(site_id="s", id="l", modified=None, count=count, counted_at=None, template="genericList",
+                is_hidden=False, is_system=False, capped=False, newest=None, delta_link="https://x/delta?token=a",
+                delta_at=datetime(2026, 12, 1, tzinfo=timezone.utc), full_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+    return ListRow(**{**base, **kw})
+
+
+async def test_delta_count_follows_pages_counts_adds_and_removes_and_never_goes_below_zero():
+    from types import SimpleNamespace
+
+    from worker.collectors.sharepoint_sites import delta_count
+
+    added = {"id": "a", "createdDateTime": "2026-12-05T00:00:00Z", "lastModifiedDateTime": "2026-12-05T00:00:00Z"}
+    edited = {"id": "e", "createdDateTime": "2026-01-05T00:00:00Z", "lastModifiedDateTime": "2026-12-06T00:00:00Z"}
+    ctx = SimpleNamespace(graph=_Req(
+        {"value": [added, edited], "@odata.nextLink": "https://x/delta?page=2"},
+        {"value": [{"id": "d1", "deleted": {}}, {"id": "d2", "deleted": {}}, "junk"],
+         "@odata.deltaLink": "https://x/delta?token=b"}))
+    out = await delta_count(ctx, _row(300))
+    assert out["item_count"] == 300 + 1 - 2 and out["item_pages"] == 2 and out["items_delta_link"].endswith("token=b")
+    assert out["last_item_modified_at"] == datetime(2026, 12, 6, tzinfo=timezone.utc)
+    assert ctx.graph.urls == ["https://x/delta?token=a", "https://x/delta?page=2"]
+    # More removals than the count held (an item created and deleted between syncs): clamped at 0.
+    low = await delta_count(SimpleNamespace(graph=_Req({"value": [{"id": "x", "deleted": {}}] * 5,
+                                                         "@odata.deltaLink": "https://x/d"})), _row(3))
+    assert low["item_count"] == 0 and low["clamped"] is True
+
+
+async def test_delta_count_over_the_cap_is_stored_capped_and_drops_the_link():
+    from types import SimpleNamespace
+
+    from worker.collectors.sharepoint_common import ITEM_COUNT_CAP
+    from worker.collectors.sharepoint_sites import delta_count
+
+    new = [{"id": str(i), "createdDateTime": "2099-01-01T00:00:00Z"} for i in range(3)]
+    out = await delta_count(SimpleNamespace(graph=_Req({"value": new, "@odata.deltaLink": "https://x/d"})),
+                            _row(ITEM_COUNT_CAP - 2))
+    assert out["item_count"] == ITEM_COUNT_CAP and out["item_count_capped"] is True and out["items_delta_link"] is None
+
+
+async def test_a_delta_response_without_a_link_is_an_error_so_the_caller_falls_back():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from worker.collectors.sharepoint_sites import delta_count
+    from worker.graph import GraphError
+
+    with pytest.raises(GraphError):
+        await delta_count(SimpleNamespace(graph=_Req({"value": []})), _row(300))
+
+
+def test_a_delta_link_is_used_only_for_large_uncapped_lists_with_a_recent_full_count():
+    from worker.collectors.sharepoint_sites import _delta_usable
+
+    now = datetime(2026, 12, 12, tzinfo=timezone.utc)
+    assert _delta_usable(_row(300), now)
+    assert not _delta_usable(_row(199), now)  # small: a page is as cheap
+    assert not _delta_usable(_row(300, capped=True), now)
+    assert not _delta_usable(_row(300, delta_link=None), now)
+    assert not _delta_usable(_row(300, full_at=datetime(2026, 9, 1, tzinfo=timezone.utc)), now)  # over 90 days
+
+
+async def test_the_admin_list_asks_only_for_the_fields_the_transform_reads():
+    await _seed()
+    fake = FakeGraph()
+    fake.admin_items = _admin_items()
+    await _run(fake, "sharepoint.sites")
+    expand = fake.admin_queries[0]["$expand"][0]
+    assert expand.startswith("fields($select=") and "SiteId" in expand and "AnonymousLinkCount" in expand
+    assert "Title" not in expand
+
+
+async def test_the_admin_list_falls_back_to_all_fields_when_the_field_list_is_refused():
+    await _seed()
+
+    class Picky(FakeGraph):
+        def __call__(self, request):
+            query = parse_qs(request.url.query.decode())
+            if "DO_NOT_DELETE" in request.url.path and "$select" in query.get("$expand", [""])[0]:
+                self.admin_queries.append(query)
+                return json_response(400, {"error": {"code": "invalidRequest", "message": "no"}})
+            return super().__call__(request)
+
+    fake = Picky()
+    fake.admin_items = _admin_items()
+    row = await _run(fake, "sharepoint.sites")
+    assert row.detail["admin_list"]["status"] == "collected"
+    assert fake.admin_queries[-1]["$expand"] == ["fields"]

@@ -23,7 +23,11 @@ Endpoints (Microsoft Graph v1.0, checked against Microsoft Learn and a live tena
   has no item count, so a second, separately checkpointed pass pages the lists the expand
   couldn't count (those at 200 or more). Only the count, the newest modified time and the page
   count are kept (never the items). It stops at 100,000 (stored as capped). A list is recounted
-  only when its own ``lastModifiedDateTime`` moved since the last count.
+  only when its own ``lastModifiedDateTime`` moved since the last count. Only ``genericList``
+  lists that are visible and not system lists are counted (12 Dec 2026): libraries, the site pages
+  library and classic list types are stored without a count. A large generic list with a stored
+  delta link (``GET …/items/delta``, ``token=latest`` after a full count) is brought up to date
+  from the changes alone; the full count returns every 90 days or when the link is refused.
 * **Undocumented Microsoft list, always on** (issues #133 and #180, no Settings switch): ``GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items``
   — the SharePoint admin site's hidden list of site collections. Fills sharing capability, hub,
   guest sign-in, creator and lock state on ``sites``, joined on the site-collection GUID. Fails
@@ -41,7 +45,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import bindparam, select, tuple_, update
 
@@ -56,9 +60,11 @@ from worker.collectors.registry import collector
 from worker.collectors.search_common import root_hostname
 from worker.collectors.sharepoint_common import (
     ARCHIVED_STATUSES,
+    EXPAND_ITEM_LIMIT,
     ITEM_COUNT_CAP,
     ITEM_PAGE_SIZE,
     ITEM_SELECT,
+    ADMIN_EXPAND,
     ADMIN_LIST_NAME,
     LIST_EXPAND,
     LIST_SELECT,
@@ -67,6 +73,7 @@ from worker.collectors.sharepoint_common import (
     SITE_SELECT,
     TransformError,
     UsageReportError,
+    is_counted_list,
     USAGE_URL,
     parse_usage_csv,
     transform_site,
@@ -92,6 +99,11 @@ PAGE = 100
 STALE_AFTER = timedelta(days=30)
 #: Lists counted at once (the client honours 429 and Retry-After for all of them).
 COUNT_CONCURRENCY = 8
+#: ``$select`` for the list item delta: just what the count needs (new versus edited, newest change).
+DELTA_SELECT = "id,createdDateTime,lastModifiedDateTime"
+#: A list counted by delta is counted in full by paging at least this often, which corrects the
+#: drift the delta arithmetic can accumulate (see :func:`delta_count`).
+DELTA_RECOUNT_AFTER = timedelta(days=90)
 _SITE_COMPARE_SKIP = {"collected_at"}
 
 
@@ -150,16 +162,28 @@ async def _admin_list(ctx: CollectorContext) -> dict[str, Any]:
             host = admin_host(initial_domain_host(domain))
         if host is None:
             return {"status": "unavailable", "reason": "The SharePoint admin host isn't known."}
-        parsed: list[dict[str, Any]] = []
-        read, field_names = 0, set()
-        async for item in ctx.graph.paged(
-                f"/sites/{host}/lists/{ADMIN_LIST_NAME}/items", params={"$expand": "fields", "$top": 999}):
-            read += 1
-            if isinstance(item.get("fields"), dict) and len(field_names) < 200:
-                field_names.update(item["fields"])
-            row = parse_admin_item(item)
-            if row:
-                parsed.append(row)
+        url = f"/sites/{host}/lists/{ADMIN_LIST_NAME}/items"
+
+        async def read_items(expand: str) -> tuple[list[dict[str, Any]], int, set[str]]:
+            rows: list[dict[str, Any]] = []
+            n, names = 0, set()
+            async for item in ctx.graph.paged(url, params={"$expand": expand, "$top": 999}):
+                n += 1
+                if isinstance(item.get("fields"), dict) and len(names) < 200:
+                    names.update(item["fields"])
+                row = parse_admin_item(item)
+                if row:
+                    rows.append(row)
+            return rows, n, names
+
+        # Only the fields the transform reads (about 5 to 10 times fewer bytes than every column).
+        # If Microsoft refuses the field list (400), read the whole fields set as before.
+        try:
+            parsed, read, field_names = await read_items(ADMIN_EXPAND)
+        except GraphError as exc:
+            if exc.status != 400:
+                raise
+            parsed, read, field_names = await read_items("fields")
     except GraphError as exc:
         return {"status": "unavailable", "reason": f"The admin list couldn't be read: {exc}"}
     if not parsed:
@@ -378,16 +402,151 @@ async def count_items(ctx: CollectorContext, site_id: str, list_id: str) -> dict
         url, params = link, None
 
 
-def _needs_count(row: Any) -> bool:
-    """Recount when never counted, or the list has changed since it was counted."""
-    _site, _lid, modified, count, counted_at = row
-    if count is None or counted_at is None or modified is None:
+class ListRow(NamedTuple):
+    """What the count pass needs to know about a stored list."""
+
+    site_id: str
+    id: str
+    modified: datetime | None
+    count: int | None
+    counted_at: datetime | None
+    template: str | None
+    is_hidden: bool
+    is_system: bool
+    capped: bool
+    newest: datetime | None
+    delta_link: str | None
+    delta_at: datetime | None
+    full_at: datetime | None
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+def _needs_count(row: ListRow) -> bool:
+    """Recount when never counted, or the list has changed since it was counted.
+
+    The list's ``lastModifiedDateTime`` was at or after its newest item's on all six of the largest
+    generic lists of the lab tenant (checked 12 Dec 2026), so a list date that hasn't moved since the
+    last count means no item changed and nothing is read."""
+    if row.count is None or row.counted_at is None or row.modified is None:
         return True
-    if counted_at.tzinfo is None:
-        counted_at = counted_at.replace(tzinfo=timezone.utc)
-    if modified.tzinfo is None:
-        modified = modified.replace(tzinfo=timezone.utc)
-    return modified > counted_at
+    return _utc(row.modified) > _utc(row.counted_at)
+
+
+def _delta_usable(row: ListRow, now: datetime) -> bool:
+    """A stored delta link can adjust the count: a large, uncapped list with a link, whose last full
+    count is less than :data:`DELTA_RECOUNT_AFTER` old."""
+    if not row.delta_link or row.delta_at is None or row.full_at is None or row.capped:
+        return False
+    if row.count is None or row.count < EXPAND_ITEM_LIMIT:
+        return False
+    return now - _utc(row.full_at) < DELTA_RECOUNT_AFTER
+
+
+async def start_delta(ctx: CollectorContext, site_id: str, list_id: str) -> str | None:
+    """A delta link for the list's current state, without reading any item: ``token=latest``.
+
+    ``None`` when the list can't give one (the call is refused, or answers without a link); the list
+    is then just counted in full each time it changes. A permission error is raised.
+    """
+    try:
+        body = await ctx.graph.request(f"/sites/{site_id}/lists/{list_id}/items/delta",
+                                       params={"token": "latest", "$select": DELTA_SELECT})
+    except (GraphPermissionError, GraphLicenceError):
+        raise
+    except GraphError:
+        return None
+    link = body.get("@odata.deltaLink") if isinstance(body, dict) else None
+    return link if isinstance(link, str) and link else None
+
+
+async def delta_count(ctx: CollectorContext, row: ListRow) -> dict[str, Any]:
+    """Update a large list's count from its delta link: read only what changed.
+
+    The count is kept by arithmetic: ``count + added - removed``. Each changed item comes once. An
+    item is *removed* when it carries the ``deleted`` facet. It is *added* when it was created after
+    the previous delta link was taken (``createdDateTime`` later than ``items_delta_at``); an item
+    that was only edited is neither. The result is never below 0, and a count of 100,000 or more is
+    stored as capped (and the link dropped, so it is paged as before). One case isn't exact: an item
+    created and deleted between two syncs is reported as ``deleted`` though it was never counted, so
+    the count can read low by one for each. Every 90 days (or when Graph refuses the link) the list is
+    counted in full by paging, which corrects any such drift. Raises :class:`GraphError` when the
+    link is refused or expired (the caller falls back to the full count).
+    """
+    since = _utc(row.delta_at)
+    assert since is not None and row.count is not None
+    url: str = row.delta_link or ""
+    params: dict[str, Any] | None = None
+    adds = removes = pages = 0
+    newest = _utc(row.newest)
+    link: str | None = None
+    while True:
+        body = await ctx.graph.request(url, params=params)
+        pages += 1
+        for v in (body.get("value") or []) if isinstance(body, dict) else []:
+            if not isinstance(v, dict):
+                continue
+            if v.get("deleted") is not None:
+                removes += 1
+                continue
+            created = parse_ts(v.get("createdDateTime"))
+            if created is not None and created > since:
+                adds += 1
+            ts = parse_ts(v.get("lastModifiedDateTime"))
+            if ts is not None and (newest is None or ts > newest):
+                newest = ts
+        nxt = body.get("@odata.nextLink") if isinstance(body, dict) else None
+        if nxt:
+            url, params = nxt, None
+            continue
+        link = body.get("@odata.deltaLink") if isinstance(body, dict) else None
+        break
+    if not isinstance(link, str) or not link:
+        raise GraphError("the delta response had no delta link")
+    count = row.count + adds - removes
+    clamped = count < 0
+    count = max(count, 0)
+    out: dict[str, Any] = {
+        "item_count": count, "item_count_capped": False, "last_item_modified_at": newest,
+        "item_pages": pages, "items_delta_link": link, "items_delta_at": utc_now(),
+        "items_full_count_at": _utc(row.full_at), "mode": "delta", "clamped": clamped,
+        "adds": adds, "removes": removes,
+    }
+    if count >= ITEM_COUNT_CAP:
+        out.update(item_count=ITEM_COUNT_CAP, item_count_capped=True, items_delta_link=None,
+                   items_delta_at=None, items_full_count_at=None)
+    return out
+
+
+async def count_list(ctx: CollectorContext, row: ListRow, now: datetime) -> dict[str, Any] | None:
+    """Count one list: by its delta link when it has a usable one, otherwise (or when Graph refuses
+    the link: expired, 410, any other error) by paging every item. ``None`` when the list is gone.
+
+    After a full count of a large, uncapped list a new delta link is taken (``token=latest``), so the
+    next change costs one delta call instead of the whole list.
+    """
+    fell_back = False
+    if _delta_usable(row, now):
+        try:
+            return await delta_count(ctx, row)
+        except (GraphPermissionError, GraphLicenceError):
+            raise
+        except GraphError:
+            fell_back = True
+    counted = await count_items(ctx, row.site_id, row.id)
+    if counted is None:
+        return None
+    counted.update(mode="full", fell_back=fell_back, items_delta_link=None, items_delta_at=None,
+                   items_full_count_at=None)
+    if not counted["item_count_capped"] and counted["item_count"] >= EXPAND_ITEM_LIMIT:
+        link = await start_delta(ctx, row.site_id, row.id)
+        if link:
+            counted.update(items_delta_link=link, items_delta_at=utc_now(), items_full_count_at=now)
+    return counted
 
 
 async def _count_pass(ctx: CollectorContext, now: datetime, stats: dict[str, int],
@@ -396,10 +555,10 @@ async def _count_pass(ctx: CollectorContext, now: datetime, stats: dict[str, int
     after = list(metadata_done.get("count_after") or ["", ""])
     gate = asyncio.Semaphore(COUNT_CONCURRENCY)
 
-    async def one(row: Any) -> tuple[Any, dict[str, Any] | None, str | None]:
+    async def one(row: ListRow) -> tuple[ListRow, dict[str, Any] | None, str | None]:
         async with gate:
             try:
-                return row, await count_items(ctx, row[0], row[1]), None
+                return row, await count_list(ctx, row, now), None
             except (GraphPermissionError, GraphLicenceError):
                 raise
             except GraphError as exc:
@@ -407,37 +566,50 @@ async def _count_pass(ctx: CollectorContext, now: datetime, stats: dict[str, int
 
     while True:
         async with ctx.session_factory() as session:
-            page = [tuple(r) for r in (await session.execute(
+            page = [ListRow(*r) for r in (await session.execute(
                 select(SiteList.site_id, SiteList.id, SiteList.last_modified_at, SiteList.item_count,
-                       SiteList.item_count_collected_at)
+                       SiteList.item_count_collected_at, SiteList.template, SiteList.is_hidden,
+                       SiteList.is_system, SiteList.item_count_capped, SiteList.last_item_modified_at,
+                       SiteList.items_delta_link, SiteList.items_delta_at, SiteList.items_full_count_at)
                 .where(SiteList.deleted_at.is_(None),
                        tuple_(SiteList.site_id, SiteList.id) > tuple_(after[0], after[1]))
                 .order_by(SiteList.site_id, SiteList.id).limit(PAGE)
             )).all()]
         if not page:
             break
-        wanted = [r for r in page if _needs_count(r)]
-        stats["lists_unchanged"] += len(page) - len(wanted)
+        # Only visible generic lists are counted; libraries, system lists and the classic list
+        # types keep their metadata and show "not counted" with the reason.
+        countable = [r for r in page if is_counted_list(r.template, is_hidden=r.is_hidden,
+                                                        is_system=r.is_system)]
+        stats["lists_not_counted"] += len(page) - len(countable)
+        wanted = [r for r in countable if _needs_count(r)]
+        stats["lists_unchanged"] += len(countable) - len(wanted)
         results = await asyncio.gather(*(one(r) for r in wanted))
         async with ctx.session_factory() as session:
             for row, counted, err in results:
                 if err is not None:
                     stats["count_errors"] += 1
                     if len(samples) < 10:
-                        samples.append(f"{row[0]}/{row[1]}: {err}")
+                        samples.append(f"{row.site_id}/{row.id}: {err}")
                     continue
                 if counted is None:
                     stats["lists_not_found"] += 1
                     continue
+                mode = counted.pop("mode")
                 stats["lists_counted"] += 1
+                stats["lists_counted_by_delta" if mode == "delta" else "lists_counted_in_full"] += 1
+                stats["delta_fallbacks"] += int(bool(counted.pop("fell_back", False)))
+                stats["delta_clamped"] += int(bool(counted.pop("clamped", False)))
+                counted.pop("adds", None)
+                counted.pop("removes", None)
                 stats["item_pages"] += counted["item_pages"]
                 stats["lists_capped"] += int(counted["item_count_capped"])
                 await session.execute(
-                    update(SiteList).where(SiteList.site_id == row[0], SiteList.id == row[1])
+                    update(SiteList).where(SiteList.site_id == row.site_id, SiteList.id == row.id)
                     .values(**counted, item_count_collected_at=now)
                     .execution_options(synchronize_session=False))
             await session.commit()
-        after = [page[-1][0], page[-1][1]]
+        after = [page[-1].site_id, page[-1].id]
         await ctx.save_checkpoint({"metadata_done": True, "count_after": after})
 
 
@@ -449,9 +621,10 @@ async def _count_pass(ctx: CollectorContext, now: datetime, stats: dict[str, int
     permissions=["Sites.Read.All"],
     default_schedule="weekly",
     phase=4,
-    description="The visible lists and libraries of every SharePoint site (not personal sites), "
-    "with item counts (small lists counted in the same call, the rest up to 100,000) and when "
-    "the newest item changed.",
+    description="The visible lists and libraries of every SharePoint site (not personal sites). "
+    "Generic lists get an item count (small ones in the same call, large ones up to 100,000, kept "
+    "current by list item delta) and the time the newest item changed; libraries and classic list "
+    "types are listed but not counted.",
 )
 async def collect_lists(ctx: CollectorContext) -> CollectorResult:
     result = ctx.result
@@ -460,7 +633,9 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
     after = str(cp.get("after_id") or "")
     stats = {"sites_read": 0, "sites_skipped": 0, "lists": 0, "not_found": 0, "errors": 0,
              "lists_counted": 0, "lists_unchanged": 0, "lists_not_found": 0, "lists_capped": 0,
-             "count_errors": 0, "item_pages": 0, "lists_counted_inline": 0}
+             "count_errors": 0, "item_pages": 0, "lists_counted_inline": 0, "lists_not_counted": 0,
+             "lists_counted_by_delta": 0, "lists_counted_in_full": 0, "delta_fallbacks": 0,
+             "delta_clamped": 0}
     samples: list[str] = []
     while not cp.get("metadata_done"):
         page = await _next_sites(ctx, after)
@@ -505,7 +680,7 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
                     await ctx.upsert(
                         SiteList, group, key=["site_id", "id"], track=False,
                         compare=[c for c in group[0] if c not in ("site_id", "id", "collected_at")])
-                    stats["lists_counted_inline"] += sum(1 for r in group if "item_count" in r)
+                    stats["lists_counted_inline"] += sum(1 for r in group if r.get("item_count") is not None)
         async with ctx.session_factory() as session:
             keep: dict[str, list[str]] = {}
             for r in rows:
@@ -545,6 +720,11 @@ async def collect_lists(ctx: CollectorContext) -> CollectorResult:
         "sites_not_found": stats["not_found"],
         "lists_counted_inline": stats["lists_counted_inline"],
         "lists_counted": stats["lists_counted"],
+        "lists_counted_by_delta": stats["lists_counted_by_delta"],
+        "lists_counted_in_full": stats["lists_counted_in_full"],
+        "delta_fallbacks": stats["delta_fallbacks"],
+        "delta_counts_clamped": stats["delta_clamped"],
+        "lists_not_counted": stats["lists_not_counted"],
         "lists_count_unchanged": stats["lists_unchanged"],
         "lists_count_not_found": stats["lists_not_found"],
         "lists_capped": stats["lists_capped"],

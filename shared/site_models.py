@@ -159,4 +159,10 @@ class SiteList(ObjectMixin, Base):
     last_item_modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     item_count_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     item_pages: Mapped[int | None] = mapped_column(Integer)
+    # List item delta for a large generic list (migration 0055): the delta link from the last sync,
+    # when it was taken, and when the list was last counted in full by paging (the delta then
+    # adjusts that count; a full recount happens every 90 days or when the link is refused).
+    items_delta_link: Mapped[str | None] = mapped_column(Text)
+    items_delta_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    items_full_count_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

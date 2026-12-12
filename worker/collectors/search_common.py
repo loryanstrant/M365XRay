@@ -24,11 +24,14 @@ Microsoft 365 geography code, stored as ``app_config.search_region``) and
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
 
 from shared.files_search import index_doc_id, initial_domain_host, parse_container, personal_host
+from shared.models import CollectorRun
 from shared.onedrive_report import upn_key
 from shared.user_models import User
 from worker.collectors.base import CollectorContext
@@ -50,6 +53,83 @@ NO_REGION = (
     "The Microsoft Search region is not set. Search with application permissions needs it: "
     "choose your geography in Settings (or the setup wizard), then run this again."
 )
+
+
+#: A full enumeration (the only read that sees deletions) is made at least this often; the
+#: runs between are incremental. 28 days so a weekly schedule lands on every fourth run.
+FULL_EVERY = timedelta(days=28)
+#: An incremental read starts this long before the last successful read (index lag, clock skew).
+OVERLAP = timedelta(days=1)
+#: How many recent successful runs are looked at to find the last complete read.
+_HISTORY = 30
+
+
+@dataclass
+class ReadPlan:
+    """Whether this run reads everything (``full``) or only what changed (``incremental``).
+
+    An incremental run adds ``AND LastModifiedTime>=<since>`` to the query, so it upserts new and
+    changed files but cannot see deletions: it never sweeps. The full run, at least every
+    :data:`FULL_EVERY`, enumerates everything and sweeps (soft-deletes what is gone).
+    """
+
+    mode: str
+    since: date | None
+    last_full_at: datetime | None
+    reason: str
+
+    @property
+    def incremental(self) -> bool:
+        return self.mode == "incremental"
+
+    def narrow(self, kql: str) -> str:
+        """The query for this run's reads (unchanged for a full read)."""
+        if not self.incremental or self.since is None:
+            return kql
+        return f"({kql}) AND LastModifiedTime>={self.since.isoformat()}"
+
+    def detail(self) -> dict[str, Any]:
+        return {"read_mode": self.mode, "read_since": self.since.isoformat() if self.since else None,
+                "last_full_read_at": self.last_full_at.isoformat() if self.last_full_at else None,
+                "read_reason": self.reason}
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
+
+
+async def plan_read(ctx: CollectorContext, now: datetime | None = None) -> ReadPlan:
+    """Decide full or incremental from this collector's run history.
+
+    Incremental needs a complete full read within :data:`FULL_EVERY`; the watermark is the start
+    of the latest successful run whose read was complete (``detail.read_complete``), either mode,
+    minus :data:`OVERLAP`. Anything else (no history, an old full read, a truncated one) is full.
+    """
+    now = now or datetime.now(timezone.utc)
+    async with ctx.session_factory() as session:
+        runs = (await session.execute(
+            select(CollectorRun.started_at, CollectorRun.detail)
+            .where(CollectorRun.collector_id == ctx.collector_id, CollectorRun.status == "succeeded")
+            .order_by(CollectorRun.started_at.desc()).limit(_HISTORY))).all()
+    last_read: datetime | None = None
+    last_full: datetime | None = None
+    for started, detail in runs:
+        started = _aware(started)
+        if started is None or not isinstance(detail, dict) or not detail.get("read_complete"):
+            continue
+        if last_read is None:
+            last_read = started
+        if detail.get("read_mode") == "full":
+            last_full = started
+            break
+    if last_full is None:
+        return ReadPlan("full", None, None, "no complete full read on record")
+    if now - last_full >= FULL_EVERY:
+        return ReadPlan("full", None, last_full, "the last full read is more than 28 days old")
+    since = ((last_read or last_full) - OVERLAP).date()
+    return ReadPlan("incremental", since, last_full, "a full read is due after 28 days")
 
 
 def require_region(ctx: CollectorContext) -> str:

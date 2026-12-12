@@ -22,9 +22,11 @@ from typing import Any
 from shared.principals import Resolver
 from shared.usage_models import UsageReportRow, UsageReportTotals
 from shared.usage_reports import (
-    FORMS_SPEC, SPECS, ReportSpec, build, headers_of, parse_report, upns_to_resolve,
+    FORMS_SPEC, SPECS, Parsed, ReportSpec, build, header_row, row_dict, transform_row, upns_to_resolve,
+    validate,
 )
 from worker.collectors.base import CollectorContext, CollectorResult
+from worker.collectors.report_stream import csv_records, stream_report
 from worker.collectors.groups_mailbox_activity import names_concealed
 from worker.collectors.registry import collector
 from worker.graph import GraphError
@@ -45,15 +47,33 @@ async def _concealed(ctx: CollectorContext) -> bool | None:
     return value
 
 
+async def read_report(graph: Any, spec: ReportSpec) -> tuple[list[Parsed], list[str]]:
+    """Download a report as a stream and parse it row by row: the file text is never held whole.
+
+    Returns the typed rows and the header names. The key column is checked as soon as the header
+    arrives (a report that changed shape fails before the body is read).
+    """
+    headers: list[str] | None = None
+    parsed: list[Parsed] = []
+    async for values in csv_records(stream_report(graph, spec.url)):
+        if headers is None:
+            headers = header_row(values)
+            validate(spec, headers)
+            continue
+        row = row_dict(headers, values)
+        if row is not None:
+            parsed.append(transform_row(spec, row))
+    return parsed, headers or []
+
+
 async def collect_report(spec: ReportSpec, ctx: CollectorContext) -> CollectorResult:
     result = ctx.result
     concealed = await _concealed(ctx)
-    text = await ctx.graph.download_report(spec.url)
-    parsed = parse_report(spec, text)
+    parsed, headers = await read_report(ctx.graph, spec)
     ctx.add_items(len(parsed))
     if spec.beta:
         # A beta report's columns are not guaranteed: show what it really had.
-        result.detail["report_headers"] = headers_of(text)[:60]
+        result.detail["report_headers"] = headers[:60]
 
     resolver = Resolver()
     resolved: dict[str, str] = {}
