@@ -509,6 +509,13 @@ export interface TrendPoint {
   value: number;
 }
 
+/** Current accounts by state (account_enabled true, false, or not returned); adds up to value. */
+export interface AccountStateSplit {
+  enabled?: number;
+  disabled?: number;
+  unknown?: number;
+}
+
 export interface OverviewCount {
   value: number;
   trend: TrendPoint[];
@@ -561,8 +568,8 @@ export interface CollectorFreshness {
 /** GET /metrics/overview (adoption). */
 export interface OverviewView {
   kpis: {
-    members: OverviewCount;
-    guests: OverviewCount;
+    members: OverviewCount & AccountStateSplit;
+    guests: OverviewCount & AccountStateSplit;
     groups: OverviewCount & { by_type: OverviewGroupType[] };
     teams: OverviewCount;
     devices: OverviewCount;

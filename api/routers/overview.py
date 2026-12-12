@@ -250,6 +250,21 @@ async def overview_extras(session: AsyncSession, roles: Roles) -> dict[str, Any]
     }
 
 
+async def _sign_in_split(session: AsyncSession) -> dict[str, dict[str, int]]:
+    """Current members and guests by account state: ``enabled``, ``disabled`` and ``unknown``
+    (``account_enabled`` not returned by Graph). The three add up to the member and guest figures."""
+    from shared.user_models import User
+
+    out = {k: {"enabled": 0, "disabled": 0, "unknown": 0} for k in ("member", "guest")}
+    rows = await session.execute(
+        select(User.user_type, User.account_enabled, func.count())
+        .where(User.deleted_at.is_(None)).group_by(User.user_type, User.account_enabled))
+    for user_type, enabled, n in rows:
+        state = "unknown" if enabled is None else ("enabled" if enabled else "disabled")
+        out[ov.user_kind(user_type)][state] += int(n)
+    return out
+
+
 async def overview_view(
     session: AsyncSession, roles: Roles, *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -263,6 +278,8 @@ async def overview_view(
     kpis = _kpis(metrics, series)
     # Enabled members with at least one licence: the headcount sub-figure (shared.population).
     kpis["licensed_enabled_members"] = {"value": await count_population(session)}
+    for kind, split in (await _sign_in_split(session)).items():
+        kpis[kind + "s"].update(split)
     return {
         "kpis": kpis,
         "extras": await overview_extras(session, roles),

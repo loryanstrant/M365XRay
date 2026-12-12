@@ -759,7 +759,7 @@ TOOLS: dict[str, Tool] = {t.name: t for t in (
                "category": {"type": "string", "description": "e.g. apps, guests, groups, teams, sharepoint"},
                "check": {"type": "string", "description": "A check id, to list its objects"}}),
          lambda a: "Checking concerns…", list_concerns, _admin),
-    Tool("overview_metrics", "Tenant headline figures: people, guests, groups, Teams, devices, licences, Bookings, "
+    Tool("overview_metrics", "Tenant headline figures: members and guests (each with enabled, disabled and unknown account counts), groups, Teams, devices, licences, Bookings, "
          "SharePoint, OneDrive, apps, Power Platform, Power BI, and what the last run changed.",
          _obj({}), lambda a: "Reading the overview…", overview_metrics, _adoption),
     Tool("my_team", "A manager's reporting line (Users by manager / My team): people, levels, sign-in state, "

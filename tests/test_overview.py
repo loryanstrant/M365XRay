@@ -241,7 +241,7 @@ async def test_requires_sign_in_and_adoption(client) -> None:
 async def test_empty_before_the_first_run(client) -> None:
     await _config()
     body = (await client.get(URL, headers=_as("adoption-oid"))).json()
-    assert body["kpis"]["members"] == {"value": 0, "trend": []}
+    assert body["kpis"]["members"] == {"value": 0, "trend": [], "enabled": 0, "disabled": 0, "unknown": 0}
     assert body["kpis"]["licences"]["utilisation"] is None
     assert body["changes"] == []
     states = {f["collector_id"]: f["state"] for f in body["freshness"]}
@@ -260,6 +260,10 @@ async def test_overview_with_demo_data(client) -> None:
     assert [t["group_type"] for t in k["groups"]["by_type"]][:4] == [
         "m365", "security", "mail_security", "distribution"]
     assert k["licences"]["available"] == k["licences"]["enabled"] - k["licences"]["assigned"]
+    # Account state split: adds up to the figure, and enabled is at least the licensed, enabled count.
+    for kind in ("members", "guests"):
+        assert k[kind]["enabled"] + k[kind]["disabled"] + k[kind]["unknown"] == k[kind]["value"]
+    assert k["members"]["enabled"] >= k["licensed_enabled_members"]["value"]
     user = next(c for c in body["changes"] if c["object_type"] == "user")
     assert user["examples"] and all(e["link"] == f"/users/{e['object_id']}"
                                     for e in user["examples"])

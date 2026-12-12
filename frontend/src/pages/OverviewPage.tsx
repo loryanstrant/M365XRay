@@ -84,14 +84,14 @@ function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
       <Stat
         label="Members"
         value={metric(k.members)}
-        hint={`${n(k.licensed_enabled_members.value)} licensed, enabled`}
-        info="Entra ID user accounts that are not guests, enabled or disabled. The line below counts members whose account is enabled and who hold at least one licence."
+        hint={`${k.members.enabled != null ? `${n(k.members.enabled)} enabled · ` : ""}${n(k.licensed_enabled_members.value)} licensed, enabled`}
+        info="Entra ID user accounts that are not guests, enabled or disabled. The line below counts members whose account is enabled, then those that are enabled and hold at least one licence."
         to="/users"
       />
       <Stat
         label="Guests"
         value={metric(k.guests)}
-        hint="External people invited in"
+        hint={k.guests.enabled != null && k.guests.value ? `${n(k.guests.enabled)} enabled` : "External people invited in"}
         info="Entra ID accounts with userType Guest (B2B collaboration), from the Users collector."
         to="/guests"
       />
