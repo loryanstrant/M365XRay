@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { CollectorFreshness, FreshnessState, OverviewChange, OverviewView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -7,9 +7,6 @@ import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDateTime } from "../lib/format";
-
-// "Changed since last run" and "Data freshness" used to sit on the Overview (issue #21).
-// They moved here (issue #186) so the front page stays a one-screen set of tenant stats.
 
 /** Collector freshness as shape plus word (issue #21). */
 const FRESH: Record<FreshnessState, { mark: string; word: string; tone: string }> = {
@@ -68,9 +65,9 @@ const CHANGE_MARK: Record<string, { mark: string; word: string }> = {
 function ChangesSince({ changes }: { changes: OverviewChange[] }) {
   return (
     <section className="card p-5">
-      <SectionHeading title="Changed since last run" />
+      <SectionHeading title="Latest inventory changes" />
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        What the latest run of each collector added, removed or changed, from the change log.
+        Each object type shows its most recent run with recorded changes. Dates can differ.
       </p>
       {changes.length === 0 ? (
         <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
@@ -145,7 +142,6 @@ const FRESHNESS_COLUMNS: Column<CollectorFreshness>[] = [
   {
     key: "state",
     header: "State",
-    filter: "select",
     accessor: (r) => FRESH[r.state].word,
     render: (r) => (
       <>
@@ -189,11 +185,14 @@ const FRESHNESS_COLUMNS: Column<CollectorFreshness>[] = [
 ];
 
 function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const states: FreshnessState[] = ["failed", "stale", "skipped", "never", "off", "current"];
+  const selected = states.find((state) => state === params.get("state"));
   return (
     <section className="card overflow-hidden">
       <div className="px-5 pt-5">
         <SectionHeading
-          title="Data freshness"
+          title="Collectors"
           action={
             isAdmin ? (
               <Link to="/run-history" className={linkClass}>
@@ -205,14 +204,30 @@ function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           When each collector last brought data in. Stale means older than its schedule allows.
         </p>
+        <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Collector state">
+          {[undefined, ...states].map((state) => (
+            <button
+              type="button"
+              key={state ?? "all"}
+              aria-pressed={selected === state}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm hover:bg-slate-50 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 dark:border-slate-600 dark:hover:bg-slate-700 dark:aria-pressed:border-brand-400 dark:aria-pressed:bg-brand-950"
+              onClick={() => setParams(state ? { state } : {})}
+            >
+              {state ? <FreshBadge state={state} /> : "All"}
+              <strong className="tabular-nums">{n(state ? rows.filter((row) => row.state === state).length : rows.length)}</strong>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="mt-4">
         <DataTable
+          key={selected ?? "all"}
           columns={FRESHNESS_COLUMNS}
-          rows={rows}
+          rows={selected ? rows.filter((row) => row.state === selected) : rows}
+          maxBodyHeight="60dvh"
           getRowKey={(r) => r.collector_id}
           searchPlaceholder="Search collectors"
-          emptyMessage="No collectors."
+          emptyMessage={selected ? "No collectors in this state." : "No collectors."}
         />
       </div>
     </section>
@@ -220,6 +235,8 @@ function FreshnessTable({ rows, isAdmin }: { rows: CollectorFreshness[]; isAdmin
 }
 
 export default function DataFreshnessPage() {
+  const [params] = useSearchParams();
+  const changes = params.get("tab") === "changes";
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
   const isAdmin = Boolean(user?.is_admin) || user?.role === "admin";
@@ -228,17 +245,20 @@ export default function DataFreshnessPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let live = true;
-    api<OverviewView>("/metrics/overview")
-      .then((d) => live && setOverview(d))
+    if (demoLoaded === null) return;
+    setOverview(null);
+    setForbidden(false);
+    setError(null);
+    const controller = new AbortController();
+    const { signal } = controller;
+    api<OverviewView>("/metrics/overview", { signal })
+      .then((d) => !signal.aborted && setOverview(d))
       .catch((e) => {
-        if (!live) return;
+        if (signal.aborted) return;
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
         else setError(e instanceof Error ? e.message : "Couldn't load data freshness");
       });
-    return () => {
-      live = false;
-    };
+    return () => controller.abort();
   }, [demoLoaded]);
 
   return (
@@ -250,6 +270,16 @@ export default function DataFreshnessPage() {
           headline figures; this is the detail behind them.
         </p>
       </div>
+      <nav aria-label="Data freshness reports" className="flex gap-6 border-b border-slate-200 dark:border-slate-700">
+        {["Data freshness", "Inventory changes"].map((label, i) => (
+          <Link key={label} to={i ? "/data-freshness?tab=changes" : "/data-freshness"}
+            aria-current={changes === (i === 1) ? "page" : undefined}
+            className="border-b-2 border-transparent pb-2 text-sm font-semibold aria-[current=page]:border-brand-600 aria-[current=page]:text-brand-700 dark:aria-[current=page]:border-brand-400 dark:aria-[current=page]:text-brand-300">
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {!overview && !error && !forbidden && <p className="muted text-sm" role="status">Loading collection status…</p>}
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
           {error}
@@ -260,12 +290,8 @@ export default function DataFreshnessPage() {
           Ask your administrator if you need this view.
         </EmptyState>
       )}
-      {overview && (
-        <>
-          <FreshnessTable rows={overview.freshness} isAdmin={isAdmin} />
-          <ChangesSince changes={overview.changes} />
-        </>
-      )}
+      {overview && (changes ? <ChangesSince changes={overview.changes} /> :
+        <FreshnessTable rows={overview.freshness} isAdmin={isAdmin} />)}
     </div>
   );
 }

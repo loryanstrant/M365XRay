@@ -218,7 +218,10 @@ export default function OverviewHighlights({ isAdmin, concerns, concernError, ch
             <p className="muted text-sm" role="status">{overviewError ? "Couldn’t load inventory changes." : "Loading changes…"}</p>
           )}
           <MissingChecks checks={missing} />
-          <Link to="/data-freshness" className={`${link} mt-auto pt-4`}>View data freshness and changes →</Link>
+          <div className="mt-auto flex flex-wrap justify-between gap-3 pt-4">
+            <Link to="/data-freshness" className={link}>Data freshness →</Link>
+            <Link to="/data-freshness?tab=changes" className={link}>All changes →</Link>
+          </div>
         </section>
       </div>
     </>

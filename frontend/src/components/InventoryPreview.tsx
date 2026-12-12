@@ -7,16 +7,16 @@ interface PreviewProps {
   selection: string;
   returnFocus: RefObject<HTMLElement>;
   onClose: () => void;
-  detailPath: string;
-  detailLabel: string;
   footer?: ReactNode;
   children: ReactNode;
 }
 
+type PreviewLink = { detailPath: string; detailLabel: string } | { detailPath?: never; detailLabel?: never };
+
 /** Non-modal: the adjacent results stay interactive. On narrow screens the preview precedes them. */
 export function PreviewLayout({ preview, children }: { preview: ReactNode; children: ReactNode }) {
   return (
-    <div className={`grid min-w-0 items-start gap-5 ${preview ? "xl:grid-cols-[minmax(0,1fr)_36%]" : "grid-cols-1"}`}>
+    <div className={`grid min-w-0 grid-cols-1 items-start gap-5 ${preview ? "xl:grid-cols-[minmax(0,1fr)_36%]" : ""}`}>
       <div className="min-w-0">{children}</div>
       {preview}
     </div>
@@ -25,7 +25,7 @@ export function PreviewLayout({ preview, children }: { preview: ReactNode; child
 
 export default function InventoryPreview({
   id, title, selection, returnFocus, onClose, detailPath, detailLabel, footer, children,
-}: PreviewProps) {
+}: PreviewProps & PreviewLink) {
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -34,11 +34,17 @@ export default function InventoryPreview({
     if (!element) return;
     element.scrollTop = 0;
     heading.current?.focus({ preventScroll: true });
-    if (getComputedStyle(element).position !== "sticky") {
-      element.scrollIntoView({ block: "start" });
-    } else {
-      returnFocus.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
+    // Wait for the table to reflow before scrolling; otherwise the browser can
+    // anchor to the selected row and push the new mobile panel out of view.
+    const frame = requestAnimationFrame(() => {
+      const sticky = getComputedStyle(element).position === "sticky";
+      if (sticky) returnFocus.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const main = element.closest("main");
+      if (main && (!sticky || element.getBoundingClientRect().top > window.innerHeight / 3)) {
+        main.scrollTop += element.getBoundingClientRect().top - main.getBoundingClientRect().top - 16;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [selection, returnFocus]);
 
   function close() {
@@ -80,12 +86,16 @@ export default function InventoryPreview({
       </header>
       <div className="space-y-6 p-4 sm:p-6">
         {children}
-        <div className="space-y-3 text-center">
-          <Link to={detailPath} className="btn-primary flex items-center justify-center gap-3 py-2.5">
-            <span aria-hidden>→</span> {detailLabel}
-          </Link>
-          {footer}
-        </div>
+        {(detailPath || footer) && (
+          <div className="space-y-3 text-center">
+            {detailPath && (
+              <Link to={detailPath} className="btn-primary flex items-center justify-center gap-3 py-2.5">
+                <span aria-hidden>→</span> {detailLabel}
+              </Link>
+            )}
+            {footer}
+          </div>
+        )}
       </div>
     </aside>
   );

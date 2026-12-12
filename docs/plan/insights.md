@@ -14,9 +14,34 @@ Sidebar, in order: **Overview** · **Concerns** · **Trends** · **Data freshnes
 pages (**Settings**, **Run history**), **Setup guide**, **About**. Sections appear only when
 their collectors are enabled and the user's role allows them.
 
+### Search and shortcuts
+
+Press **Ctrl+K** or **/** to search pages. Choose **Search in** to look up users,
+groups, Teams, SharePoint sites, Power BI workspaces or Power Platform environments.
+Admins can also look up app registrations and service principals. Type at least two
+characters; use the arrow keys and Enter to open a result. Escape resets the search.
+
+Open **Shortcuts** to save a favourite report or name a supported filtered view.
+Favourites open the report without filters. Views use preset URL choices only, not
+free text, personal identifiers or table-local filters. Keep names non-sensitive.
+Both lists are per account in this browser (up to 12 each). If storage is unavailable,
+they last only in memory. Recent objects keeps six detail links until cleared, reloaded
+or signed out.
+
+### Freshness and changes
+
+Select a collector state on **Data freshness** to narrow the list. **Inventory changes**
+shows the most recent run with changes per object type. Both views link from Overview.
+
 ## Object 360 pages
 
 Each object has a detail page that links to every related object.
+
+Select a row in Users, Groups & Teams, Devices, SharePoint sites or App registrations
+to preview it without discarding the list. Use Escape inside the preview to return.
+Devices link to Entra; registrations without a client ID have no detail link.
+When Ask is available, supported user, group, site and app previews offer **Ask about this**.
+Opening a preview alone does not start a conversation.
 
 | Page | Shows (phase) |
 |---|---|

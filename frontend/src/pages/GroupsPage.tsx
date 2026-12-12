@@ -20,7 +20,8 @@ import InfoTip from "../components/InfoTip";
 import KpiCard from "../components/KpiCard";
 import PersonFilterChip from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
-import { fmtDate, fmtDateTime } from "../lib/format";
+import { fmtDate } from "../lib/format";
+import CollectionStatus from "../components/CollectionStatus";
 import { stateLook } from "../lib/runStatus";
 
 const PAGE_SIZE = 50;
@@ -111,22 +112,7 @@ function count(n: number | null | undefined): string {
 
 /** "Collected …" plus the last run's outcome as shape + word. */
 export function FreshnessLine({ freshness, what }: { freshness: GroupFreshness | undefined; what: string }) {
-  if (!freshness) return null;
-  const last = freshness.last_run_status ? stateLook(freshness.last_run_status) : null;
-  return (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
-      {freshness.collected_at ? `Collected ${fmtDateTime(freshness.collected_at)}` : `${what} not collected yet`}
-      {last && (
-        <>
-          {" · Last run "}
-          <span className={last.tone}>
-            <span aria-hidden>{last.mark}</span> {last.word.toLowerCase()}
-          </span>
-          {freshness.last_run_at && ` ${fmtDateTime(freshness.last_run_at)}`}
-        </>
-      )}
-    </p>
-  );
+  return <CollectionStatus freshness={freshness} what={what} />;
 }
 
 /** Warn when the last run didn't succeed; the figures are from the last good one. */
@@ -483,7 +469,10 @@ export default function GroupsPage() {
         </nav>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Groups &amp; Teams</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Groups &amp; Teams</h1>
+          <FreshnessLine freshness={fresh} what="Groups" />
+        </div>
         <Link to="/group-activity" className="btn-secondary inline-flex items-center gap-3">
           <svg aria-hidden width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
             <path d="M2 2v16h16M5 13l5-6 3 3 5-7m-5 0h5v5" />
@@ -797,7 +786,6 @@ export default function GroupsPage() {
           </section>
           </PreviewLayout>
 
-          <FreshnessLine freshness={fresh} what="Groups" />
           <details>
             <summary className="muted cursor-pointer text-sm font-medium">Tenant group totals</summary>
             <div className="mt-3 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
