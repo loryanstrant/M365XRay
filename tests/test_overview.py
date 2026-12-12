@@ -241,7 +241,7 @@ async def test_requires_sign_in_and_adoption(client) -> None:
 async def test_empty_before_the_first_run(client) -> None:
     await _config()
     body = (await client.get(URL, headers=_as("adoption-oid"))).json()
-    assert body["kpis"]["members"] == {"value": 0, "trend": []}
+    assert body["kpis"]["members"] == {"value": 0, "trend": [], "enabled": 0, "disabled": 0, "unknown": 0}
     assert body["kpis"]["licences"]["utilisation"] is None
     assert body["changes"] == []
     states = {f["collector_id"]: f["state"] for f in body["freshness"]}
