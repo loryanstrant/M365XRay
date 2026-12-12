@@ -13,9 +13,17 @@ What it does for every collector (checked against Microsoft Learn on
   the same host until the wait is over, because Graph throttles the *app*, so
   firing more requests during the wait only lengthens it.
 * **Per-host concurrency**: one semaphore per API host (``HOST_CONCURRENCY``).
+* **Limit families** (``RATE_FAMILIES``): Graph paths with their own service
+  limit (Teams: about 30 requests a second per app per tenant) are paced
+  client-side with a token bucket, counting every item of a ``$batch``
+  because Microsoft does. A throttle on a family pauses that family only, so
+  other Graph traffic keeps flowing.
 * **``$batch``**: at most 20 requests per batch; each item is throttled on its
   own, so throttled items (``429`` inside a ``200`` batch) are retried in a new
   batch after the longest ``Retry-After``. ``dependsOn`` chains stay together.
+  Whole-batch retries and item retries share one attempt budget (no nesting).
+* **Timeouts**: token acquisition gives up after ``TOKEN_TIMEOUT_SECONDS``;
+  HTTP calls after the client's ``timeout``.
 * **Delta**: follows ``nextLink`` until ``deltaLink``; ``410 Gone`` or an expired
   token (``syncStateNotFound`` …) restarts with a full sync and says so.
 * **Skip detection**: a missing permission or missing licence raises
@@ -32,8 +40,9 @@ import contextvars
 import email.utils
 import logging
 import random
+import re
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -57,6 +66,47 @@ _MAX_RETRY_AFTER_SECONDS = 300.0
 #: Graph's documented limit on requests in one JSON batch.
 BATCH_LIMIT = 20
 _RETRY_STATUSES = frozenset({429, 503, 504})
+#: Hard stop for one token request to Entra ID, so a hung sign-in can't block a
+#: collector for ever. MSAL's own HTTP calls time out sooner.
+TOKEN_TIMEOUT_SECONDS = 90.0
+TOKEN_HTTP_TIMEOUT_SECONDS = 30.0
+
+
+@dataclass(frozen=True)
+class RateFamily:
+    """Graph paths that share one Microsoft service limit, paced client-side.
+
+    ``paths`` are regular expressions matched (case-insensitively) against the
+    path after the version segment, e.g. ``/teams/{id}/installedApps``. ``rate``
+    is requests a second; ``burst`` is how many may go at once from idle.
+    """
+
+    name: str
+    rate: float
+    burst: int
+    paths: tuple[str, ...]
+
+
+#: Limit families, first match wins. Microsoft counts every request inside a
+#: ``$batch`` against these limits, so batch items are paced one by one. Teams:
+#: about 30 requests a second per app per tenant for team, channel, installed-app
+#: and permission-grant reads (throttling-limits, Microsoft Teams service limits);
+#: 25 leaves headroom. One shared family is the conservative reading; split a row
+#: into several when a limit is known to be separate. Other Graph paths are not
+#: paced.
+RATE_FAMILIES: tuple[RateFamily, ...] = (
+    RateFamily(
+        name="teams",
+        rate=25.0,
+        burst=25,
+        paths=(
+            r"/teams(/|$)",
+            r"/chats(/|$)",
+            r"/users/[^/]+/teamwork(/|$)",
+            r"/appcatalogs/teamsapps(/|$)",
+        ),
+    ),
+)
 
 #: Concurrent requests per API host. Graph's identity limits are resource units
 #: per app+tenant per 10 s (8,000 for tenants over 500 users) and a global
@@ -133,10 +183,17 @@ class GraphStats:
     throttle_waits: int = 0
     throttle_seconds: float = 0.0
     retries: int = 0
+    #: Waits to keep a limit family under its rate (pacing, not throttling).
+    paced_waits: int = 0
+    paced_seconds: float = 0.0
 
     def add_wait(self, seconds: float) -> None:
         self.throttle_waits += 1
         self.throttle_seconds += max(0.0, seconds)
+
+    def add_pace(self, seconds: float) -> None:
+        self.paced_waits += 1
+        self.paced_seconds += max(0.0, seconds)
 
 
 #: The stats of the collector currently running. The runner sets it per
@@ -152,18 +209,41 @@ current_stats: contextvars.ContextVar[GraphStats | None] = contextvars.ContextVa
 class GraphAuth:
     """Acquires app-only Graph tokens using MSAL (with MSAL's token cache)."""
 
-    def __init__(self, tenant_id: str, client_id: str, client_secret: str) -> None:
-        self._app = msal.ConfidentialClientApplication(
+    def __init__(
+        self,
+        tenant_id: str,
+        client_id: str,
+        client_secret: str,
+        *,
+        timeout: float = TOKEN_TIMEOUT_SECONDS,
+        app: Any = None,
+    ) -> None:
+        self._timeout = timeout
+        self._app = app if app is not None else msal.ConfidentialClientApplication(
             client_id,
             authority=f"https://login.microsoftonline.com/{tenant_id}",
             client_credential=client_secret,
+            timeout=TOKEN_HTTP_TIMEOUT_SECONDS,
         )
 
     async def token(self, scopes: list[str] | None = None) -> str:
-        """Return a valid access token (cached by MSAL between calls)."""
-        result = await asyncio.to_thread(
-            self._app.acquire_token_for_client, scopes=scopes or _DEFAULT_SCOPE
-        )
+        """Return a valid access token (cached by MSAL between calls).
+
+        Gives up after ``timeout`` seconds with :class:`GraphAuthError`. The
+        worker thread can't be stopped, but MSAL's HTTP timeout ends it soon after.
+        """
+        try:
+            result = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._app.acquire_token_for_client, scopes=scopes or _DEFAULT_SCOPE
+                ),
+                timeout=self._timeout,
+            )
+        except TimeoutError as exc:
+            raise GraphAuthError(
+                f"Entra ID didn't issue a token within {self._timeout:g} seconds; "
+                "the sign-in service may be unreachable from this host."
+            ) from exc
         token = result.get("access_token")
         if not token:
             raise GraphAuthError(
@@ -255,6 +335,38 @@ def relative_graph_url(url: str) -> str:
             url = url[len(base):]
             break
     return url if url.startswith("/") else f"/{url}"
+
+
+def graph_path(url: str) -> str | None:
+    """The path of a Graph URL after ``/v1.0`` or ``/beta`` (no query).
+
+    Relative URLs (as in ``$batch`` items) are taken as Graph paths. A URL on
+    another host gives ``None``.
+    """
+    parts = urlsplit(url)
+    if parts.netloc and (parts.hostname or "").lower() != GRAPH_HOST:
+        return None
+    path = parts.path or "/"
+    if not path.startswith("/"):
+        path = f"/{path}"
+    lowered = path.lower()
+    for prefix in ("/v1.0/", "/beta/"):
+        if lowered.startswith(prefix):
+            return path[len(prefix) - 1:]
+    return path
+
+
+def limit_family(
+    url: str, families: Sequence[RateFamily] = RATE_FAMILIES
+) -> RateFamily | None:
+    """The limit family a Graph URL belongs to, or ``None`` (not paced)."""
+    path = graph_path(url)
+    if path is None:
+        return None
+    for family in families:
+        if any(re.match(p, path, re.IGNORECASE) for p in family.paths):
+            return family
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -372,6 +484,38 @@ class HostGate:
         return max(0.0, self.resume_at - time.monotonic())
 
 
+class FamilyGate:
+    """Pacing for one limit family: a token bucket plus a pause after a throttle.
+
+    The bucket is kept as a "theoretical arrival time" (the generic cell rate
+    algorithm): :meth:`reserve` books ``n`` slots and says how long to wait for
+    them, so each caller sleeps once, however many are queued. Up to ``burst``
+    slots are free from idle; after that, one every ``1 / rate`` seconds.
+    """
+
+    def __init__(self, family: RateFamily, clock: Callable[[], float] = time.monotonic) -> None:
+        self.family = family
+        self._clock = clock
+        self._interval = 1.0 / max(family.rate, 1e-9)
+        self._tolerance = max(family.burst, 1) * self._interval
+        self._tat = 0.0
+        self.resume_at = 0.0
+
+    def reserve(self, n: int = 1) -> float:
+        """Book ``n`` requests; return the seconds to wait before sending them."""
+        now = self._clock()
+        self._tat = max(self._tat, now) + n * self._interval
+        return max(0.0, self._tat - self._tolerance - now)
+
+    def pause(self, seconds: float) -> None:
+        """Hold the family for a ``Retry-After``, then resume at the paced rate (no burst)."""
+        self.resume_at = max(self.resume_at, self._clock() + seconds)
+        self._tat = max(self._tat, self.resume_at + self._tolerance)
+
+    def remaining(self) -> float:
+        return max(0.0, self.resume_at - self._clock())
+
+
 # ---------------------------------------------------------------------------
 # Delta sync
 # ---------------------------------------------------------------------------
@@ -457,16 +601,23 @@ class GraphClient:
         sleep: Sleep | None = None,
         host_concurrency: dict[str, int] | None = None,
         max_retries: int = _MAX_RETRIES,
+        rate_families: Sequence[RateFamily] | None = None,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self._auth = auth
         self._client = httpx.AsyncClient(timeout=timeout, transport=transport)
         self._sleep: Sleep = sleep or asyncio.sleep
+        self._clock: Callable[[], float] = clock or time.monotonic
         self._limits = dict(HOST_CONCURRENCY)
         if host_concurrency:
             self._limits.update(host_concurrency)
         if concurrency is not None:
             self._limits[GRAPH_HOST] = max(1, concurrency)
         self._gates: dict[str, HostGate] = {}
+        self._rate_families: tuple[RateFamily, ...] = tuple(
+            RATE_FAMILIES if rate_families is None else rate_families
+        )
+        self._family_gates: dict[str, FamilyGate] = {}
         self._max_retries = max_retries
         #: Totals for the life of this client, whatever collector is running.
         self.totals = GraphStats()
@@ -498,10 +649,16 @@ class GraphClient:
             s.api_calls += 1
             s.batch_items += batch_items
 
-    async def _wait(self, seconds: float, *, gate: HostGate | None = None) -> None:
+    def _count_retry(self) -> None:
+        for s in self._stats():
+            s.retries += 1
+
+    async def _wait(
+        self, seconds: float, *, gates: Sequence[HostGate | FamilyGate] = ()
+    ) -> None:
         for s in self._stats():
             s.add_wait(seconds)
-        if gate is not None:
+        for gate in gates:
             gate.pause(seconds)
         await self._sleep(seconds)
 
@@ -513,6 +670,31 @@ class GraphClient:
             self._gates[host] = gate
         return gate
 
+    def _family_gate(self, name: str) -> FamilyGate:
+        gate = self._family_gates.get(name)
+        if gate is None:
+            family = next(f for f in self._rate_families if f.name == name)
+            gate = FamilyGate(family, self._clock)
+            self._family_gates[name] = gate
+        return gate
+
+    def _family_of(self, url: str) -> RateFamily | None:
+        return limit_family(url, self._rate_families)
+
+    def _families_for(self, urls: Iterable[str]) -> dict[str, int]:
+        """How many of ``urls`` fall in each limit family."""
+        counts: dict[str, int] = {}
+        for url in urls:
+            family = self._family_of(url)
+            if family is not None:
+                counts[family.name] = counts.get(family.name, 0) + 1
+        return counts
+
+    def _pause_gates(self, url: str) -> list[HostGate | FamilyGate]:
+        """What a throttle on ``url`` pauses: its limit family, else the whole host."""
+        family = self._family_of(url)
+        return [self._family_gate(family.name)] if family else [self._gate(url)]
+
     # -- low-level -------------------------------------------------------
     async def _send(
         self,
@@ -523,15 +705,33 @@ class GraphClient:
         json_body: Any,
         headers: dict[str, str] | None,
         honour_pause: bool = True,
+        families: dict[str, int] | None = None,
     ) -> httpx.Response:
-        """Send once through the host gate (waiting out any shared pause)."""
+        """Send once: wait out any shared pause, pace limit families, then
+        go through the host gate.
+
+        ``families`` counts the requests per limit family this call carries
+        (a ``$batch`` passes its items'); by default it is worked out from ``url``.
+        """
         gate = self._gate(url)
-        pending = gate.remaining() if honour_pause else 0.0
+        if families is None:
+            families = self._families_for([url])
+        fgates = [(self._family_gate(name), n) for name, n in families.items()]
+        pending = 0.0
+        if honour_pause:
+            pending = max([gate.remaining(), *(f.remaining() for f, _ in fgates)])
         if pending > 0:
-            # Another request to this host was throttled; don't add to the pile.
+            # Another request to this host (or family) was throttled; don't add to the pile.
             for s in self._stats():
                 s.add_wait(pending)
             await self._sleep(pending)
+        # Pace before taking a host slot, so requests waiting for their family's
+        # turn don't hold up other Graph traffic.
+        paced = max((f.reserve(n) for f, n in fgates), default=0.0)
+        if paced > 0:
+            for s in self._stats():
+                s.add_pace(paced)
+            await self._sleep(paced)
         scopes = HOST_SCOPES.get((urlsplit(url).hostname or "").lower())
         token = await (self._auth.token(scopes) if scopes else self._auth.token())
         all_headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -551,15 +751,18 @@ class GraphClient:
         method: str = "GET",
         json_body: Any = None,
         headers: dict[str, str] | None = None,
-        _waited: bool = False,
     ) -> dict[str, Any]:
-        """Call ``url`` with retry on 429/503/504, honouring ``Retry-After``."""
+        """Call ``url`` with retry on 429/503/504, honouring ``Retry-After``.
+
+        A throttle pauses the URL's limit family if it has one (Teams), else
+        every request to the host.
+        """
         if not url.startswith("http"):
             url = f"{GRAPH_BASE}{url if url.startswith('/') else '/' + url}"
-        gate = self._gate(url)
+        pause_gates = self._pause_gates(url)
         # A request that has just waited out its own Retry-After doesn't also
         # wait for the shared pause it set.
-        waited = _waited
+        waited = False
         for attempt in range(self._max_retries + 1):
             try:
                 resp = await self._send(
@@ -570,8 +773,7 @@ class GraphClient:
             except httpx.TransportError as exc:
                 if attempt >= self._max_retries:
                     raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
-                for s in self._stats():
-                    s.retries += 1
+                self._count_retry()
                 await self._sleep(backoff_delay(attempt))
                 continue
 
@@ -586,9 +788,8 @@ class GraphClient:
                     "Graph %s on %s (attempt %d); waiting %.1fs",
                     resp.status_code, _short(url), attempt + 1, delay,
                 )
-                for s in self._stats():
-                    s.retries += 1
-                await self._wait(delay, gate=gate)
+                self._count_retry()
+                await self._wait(delay, gates=pause_gates)
                 waited = True
                 continue
 
@@ -628,7 +829,7 @@ class GraphClient:
                     err = classify_error(resp.status_code, _json_or_text(resp), url=url)
                     raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
                 delay = parse_retry_after(resp.headers.get("Retry-After"))
-                await self._wait(backoff_delay(attempt) if delay is None else delay, gate=gate)
+                await self._wait(backoff_delay(attempt) if delay is None else delay, gates=[gate])
                 continue
             if resp.status_code in (301, 302, 303, 307, 308):
                 location = resp.headers.get("Location")
@@ -707,17 +908,56 @@ class GraphClient:
     async def _run_batch_chunk(
         self, chunk: list[BatchRequest], *, base: str
     ) -> dict[str, BatchResponse]:
+        """Send one batch (at most 20 items) until every item has an answer.
+
+        A throttled or failed ``$batch`` POST, a network error and throttled
+        items all use up the same attempts, so retries never nest: at most
+        ``max_retries + 1`` POSTs per batch.
+        """
         url = f"{base}/$batch"
         gate = self._gate(url)
         done: dict[str, BatchResponse] = {}
         pending = list(chunk)
+        # A batch that has just waited out its own Retry-After doesn't also
+        # wait for the shared pause it set.
         waited = False
         for attempt in range(self._max_retries + 1):
             ids = {r.id for r in pending}
             body = {"requests": [r.to_json(keep_depends_on=ids) for r in pending]}
-            data = await self.request(url, method="POST", json_body=body,
-                                      headers={"Content-Type": "application/json"},
-                                      _waited=waited)
+            try:
+                resp = await self._send(
+                    "POST", url, params=None, json_body=body,
+                    headers={"Content-Type": "application/json"},
+                    honour_pause=not waited,
+                    # Microsoft counts every item against its own service's limit.
+                    families=self._families_for(r.url for r in pending),
+                )
+            except httpx.TransportError as exc:
+                if attempt >= self._max_retries:
+                    raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
+                self._count_retry()
+                await self._sleep(backoff_delay(attempt))
+                waited = False
+                continue
+            waited = False
+            if resp.status_code in _RETRY_STATUSES:
+                if attempt >= self._max_retries:
+                    err = classify_error(resp.status_code, _json_or_text(resp), url=url)
+                    raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
+                delay = parse_retry_after(resp.headers.get("Retry-After"))
+                if delay is None:
+                    delay = backoff_delay(attempt)
+                logger.warning(
+                    "Graph %s on a batch of %d (attempt %d); waiting %.1fs",
+                    resp.status_code, len(pending), attempt + 1, delay,
+                )
+                self._count_retry()
+                await self._wait(delay, gates=[gate])
+                waited = True
+                continue
+            if resp.status_code >= 400:
+                raise classify_error(resp.status_code, _json_or_text(resp), url=url)
+            data = resp.json() if resp.status_code != 204 and resp.content else {}
             for s in self._stats():
                 s.batch_items += len(pending)
             by_id = {r.id.lower(): r.id for r in pending}
@@ -761,9 +1001,17 @@ class GraphClient:
                 "%d of %d batch items throttled (attempt %d); waiting %.1fs",
                 len(retry_ids), len(pending), attempt + 1, delay,
             )
-            for s in self._stats():
-                s.retries += 1
-            await self._wait(delay, gate=gate)
+            # Throttled Teams items pause the Teams family only; anything else
+            # (or no throttled item at all) pauses the host, as before.
+            by_rid = {r.id: r for r in pending}
+            families = {self._family_of(by_rid[rid].url) for rid in throttled if rid in by_rid}
+            pause: list[HostGate | FamilyGate] = [
+                self._family_gate(f.name) for f in families if f is not None
+            ]
+            if None in families or not pause:
+                pause.append(gate)
+            self._count_retry()
+            await self._wait(delay, gates=pause)
             waited = True
             pending = [r for r in pending if r.id in retry_ids]
         return done  # pragma: no cover

@@ -37,14 +37,28 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
+#: Wall-clock time beyond the monotonic (awake) time that counts as the host
+#: having been suspended (PC asleep), rather than clock jitter.
+SUSPENDED_AFTER_SECONDS = 300
+
+
 def _duration(started: datetime | None, finished: datetime | None) -> int | None:
     if started and finished:
         return max(0, int((finished - started).total_seconds()))
     return None
 
 
+def _suspended(duration: int | None, active: float | None) -> int | None:
+    """Seconds the host was suspended during a run, when it clearly was (else None)."""
+    if duration is None or active is None:
+        return None
+    gap = duration - int(active)
+    return gap if gap > SUSPENDED_AFTER_SECONDS else None
+
+
 def _collector_row(c: CollectorRun) -> dict[str, Any]:
     detail = c.detail if isinstance(c.detail, dict) else {}
+    duration = _duration(c.started_at, c.finished_at)
     return {
         "id": c.id,
         "collector_id": c.collector_id,
@@ -52,7 +66,9 @@ def _collector_row(c: CollectorRun) -> dict[str, Any]:
         "raw_status": c.status,
         "started_at": _iso(c.started_at),
         "finished_at": _iso(c.finished_at),
-        "duration_seconds": _duration(c.started_at, c.finished_at),
+        "duration_seconds": duration,
+        "active_seconds": c.active_seconds,
+        "suspended_seconds": _suspended(duration, c.active_seconds),
         "items_read": c.items_read,
         "rows_inserted": c.rows_inserted,
         "rows_updated": c.rows_updated,
@@ -104,6 +120,8 @@ async def run_history(session: AsyncSession, *, limit: int = 100) -> list[dict[s
                 "started_at": _iso(r.started_at),
                 "finished_at": _iso(r.finished_at),
                 "duration_seconds": duration,
+                "active_seconds": r.active_seconds,
+                "suspended_seconds": _suspended(duration, r.active_seconds),
                 # The error lives in stats on a failed run; surfacing it is the
                 # difference between a log people can act on and one they cannot.
                 "error": stats.get("error"),

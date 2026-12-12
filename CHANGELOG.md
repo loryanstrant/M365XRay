@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Teams requests are paced at about 25 a second (each `$batch` item counts, as Microsoft counts it), so Teams collectors run at a steady rate instead of bursts and throttling stalls, and a Teams throttle pauses only Teams requests, not all Graph traffic. The rule is a small table (`RATE_FAMILIES`) so other services can be added; see `docs/collectors/README.md`.
+- Fixed: batch retries nested (a throttled `$batch` POST was retried inside the item retry loop, up to 49 POSTs for one batch); a batch is now sent at most seven times.
+- Timeouts: a token request to Entra ID gives up after 90 seconds, collector database sessions on Postgres have a 10-minute statement and 30-second lock timeout, and every collector has a 4-hour time limit (per collector in the registry). A collector stopped at its limit ends partial with the reason and keeps its checkpoint, so the next run continues.
+- Run history tells a suspended host from a slow run (migration 0057): runs store their monotonic duration, and a duration shows "host was suspended for about N" when the PC slept during the run.
 - Overview: the Members and Guests figures now also give how many accounts are enabled, disabled or of unknown state (live from `users`); the Members card shows the enabled count beside licensed, enabled, and Ask's overview tool passes the split on, so "how many enabled users" has an answer.
 - Menu search: a "Search pages" box under the logo finds pages by name, menu area or a keyword (for example "Intune" finds Devices, "secrets" finds App registrations), including classic report pages and the Settings tabs. Up and Down move, Enter opens, Escape clears; Ctrl+K (or /) jumps to the box. It only offers pages your role can open.
 - Fixed: Ask didn't work with an Azure OpenAI endpoint. The endpoint is now kept exactly as pasted (path and `?api-version=` query), e.g. `…/openai/v1/responses`; a URL without `/responses` has it added, and an Azure host with only `/openai` uses `/openai/v1/responses` (the un-versioned path answered 404). An endpoint already saved as `…/openai` works without being re-entered.

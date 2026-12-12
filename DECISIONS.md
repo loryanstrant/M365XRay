@@ -2,6 +2,40 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Pace Teams requests per limit family; one retry budget per batch; time limits and monotonic durations
+
+**Pacing.** Microsoft counts every request inside a `$batch` against the Teams service limits (about 30 requests a
+second per app per tenant for team, installed-app and permission-grant reads). The client allowed 15 batches of 20 in
+flight, so up to 300 Teams items at once, and a throttled item paused all Graph traffic, so Teams runs alternated
+bursts and stalls and slowed every other collector. The client now paces limit families with a token bucket
+(`RATE_FAMILIES` in `worker/graph.py`, a table of path patterns to a rate and burst): Teams paths (`/teams`, `/chats`,
+`/users/{id}/teamwork`, `/appCatalogs/teamsApps`) at 25 a second with a burst of 25, counting each batch item. The
+wait happens before a request takes a host slot, so paced Teams work doesn't hold up other Graph calls. A throttle on a
+family pauses that family only. One family for all Teams paths is the conservative reading of the limits table (some
+Teams limits are separate, channels allow 60); splitting it later is one row each. Pacing waits are counted apart from
+throttle waits.
+
+**No nested retries.** A `$batch` POST went through `request()`, which retried a throttled POST up to six times, inside
+the batch loop that retried throttled items up to six times: up to 49 POSTs for one batch. Both now share one attempt
+counter, so a batch is sent at most `max_retries + 1` times.
+
+**Timeouts.** Token requests stop after 90 seconds (MSAL HTTP timeout 30); collector sessions on Postgres get
+`statement_timeout` 10 minutes and `lock_timeout` 30 seconds through `SET LOCAL` in an `after_begin` hook on a session
+class used only by the runner, so the API's sessions and the run's advisory lock are unaffected. Values are code
+constants with environment overrides, not Settings: they are safety nets, not tuning knobs.
+
+**Time limit.** Each collector may run 4 hours (registry `time_limit_seconds` overrides; 0 disables). One that reaches it
+ends partial with the reason and keeps its checkpoint (the same path as a capped Power BI run), rather than failed,
+because what it wrote is valid and dependants can use it. The limit runs on the event loop's monotonic clock so a
+sleeping PC doesn't use it up.
+
+**Monotonic duration.** The 7.5-hour role assignments run on 11 Dec was the PC in Modern Standby, timed on the wall
+clock. Runs now also store `active_seconds` from `time.monotonic()` (migration 0057, nullable), and Run history says
+"host was suspended for about N" when wall-clock time exceeds it by more than 5 minutes. Whether the monotonic clock
+stops during suspend depends on the host; this needs one live check on the Docker host.
+
+Lesson: when a service counts requests rather than calls, pace the requests, and pause only the service that throttled.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and

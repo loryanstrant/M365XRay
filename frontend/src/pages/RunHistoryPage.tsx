@@ -34,6 +34,19 @@ function State({ state }: { state: string | null | undefined }) {
   );
 }
 
+/** Wall-clock duration, plus a note when the host was asleep for part of it. */
+function Duration({ seconds, suspended }: { seconds: number | null; suspended?: number | null }) {
+  if (!suspended) return <>{fmtDuration(seconds)}</>;
+  return (
+    <div className="whitespace-nowrap">
+      <div>{fmtDuration(seconds)}</div>
+      <div className="text-xs text-slate-500 dark:text-slate-400">
+        <span aria-hidden>◐ </span>host was suspended for about {fmtDuration(suspended)}
+      </div>
+    </div>
+  );
+}
+
 /** "3 succeeded · 1 skipped" from the run's per-collector rows (or its stats). */
 function collectorSummary(run: RunRecord): string {
   const counts: Record<string, number> = {};
@@ -185,7 +198,7 @@ export default function RunHistoryPage() {
         type: "number",
         align: "right",
         accessor: (r) => r.duration_seconds,
-        render: (r) => fmtDuration(r.duration_seconds),
+        render: (r) => <Duration seconds={r.duration_seconds} suspended={r.suspended_seconds} />,
         filterable: false,
       },
       {
@@ -238,7 +251,7 @@ export default function RunHistoryPage() {
         type: "number",
         align: "right",
         accessor: (c) => c.duration_seconds,
-        render: (c) => fmtDuration(c.duration_seconds),
+        render: (c) => <Duration seconds={c.duration_seconds} suspended={c.suspended_seconds} />,
       },
       {
         key: "items",
@@ -436,7 +449,11 @@ export default function RunHistoryPage() {
           {selected && (
             <ChartCard
               title={`${kindLabel(selected)} · ${fmtWhen(selected.started_at)}`}
-              subtitle={`${stateLook(selected.state).word} · ${fmtDuration(selected.duration_seconds)} · ${collectorSummary(selected)}`}
+              subtitle={`${stateLook(selected.state).word} · ${fmtDuration(selected.duration_seconds)}${
+                selected.suspended_seconds
+                  ? ` (host was suspended for about ${fmtDuration(selected.suspended_seconds)})`
+                  : ""
+              } · ${collectorSummary(selected)}`}
               flush
             >
               <DataTable

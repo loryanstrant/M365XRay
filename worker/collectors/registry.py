@@ -57,6 +57,9 @@ class CollectorSpec:
     phase: int = 0
     description: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Longest this collector may run before the runner stops it (partial, checkpoint
+    #: kept). ``None`` uses the runner's default; ``0`` or less means no limit.
+    time_limit_seconds: float | None = None
 
     @property
     def optional(self) -> bool:
@@ -103,6 +106,7 @@ class Registry:
         default_schedule: str = "weekly",
         phase: int = 0,
         description: str = "",
+        time_limit_seconds: float | None = None,
     ) -> Callable[[CollectorFunc], CollectorFunc]:
         def decorate(func: CollectorFunc) -> CollectorFunc:
             self.add(
@@ -116,6 +120,7 @@ class Registry:
                     default_schedule=default_schedule,
                     phase=int(phase),
                     description=description or (func.__doc__ or "").strip(),
+                    time_limit_seconds=time_limit_seconds,
                 )
             )
             return func
