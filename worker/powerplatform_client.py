@@ -46,8 +46,9 @@ API_VERSION = "2024-10-01"
 API_APP_ID = "8578e004-a5c6-46e7-913e-12f58912df43"
 
 APPS_PAGE = 100
-#: Never follow one list further than this many pages.
-MAX_PAGES = 200
+#: Safety stop only: never follow one list further than this many pages (a runaway ``nextLink``
+#: loop). Far above any real environment; a run that reaches it is partial, with the reason.
+MAX_PAGES = 20_000
 
 #: Token scope per host, read by ``worker.graph``. Hosts not listed get the Graph token.
 HOST_SCOPES: dict[str, list[str]] = {
@@ -103,7 +104,7 @@ def apps_url(environment_id: str, top: int = APPS_PAGE) -> str:
 def flows_url(environment_id: str) -> str:
     if ROUTE == "admin":
         return (f"https://{FLOW_HOST}/providers/Microsoft.ProcessSimple/scopes/admin/environments/"
-                f"{environment_id}/v2/flows?api-version={LEGACY_VERSION}")
+                f"{environment_id}/v2/flows?api-version={LEGACY_VERSION}&include=includeSolutionCloudFlows")
     return f"{BASE}/powerautomate/environments/{environment_id}/cloudFlows?api-version={API_VERSION}"
 
 

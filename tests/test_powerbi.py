@@ -169,7 +169,10 @@ def test_plan_scan_incremental_full_and_clamping():
     assert full is False and since == NOW - timedelta(hours=5)
     soon = f"{(NOW - timedelta(minutes=5)).isoformat()}|{(NOW - timedelta(days=2)).isoformat()}"
     assert powerbi_inventory.plan_scan(soon, NOW)[1] == NOW - powerbi_inventory.MIN_SINCE
-    old_full = f"{(NOW - timedelta(hours=5)).isoformat()}|{(NOW - timedelta(days=8)).isoformat()}"
+    # A full scan is monthly now: 8 days old is still incremental, 31 days old is full.
+    week_old = f"{(NOW - timedelta(hours=5)).isoformat()}|{(NOW - timedelta(days=8)).isoformat()}"
+    assert powerbi_inventory.plan_scan(week_old, NOW)[0] is False
+    old_full = f"{(NOW - timedelta(hours=5)).isoformat()}|{(NOW - timedelta(days=31)).isoformat()}"
     assert powerbi_inventory.plan_scan(old_full, NOW) == (True, None)
     stale = f"{(NOW - timedelta(days=40)).isoformat()}|{(NOW - timedelta(days=40)).isoformat()}"
     assert powerbi_inventory.plan_scan(stale, NOW) == (True, None)

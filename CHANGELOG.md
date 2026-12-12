@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Power Platform collectors: the 200-page cap per environment is gone (a far safety stop of 20,000 pages remains and marks the run partial with a reason), so a large default environment is read in full and swept; each page is stored and checkpointed as it is read, so an environment that was part-read resumes at its next page; environments are read through a sliding window of 4 instead of chunks of 4; the flows request sends `include=includeSolutionCloudFlows`.
+- Power BI inventory: stored items and access rows are retired per scanned workspace (instead of only after a full scan), workspaces are retired against one tenant-wide workspace ID list, the full scan is monthly instead of weekly, and scans run through a sliding window of 8 (within the 450 an hour getInfo budget).
+
 - Overview: the Members and Guests figures now also give how many accounts are enabled, disabled or of unknown state (live from `users`); the Members card shows the enabled count beside licensed, enabled, and Ask's overview tool passes the split on, so "how many enabled users" has an answer.
 - Menu search: a "Search pages" box under the logo finds pages by name, menu area or a keyword (for example "Intune" finds Devices, "secrets" finds App registrations), including classic report pages and the Settings tabs. Up and Down move, Enter opens, Escape clears; Ctrl+K (or /) jumps to the box. It only offers pages your role can open.
 - Fixed: Ask didn't work with an Azure OpenAI endpoint. The endpoint is now kept exactly as pasted (path and `?api-version=` query), e.g. `…/openai/v1/responses`; a URL without `/responses` has it added, and an Azure host with only `/openai` uses `/openai/v1/responses` (the un-versioned path answered 404). An endpoint already saved as `…/openai` works without being re-entered.

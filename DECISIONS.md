@@ -2,6 +2,22 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Power Platform and Power BI collectors stop re-reading and stop capping (efficiency)
+
+**Power Platform.** The 200-page cap per environment made the default environment of a large tenant partial every
+week, so nothing was swept. The cap is now a 20,000-page safety stop (partial, with a reason). Pages are stored as
+they are read and the next-page URL is checkpointed per environment, so a long environment resumes mid-list; the
+environment-level checkpoint became `{done_through, done_extra, partial}` because a sliding window of 4 finishes
+environments out of order (chunks of 4 waited for the slowest). Flows send `include=includeSolutionCloudFlows` (same
+63 flows live, so a safeguard only). No migration: the checkpoint is JSON. **Power BI.** A weekly full scan would be
+permanent once personal workspaces number in the hundreds of thousands. Incremental scans are exact for each workspace
+they scan, so stored items and access rows are retired per scanned workspace; workspaces are retired against one
+tenant-wide ID list (an empty list is never trusted); the full scan is monthly as a safety net (it relies on a deleted
+item marking its workspace modified, which Learn implies but we have not proved); scans run in a sliding window of 8
+(16 allowed), still inside the 450-an-hour getInfo budget.
+
+Lesson: when work finishes out of order, checkpoint "everything before here is done, plus this set", not a single high-water mark.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and
