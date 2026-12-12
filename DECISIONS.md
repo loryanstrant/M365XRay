@@ -30,7 +30,7 @@ because what it wrote is valid and dependants can use it. The limit runs on the 
 sleeping PC doesn't use it up.
 
 **Monotonic duration.** The 7.5-hour role assignments run on 11 Dec was the PC in Modern Standby, timed on the wall
-clock. Runs now also store `active_seconds` from `time.monotonic()` (migration 0057, nullable), and Run history says
+clock. Runs now also store `active_seconds` from `time.monotonic()` (migration 0056, nullable), and Run history says
 "host was suspended for about N" when wall-clock time exceeds it by more than 5 minutes. Whether the monotonic clock
 stops during suspend depends on the host; this needs one live check on the Docker host.
 

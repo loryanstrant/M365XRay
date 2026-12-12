@@ -1,6 +1,6 @@
 """Monotonic run time on collection and collector runs, so Run history can tell a suspended host from a slow run.
 
-Revision ID: 0057
+Revision ID: 0056
 Revises: 0052
 Create Date: 2026-12-12
 """
@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0057"
-down_revision: str | None = "0052"
+revision: str = "0056"
+down_revision: str | None = "0055"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
