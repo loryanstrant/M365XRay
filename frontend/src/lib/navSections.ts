@@ -55,9 +55,9 @@ export const NAV: NavSection[] = [
     label: "At a glance",
     items: [
       { label: "Overview", to: "/overview", audience: "adoption", keywords: ["home", "dashboard", "summary", "tenant stats", "KPIs"] },
+      { label: "Concerns", to: "/concerns", audience: "admin", keywords: ["risks", "findings", "security", "governance", "issues", "alerts"] },
       { label: "Trends", to: "/trends", audience: "adoption", keywords: ["history", "over time", "growth", "charts"] },
       { label: "Data freshness", to: "/data-freshness", audience: "adoption", keywords: ["last run", "collectors", "stale data", "when updated"] },
-      { label: "Concerns", to: "/concerns", audience: "admin", keywords: ["risks", "findings", "security", "governance", "issues", "alerts"] },
       // Shown only when GET /ask/status says Ask is available (filtered in Layout).
       { label: "Ask", to: "/ask", keywords: ["chat", "question", "assistant", "AI", "copilot"] },
     ],
@@ -133,7 +133,7 @@ export const NAV: NavSection[] = [
   },
   {
     id: "power-platform-bi",
-    label: "Power Platform & Power BI",
+    label: "Power Platform & BI",
     items: [
       { label: "Power Platform", to: "/power-platform", audience: "adoption", keywords: ["Power Apps", "Power Automate", "flows", "environments", "connectors", "DLP", "makers"] },
       { label: "Power BI", to: "/power-bi", audience: "adoption", keywords: ["reports", "dashboards", "semantic models", "datasets", "workspaces", "Fabric"] },

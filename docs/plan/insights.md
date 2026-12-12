@@ -6,7 +6,8 @@ for a web app. Phases are in brackets.
 
 ## Navigation (target)
 
-Sidebar, in order: **Overview** · **Concerns** · **People** (Users, Guests, Managers) ·
+The sidebar shows permitted At a glance reports as individual links, not a folded section.
+Sidebar, in order: **Overview** · **Concerns** · **Trends** · **Data freshness** · **Ask** (when available) · **People** (Users, Guests, Managers) ·
 **Groups & Teams** · **SharePoint & OneDrive** · **Devices** · **Licences** · **Apps & access**
 (App registrations, Service principals, Admin roles, Cross-tenant) · **Bookings** ·
 **Power Platform** · **Power BI** · **Activity** · **My footprint** · **My team** — then admin
@@ -28,6 +29,11 @@ Each object has a detail page that links to every related object.
 
 ## Overview (1, grows each phase)
 
+Admins see up to four high-severity checks, changes between recorded observations when
+available and a separate missing-data notice. The adoption view does not request admin
+findings. **All figures** expands the inventory; the paid seat percentage uses the same
+free and trial exclusions as Licences. Expand the organisation for verified domains.
+
 Tenant inventory KPIs with trend sparklines from `run_metrics`: users, guests, groups by type,
 Teams, sites, storage, devices, licences assigned / available, apps, Power Platform items, Power BI
 items, Bookings calendars. "Changed since last run" summary from `object_changes`. Data freshness.
@@ -43,6 +49,11 @@ type from that type's latest change-recording run; freshness per collector. API:
 One check = one function over current-state tables returning failing objects, a severity and the
 evidence. The Concerns page groups by check with counts, trend and a link to the filtered list.
 Clicking a concern **filters** the destination (the original could not).
+
+`/concerns?check=<id>` selects a check and its status. Search within Has findings, Nothing
+found or Not collected. Use the destination link to see matching objects. In Groups & Teams,
+select a name for an inline preview, or the chevron for the full record. Closing the preview
+keeps the filters and page. Changing the result set clears the selection.
 
 Built in issue #29: `shared/concerns.py` (catalogue and pure checks), `shared/concerns_store.py`
 (the `concerns.build` derive step, order 800, and the `?concern=` filter), `GET /admin/concerns`

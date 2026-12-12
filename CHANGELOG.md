@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Overview now prioritises high-severity findings for admins, links each to a searchable Concerns detail view, and shows recent changes and paid-seat use. Groups & Teams previews related records without leaving the filtered list. The sidebar keeps permitted top-level reports visible.
 - Overview: the Members and Guests figures now also give how many accounts are enabled, disabled or of unknown state (live from `users`); the Members card shows the enabled count beside licensed, enabled, and Ask's overview tool passes the split on, so "how many enabled users" has an answer.
 - Menu search: a "Search pages" box under the logo finds pages by name, menu area or a keyword (for example "Intune" finds Devices, "secrets" finds App registrations), including classic report pages and the Settings tabs. Up and Down move, Enter opens, Escape clears; Ctrl+K (or /) jumps to the box. It only offers pages your role can open.
 - Fixed: Ask didn't work with an Azure OpenAI endpoint. The endpoint is now kept exactly as pasted (path and `?api-version=` query), e.g. `…/openai/v1/responses`; a URL without `/responses` has it added, and an Azure host with only `/openai` uses `/openai/v1/responses` (the un-versioned path answered 404). An endpoint already saved as `…/openai` works without being re-entered.

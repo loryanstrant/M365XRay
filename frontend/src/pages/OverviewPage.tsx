@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { OverviewView, TenantDomain, TenantOrganisationView } from "../api/types";
+import { getConcerns, type ConcernsView } from "../api/concerns";
+import type { AccountStateSplit, LicencesView, OverviewCount, OverviewView, TenantDomain, TenantOrganisationView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
@@ -10,7 +11,8 @@ import InfoTip from "../components/InfoTip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { useSetupStatus } from "../hooks/useSetupStatus";
 import { fmtBytes } from "../lib/bytes";
-import { fmtDate, fmtDateTime } from "../lib/format";
+import { fmtDate, fmtDateTime, pct } from "../lib/format";
+import OverviewHighlights, { Icon, IconTile, type OverviewIconName } from "./OverviewHighlights";
 
 /** Run outcome as shape plus word, never colour alone. */
 const RUN_STATE: Record<string, { mark: string; word: string; tone: string }> = {
@@ -35,100 +37,155 @@ function Stat({
   hint,
   info,
   to,
+  icon,
 }: {
   label: string;
   value: number | string | null;
-  hint?: string;
+  hint?: ReactNode;
   info: string;
   to?: string;
+  icon?: OverviewIconName;
 }) {
   const missing = value === null;
   return (
-    <div className="relative rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-3 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:from-slate-800 dark:to-slate-900/60">
-      <div className="text-xs font-medium leading-tight text-slate-500 dark:text-slate-400">
-        {to ? (
-          <Link to={to} className="hover:underline">
-            {label}
-          </Link>
-        ) : (
-          label
-        )}
-        <InfoTip label={`About ${label}`}>{info}</InfoTip>
+    <div className={`card relative min-w-0 ${icon ? "p-4 xl:p-5" : "p-3"} ${to ? "transition-shadow hover:shadow-md" : ""}`}>
+      <div className="flex items-center gap-2 text-sm font-medium">
+        {icon && <IconTile name={icon} />}
+        <div>
+          {to ? (
+            <Link to={to} className="after:absolute after:inset-0 after:rounded-xl hover:underline">
+              {label}
+            </Link>
+          ) : label}
+          <InfoTip label={`About ${label}`}>{info}</InfoTip>
+        </div>
+        {to && <Icon name="next" className="muted ml-auto h-4 w-4" />}
       </div>
       <div
-        className={`mt-1 font-bold tabular-nums ${
-          missing ? "text-base text-slate-400 dark:text-slate-500" : "text-2xl text-slate-900 dark:text-slate-100"
-        }`}
+        className={`break-words font-bold tabular-nums ${icon ? "mt-3" : "mt-1"} ${
+          missing || value === "Loading…" || value === "Unavailable" ? "muted text-base" : icon ? "text-3xl" : "text-2xl"}`}
       >
         {missing ? NOT_COLLECTED : typeof value === "number" ? n(value) : value}
       </div>
-      <div className="mt-0.5 min-h-[1rem] truncate text-xs text-slate-400 dark:text-slate-500">
-        {missing ? "Run its collector to fill this in" : hint}
+      <div className={`muted text-xs leading-5 ${icon ? "mt-2" : "mt-1"}`}>
+        {missing ? "No collection data yet" : hint}
       </div>
     </div>
   );
 }
 
-/** A metric-backed count with no trend history was never collected. */
-const metric = (c: { value: number; trend: unknown[] }): number | null =>
-  c.value === 0 && c.trend.length === 0 ? null : c.value;
+function AccountStates({ kind, split }: { kind: "member" | "guest"; split: AccountStateSplit }) {
+  const to = `/users?user_type=${kind}&account_enabled=`;
+  return (
+    <span className="flex flex-wrap gap-x-3">
+      {split.enabled != null && <Link className="relative hover:underline" to={`${to}true`}>{n(split.enabled)} enabled</Link>}
+      {split.disabled != null && <Link className="relative hover:underline" to={`${to}false`}>{n(split.disabled)} disabled</Link>}
+      {!!split.unknown && <span title="Account state not returned by Microsoft">{n(split.unknown)} unknown</span>}
+    </span>
+  );
+}
 
-function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
+function TenantStats({ o, isAdmin, paid, licenceError, concerns }: {
+  o: OverviewView;
+  isAdmin: boolean;
+  paid: LicencesView | null;
+  licenceError: boolean;
+  concerns: ConcernsView | null;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const k = o.kpis;
   const x = o.extras;
-  const lic = k.licences;
-  const licCollected = lic.enabled > 0;
-  const c = x.concerns;
+  // A run can record zeroes for sources that have never been collected.
+  const metric = (c: OverviewCount, id: string) => {
+    const source = o.freshness.find(f => f.collector_id === id);
+    if (c.value > 0) return c.value;
+    return (source ? source.collected_at : c.trend.length) ? 0 : null;
+  };
+  const lic = paid?.totals;
+  const licCollected = paid && Boolean(paid.freshness.collected_at || paid.freshness.last_success_at ||
+    paid.totals.skus || paid.totals.ignored || paid.totals.hidden_free || paid.totals.hidden_trial);
+  const licenceState = licenceError ? "Unavailable" : paid ? null : "Loading…";
+  const teams = metric(k.teams, "entra.groups");
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="tenant-stats">
+    <section data-testid="tenant-stats">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-lg font-bold">Inventory</h2>
+        <button type="button" aria-expanded={expanded} aria-controls="more-figures"
+          onClick={() => setExpanded(!expanded)}
+          className="text-sm font-medium text-brand-600 hover:underline dark:text-brand-400">
+          {expanded ? "Fewer figures ↑" : "All figures →"}
+        </button>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Stat
+        icon="user"
         label="Members"
-        value={metric(k.members)}
-        hint={`${k.members.enabled != null ? `${n(k.members.enabled)} enabled · ` : ""}${n(k.licensed_enabled_members.value)} licensed, enabled`}
-        info="Entra ID user accounts that are not guests, enabled or disabled. The line below counts members whose account is enabled, then those that are enabled and hold at least one licence."
-        to="/users"
+        value={metric(k.members, "entra.users")}
+        hint={<AccountStates kind="member" split={k.members} />}
+        info="Entra ID accounts that are not guests. Unknown means Microsoft did not return the account state."
+        to="/users?user_type=member"
       />
       <Stat
-        label="Guests"
-        value={metric(k.guests)}
-        hint={k.guests.enabled != null && k.guests.value ? `${n(k.guests.enabled)} enabled` : "External people invited in"}
-        info="Entra ID accounts with userType Guest (B2B collaboration), from the Users collector."
-        to="/guests"
-      />
-      <Stat
-        label="Licences assigned"
-        value={licCollected ? lic.assigned : null}
-        hint={`of ${n(lic.enabled)} · ${Math.round((lic.utilisation ?? 0) * 100)}% used`}
-        info="Seats assigned across the subscriptions people are given, counted as on the Licences page: ignored, tenant-wide and inactive subscriptions are left out."
-        to="/licences"
-      />
-      <Stat
-        label="Licences available"
-        value={licCollected ? lic.available : null}
-        hint="Enabled seats not yet assigned"
-        info="Enabled seats minus assigned seats, never below zero, across the same subscriptions as Licences assigned."
-        to="/licences"
-      />
-      <Stat
+        icon="group"
         label="Groups"
-        value={metric(k.groups)}
-        hint="All group types"
+        value={metric(k.groups, "entra.groups")}
+        hint={teams !== null && <Link className="relative hover:underline" to="/teams-overview">{n(teams)} with a team</Link>}
         info="Every Entra ID group: Microsoft 365, security, mail-enabled security and distribution."
         to="/groups"
       />
       <Stat
+        icon="site"
+        label="SharePoint sites"
+        value={x.sharepoint.sites}
+        hint="Excludes OneDrive"
+        info="SharePoint sites in the tenant, not counting deleted sites or OneDrive personal sites."
+        to="/sharepoint-sites"
+      />
+      <Stat
+        icon="licence_sku"
+        label="Paid licences"
+        value={lic && licCollected ? pct(lic.utilisation) : licenceState}
+        hint={licenceError ? "Couldn’t load paid seats" : lic && `${n(lic.assigned)} of ${n(lic.enabled)} seats assigned`}
+        info="Assigned seats as a percentage of enabled seats. Excludes free, trial, ignored, tenant-wide and inactive subscriptions, as on the Licences page."
+        to="/licences"
+      />
+      </div>
+      <div id="more-figures" hidden={!expanded}>
+      {expanded && <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <Stat
+        label="Guests"
+        value={metric(k.guests, "entra.users")}
+        hint={<AccountStates kind="guest" split={k.guests} />}
+        info="Entra ID accounts with userType Guest (B2B collaboration). Unknown means Microsoft did not return the account state."
+        to="/guests"
+      />
+      <Stat
+        label="Licensed, enabled members"
+        value={metric(k.members, "entra.users") === null ? null : k.licensed_enabled_members.value}
+        hint="At least one licence"
+        info="Enabled member accounts with at least one licence assigned directly or through a group."
+        to="/users?user_type=member&account_enabled=true&licensed=true"
+      />
+      <Stat
+        label="Licences assigned"
+        value={lic && licCollected ? lic.assigned : licenceState}
+        hint={lic && `Of ${n(lic.enabled)} paid seats`}
+        info="Paid seats assigned, using the same exclusions as Paid licences."
+        to="/licences"
+      />
+      <Stat
+        label="Licences available"
+        value={lic && licCollected ? lic.available : licenceState}
+        hint="Paid seats not yet assigned"
+        info="Enabled paid seats minus assigned seats, never below zero."
+        to="/licences"
+      />
+      <Stat
         label="Teams"
-        value={metric(k.teams)}
+        value={teams}
         hint="Groups with a team"
         info="Microsoft 365 groups that have a Microsoft Teams team."
         to="/teams-overview"
-      />
-      <Stat
-        label="SharePoint sites"
-        value={x.sharepoint.sites}
-        hint="Excludes OneDrive personal sites"
-        info="SharePoint sites in the tenant, not counting deleted sites or OneDrive personal sites."
-        to="/sharepoint-sites"
       />
       <Stat
         label="SharePoint storage"
@@ -146,7 +203,7 @@ function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
       />
       <Stat
         label="Devices"
-        value={metric(k.devices)}
+        value={metric(k.devices, "entra.devices")}
         hint="Registered or joined in Entra ID"
         info="Devices registered, joined or hybrid joined in Microsoft Entra ID."
         to={isAdmin ? "/devices" : undefined}
@@ -156,22 +213,21 @@ function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
         value={x.apps.registrations}
         hint="Apps your tenant owns"
         info="Application registrations in Entra ID."
-        to="/apps"
+        to={isAdmin ? "/apps" : undefined}
       />
       <Stat
         label="Service principals"
         value={x.apps.service_principals}
         hint="Enterprise apps and identities"
         info="Service principals in Entra ID: enterprise applications, managed identities and Microsoft first-party apps."
-        to="/service-principals"
+        to={isAdmin ? "/service-principals" : undefined}
       />
       <Stat
         label="Power Platform environments"
         value={x.power_platform.environments}
         hint={
-          x.power_platform.apps === null && x.power_platform.flows === null
-            ? undefined
-            : `${n(x.power_platform.apps ?? 0)} apps · ${n(x.power_platform.flows ?? 0)} flows`
+          [x.power_platform.apps !== null && `${n(x.power_platform.apps)} apps`,
+           x.power_platform.flows !== null && `${n(x.power_platform.flows)} flows`].filter(Boolean).join(" · ")
         }
         info="Power Platform environments, with the canvas and model-driven apps and flows found in them. Needs the optional Power Platform source."
         to="/power-platform"
@@ -185,37 +241,24 @@ function TenantStats({ o, isAdmin }: { o: OverviewView; isAdmin: boolean }) {
       />
       <Stat
         label="Bookings calendars"
-        value={metric(k.bookings)}
+        value={metric(k.bookings, "bookings.businesses")}
         hint={`${n(k.bookings.published)} published`}
         info="Microsoft Bookings calendars (booking businesses) in the tenant. Published ones take bookings from their public page."
         to="/bookings"
       />
-      {c && (
-        <>
-          <Stat
-            label="▲ High concerns"
-            value={c.collected ? c.high : null}
-            hint="Objects at high severity"
-            info="Objects failing a high-severity check on the Concerns page, such as expired credentials or unused admin roles."
-            to="/concerns"
-          />
-          <Stat
-            label="◆ Medium concerns"
-            value={c.collected ? c.medium : null}
-            hint="Objects at medium severity"
-            info="Objects failing a medium-severity check on the Concerns page."
-            to="/concerns"
-          />
-          <Stat
-            label="● Low concerns"
-            value={c.collected ? c.low : null}
-            hint="Objects at low severity"
-            info="Objects failing a low-severity check on the Concerns page."
-            to="/concerns"
-          />
-        </>
-      )}
-    </div>
+      {isAdmin && concerns && (["high", "medium", "low"] as const).map((severity, i) => (
+        <Stat key={severity}
+          label={["▲ High concerns", "◆ Medium concerns", "● Low concerns"][i]}
+          value={concerns.checks.some(c => c.collected && c.severity === severity) && (concerns.derived_at || concerns.totals[severity])
+            ? concerns.totals[severity] : null}
+          hint="Findings across collected checks"
+          info={`Findings from ${severity}-severity checks. An object may appear more than once.`}
+          to="/concerns"
+        />
+      ))}
+      </div>}
+      </div>
+    </section>
   );
 }
 
@@ -281,36 +324,51 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 export default function OverviewPage() {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
-  // `is_admin` arrives with issue #4; until then the role decides.
-  const isAdmin =
-    Boolean((user as { is_admin?: boolean } | null)?.is_admin) || user?.role === "admin";
-  const setup = useSetupStatus(isAdmin);
+  if (demoLoaded === null) return <p className="muted" role="status">Loading overview…</p>;
+  return <Overview key={`${user?.username}-${user?.is_admin}-${demoLoaded}`} isAdmin={!!user?.is_admin} demoLoaded={demoLoaded} />;
+}
 
+function Overview({ isAdmin, demoLoaded }: { isAdmin: boolean; demoLoaded: boolean }) {
   const [data, setData] = useState<TenantOrganisationView | null>(null);
   const [overview, setOverview] = useState<OverviewView | null>(null);
+  const [concerns, setConcerns] = useState<ConcernsView | null>(null);
+  const [paid, setPaid] = useState<LicencesView | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [orgError, setOrgError] = useState<string | null>(null);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [concernError, setConcernError] = useState(false);
+  const [licenceError, setLicenceError] = useState(false);
+  const setup = useSetupStatus(isAdmin && !!data && !data.organisation && !demoLoaded);
 
   useEffect(() => {
-    let live = true;
-    api<TenantOrganisationView>("/tenant/organisation")
-      .then((d) => live && setData(d))
+    const controller = new AbortController();
+    const { signal } = controller;
+    api<TenantOrganisationView>("/tenant/organisation", { signal })
+      .then((d) => !signal.aborted && setData(d))
       .catch((e) => {
-        if (!live) return;
+        if (signal.aborted) return;
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
-        else setError(e instanceof Error ? e.message : "Couldn't load the organisation");
+        else setOrgError(e instanceof Error ? e.message : "Couldn't load the organisation");
       });
-    api<OverviewView>("/metrics/overview")
-      .then((d) => live && setOverview(d))
+    api<OverviewView>("/metrics/overview", { signal })
+      .then((d) => !signal.aborted && setOverview(d))
       .catch((e) => {
-        if (!live) return;
+        if (signal.aborted) return;
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
-        else setError(e instanceof Error ? e.message : "Couldn't load the overview");
+        else setOverviewError(e instanceof Error ? e.message : "Couldn't load the overview");
       });
-    return () => {
-      live = false;
-    };
-  }, [demoLoaded]);
+    // The overview SKU metric includes free and trial products. Use the same
+    // product-level totals as Licences, never individual users or assignments.
+    api<LicencesView>("/inventory/licences?exclude_free=true&exclude_trial=true", { signal })
+      .then((d) => !signal.aborted && setPaid(d))
+      .catch(() => !signal.aborted && setLicenceError(true));
+    if (isAdmin) {
+      getConcerns()
+        .then((d) => !signal.aborted && setConcerns(d))
+        .catch(() => !signal.aborted && setConcernError(true));
+    }
+    return () => controller.abort();
+  }, [isAdmin]);
 
   const org = data?.organisation ?? null;
   const fresh = data?.freshness;
@@ -320,54 +378,32 @@ export default function OverviewPage() {
     fresh?.last_run_status === "skipped" ||
     fresh?.last_run_status === "partial";
 
+  if (forbidden) return (
+    <EmptyState title="Organisation-wide views aren't included in your access">
+      Ask your administrator if you need the organisation view.
+    </EmptyState>
+  );
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-bold">Overview</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Key figures for your Microsoft 365 organisation. Select a figure to open its page.
-          </p>
-        </div>
-        <div className="text-sm text-slate-500 dark:text-slate-400">
-          {fresh?.collected_at && <span className="mr-3">Data as of {fmtDate(fresh.collected_at)}</span>}
-          <Link to="/data-freshness" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
-            Data freshness and changes
-          </Link>
-          {isAdmin && (
-            <>
-              {" · "}
-              <Link to="/run-history" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
-                Run history
-              </Link>
-            </>
-          )}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <OverviewHighlights isAdmin={isAdmin} concerns={concerns} concernError={concernError}
+        changes={overview?.changes} overviewError={!!overviewError} />
+      {overview ? (
+        <TenantStats o={overview} isAdmin={isAdmin} paid={paid} licenceError={licenceError} concerns={concerns} />
+      ) : overviewError ? (
+        <EmptyState title="Couldn’t load the inventory">{overviewError}</EmptyState>
+      ) : <p className="muted text-sm" role="status">Loading inventory…</p>}
 
-      {error && (
-        <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-          {error}
-        </div>
-      )}
-
-      {forbidden && (
-        <EmptyState title="Organisation-wide views aren't included in your access">
-          You can see your own footprint once it arrives. Ask your administrator if you need
-          the organisation view.
-        </EmptyState>
-      )}
-
-      {overview && <TenantStats o={overview} isAdmin={isAdmin} />}
+      {orgError && <EmptyState title="Couldn’t load the organisation">{orgError}</EmptyState>}
+      {!data && !orgError && <p className="muted text-sm" role="status">Loading organisation…</p>}
 
       {data && !org && (
         <>
-          <EmptyState title="Nothing collected yet">
-            The overview fills in once the Organisation collector has run. An administrator
+          <EmptyState title="Organisation not collected yet">
+            Organisation details appear once the Organisation collector has run. An administrator
             can connect Microsoft 365 in Settings, check it with Test connection, then run
             Organisation (<code className="font-mono text-xs">tenant.organisation</code>)
             {demoLoaded === false ? ", or load fictional demo data to look around." : "."}
-            {lastRun && fresh?.last_run_reason && (
+            {isAdmin && lastRun && fresh?.last_run_reason && (
               <span className="mt-2 block">
                 Last run: <span aria-hidden>{lastRun.mark}</span> {lastRun.word} —{" "}
                 {fresh.last_run_reason}
@@ -391,9 +427,9 @@ export default function OverviewPage() {
         <>
           {lastRunNotOk && lastRun && (
             <EmptyState title={`The last Organisation run: ${lastRun.mark} ${lastRun.word}`}>
-              {fresh.last_run_reason ?? "See Run history for details."} The figures above are
+              {isAdmin && (fresh.last_run_reason ?? "See Run history for details.")} Organisation details are
               from the last successful collection.
-              {fresh.setup_link && (
+              {isAdmin && fresh.setup_link && (
                 <>
                   {" "}
                   <a href={fresh.setup_link} className="font-semibold underline">
@@ -404,8 +440,21 @@ export default function OverviewPage() {
             </EmptyState>
           )}
 
-          <section className="card p-5">
+          <details className="card group overflow-hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-4 p-5 [&::-webkit-details-marker]:hidden">
+              <IconTile name="organisation" />
+              <span className="min-w-0 flex-1 break-words">
+                <span className="block font-bold">Organisation &amp; verified domains</span>
+                <span className="muted mt-1 block text-sm">
+                  {[org.display_name, org.default_domain,
+                    `${n(data.domains.length)} verified domain${data.domains.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <Icon name="next" className="muted h-4 w-4 rotate-90 group-open:-rotate-90" />
+            </summary>
+          <section className="border-t border-slate-200 p-5 dark:border-slate-700">
             <h2 className="text-lg font-semibold">Organisation</h2>
+            {fresh.collected_at && <p className="muted text-sm">Data as of {fmtDateTime(fresh.collected_at)}</p>}
             <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
               <Detail label="Name">{org.display_name || "—"}</Detail>
               <Detail label="Tenant ID">
@@ -426,7 +475,7 @@ export default function OverviewPage() {
             </dl>
           </section>
 
-          <section className="card overflow-hidden">
+          <section>
             <div className="px-5 pt-5">
               <h2 className="text-lg font-semibold">Verified domains</h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -452,6 +501,7 @@ export default function OverviewPage() {
               </div>
             )}
           </section>
+          </details>
         </>
       )}
     </div>

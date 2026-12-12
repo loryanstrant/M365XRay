@@ -2,6 +2,15 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Keep the investigation in the report URL
+
+Overview links to a check by ID, not its position in the severity ranking. Concerns keeps
+`?concern=` for destination filters; Groups uses a separate `preview` parameter that is
+never sent as a filter. Only the selected group loads related records. Inventory changes
+are labelled by the latest change-recording run per type, not one common collection time.
+
+**Lesson:** Keep selection separate from query scope so inspecting a result does not rerun the list.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and
