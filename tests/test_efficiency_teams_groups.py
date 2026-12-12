@@ -237,7 +237,7 @@ async def test_calendar_reads_only_people_with_an_exchange_plan():
     assert row.detail["exchange_plan_check"] == "enabled Exchange service plan"
 
 
-async def test_calendar_grants_of_a_person_who_loses_the_exchange_plan_are_retired():
+async def test_calendar_grants_survive_losing_the_exchange_plan_while_the_mailbox_answers():
     await cal._seed_users()
     fake = cal.FakeGraph()
     await cal._run(fake)
@@ -250,11 +250,13 @@ async def test_calendar_grants_of_a_person_who_loses_the_exchange_plan_are_retir
             (await s.get(User, uid)).assigned_sku_ids = ["sku-2"]
         await s.commit()  # U[0] keeps only a Teams plan
     row = await cal._run(fake)
-    assert row.detail["retired_grants"] >= 1
+    # U[0]'s mailbox answered before, so losing the Exchange plan alone doesn't retire its grants:
+    # the mailbox outlives the licence, and only a read that finds no mailbox retires them.
+    assert row.detail["retired_grants"] == 0
     from shared.calendar_models import CalendarPermission
     async with SessionLocal() as s:
         live = {p.user_id for p in (await s.execute(select(CalendarPermission))).scalars() if p.deleted_at is None}
-    assert cal.U[0] not in live and cal.U[1] in live
+    assert cal.U[0] in live and cal.U[1] in live
 
 
 def test_calendar_refresh_days_is_a_setting():

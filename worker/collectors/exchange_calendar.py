@@ -169,7 +169,7 @@ async def _next_page(ctx: CollectorContext, after_id: str, now: datetime,
     )
     async with ctx.session_factory() as session:
         rows = (await session.execute(
-            select(User.id, User.assigned_sku_ids)
+            select(User.id, User.assigned_sku_ids, c.status)
             .outerjoin(c, c.user_id == User.id)
             .where(User.deleted_at.is_(None), User.user_type == "Member",
                    User.account_enabled.is_(True), User.assigned_sku_ids.is_not(None),
@@ -179,7 +179,11 @@ async def _next_page(ctx: CollectorContext, after_id: str, now: datetime,
         if not rows:
             return [], None
         with_skus = [r[0] for r in rows if r[1]]
-        ids = await licensed_user_ids(session, plans, with_skus, {r[0]: r[1] for r in rows})
+        licensed = set(await licensed_user_ids(session, plans, with_skus, {r[0]: r[1] for r in rows}))
+        # A mailbox found before stays in scope without an Exchange plan: it keeps answering (and its
+        # grants stay real) for weeks after a licence change, until a read says it has no mailbox.
+        had_mailbox = {r[0] for r in rows if r[2] == "collected"}
+        ids = [r[0] for r in rows if r[0] in licensed or r[0] in had_mailbox]
     return ids, rows[-1][0]
 
 
@@ -237,9 +241,9 @@ async def _follow_pages(ctx: CollectorContext, link: str) -> tuple[list[Any], bo
 async def retire_out_of_scope(ctx: CollectorContext, plans: PlanMap | None = None) -> int:
     """Soft-delete the grants (and the check row) of people no longer in the scanned population.
 
-    The population is licensed, enabled member users that are not deleted and hold an enabled
-    Exchange service plan: someone who was deleted, disabled, unlicensed, lost their Exchange plan
-    or changed to a guest would otherwise keep showing live grants that are never read again. Their check row is retired with ``collected_at`` cleared, so the
+    The population is licensed, enabled member users that are not deleted and either hold an enabled
+    Exchange service plan or had a mailbox at their last read: someone who was deleted, disabled,
+    unlicensed or changed to a guest would otherwise keep showing live grants that are never read again. Their check row is retired with ``collected_at`` cleared, so the
     mailbox is read again at once if the person comes back.
     """
     now = datetime.now(timezone.utc)
@@ -255,6 +259,12 @@ async def retire_out_of_scope(ctx: CollectorContext, plans: PlanMap | None = Non
                     User.id.in_(chunk), User.deleted_at.is_(None), User.user_type == "Member",
                     User.account_enabled.is_(True), User.assigned_sku_ids.is_not(None)))).all() if skus}
             eligible = set(await licensed_user_ids(session, plans, list(held), held))
+            # Keep anyone whose mailbox answered before: a missing Exchange plan alone doesn't retire
+            # their grants (the mailbox outlives the licence); a later 404 read does.
+            eligible |= set((await session.scalars(
+                select(CalendarSharingCheck.user_id).where(
+                    CalendarSharingCheck.user_id.in_(list(held)), CalendarSharingCheck.status == "collected")
+            )).all())
             gone = [u for u in chunk if u not in eligible]
             if not gone:
                 continue
