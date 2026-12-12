@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Menu search: a "Search pages" box under the logo finds pages by name, menu area or a keyword (for example "Intune" finds Devices, "secrets" finds App registrations), including classic report pages and the Settings tabs. Up and Down move, Enter opens, Escape clears; Ctrl+K (or /) jumps to the box. It only offers pages your role can open.
 - Fixed: Ask didn't work with an Azure OpenAI endpoint. The endpoint is now kept exactly as pasted (path and `?api-version=` query), e.g. `…/openai/v1/responses`; a URL without `/responses` has it added, and an Azure host with only `/openai` uses `/openai/v1/responses` (the un-versioned path answered 404). An endpoint already saved as `…/openai` works without being re-entered.
 - Ask no longer has a separate consent box: turning Ask on is the agreement to what is sent to the model provider (explained beside the switch), and who turned it on and when is still recorded.
 - Settings tabs regrouped: Schedule and data now holds only the time zone, schedule and retention; new tabs "Rules and thresholds" (licence ignore list, Bookings naming check, concern thresholds) and "Ask".

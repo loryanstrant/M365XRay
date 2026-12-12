@@ -30,6 +30,8 @@ export interface NavItem {
   audience?: NavAudience;
   /** False until the page exists. Omitted means ready. */
   ready?: boolean;
+  /** Other words people may type to find this page in the menu search (see lib/pageSearch.ts). */
+  keywords?: string[];
 }
 
 export interface NavSection {
@@ -52,125 +54,125 @@ export const NAV: NavSection[] = [
     id: "at-a-glance",
     label: "At a glance",
     items: [
-      { label: "Overview", to: "/overview", audience: "adoption" },
-      { label: "Trends", to: "/trends", audience: "adoption" },
-      { label: "Data freshness", to: "/data-freshness", audience: "adoption" },
-      { label: "Concerns", to: "/concerns", audience: "admin" },
+      { label: "Overview", to: "/overview", audience: "adoption", keywords: ["home", "dashboard", "summary", "tenant stats", "KPIs"] },
+      { label: "Trends", to: "/trends", audience: "adoption", keywords: ["history", "over time", "growth", "charts"] },
+      { label: "Data freshness", to: "/data-freshness", audience: "adoption", keywords: ["last run", "collectors", "stale data", "when updated"] },
+      { label: "Concerns", to: "/concerns", audience: "admin", keywords: ["risks", "findings", "security", "governance", "issues", "alerts"] },
       // Shown only when GET /ask/status says Ask is available (filtered in Layout).
-      { label: "Ask", to: "/ask" },
+      { label: "Ask", to: "/ask", keywords: ["chat", "question", "assistant", "AI", "copilot"] },
     ],
   },
   {
     id: "people",
     label: "People",
     items: [
-      { label: "Users", to: "/users", audience: "adoption" },
-      { label: "Guests", to: "/guests", audience: "adoption" },
-      { label: "Users by manager", to: "/managers", audience: "manager" },
+      { label: "Users", to: "/users", audience: "adoption", keywords: ["people", "accounts", "members", "staff", "employees", "directory"] },
+      { label: "Guests", to: "/guests", audience: "adoption", keywords: ["external users", "B2B", "sponsors", "invited"] },
+      { label: "Users by manager", to: "/managers", audience: "manager", keywords: ["reporting line", "org chart", "direct reports", "team"] },
     ],
   },
   {
     id: "groups",
     label: "Groups",
     items: [
-      { label: "Groups overview", to: "/groups-overview", audience: "adoption" },
-      { label: "Groups & Teams", to: "/groups", audience: "adoption" },
-      { label: "Group activity", to: "/group-activity", audience: "adoption" },
-      { label: "Planner", to: "/planner", audience: "adoption" },
+      { label: "Groups overview", to: "/groups-overview", audience: "adoption", keywords: ["Microsoft 365 groups", "M365 groups"] },
+      { label: "Groups & Teams", to: "/groups", audience: "adoption", keywords: ["Microsoft 365 groups", "distribution lists", "security groups", "owners", "members", "teams"] },
+      { label: "Group activity", to: "/group-activity", audience: "adoption", keywords: ["stale groups", "inactive", "dormant", "unused"] },
+      { label: "Planner", to: "/planner", audience: "adoption", keywords: ["plans", "tasks", "boards"] },
     ],
   },
   {
     id: "teams",
     label: "Teams",
     items: [
-      { label: "Teams overview", to: "/teams-overview", audience: "adoption" },
-      { label: "Shared channels", to: "/shared-channels", audience: "adoption" },
-      { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin" },
+      { label: "Teams overview", to: "/teams-overview", audience: "adoption", keywords: ["Microsoft Teams", "channels"] },
+      { label: "Shared channels", to: "/shared-channels", audience: "adoption", keywords: ["external channels", "cross-tenant channels", "partners", "B2B direct connect"] },
+      { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin", keywords: ["Teams apps", "app permissions", "RSC", "resource-specific consent", "bots", "tabs"] },
     ],
   },
   {
     id: "sharepoint-onedrive",
     label: "SharePoint & OneDrive",
     items: [
-      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption" },
-      { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption" },
-      { label: "SharePoint storage", to: "/sharepoint-storage", audience: "adoption" },
-      { label: "Team and channel storage", to: "/teams-storage", audience: "adoption" },
-      { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption" },
-      { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption" },
-      { label: "Media files", to: "/media-files", audience: "admin" },
-      { label: "Loop and Whiteboard files", to: "/onedrive-files", audience: "admin" },
+      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", keywords: ["SharePoint overview", "OneDrive overview", "sites"] },
+      { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption", keywords: ["sites", "site collections", "hubs", "sharing", "communication sites", "team sites"] },
+      { label: "SharePoint storage", to: "/sharepoint-storage", audience: "adoption", keywords: ["storage", "quota", "GB", "capacity", "space"] },
+      { label: "Team and channel storage", to: "/teams-storage", audience: "adoption", keywords: ["channel sites", "private channels", "storage"] },
+      { label: "SharePoint lists", to: "/sharepoint-lists", audience: "adoption", keywords: ["lists", "items", "100k", "large lists"] },
+      { label: "OneDrive accounts", to: "/onedrive-accounts", audience: "adoption", keywords: ["OneDrive", "personal storage", "files"] },
+      { label: "Media files", to: "/media-files", audience: "admin", keywords: ["videos", "audio", "recordings", "mp4"] },
+      { label: "Loop and Whiteboard files", to: "/onedrive-files", audience: "admin", keywords: ["Loop", "Whiteboard", "Fluid", "components"] },
     ],
   },
   {
     id: "calendars-bookings",
     label: "Calendars & Bookings",
     items: [
-      { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin" },
-      { label: "Bookings", to: "/bookings", audience: "adoption" },
+      { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin", keywords: ["calendars", "delegates", "mailbox permissions", "shared calendars"] },
+      { label: "Bookings", to: "/bookings", audience: "adoption", keywords: ["Bookings", "appointments", "booking pages", "staff"] },
     ],
   },
   {
     id: "devices-licences",
     label: "Devices & licences",
     items: [
-      { label: "Devices", to: "/devices", audience: "admin" },
-      { label: "Licences", to: "/licences", audience: "adoption" },
+      { label: "Devices", to: "/devices", audience: "admin", keywords: ["Intune", "computers", "laptops", "phones", "mobile", "endpoints", "Windows", "compliance"] },
+      { label: "Licences", to: "/licences", audience: "adoption", keywords: ["licenses", "SKUs", "subscriptions", "E5", "E3", "Copilot licences", "trial", "free", "seats"] },
     ],
   },
   {
     id: "apps-access",
     label: "Apps & access",
     items: [
-      { label: "App registrations", to: "/apps", audience: "admin" },
-      { label: "Service principals", to: "/service-principals", audience: "admin" },
-      { label: "Admin roles", to: "/admin-roles", audience: "admin" },
-      { label: "Cross-tenant", to: "/cross-tenant", audience: "admin" },
-      { label: "Permission catalogue", to: "/permissions", audience: "admin" },
+      { label: "App registrations", to: "/apps", audience: "admin", keywords: ["app registrations", "applications", "secrets", "certificates", "credentials", "expiring"] },
+      { label: "Service principals", to: "/service-principals", audience: "admin", keywords: ["enterprise apps", "enterprise applications", "consent", "permissions granted"] },
+      { label: "Admin roles", to: "/admin-roles", audience: "admin", keywords: ["roles", "global admin", "privileged", "directory roles", "PIM"] },
+      { label: "Cross-tenant", to: "/cross-tenant", audience: "admin", keywords: ["external collaboration", "B2B", "partners", "cross-tenant access"] },
+      { label: "Permission catalogue", to: "/permissions", audience: "admin", keywords: ["Graph permissions", "scopes", "API permissions"] },
     ],
   },
   {
     id: "power-platform-bi",
     label: "Power Platform & Power BI",
     items: [
-      { label: "Power Platform", to: "/power-platform", audience: "adoption" },
-      { label: "Power BI", to: "/power-bi", audience: "adoption" },
+      { label: "Power Platform", to: "/power-platform", audience: "adoption", keywords: ["Power Apps", "Power Automate", "flows", "environments", "connectors", "DLP", "makers"] },
+      { label: "Power BI", to: "/power-bi", audience: "adoption", keywords: ["reports", "dashboards", "semantic models", "datasets", "workspaces", "Fabric"] },
     ],
   },
   {
     id: "usage",
     label: "Usage",
-    items: [{ label: "Activity", to: "/activity", audience: "adoption" }],
+    items: [{ label: "Activity", to: "/activity", audience: "adoption", keywords: ["usage", "adoption", "active users", "usage reports"] }],
   },
   {
     id: "you",
     label: "You",
     items: [
-      { label: "My footprint", to: "/me", audience: "person" },
-      { label: "My team", to: "/my-team", audience: "manager" },
+      { label: "My footprint", to: "/me", audience: "person", keywords: ["my footprint", "me", "my stuff", "profile"] },
+      { label: "My team", to: "/my-team", audience: "manager", keywords: ["my team", "direct reports"] },
     ],
   },
   {
     id: "classic",
     label: "Classic reports",
-    items: [{ label: "Classic reports", to: "/classic", audience: "adoption" }],
+    items: [{ label: "Classic reports", to: "/classic", audience: "adoption", keywords: ["classic", "original reports", "old reports"] }],
   },
   {
     id: "administration",
     label: "Administration",
     items: [
-      { label: "Admin overview", to: "/admin-overview", audience: "admin" },
-      { label: "Settings", to: "/settings", audience: "admin" },
-      { label: "Run history", to: "/run-history", audience: "admin" },
-      { label: "Setup guide", to: "/help", audience: "admin" },
+      { label: "Admin overview", to: "/admin-overview", audience: "admin", keywords: ["admin", "administration"] },
+      { label: "Settings", to: "/settings", audience: "admin", keywords: ["configuration", "config", "setup", "credentials", "schedule", "thresholds", "Ask settings"] },
+      { label: "Run history", to: "/run-history", audience: "admin", keywords: ["runs", "collector runs", "errors", "logs", "failures"] },
+      { label: "Setup guide", to: "/help", audience: "admin", keywords: ["setup guide", "help", "permissions needed", "install"] },
     ],
   },
   {
     id: "help",
     label: "Help",
     items: [
-      { label: "About", to: "/about" },
-      { label: "About the data", to: "/about/data" },
+      { label: "About", to: "/about", keywords: ["version", "about"] },
+      { label: "About the data", to: "/about/data", keywords: ["data sources", "not collected", "limitations", "what is collected"] },
     ],
   },
 ];

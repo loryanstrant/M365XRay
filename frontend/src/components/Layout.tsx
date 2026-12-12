@@ -1,3 +1,5 @@
+import { PageSearchBox, usePageSearch } from "./PageSearch";
+import { searchablePages } from "../lib/pageSearch";
 import {
   type ReactNode,
   useCallback,
@@ -144,6 +146,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user, showUnbuilt, askAvailable],
   );
   const activeSection = sectionForPath(sections, pathname);
+  const searchEntries = useMemo(() => searchablePages(sections, user), [sections, user]);
+  const pageSearch = usePageSearch(searchEntries, () => setMobileNavOpen(false));
+  const searching = pageSearch.query.trim().length > 0;
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);
   const arrivedFrom = useRef<string | null>(null);
 
@@ -248,7 +253,17 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
-        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4" onClick={closeNav}>
+        <PageSearchBox
+          value={pageSearch.query}
+          onChange={pageSearch.setQuery}
+          results={pageSearch.results}
+          onOpen={pageSearch.open}
+        />
+        <nav
+          hidden={searching}
+          className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4"
+          onClick={closeNav}
+        >
           {sections.map((section) => {
             // A heading over one page hides nothing, so it is shown as the link.
             if (section.items.length === 1) {
