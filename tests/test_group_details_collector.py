@@ -110,10 +110,11 @@ async def test_second_run_reads_only_what_is_stale():
     fake.items.clear()
     row = await _run(fake)
     assert row.status == "succeeded" and fake.items == []
-    # Settings age out sooner than the site link.
+    # Settings are re-read after the 28-day backstop (sooner on the rolling cycle, see
+    # tests/test_efficiency_teams_groups.py); a read a week ago is still fresh.
     async with SessionLocal() as s:
         det = await s.get(GroupDetail, G[0])
-        det.collected_at = datetime.now(timezone.utc) - timedelta(days=7)
+        det.collected_at = datetime.now(timezone.utc) - timedelta(days=29)
         await s.commit()
     await _run(fake)
     assert [i["url"].split("?")[0] for i in fake.items] == [f"/groups/{G[0]}"]

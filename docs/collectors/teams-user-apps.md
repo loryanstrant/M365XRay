@@ -1,5 +1,7 @@
 # Collector: `teams.user_apps` (Teams apps per person)
 
+> **Efficiency changes (12 Dec 2026).** The expand is now `$expand=teamsAppDefinition($select=id,teamsAppId,displayName,version,publishingState)`, exactly the fields the transform reads (about 90% fewer bytes; the full definition carries descriptions, creator and permission lists). Only people with an **enabled Teams service plan** are read: the plan comes from `licence_skus.service_plans` and the person's `user_licences.disabled_plans` (`shared/workload_licences.py`). If no SKU has been collected, or a SKU lists no plans, nobody is excluded. A person skipped for having no Teams plan is not asked; their previous count and app rows are retired by this run's sweep (deliberately: they cannot have Teams apps). The run detail gives `no_teams_plan` (people skipped) and `licence_check`. The older note below that the plan "isn't checked" no longer applies.
+
 The Teams apps each person has installed: a count per person split into built-in and other apps, the apps that
 are not built in listed per person, and how many people have each catalogue app. It feeds the classic "Apps used
 by users", Users overview, User details, Users by manager and Who owns pages. Source:

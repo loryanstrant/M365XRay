@@ -41,6 +41,7 @@ pages and the concern checks read the effective values through
 | `group_dormant_days` | 180 days | 14 to 1,095 | Group activity (Dormant below it) |
 | `group_inactive_days` | 365 days | 30 to 1,825 | Group activity (Stale at or above it); concern `group_stale` |
 | `calendar_mailboxes_per_run` | 50,000 mailboxes | 100 to 400,000 | Calendar sharing collector: most mailboxes read per run ([page](collectors/exchange-calendar-permissions.md)) |
+| `calendar_refresh_days` | 7 days | 1 to 90 | Calendar sharing collector: a mailbox's sharing is read again after this many days ([page](collectors/exchange-calendar-permissions.md)) |
 | `powerbi_max_workspaces_per_run` | 30,000 workspaces | 100 to 50,000 | Power BI inventory collector: most workspaces scanned per run, in batches of 100 ([page](collectors/powerbi-inventory.md)) |
 | `site_stale_days` | 180 days | 30 to 1,825 | SharePoint site activity (Stale at or above it; the overview, the Sites list filter and Site 360 agree); concern `site_stale` |
 | `profile_extras_refresh_days` | 7 days | 1 to 90 | Profile photo and To Do collector: a user is read again after this many days |

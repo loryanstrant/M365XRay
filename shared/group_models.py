@@ -89,6 +89,10 @@ class Group(ObjectMixin, Base):
     member_count: Mapped[int | None] = mapped_column(Integer)
     guest_count: Mapped[int | None] = mapped_column(Integer)
     counts_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # groups.planner: when the plan list was last read for this group, and whether it had any plan.
+    # A group with no plans is only asked again after a month (migration 0054).
+    planner_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    planner_had_plans: Mapped[bool | None] = mapped_column(Boolean)
 
 
 class GroupOwner(ObjectMixin, Base):
