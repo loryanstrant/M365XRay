@@ -13,6 +13,14 @@ answer 200, bare `/openai/responses` answers 404. The separate consent box is dr
 turning Ask on is the agreement, still recorded with who and when (`ask_consented_by/at`, no migration).
 
 Lesson: store a URL the admin pasted as pasted; normalise only when building the request, so what they see is what they typed.
+## 2026-12-12: Compact licence reporting preserves independent sorts
+
+Assigned and enabled look like one ratio but remain separately sortable numbers.
+The extra columns are opt-in; active filters stay available even if their columns
+are hidden. Other reports keep the existing table defaults.
+
+**Lesson:** Reduce the visible width without reducing what readers can sort or filter.
+
 ## 2026-12-12: SharePoint admin list and Forms usage report are always on; no Settings switches
 
 The two switches `app_config.sharepoint_admin_list_enabled` and `app_config.forms_usage_enabled` are removed

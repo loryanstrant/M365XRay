@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 // THE table component. AGENTS.md "Every table" rule: every table is sorted
 // alphabetically by default, offers column sorting, and offers filtering. New
@@ -55,6 +55,8 @@ export interface Column<Row> {
   /** "select": filter from a drop-down of the column's values instead of
    *  typing. Suits columns with a short list of repeated values. */
   filter?: "text" | "select";
+  /** Pair two adjacent values visually while keeping both headers sortable. */
+  pairWith?: string;
 }
 
 /** Drop-down value meaning "the column is empty". */
@@ -99,6 +101,11 @@ interface Props<Row> {
   /** Skip the alphabetical default (rows stay in the order given). Only for
    *  tables whose order is meaningful, e.g. a ranked list. */
   keepOrder?: boolean;
+  /** Denser toolbar, sentence-case headers and rows for narrow inventory views. */
+  compact?: boolean;
+  /** Opt in to a local visibility picker. Hidden values remain searchable. */
+  columnPicker?: { initiallyHidden: string[]; fixed: string[] };
+  footer?: (visible: number, total: number) => ReactNode;
 }
 
 function isEmpty(v: string | number | null | undefined): boolean {
@@ -141,6 +148,9 @@ export default function DataTable<Row>({
   toolbar = true,
   searchPlaceholder = "Search",
   keepOrder = false,
+  compact = false,
+  columnPicker,
+  footer,
 }: Props<Row>) {
   // Default order: the first sortable text column, A to Z.
   const defaultSort: SortState | null = (() => {
@@ -152,8 +162,18 @@ export default function DataTable<Row>({
   const [sort, setSort] = useState<SortState | null>(defaultSort);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
+  const [hidden, setHidden] = useState(columnPicker?.initiallyHidden ?? []);
+  const visible = columnPicker ? columns.filter((c) => !hidden.includes(c.key)) : columns;
+  function changeColumns(next: string[]) {
+    setHidden(next);
+    if (sort && next.includes(sort.key)) setSort(defaultSort);
+  }
   const showBar = toolbar || filterable;
-  const selectCols = columns.filter((c) => c.filter === "select" && c.accessor && c.filterable !== false);
+  // Keep active filters accessible even after hiding their column.
+  const selectCols = columns.filter((c) =>
+    c.filter === "select" && c.accessor && c.filterable !== false &&
+    (!columnPicker || !hidden.includes(c.key) || filters[c.key]),
+  );
 
   // Case-insensitive substring per column (exact value for drop-downs), ANDed
   // across columns — the same behaviour people expect from a spreadsheet filter.
@@ -230,19 +250,30 @@ export default function DataTable<Row>({
     a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 
   const anyFilter = search.trim() !== "" || Object.values(filters).some((v) => v.trim());
+  const searchInput = (
+    <input
+      type="search"
+      value={search}
+      onChange={(e) => setSearch(e.target.value)}
+      placeholder={`${searchPlaceholder}…`}
+      aria-label={searchPlaceholder}
+      className={compact ? "input h-9 pl-9" : "input w-full max-w-xs"}
+    />
+  );
 
   return (
     <>
     {toolbar && (
-      <div className="flex flex-wrap items-end gap-3 px-5 pb-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={`${searchPlaceholder}…`}
-          aria-label={searchPlaceholder}
-          className="input w-full max-w-xs"
-        />
+      <div className={compact ? "flex flex-wrap items-center gap-2 p-4" : "flex flex-wrap items-end gap-3 px-5 pb-3"}>
+        {compact ? (
+          <div className="relative mr-auto min-w-0 max-w-xs flex-[1_1_11rem]">
+            <svg aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" />
+            </svg>
+            {searchInput}
+          </div>
+        ) : searchInput}
         {!filterable &&
           selectCols.map((col) => (
             <label key={col.key} className="text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -251,22 +282,28 @@ export default function DataTable<Row>({
                 value={filters[col.key] ?? ""}
                 onChange={(e) => setFilters((f) => ({ ...f, [col.key]: e.target.value }))}
                 aria-label={`Filter by ${col.header}`}
-                className="input"
+                className={compact ? "input h-9 max-w-[12rem] py-1" : "input"}
               >
                 <option value="">{col.header}: all</option>
+                {columnPicker && filters[col.key] && filters[col.key] !== NOT_SET &&
+                  !choices[col.key]?.values.includes(filters[col.key]) && (
+                    <option value={filters[col.key]}>{filters[col.key]}</option>
+                  )}
                 {choices[col.key]?.values.map((v) => (
                   <option key={v} value={v}>
                     {v}
                   </option>
                 ))}
-                {choices[col.key]?.blank && <option value={NOT_SET}>(Not set)</option>}
+                {(choices[col.key]?.blank || (columnPicker && filters[col.key] === NOT_SET)) && (
+                  <option value={NOT_SET}>(Not set)</option>
+                )}
               </select>
             </label>
           ))}
         {anyFilter && (
           <button
             type="button"
-            className="btn-secondary"
+            className={compact ? "btn-secondary h-9 px-2 py-1 text-xs" : "btn-secondary"}
             onClick={() => {
               setSearch("");
               setFilters({});
@@ -274,6 +311,14 @@ export default function DataTable<Row>({
           >
             Clear filters
           </button>
+        )}
+        {columnPicker && (
+          <ColumnPicker
+            columns={columns.filter((c) => !columnPicker.fixed.includes(c.key))}
+            hidden={hidden}
+            onChange={changeColumns}
+            defaults={columnPicker.initiallyHidden}
+          />
         )}
       </div>
     )}
@@ -292,29 +337,35 @@ export default function DataTable<Row>({
     >
       <table className="w-full text-sm">
         <thead className={maxBodyHeight ? "sticky top-0 z-10" : undefined}>
-          <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
-            {columns.map((col) => {
+          <tr className={compact
+            ? "bg-slate-100 text-[13px] text-slate-600 dark:bg-slate-900 dark:text-slate-300"
+            : "bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500"}>
+            {visible.map((col, j) => {
               const canSort = col.sortable !== false && !!col.accessor;
               const active = sort?.key === col.key;
               const state: "asc" | "desc" | "none" = active ? sort!.dir : "none";
+              const paired = col.pairWith && visible[j - 1]?.key === col.pairWith;
               return (
                 <th
                   key={col.key}
                   aria-sort={
                     active ? (sort!.dir === "asc" ? "ascending" : "descending") : "none"
                   }
-                  className={`px-3 py-3 font-medium first:pl-5 last:pr-5 2xl:px-5 ${alignClass(col.align)}`}
+                  className={`${compact ? "whitespace-nowrap px-1.5 py-2 first:pl-4 last:pr-3 xl:px-3" : "px-3 py-3 first:pl-5 last:pr-5 2xl:px-5"} font-medium ${alignClass(col.align)}`}
                 >
+                  {paired && <span aria-hidden="true" className="mr-1">/</span>}
                   {canSort ? (
                     <button
                       type="button"
                       onClick={() => toggle(col)}
-                      className={`group inline-flex items-center gap-1 uppercase tracking-wide transition-colors hover:text-slate-600 dark:hover:text-slate-300 ${
+                      className={`group inline-flex items-center gap-1 ${compact ? "" : "uppercase tracking-wide"} transition-colors hover:text-slate-600 dark:hover:text-slate-300 ${
                         col.align === "right" ? "flex-row-reverse" : ""
                       } ${active ? "text-slate-600 dark:text-slate-300" : ""}`}
                     >
-                      <span>{col.header}</span>
-                      <SortIcon state={state} />
+                      <span className={paired ? "lowercase" : undefined}>{col.header}</span>
+                      {compact ? (
+                        active && <span aria-hidden="true" className="text-brand-600 dark:text-brand-300">{state === "asc" ? "↑" : "↓"}</span>
+                      ) : <SortIcon state={state} />}
                     </button>
                   ) : (
                     <span>{col.header}</span>
@@ -325,7 +376,7 @@ export default function DataTable<Row>({
           </tr>
           {filterable && (
             <tr className="bg-white dark:bg-slate-800">
-              {columns.map((col) => {
+              {visible.map((col) => {
                 const canFilter = col.filterable !== false && !!col.accessor;
                 return (
                   <th key={col.key} className="px-3 pb-3 first:pl-5 last:pr-5 2xl:px-5">
@@ -367,7 +418,7 @@ export default function DataTable<Row>({
           {sortedRows.length === 0 ? (
             <tr>
               <td
-                colSpan={columns.length}
+                colSpan={visible.length}
                 className="px-5 py-6 text-center text-slate-400 dark:text-slate-500"
               >
                 {emptyMessage}
@@ -382,7 +433,7 @@ export default function DataTable<Row>({
                   rowClassName?.(row) ?? ""
                 }`}
               >
-                {columns.map((col, j) => {
+                {visible.map((col, j) => {
                   const numeric = col.type === "number" || col.type === "date";
                   const base =
                     j === 0
@@ -391,10 +442,11 @@ export default function DataTable<Row>({
                   return (
                     <td
                       key={col.key}
-                      className={`px-3 py-3 first:pl-5 last:pr-5 2xl:px-5 ${base} ${numeric ? "tabular-nums" : ""} ${alignClass(
+                      className={`${compact ? "px-1.5 py-2.5 first:pl-4 last:pr-3 xl:px-3" : "px-3 py-3 first:pl-5 last:pr-5 2xl:px-5"} ${base} ${numeric ? "tabular-nums" : ""} ${alignClass(
                         col.align,
                       )} ${col.fill ? `${col.fillShare ?? "w-full"} min-w-[6rem] max-w-0` : ""} ${col.className ?? ""}`}
                     >
+                      {col.pairWith && visible[j - 1]?.key === col.pairWith && <span aria-hidden="true" className="mr-1">/</span>}
                       {col.render ? col.render(row) : defaultDisplay(col.accessor?.(row))}
                     </td>
                   );
@@ -405,7 +457,7 @@ export default function DataTable<Row>({
         </tbody>
       </table>
     </div>
-    {showBar && rows.length > 0 && (filterable || anyFilter) && (
+    {footer ? footer(sortedRows.length, rows.length) : showBar && rows.length > 0 && (filterable || anyFilter) && (
       <div className="px-5 py-3 text-xs text-slate-400 dark:text-slate-500">
         {sortedRows.length === rows.length
           ? `${rows.length.toLocaleString()} rows`
@@ -413,6 +465,75 @@ export default function DataTable<Row>({
       </div>
     )}
     </>
+  );
+}
+
+function ColumnPicker<Row>({ columns, hidden, defaults, onChange }: {
+  columns: Column<Row>[];
+  hidden: string[];
+  defaults: string[];
+  onChange: (keys: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [open]);
+
+  return (
+    <div
+      className="relative"
+      ref={root}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="btn-secondary inline-flex h-9 items-center gap-2 px-3 py-1 font-medium"
+        ref={trigger}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+          <rect x="2" y="3" width="16" height="14" rx="1" />
+          <path d="M7 3v14m6-14v14" />
+        </svg>
+        Columns
+      </button>
+      {open && (
+        <div className="card absolute right-0 z-20 mt-1 max-h-[45vh] w-48 overflow-auto p-2 text-sm shadow-lg">
+          {columns.map(({ key, header, filter }) => (
+            <label key={key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-brand-600 dark:accent-brand-400"
+                checked={!hidden.includes(key)}
+                onChange={(e) => onChange(e.target.checked ? hidden.filter((k) => k !== key) : [...hidden, key])}
+              />
+              {header}
+              {filter === "select" && <span className="muted ml-auto text-xs">+ filter</span>}
+            </label>
+          ))}
+          <button type="button" className="px-2 py-1.5 text-brand-700 hover:underline dark:text-brand-300" onClick={() => onChange(defaults)}>
+            Reset columns
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

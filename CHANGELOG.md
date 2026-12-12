@@ -23,6 +23,8 @@
 - Users by manager: the team table now shows each person's Microsoft 365 footprint (the same figures as My team and User 360) instead of level, job title, department and licences, with a whole-line team total row; sort and filter on every footprint column stay on the server (#186).
 - Licences: free and trial SKUs can be excluded. Both filters default to excluded (paid only), are held in the URL, and rows carry a Free or Trial badge. The rule (part number and product name, plus a short known list) is in `docs/calculations.md`; `GET /inventory/licences` takes `exclude_free` and `exclude_trial` (#186).
 
+- Licences: show the paid scope, assigned seats, availability and health in a compact summary. Choose extra columns without losing the licence name or the active filters.
+
 ## 0.6.0 — 2026-12-11
 
 - Power BI content explorer: each app now lists the reports and dashboards it publishes, matched on the scan's `appId`.

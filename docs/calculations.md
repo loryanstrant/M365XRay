@@ -263,8 +263,10 @@ many were left out, and `free_in_tenant` / `trial_in_tenant` how many exist. Eac
 **What still includes free and trial**: the concerns `licence_exhausted`, `licence_nearly_exhausted`,
 `licence_at_risk` and `licence_inactive` (and the `licences.health` run metric) are computed for every
 collected SKU not on the ignore list, free and trial included. They are unchanged by these filters.
-The `Need attention` KPI on the Licences page follows the filters and so may differ from the
-concern counts; its hint says so.
+The `Need attention` summary on Licences follows the free and trial scope and so may
+differ from the concern counts. Search and Health narrow the displayed rows, not that
+summary. Use Columns to expose Type, Status or the part number. Assigned and enabled
+are displayed together but can be sorted separately.
 
 ## Licence health
 

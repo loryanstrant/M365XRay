@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   CartesianGrid,
@@ -13,14 +13,13 @@ import {
 import { api, ApiError } from "../api/client";
 import type { LicenceHealth, LicenceSku, LicencesView, LicenceTrend } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import ChartCard from "../components/ChartCard";
 import ChartTooltip from "../components/ChartTooltip";
 import { CHART_COLORS } from "../components/chartTheme";
 import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
-import KpiCard from "../components/KpiCard";
+import InfoTip from "../components/InfoTip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { useSetupStatus } from "../hooks/useSetupStatus";
 import { fmtDate, fmtDateTime, pct } from "../lib/format";
@@ -75,7 +74,7 @@ export function HealthBadge({ health }: { health: LicenceHealth }) {
   const h = HEALTH[health] ?? HEALTH.healthy;
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${h.tone}`}
+      className={`inline-flex min-w-24 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${h.tone}`}
     >
       <span aria-hidden>{h.mark}</span> {h.word}
     </span>
@@ -110,13 +109,29 @@ function UtilisationBar({ sku, threshold }: { sku: LicenceSku; threshold: number
 
 const skuName = (sku: LicenceSku) => sku.display_name || sku.sku_part_number || sku.sku_id;
 
-function skuColumns(threshold: number): Column<LicenceSku>[] {
-  return [
+const skuColumns: Column<LicenceSku>[] = [
     {
       key: "licence",
       header: "Licence",
+      fill: true,
       accessor: skuName,
-      render: (sku) => <SkuName sku={sku} />,
+      render: (sku) => (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          title={skuName(sku)}
+          className="block w-full text-left text-brand-600 hover:underline dark:text-brand-300"
+        >
+          <span className="block truncate">{skuName(sku)}</span>
+          <SkuTags sku={sku} />
+        </button>
+      ),
+    },
+    {
+      key: "partNumber",
+      header: "Part number",
+      accessor: (sku) => sku.sku_part_number || sku.sku_id,
+      className: "font-mono text-xs [overflow-wrap:anywhere] min-w-32",
     },
     {
       key: "health",
@@ -127,16 +142,17 @@ function skuColumns(threshold: number): Column<LicenceSku>[] {
     },
     { key: "assigned", header: "Assigned", type: "number", align: "right", accessor: (s) => s.assigned,
       render: (s) => s.assigned.toLocaleString() },
-    { key: "enabled", header: "Enabled", type: "number", align: "right", accessor: (s) => s.enabled,
+    { key: "enabled", header: "Enabled", type: "number", pairWith: "assigned", className: "whitespace-nowrap", accessor: (s) => s.enabled,
       render: (s) => s.enabled.toLocaleString() },
-    { key: "available", header: "Available", type: "number", align: "right", accessor: (s) => s.available,
+    { key: "available", header: "Available", type: "number", align: "right", className: "font-semibold", accessor: (s) => s.available,
       render: (s) => s.available.toLocaleString() },
     {
       key: "utilisation",
-      header: "Utilisation",
+      header: "Used",
       type: "number",
+      align: "right",
       accessor: (s) => s.utilisation,
-      render: (s) => <UtilisationBar sku={s} threshold={threshold} />,
+      render: (s) => pct(s.utilisation),
     },
     {
       key: "kind",
@@ -152,20 +168,26 @@ function skuColumns(threshold: number): Column<LicenceSku>[] {
       accessor: (s) => CAPABILITY[s.capability_status ?? ""] ?? s.capability_status ?? "",
       className: "whitespace-nowrap",
     },
-  ];
-}
+    {
+      key: "details",
+      header: "",
+      render: () => (
+        <svg aria-hidden="true" width="12" height="16" viewBox="0 0 12 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="m3 3 5 5-5 5" />
+        </svg>
+      ),
+    },
+];
 
 function formatTrialDate(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function SkuName({ sku }: { sku: LicenceSku }) {
-  const unnamed = sku.name_source === "part_number";
+function SkuTags({ sku }: { sku: LicenceSku }) {
+  if (!sku.is_free && !sku.is_trial && !sku.ignored) return null;
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
-        {sku.display_name || sku.sku_part_number || sku.sku_id}
+      <span className="mt-0.5 flex flex-wrap items-center gap-1">
         {sku.is_free && (
           <span
             className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800 dark:bg-sky-900/30 dark:text-sky-300"
@@ -187,7 +209,16 @@ function SkuName({ sku }: { sku: LicenceSku }) {
             <span aria-hidden>⊘</span> Ignored
           </span>
         )}
-      </div>
+      </span>
+  );
+}
+
+function SkuName({ sku }: { sku: LicenceSku }) {
+  const unnamed = sku.name_source === "part_number";
+  return (
+    <div className="min-w-0 [overflow-wrap:anywhere]">
+      <h2 id="licence-name" className="text-lg font-semibold">{skuName(sku)}</h2>
+      <SkuTags sku={sku} />
       <div className="text-xs text-slate-500 dark:text-slate-400">
         <span className="font-mono">{sku.sku_part_number || sku.sku_id}</span>
         {sku.is_trial && sku.trial_ends_at && (
@@ -259,7 +290,7 @@ function SkuTrend({ skuId }: { skuId: string }) {
 function SkuDetail({ sku }: { sku: LicenceSku }) {
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
         <div>
           <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Health</h3>
           <div className="mt-1 flex items-center gap-2">
@@ -328,6 +359,84 @@ function SkuDetail({ sku }: { sku: LicenceSku }) {
   );
 }
 
+function LicenceDialog({ sku, threshold, onClose }: {
+  sku: LicenceSku;
+  threshold: number;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="licence-name"
+      className="card m-auto max-h-[88dvh] w-[94vw] max-w-5xl overflow-y-auto p-5 text-slate-900 backdrop:bg-slate-950/50 dark:text-slate-100 dark:backdrop:bg-black/70"
+      onClose={onClose}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <SkuName sku={sku} />
+        <button type="button" className="btn-secondary" onClick={() => dialog.current?.close()}>Close</button>
+      </div>
+      <div className="my-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+        <span>{sku.assigned.toLocaleString()} assigned / {sku.enabled.toLocaleString()} enabled</span>
+        <span>{sku.available.toLocaleString()} available</span>
+        <UtilisationBar sku={sku} threshold={threshold} />
+        <span>{CAPABILITY[sku.capability_status ?? ""] ?? sku.capability_status}</span>
+      </div>
+      <SkuDetail sku={sku} />
+    </dialog>
+  );
+}
+
+function LicenceSummary({ totals }: { totals: LicencesView["totals"] }) {
+  const { exhausted, nearly_exhausted, at_risk } = totals.health;
+  const breakdown = [
+    exhausted && `${exhausted.toLocaleString()} full`,
+    nearly_exhausted && `${nearly_exhausted.toLocaleString()} nearly full`,
+    at_risk && `${at_risk.toLocaleString()} at risk`,
+  ].filter(Boolean).join(" · ");
+  return (
+    <section
+      aria-label="Licence totals"
+      className="card grid grid-cols-2 gap-y-4 py-4 text-sm tabular-nums sm:grid-cols-[1.9fr_1fr_1.25fr] xl:py-5"
+    >
+      <div className="col-span-2 flex flex-col justify-between gap-3 px-4 sm:col-span-1 xl:px-6">
+        <h2 className="font-medium text-slate-600 dark:text-slate-300">
+          Assigned seats
+          <InfoTip label="About assigned seats">
+            Assigned out of enabled seats across user licences. Organisation-wide, deleted and ignored products are excluded.
+          </InfoTip>
+        </h2>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <strong className="text-2xl lg:text-[28px]">{totals.assigned.toLocaleString()}</strong>
+          <span className="font-medium text-slate-600 dark:text-slate-300">of {totals.enabled.toLocaleString()}</span>
+          <strong className="ml-auto text-xl text-brand-600 dark:text-brand-300">{pct(totals.utilisation)}</strong>
+        </div>
+        {totals.utilisation !== null && (
+          <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-700">
+            <div className="h-full rounded-full bg-brand-600 dark:bg-brand-400" style={{ width: `${Math.min(100, totals.utilisation * 100)}%` }} />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col justify-between gap-2 border-slate-200 px-4 sm:border-l xl:px-6 dark:border-slate-700">
+        <h2 className="font-medium text-slate-600 dark:text-slate-300">Available</h2>
+        <strong className="text-2xl lg:text-[28px]">{totals.available.toLocaleString()}</strong>
+        <p className="muted text-xs">
+          Across {totals.skus.toLocaleString()} {totals.skus === 1 ? "product" : "products"}
+          {totals.ignored > 0 && ` · ${totals.ignored.toLocaleString()} ignored`}
+        </p>
+      </div>
+      <div className="flex flex-col justify-between gap-2 border-l border-slate-200 px-4 xl:px-6 dark:border-slate-700">
+        <h2 className="font-medium text-slate-600 dark:text-slate-300">Need attention</h2>
+        <strong className="text-2xl lg:text-[28px]">{(exhausted + nearly_exhausted + at_risk).toLocaleString()}</strong>
+        <p className="muted text-xs">{breakdown || "None flagged"}</p>
+      </div>
+    </section>
+  );
+}
+
 export default function LicencesPage() {
   const { user } = useAuth();
   const { demoLoaded } = useDemoStatus();
@@ -337,6 +446,7 @@ export default function LicencesPage() {
   const setup = useSetupStatus(isAdmin);
 
   const [data, setData] = useState<LicencesView | null>(null);
+  const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -352,20 +462,29 @@ export default function LicencesPage() {
   };
 
   useEffect(() => {
+    if (demoLoaded === null) return;
+    const controller = new AbortController();
     let live = true;
+    setLoading(true);
+    setError(null);
+    setForbidden(false);
+    setOpen(null);
     const qs = new URLSearchParams();
     if (concern) qs.set("concern", concern);
     qs.set("exclude_free", String(!showFree));
     qs.set("exclude_trial", String(!showTrial));
-    api<LicencesView>(`/inventory/licences?${qs}`)
+    api<LicencesView>(`/inventory/licences?${qs}`, { signal: controller.signal })
       .then((d) => live && setData(d))
       .catch((e) => {
         if (!live) return;
+        setData(null);
         if (e instanceof ApiError && e.status === 403) setForbidden(true);
         else setError(e instanceof Error ? e.message : "Couldn't load licences");
-      });
+      })
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
+      controller.abort();
     };
   }, [demoLoaded, concern, showFree, showTrial]);
 
@@ -375,60 +494,44 @@ export default function LicencesPage() {
   const cat = data?.catalogue;
   const catNotOk = cat && (cat.last_run_status === "failed" || cat.last_run_status === "partial");
   const totals = data?.totals;
-  const threshold = data?.nearly_exhausted_percent ?? 90;
-  const riskThreshold = data?.at_risk_percent ?? 75;
-  const nearlySeats = data?.nearly_exhausted_seats_left ?? 2;
-  const riskSeats = data?.at_risk_seats_left ?? 5;
+  const selected = data?.skus.find((sku) => sku.sku_id === open);
+  const paidOnly = !showFree && !showTrial;
+  const scope = paidOnly ? "Paid licences" : showFree && showTrial ? "All licences"
+    : showFree ? "Paid and free licences" : "Paid and trial licences";
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-bold">Licences</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Every licence your organisation subscribes to: how many are enabled, assigned and
-          available, and which need attention.
-        </p>
+        {fresh?.collected_at && <p className="muted text-xs">Data as of {fmtDateTime(fresh.collected_at)}</p>}
       </div>
 
       <ConcernFilterBanner />
 
-      <section className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-        <p className="text-slate-600 dark:text-slate-300">
-          {!showFree && !showTrial
-            ? "Showing paid licences only: free and trial licences are left out of the list, the totals and the health counts. Tick a box to show them."
-            : showFree && showTrial
-              ? "Showing every licence, including free and trial."
-              : showFree
-                ? "Showing paid and free licences; trial licences are left out."
-                : "Showing paid and trial licences; free licences are left out."}
-          {data && (data.totals.hidden_free > 0 || data.totals.hidden_trial > 0) && (
-            <span className="ml-1 text-slate-500 dark:text-slate-400">
-              ({data.totals.hidden_free} free and {data.totals.hidden_trial} trial left out.)
-            </span>
-          )}
-        </p>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="inline-flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-200">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:border-slate-600 dark:bg-slate-800"
-              checked={showFree}
-              onChange={(e) => setShow("free", e.target.checked)}
-            />
-            Include free
-          </label>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-200">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-brand-600 dark:border-slate-600 dark:bg-slate-800"
-              checked={showTrial}
-              onChange={(e) => setShow("trial", e.target.checked)}
-            />
-            Include trial
-          </label>
+      <section aria-label="Licence scope" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-50 px-4 py-2.5 text-sm dark:bg-brand-950">
+        <h2 className="flex items-center gap-2 font-semibold text-brand-700 dark:text-brand-300">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+            <rect x="2" y="4.5" width="16" height="11" rx="1" />
+            <path d="M2 8h16M5 12h4" />
+          </svg>
+          {scope}
+        </h2>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          {(["free", "trial"] as const).map((kind) => (
+            <label key={kind} className="inline-flex cursor-pointer items-center gap-2 py-1 font-medium">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-brand-600 dark:accent-brand-400 dark:[color-scheme:dark]"
+                checked={kind === "free" ? showFree : showTrial}
+                onChange={(e) => setShow(kind, e.target.checked)}
+              />
+              Include {kind}{totals && ` (${totals[`${kind}_in_tenant`].toLocaleString()})`}
+            </label>
+          ))}
         </div>
       </section>
 
+      {loading && <p role="status" className="muted text-sm">Loading licences…</p>}
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
           {error}
@@ -442,13 +545,23 @@ export default function LicencesPage() {
         </EmptyState>
       )}
 
-      {data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial > 0 && (
+      {concern && (
+        <p className="muted text-xs">Totals cover the selected licence types across the tenant. The concern filters the list only.</p>
+      )}
+
+      {!loading && concern && data && data.skus.length === 0 && (
+        <EmptyState title="No matching licences in this scope">
+          {!showFree || !showTrial ? "Include free or trial licences, or clear the concern filter." : "Clear the concern filter to see all licences."}
+        </EmptyState>
+      )}
+
+      {!loading && !concern && data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial > 0 && (
         <EmptyState title="Every licence is free or trial">
           Tick Include free or Include trial above to see them.
         </EmptyState>
       )}
 
-      {data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial === 0 && (
+      {!loading && !concern && data && data.skus.length === 0 && data.totals.hidden_free + data.totals.hidden_trial === 0 && (
         <>
           <EmptyState title="No licences collected yet">
             This page fills in once Licences (
@@ -477,7 +590,7 @@ export default function LicencesPage() {
       )}
 
       {data && totals && fresh && data.skus.length > 0 && (
-        <>
+        <div hidden={loading} className="space-y-4">
           {lastRunNotOk && lastRun && (
             <EmptyState title={`The last Licences run: ${lastRun.mark} ${lastRun.word}`}>
               {fresh.last_run_reason ?? "See Run history for details."} The figures below are
@@ -501,73 +614,44 @@ export default function LicencesPage() {
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <KpiCard
-              label="Licence SKUs"
-              value={totals.skus}
-              hint={totals.ignored ? `${totals.ignored} ignored` : undefined}
-              info="Subscribed licence products (SKUs), leaving out any on the ignore list in Settings."
-            />
-            <KpiCard
-              label="Enabled"
-              value={totals.enabled.toLocaleString()}
-              info="Units you have paid for and can assign, across user licences. Organisation-wide SKUs and deleted subscriptions are left out."
-            />
-            <KpiCard
-              label="Assigned"
-              value={totals.assigned.toLocaleString()}
-              hint={totals.utilisation !== null ? `${pct(totals.utilisation)} utilised` : undefined}
-              info="Units assigned to users (Microsoft's consumed units)."
-            />
-            <KpiCard
-              label="Available"
-              value={totals.available.toLocaleString()}
-              info="Enabled units not yet assigned."
-            />
-            <KpiCard
-              label="Need attention"
-              value={
-                totals.health.at_risk + totals.health.nearly_exhausted + totals.health.exhausted
-              }
-              hint={`■ ${totals.health.exhausted} exhausted · ◆ ${totals.health.nearly_exhausted} nearly exhausted · ▲ ${totals.health.at_risk} at risk`}
-              info={`${showFree || showTrial ? `Includes ${[showFree && "free", showTrial && "trial"].filter(Boolean).join(" and ")} licences. ` : "Paid licences only. "}The Concerns page counts every licence, free and trial included. Exhausted: nothing left to assign. Nearly exhausted: ${threshold}% or more assigned, or ${nearlySeats} or fewer seats left. At risk: ${riskThreshold}% or more assigned, ${riskSeats} or fewer seats left, or units in warning, suspended or locked out.`}
-            />
-          </div>
-
-          <ChartCard
-            title="Licence SKUs"
-            subtitle={`Data as of ${fmtDateTime(fresh.collected_at)}. Select a row for service plans and the trend.`}
-            size="section"
-            flush
-          >
+          <LicenceSummary totals={totals} />
+          <section className="card min-w-0" aria-label="Licence products">
             <DataTable
-              columns={skuColumns(threshold)}
+              compact
+              columnPicker={{ initiallyHidden: ["partNumber", "kind", "status"], fixed: ["licence", "details"] }}
+              maxBodyHeight="max(16rem, calc(100dvh - 26rem))"
+              columns={skuColumns}
               rows={data.skus}
               getRowKey={(sku) => sku.sku_id}
-              onRowClick={(sku) => setOpen(open === sku.sku_id ? null : sku.sku_id)}
+              onRowClick={(sku) => setOpen(sku.sku_id)}
               rowClassName={(sku) =>
-                `cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${sku.ignored ? "opacity-60" : ""} ${open === sku.sku_id ? "bg-slate-50 dark:bg-slate-800/60" : ""}`
+                `cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/60 ${sku.ignored ? "opacity-60" : ""}`
               }
               searchPlaceholder="Search licences"
+              emptyMessage="No licences match your filters."
+              footer={(visible, total) => (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                  <span className="font-medium" role="status">
+                    {visible !== total && `${visible.toLocaleString()} of `}
+                    {total.toLocaleString()} {paidOnly && "paid "}{total === 1 ? "product" : "products"}
+                  </span>
+                  <span>Select a licence for service plans and trends.</span>
+                </div>
+              )}
             />
-            {data.skus.map(
-              (sku) =>
-                open === sku.sku_id && (
-                  <div
-                    key={sku.sku_id}
-                    className="border-t border-slate-200 bg-slate-50/60 px-5 py-4 dark:border-slate-700 dark:bg-slate-900/30"
-                  >
-                    <SkuDetail sku={sku} />
-                  </div>
-                ),
-            )}
-          </ChartCard>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — {riskThreshold}%
-            or more assigned, {riskSeats} or fewer seats left, or units in warning, suspended or
-            locked out · <span aria-hidden>◆</span> Nearly exhausted — {threshold}% or more assigned
-            or {nearlySeats} or fewer seats left · <span aria-hidden>■</span> Exhausted — none left
+          </section>
+          {selected && (
+            <LicenceDialog sku={selected} threshold={data.nearly_exhausted_percent} onClose={() => setOpen(null)} />
+          )}
+          <details className="muted text-xs">
+            <summary className="cursor-pointer font-medium">How licence health is calculated</summary>
+            <p className="mt-2 leading-relaxed">
+            <span aria-hidden>●</span> Healthy · <span aria-hidden>▲</span> At risk — {data.at_risk_percent}%
+            or more assigned, {data.at_risk_seats_left} or fewer seats left, or units in warning, suspended or
+            locked out · <span aria-hidden>◆</span> Nearly exhausted — {data.nearly_exhausted_percent}% or more assigned
+            or {data.nearly_exhausted_seats_left} or fewer seats left · <span aria-hidden>■</span> Exhausted — none left
             to assign · <span aria-hidden>○</span> Inactive — subscription deleted.
+            Totals exclude ignored products. The Concerns page includes free and trial licences.
             {isAdmin && (
               <>
                 {" "}
@@ -578,8 +662,9 @@ export default function LicencesPage() {
                 .
               </>
             )}
-          </p>
-        </>
+            </p>
+          </details>
+        </div>
       )}
     </div>
   );
