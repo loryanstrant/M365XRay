@@ -27,11 +27,13 @@ call, 500 calls an hour, 16 at once; `scanResult` 500 an hour and kept 24 hours.
 
 1. **Plan.** Read the watermark stored as the collector's delta link, `"<since>|<last full>"`
    (`plan_scan`). The run is a **full scan** when there is no watermark, the watermark is older than
-   **29 days** (`MAX_SINCE`), or the last full scan is **7 days** old or more (`FULL_EVERY`). Otherwise it is
+   **29 days** (`MAX_SINCE`), or the last full scan is **30 days** old or more (`FULL_EVERY`, monthly). Otherwise it is
    incremental with `modifiedSince = min(since, now - 31 minutes)`.
 2. **List.** `admin/workspaces/modified` returns the IDs (personal workspaces included), de-duplicated and sorted.
-3. **Scan in batches of 100.** Four batches are in flight together (`PARALLEL`); the host gate for
-   `api.powerbi.com` is 8 concurrent requests. Each batch: `getInfo`, then `scanStatus` polled every 5
+3. **Scan in batches of 100.** A **sliding window of 8** batches is in flight (`PARALLEL`, via
+   `worker/collectors/windowing.py`): as one finishes the next starts, so a slow scan holds one slot, not a
+   whole group. `getInfo` allows 16 at once, and the host gate for `api.powerbi.com` is 8 concurrent requests.
+   The hourly budget below is unchanged: every batch started is one counted `getInfo` call. Each batch: `getInfo`, then `scanStatus` polled every 5
    seconds up to 180 times (about 15 minutes), then `scanResult`. `datasetSchema` and
    `datasetExpressions` are off, so no model tables, measures or queries are read. `429`/`503` and
    `Retry-After` are handled by the shared client.
@@ -61,9 +63,20 @@ call, 500 calls an hour, 16 at once; `scanResult` 500 an hour and kept 24 hours.
 
 * **Incremental by `modifiedSince`**, with the watermark above, stored (as the delta link) only when the
   run is `succeeded`; a capped, budget-stopped or errored run leaves it alone.
-* **Full scan every 7 days**, because an incremental round cannot see items deleted inside a scanned
-  workspace.
-* **Checkpoint** after every group of four batches (see above). After a crash, a failed run or a run stopped
+* **Full scan every 30 days** (monthly), as a safety net. Between full scans deletions are still seen:
+  * **Per scanned workspace.** A scan returns everything a workspace holds, so after each batch the stored
+    items and access rows of *those* workspaces that the scan no longer returns are soft-deleted
+    (`items_retired`, `access_retired` in the run detail). Other workspaces are untouched, and `app` items
+    (which come from `admin/apps`, not the scan) are never swept this way.
+  * **Workspaces.** An incremental run that finishes cleanly makes one extra `admin/workspaces/modified` call
+    without `modifiedSince` (the tenant-wide ID list; the endpoint allows 30 calls an hour). Stored workspaces
+    missing from it are soft-deleted with their items and access rows (`workspaces_retired`). An empty list
+    is not trusted and retires nothing.
+  * This assumes that removing a report or semantic model marks its workspace as modified (the documented
+    purpose of `modifiedSince`); the monthly full scan catches anything that does not.
+* **Checkpoint** after every finished batch (see above). `done` is the first position before which every
+  batch has been dealt with (a failed one is in `failed`), so the sliding window can finish batches out of
+  order without a restart skipping one. After a crash, a failed run or a run stopped
   by the cap or budget, the next run reuses `since`, the mode and `started`, re-lists the modified workspaces
   and skips the first `done` of them.
 * **Deletions.** A workspace the scanner reports in state `Deleted` or `Removing` is soft-deleted at once

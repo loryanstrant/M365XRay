@@ -62,8 +62,9 @@ is not available on this route.
   and `security_group_id`.
 * **Deletions.** `pp_environments` is swept after a succeeded, complete run: an environment missing from
   the list is soft-deleted. A refusal skips the run and any other error fails it; the only partial
-  path is the 200-page cap, which sweeps nothing.
-* **Caps.** 200 pages per list; reaching it is partial with a reason.
+  path is the page safety stop, which sweeps nothing.
+* **Caps.** A safety stop of 20,000 pages per list (`MAX_PAGES`), far above any real tenant; reaching it is
+  partial with a reason.
 
 ## Identity resolution
 
@@ -93,13 +94,23 @@ Run it on its own: `python -m worker.run powerplatform.environments`.
 * **Which environments.** Current (not soft-deleted) rows of `pp_environments`, in ascending ID order. If
   there are none the collector is skipped: "No Power Platform environments are collected yet. Run Power
   Platform environments first".
-* **Paging.** `nextLink`, at most 200 pages per environment per resource. Reaching the cap makes that environment's list
-  incomplete: the run is **partial** with a reason, `environments_truncated` names up to 20 of them, and nothing is swept. No `$top` is sent on
-  the admin route.
-* **Concurrency.** 4 environments at a time (`ENV_CHUNK`); the hosts get the default gate of 4
-  concurrent requests (`HOST_CONCURRENCY`). Each environment's pages are read in sequence.
-* **Checkpoint** after every group of 4: `{done_through: <last environment ID>}`. It is used only when
-  a run resumes after a crash or failure; a run that ends `succeeded` or `partial` clears it.
+* **Flows request.** `include=includeSolutionCloudFlows` is sent so solution-aware cloud flows are listed
+  (on the lab tenant the same flows came back either way; it is a safeguard).
+* **Paging.** `nextLink`, **no practical page cap**: an environment such as a large default environment is
+  read to its last page. A safety stop of 20,000 pages (`MAX_PAGES`) guards against a runaway link; reaching
+  it makes that environment's list incomplete: the run is **partial** with a reason ("the safety stop"),
+  `environments_truncated` names up to 20 of them, and nothing is swept. No `$top` is sent on the admin route.
+  Each page is stored as it is read (the environment's rows are never held whole in memory).
+* **Concurrency.** A **sliding window of 4 environments** (`ENV_WINDOW`, `worker/collectors/windowing.py`):
+  as one finishes the next starts, so one long environment no longer holds the other three slots. The hosts
+  keep the default gate of 4 concurrent requests (`HOST_CONCURRENCY`). Each environment's pages are read in
+  sequence; database writes are serialised.
+* **Checkpoint** after every page and every finished environment:
+  `{done_through, done_extra, partial}`. `done_through` is the highest environment ID before which every
+  environment is finished, `done_extra` the finished ones beyond it, and `partial` maps each environment that is
+  part-read to its **next-page URL**. After a crash the run skips the finished environments and a long
+  environment continues from its saved page (`environments_resumed_mid_list`); if the saved URL is refused it
+  starts that environment again. A run that ends `succeeded` or `partial` clears the checkpoint.
 * **Outcomes per environment.** `404` is not an error: for flows it means the environment has no Dataverse
   database (`environments_without_dataverse`); for apps and connections the environment is gone
   (`environments_gone`). 401/403 is `environments_refused`; anything else is `environments_failed`. If
