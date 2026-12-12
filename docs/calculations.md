@@ -748,7 +748,7 @@ Rules the code applies when it stores or serves these collectors' data. Per-coll
 | Power Platform flows stopped or suspended (KPI) | Live flows whose lower-cased state is `stopped` or `suspended` | `api/routers/powerplatform.py` |
 | Environment security group and creator names | The group ID is looked up in `groups` and the creator ID in `users` for the display name; an ID not found is shown as given, marked not matched | `api/routers/powerplatform.py` |
 | Usage report totals | Per report and refresh date: `rows`, `with_activity` (rows with a `Last Activity Date`), `sums` of every integer and duration column, `true_counts` of every flag column; rows marked deleted are excluded | `shared/usage_reports.py` |
-| Forms usage (beta, `usage.forms`) | Same framework and totals as the other usage reports (`FORMS_SPEC`); columns `forms_created`, `forms_responded`, `responses_received` are read by header or alias and are `NULL` when the report lacks them. The Forms report is requested only when `app_config.forms_usage_enabled` is on | `shared/usage_reports.py` |
+| Forms usage (beta, `usage.forms`) | Same framework and totals as the other usage reports (`FORMS_SPEC`); columns `forms_created`, `forms_responded`, `responses_received` are read by header or alias and are `NULL` when the report lacks them. The Forms report is always requested (no Settings switch); a refusal skips the run with a reason | `shared/usage_reports.py` |
 | Usage `resolved_by` | `object_id` (ID column), `principal` (UPN found), `unresolved` (UPN not found), `name` (display name only) | `shared/usage_reports.py` |
 | Profile photo present | 200 with a width and height other than the 1x1 placeholder; 404 or the placeholder is `none`; 403 is `skipped`, never "no photo" | `users_profile_extras.py` |
 | To Do counts | Lists identified by `wellknownListName`: `defaultList` is the default list, `flaggedEmails` is ignored, everything else is user-created (`todo_list_count` counts those). Open tasks are `status ne 'completed'`, counted by paging each list (100 per page, at most 10 pages), split into `todo_default_open_task_count` and `todo_user_open_task_count`; at most 10 lists; `todo_tasks_capped` marks a lower bound (the page cap was hit, or more than 10 lists) | `users_profile_extras.py` |
@@ -804,7 +804,7 @@ Rules of the loop:
   `/Lists/` and whose creator is not `app@sharepoint`, grouped by lower-cased personal-site URL. The tenant
   total (`onedrive_file_counts` kind `list`) is the sum of those groups, so it excludes system lists.
 * **Per-site sharing, hub, guest sign-in, creator, lock state (#133).** Copied from the undocumented admin list
-  (on by default, switchable in Settings, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
+  (always on, no Settings switch, #180), joined on the site-collection GUID; nothing is derived and nothing is calculated from them
   yet (the "anyone links" concern needs a page round and is not built here).
 
 ## Licensed, enabled members and the Activity page (issues #56, #144, #166)

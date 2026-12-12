@@ -22,14 +22,14 @@ needs certificate sign-in), so `hub_site_id`, `hub_name`, `sharing_capability` a
 `sensitivity_label_id` stay empty and are shown as "Not collected". Checked against Microsoft Learn
 and a live tenant on 10 December 2026 (module docstring, `DECISIONS.md`).
 
-**Undocumented Microsoft list, on by default (issues #133, #180).** With `app_config.sharepoint_admin_list_enabled` on (the
-default; a switch in Settings → Schedule and data, or `PUT /admin/config`), step 6 reads the SharePoint admin site's hidden aggregated site-collection list
+**Undocumented Microsoft list, always on (issues #133, #180).** There is no Settings switch (the
+`sharepoint_admin_list_enabled` column was dropped in migration 0052); step 6 always reads the SharePoint admin site's hidden aggregated site-collection list
 and fills five values on `sites`: `sharing_capability`, `hub_site_id` (and `hub_name`, the hub's own display
 name), `allow_guest_sign_in`, `created_by` and `lock_state_code`, plus `admin_archive_status`,
 `anonymous_link_count` and `company_link_count`. It needs no setup beyond the existing
 `Sites.Read.All` (application, works app-only), but it is **not a documented Microsoft API**: see
 `docs/plan/api-notes.md`. It falls back to the Graph-only fields if the list is missing or refused, and the columns
-stay empty when it is off.
+stay empty until it has been collected.
 
 ## How it runs
 

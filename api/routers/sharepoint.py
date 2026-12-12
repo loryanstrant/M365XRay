@@ -20,7 +20,7 @@ from api.auth import require_adoption
 from api.routers.concerns import concern_filter
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
-from shared.models import AppConfig, CollectorRun, CollectorState
+from shared.models import CollectorRun, CollectorState
 from shared.sharepoint_states import (
     ACTIVE_DAYS, ACTIVITY_SLUGS, CREATED_BANDS, NOT_REPORTED_SLUG, activity_state,
     is_test_named, list_item_histogram, page_view_range, storage_range,
@@ -106,14 +106,13 @@ async def freshness(session: AsyncSession, collector_id: str, collected: datetim
 # Sites
 # ---------------------------------------------------------------------------
 async def admin_list_status(session: AsyncSession) -> dict[str, bool]:
-    """Whether the optional SharePoint admin-list source is on, and whether it has returned any hub, sharing or
+    """The SharePoint admin-list source is always on; this says whether it has returned any hub, sharing or
     guest values. Hub and sharing filters and columns show only when it has data; otherwise "Not collected"."""
-    cfg = await session.get(AppConfig, 1)
     has_data = await session.scalar(select(func.count()).select_from(Site).where(
         Site.deleted_at.is_(None),
         or_(Site.sharing_capability.is_not(None), Site.hub_site_id.is_not(None),
             Site.allow_guest_sign_in.is_not(None))).limit(1)) or 0
-    return {"enabled": bool(cfg.sharepoint_admin_list_enabled) if cfg else False, "has_data": has_data > 0}
+    return {"enabled": True, "has_data": has_data > 0}
 
 
 def _site_base(query: Select) -> Select:

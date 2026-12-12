@@ -344,13 +344,10 @@ async def test_groups_hub_filter_multi_select_with_no_hub(client):
     assert plain["hub"] is None
 
 
-async def test_the_hub_note_says_the_admin_list_is_off(client):
+async def test_the_hub_note_points_at_the_collector_not_a_switch(client):
     await _seed()
-    async with SessionLocal() as s:
-        (await s.get(AppConfig, 1)).sharepoint_admin_list_enabled = False
-        await s.commit()
     facet = (await _groups(client))["hub_filter"]
-    assert facet["available"] is False and "admin list is off" in facet["reason"]
+    assert facet["available"] is False and "Settings" not in facet["reason"] and "SharePoint sites collector" in facet["reason"]
 
 
 def test_sanity_dates():

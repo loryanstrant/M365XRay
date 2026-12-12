@@ -38,7 +38,7 @@
       "area": "Usage",
       "kind": "unavailable",
       "what": "How many forms or responses each person has.",
-      "why": "The Forms activity report is not on the stable version of Microsoft Graph (it answers with an error), so X-Ray does not read it. It will be added if Microsoft publishes it."
+      "why": "The Forms activity report is only on the beta version of Microsoft Graph. X-Ray asks for it on every run, but Microsoft refuses it on most tenants, so the Forms usage collector is skipped with the reason Microsoft gave. Figures appear automatically once Microsoft serves the report."
     },
     {
       "id": "flow-runs",

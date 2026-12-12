@@ -45,9 +45,9 @@ def _as(oid: str) -> dict[str, str]:
 ADOPTION = _as("adoption-oid")
 
 
-async def _seed(*objects, admin_list: bool = False) -> None:
+async def _seed(*objects) -> None:
     async with SessionLocal() as s:
-        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, sharepoint_admin_list_enabled=admin_list))
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP))
         s.add_all(objects)
         await s.commit()
 
@@ -71,7 +71,7 @@ async def test_empty_before_collection(client):
         body = (await client.get(f"{BASE}/{path}", headers=ADOPTION)).json()
         assert body["items"] == []
     assert (await client.get(f"{BASE}/sites", headers=ADOPTION)).json()["admin_list"] == {
-        "enabled": False, "has_data": False}
+        "enabled": True, "has_data": False}
 
 
 async def test_sites_join_usage_on_the_collection_id_not_the_site_id(client):
@@ -86,7 +86,6 @@ async def test_sites_join_usage_on_the_collection_id_not_the_site_id(client):
         SiteUsage(site_id="coll-b", report_date=date(2026, 12, 8), root_web_template="Team Site",
                   page_view_count=7, file_count=10, storage_used_bytes=2 * GB,
                   storage_allocated_bytes=25 * GB, last_activity_date=date(2026, 12, 1)),
-        admin_list=True,
     )
     body = (await client.get(f"{BASE}/sites", headers=ADOPTION)).json()
     assert [i["name"] for i in body["items"]] == ["alpha", "Beta"]  # A-Z, no personal site

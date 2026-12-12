@@ -196,7 +196,7 @@ export default function SharePointOverviewPage() {
                 </>
               ) : (
                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                  <NotCollected /> The optional SharePoint admin-list source is {data.admin_list.enabled ? "on, but its last run returned no values" : "off"}.
+                  <NotCollected /> Shown once the SharePoint admin list has been collected.
                 </p>
               )}
             </ChartCard>

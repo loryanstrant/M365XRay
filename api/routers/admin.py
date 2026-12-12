@@ -61,8 +61,6 @@ def _to_out(cfg: AppConfig | None) -> AppConfigOut:
         search_region=cfg.search_region,
         retention_weeks=cfg.retention_weeks or 104,
         powerplatform_enabled=bool(cfg.powerplatform_enabled),
-        sharepoint_admin_list_enabled=bool(cfg.sharepoint_admin_list_enabled),
-        forms_usage_enabled=bool(cfg.forms_usage_enabled),
         configured=_configured(cfg),
         updated_at=cfg.updated_at,
         updated_by=cfg.updated_by,
@@ -120,10 +118,6 @@ async def put_config(
         cfg.retention_weeks = body.retention_weeks
     if body.powerplatform_enabled is not None:
         cfg.powerplatform_enabled = body.powerplatform_enabled
-    if body.sharepoint_admin_list_enabled is not None:
-        cfg.sharepoint_admin_list_enabled = body.sharepoint_admin_list_enabled
-    if body.forms_usage_enabled is not None:
-        cfg.forms_usage_enabled = body.forms_usage_enabled
     cfg.updated_by = user.username
 
     await session.commit()

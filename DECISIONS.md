@@ -13,6 +13,17 @@ answer 200, bare `/openai/responses` answers 404. The separate consent box is dr
 turning Ask on is the agreement, still recorded with who and when (`ask_consented_by/at`, no migration).
 
 Lesson: store a URL the admin pasted as pasted; normalise only when building the request, so what they see is what they typed.
+## 2026-12-12: SharePoint admin list and Forms usage report are always on; no Settings switches
+
+The two switches `app_config.sharepoint_admin_list_enabled` and `app_config.forms_usage_enabled` are removed
+(migration 0052 drops the columns; the Settings cards, the `/admin/config` fields and the front-end components
+go with them). `sharepoint.sites` always reads the admin list and `usage.forms` always asks for the beta report.
+Failure handling is unchanged: an unreadable admin list is a warning in the run detail, and a refused Forms report
+(400, 403, 404) ends the run as skipped with a reason. Pages that depend on admin-list values keep their
+`admin_list.has_data` check and now say the values show once the SharePoint admin list has been collected; the
+`admin_list.enabled` field in responses is kept for compatibility and is always true.
+Lesson: a source that fails soft and needs no extra setup does not need an admin switch; a switch just adds a way to
+end up with empty pages.
 
 ## 2026-12-12: How Ask's backend keeps to the caller's scope (#67)
 

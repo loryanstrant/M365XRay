@@ -26,7 +26,6 @@ from shared.concerns import CHECKS_BY_ID
 from shared.db import get_session
 from shared.files_models import MediaFile, OneDriveAccount
 from shared.group_models import Group
-from shared.models import AppConfig
 from shared.licence_models import LicenceSku
 from shared.sharepoint_pool import estimate_pool
 from shared.sharepoint_states import (
@@ -61,9 +60,8 @@ def _today() -> date:
 
 
 async def _admin_list(session: AsyncSession, rows: list[tuple[Site, SiteUsage | None]]) -> dict[str, bool]:
-    cfg = await session.get(AppConfig, 1)
     return {
-        "enabled": bool(cfg.sharepoint_admin_list_enabled) if cfg else False,
+        "enabled": True,
         "has_data": any(s.sharing_capability is not None or s.hub_site_id is not None
                         or s.allow_guest_sign_in is not None for s, _ in rows),
     }

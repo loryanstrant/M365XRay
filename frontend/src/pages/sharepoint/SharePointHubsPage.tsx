@@ -58,8 +58,7 @@ export default function SharePointHubsPage() {
       <Loading error={error} ready={!!data} />
       {data && !data.admin_list.has_data && (
         <EmptyState title="◇ Not collected">
-          Hubs come only from the optional SharePoint admin-list source; Microsoft Graph doesn&apos;t return them. The source is{" "}
-          {data.admin_list.enabled ? "on, but its last run returned no values" : "off"}.
+          Hubs come only from the SharePoint admin list; Microsoft Graph doesn&apos;t return them. Shown once the SharePoint admin list has been collected.
         </EmptyState>
       )}
       {data && data.admin_list.has_data && (

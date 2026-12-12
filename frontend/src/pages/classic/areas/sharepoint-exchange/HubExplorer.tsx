@@ -15,9 +15,7 @@ export default function HubExplorer() {
   if (error || !data) return <Status error={error} ready={!!data} />;
 
   const adminData = data.admin_list.has_data;
-  const why = data.admin_list.enabled
-    ? "The optional SharePoint admin-list source is on, but its last run returned no hub values."
-    : "Microsoft Graph does not return hubs. They come only from the optional SharePoint admin-list source, which is off by default.";
+  const why = "Microsoft Graph does not return hubs. They come from the SharePoint admin list, which has not returned any hub values yet. Shown once the SharePoint admin list has been collected.";
 
   const byHub = new Map<string, typeof rows>();
   rows.forEach((r) => byHub.set(hubLabel(r), [...(byHub.get(hubLabel(r)) ?? []), r]));
