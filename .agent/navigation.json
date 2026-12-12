@@ -5,15 +5,15 @@
     "description": "M365 X-Ray shows everything in your Microsoft 365 tenant, connected: people, guests, groups,",
     "default_branch": "main",
     "languages": {
-      "Python": 367,
-      "TypeScript": 211,
+      "Python": 382,
+      "TypeScript": 217,
       "JavaScript": 2,
       "PowerShell": 2,
       "Shell": 1
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 978
+    "file_count": 1007
   },
   "start_here": {
     "readme": "README.md",
@@ -58,7 +58,7 @@
     {
       "path": "CHANGELOG.md",
       "title": "Changelog",
-      "lines": 589,
+      "lines": 613,
       "headings": [
         {
           "level": 2,
@@ -101,8 +101,73 @@
     {
       "path": "DECISIONS.md",
       "title": "Decisions",
-      "lines": 1870,
+      "lines": 2069,
       "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-12: Pace Teams requests per limit family; one retry budget per batch; time limits and monotonic durations",
+          "anchor": "2026-12-12-pace-teams-requests-per-limit-family-one-retry-budget-per-batch-time-limits-and-monotonic-durations"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Teams, groups and Exchange collectors skip work they can prove is unneeded",
+          "anchor": "2026-12-12-teams-groups-and-exchange-collectors-skip-work-they-can-prove-is-unneeded"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: SharePoint lists, sharing activity, OneDrive and media files, usage reports: efficiency changes (A2, A8, B5, B8, B9)",
+          "anchor": "2026-12-12-sharepoint-lists-sharing-activity-onedrive-and-media-files-usage-reports-efficiency-changes-a2-a8-b5-b8-b9"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Power Platform and Power BI collectors stop re-reading and stop capping (efficiency)",
+          "anchor": "2026-12-12-power-platform-and-power-bi-collectors-stop-re-reading-and-stop-capping-efficiency"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Users and groups delta run at least every five days, whatever the schedule",
+          "anchor": "2026-12-12-users-and-groups-delta-run-at-least-every-five-days-whatever-the-schedule"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Groups take owners and member changes from delta; counts are recounted on a rolling share",
+          "anchor": "2026-12-12-groups-take-owners-and-member-changes-from-delta-counts-are-recounted-on-a-rolling-share"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: App and service principal owners come with the list; permissions are named catalogue first",
+          "anchor": "2026-12-12-app-and-service-principal-owners-come-with-the-list-permissions-are-named-catalogue-first"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Role assignments look up untyped principals once, for just those IDs",
+          "anchor": "2026-12-12-role-assignments-look-up-untyped-principals-once-for-just-those-ids"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Devices and guests ask for 999 a page",
+          "anchor": "2026-12-12-devices-and-guests-ask-for-999-a-page"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)",
+          "anchor": "2026-12-12-ask-stores-the-endpoint-as-pasted-and-turning-it-on-is-the-consent-67"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: SharePoint admin list and Forms usage report are always on; no Settings switches",
+          "anchor": "2026-12-12-sharepoint-admin-list-and-forms-usage-report-are-always-on-no-settings-switches"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: How Ask's backend keeps to the caller's scope (#67)",
+          "anchor": "2026-12-12-how-asks-backend-keeps-to-the-callers-scope-67"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Ask, an optional language-model feature (#67)",
+          "anchor": "2026-12-12-ask-an-optional-language-model-feature-67"
+        },
         {
           "level": 2,
           "text": "2026-12-11 — Sharing on SharePoint sites: the beta usage report gives activity, not stock (#62, phase 1)",
@@ -450,7 +515,7 @@
     {
       "path": "docs/calculations.md",
       "title": "Calculations and decisions",
-      "lines": 946,
+      "lines": 955,
       "headings": [
         {
           "level": 2,
@@ -582,8 +647,14 @@
     {
       "path": "docs/collectors/README.md",
       "title": "Collector pages",
-      "lines": 62,
-      "headings": []
+      "lines": 84,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Shared plumbing: pacing, retries and time limits",
+          "anchor": "shared-plumbing-pacing-retries-and-time-limits"
+        }
+      ]
     },
     {
       "path": "docs/collectors/bookings-businesses.md",
@@ -630,7 +701,7 @@
     {
       "path": "docs/collectors/entra-applications.md",
       "title": "Collector: entra.applications (App registrations)",
-      "lines": 95,
+      "lines": 110,
       "headings": [
         {
           "level": 2,
@@ -694,7 +765,7 @@
     {
       "path": "docs/collectors/entra-devices.md",
       "title": "Collector: entra.devices (Devices)",
-      "lines": 83,
+      "lines": 86,
       "headings": [
         {
           "level": 2,
@@ -726,7 +797,7 @@
     {
       "path": "docs/collectors/entra-groups.md",
       "title": "Collector: entra.groups (Groups)",
-      "lines": 108,
+      "lines": 155,
       "headings": [
         {
           "level": 2,
@@ -768,7 +839,7 @@
     {
       "path": "docs/collectors/entra-guests.md",
       "title": "Collector: entra.guests (Guests)",
-      "lines": 84,
+      "lines": 87,
       "headings": [
         {
           "level": 2,
@@ -800,7 +871,7 @@
     {
       "path": "docs/collectors/entra-role-assignments.md",
       "title": "Collector: entra.role_assignments (Admin roles)",
-      "lines": 32,
+      "lines": 40,
       "headings": [
         {
           "level": 2,
@@ -817,7 +888,7 @@
     {
       "path": "docs/collectors/entra-service-principals.md",
       "title": "Collector: entra.service_principals (Service principals)",
-      "lines": 111,
+      "lines": 132,
       "headings": [
         {
           "level": 2,
@@ -864,7 +935,7 @@
     {
       "path": "docs/collectors/entra-users.md",
       "title": "Collector: entra.users (Users)",
-      "lines": 89,
+      "lines": 93,
       "headings": [
         {
           "level": 2,
@@ -886,7 +957,7 @@
     {
       "path": "docs/collectors/exchange-calendar-permissions.md",
       "title": "Collector: exchange.calendar_permissions (Calendar sharing)",
-      "lines": 87,
+      "lines": 89,
       "headings": [
         {
           "level": 2,
@@ -918,7 +989,7 @@
     {
       "path": "docs/collectors/groups-details.md",
       "title": "Collector: groups.details (Group details)",
-      "lines": 87,
+      "lines": 89,
       "headings": [
         {
           "level": 2,
@@ -1007,7 +1078,7 @@
     {
       "path": "docs/collectors/groups-planner.md",
       "title": "Collector: groups.planner (Planner)",
-      "lines": 47,
+      "lines": 49,
       "headings": [
         {
           "level": 2,
@@ -1078,7 +1149,7 @@
     {
       "path": "docs/collectors/onedrive-files.md",
       "title": "Collector: onedrive.files (Loop, Whiteboard and Lists files)",
-      "lines": 85,
+      "lines": 95,
       "headings": [
         {
           "level": 2,
@@ -1105,7 +1176,7 @@
     {
       "path": "docs/collectors/powerbi-inventory.md",
       "title": "Collector: powerbi.inventory (Power BI inventory)",
-      "lines": 112,
+      "lines": 125,
       "headings": [
         {
           "level": 2,
@@ -1237,7 +1308,7 @@
     {
       "path": "docs/collectors/powerplatform-environments.md",
       "title": "Collector: powerplatform.environments (Power Platform environments)",
-      "lines": 128,
+      "lines": 139,
       "headings": [
         {
           "level": 2,
@@ -1412,7 +1483,7 @@
     {
       "path": "docs/collectors/sharepoint-lists.md",
       "title": "Collector: sharepoint.lists (SharePoint lists)",
-      "lines": 94,
+      "lines": 132,
       "headings": [
         {
           "level": 2,
@@ -1421,8 +1492,18 @@
         },
         {
           "level": 2,
+          "text": "Which lists are counted (12 Dec 2026)",
+          "anchor": "which-lists-are-counted-12-dec-2026"
+        },
+        {
+          "level": 2,
           "text": "Pass 2: item counts",
           "anchor": "pass-2-item-counts"
+        },
+        {
+          "level": 3,
+          "text": "List item delta for large lists (B9, migration 0055)",
+          "anchor": "list-item-delta-for-large-lists-b9-migration-0055"
         },
         {
           "level": 2,
@@ -1449,7 +1530,7 @@
     {
       "path": "docs/collectors/sharepoint-media-files.md",
       "title": "Collector: sharepoint.media_files (Media files)",
-      "lines": 95,
+      "lines": 106,
       "headings": [
         {
           "level": 2,
@@ -1481,7 +1562,7 @@
     {
       "path": "docs/collectors/sharepoint-sharing-activity.md",
       "title": "Collector: sharepoint.sharing_activity (SharePoint sharing activity, beta)",
-      "lines": 73,
+      "lines": 84,
       "headings": [
         {
           "level": 2,
@@ -1518,7 +1599,7 @@
     {
       "path": "docs/collectors/sharepoint-sites.md",
       "title": "Collector: sharepoint.sites (SharePoint sites)",
-      "lines": 110,
+      "lines": 111,
       "headings": [
         {
           "level": 2,
@@ -1587,7 +1668,7 @@
     {
       "path": "docs/collectors/teams-channels.md",
       "title": "Collector: teams.channels (Channels)",
-      "lines": 83,
+      "lines": 85,
       "headings": [
         {
           "level": 2,
@@ -1730,7 +1811,7 @@
     {
       "path": "docs/collectors/teams-teams.md",
       "title": "Collector: teams.teams (Teams)",
-      "lines": 66,
+      "lines": 68,
       "headings": [
         {
           "level": 2,
@@ -1762,7 +1843,7 @@
     {
       "path": "docs/collectors/teams-user-apps.md",
       "title": "Collector: teams.user_apps (Teams apps per person)",
-      "lines": 60,
+      "lines": 62,
       "headings": [
         {
           "level": 2,
@@ -1873,8 +1954,8 @@
     },
     {
       "path": "docs/collectors/usage-forms.md",
-      "title": "Collector: usage.forms (Forms activity, beta, optional)",
-      "lines": 49,
+      "title": "Collector: usage.forms (Forms activity, beta)",
+      "lines": 46,
       "headings": [
         {
           "level": 2,
@@ -1944,7 +2025,7 @@
     {
       "path": "docs/collectors/usage-reports.md",
       "title": "Usage-report collectors (usage.*)",
-      "lines": 116,
+      "lines": 125,
       "headings": [
         {
           "level": 2,
@@ -2168,7 +2249,7 @@
     {
       "path": "docs/plan/README.md",
       "title": "M365 X-Ray — build plan",
-      "lines": 47,
+      "lines": 49,
       "headings": [
         {
           "level": 2,
@@ -2305,6 +2386,78 @@
           "level": 2,
           "text": "Deployment",
           "anchor": "deployment"
+        }
+      ]
+    },
+    {
+      "path": "docs/plan/ask.md",
+      "title": "Ask: questions about your tenant (issue #67)",
+      "lines": 154,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Decisions (maintainer, 12 Dec 2026)",
+          "anchor": "decisions-maintainer-12-dec-2026"
+        },
+        {
+          "level": 2,
+          "text": "What Ask can and can't do",
+          "anchor": "what-ask-can-and-cant-do"
+        },
+        {
+          "level": 2,
+          "text": "Architecture",
+          "anchor": "architecture"
+        },
+        {
+          "level": 3,
+          "text": "Settings and engine (shared/ask_config.py, api/ask_engine.py)",
+          "anchor": "settings-and-engine-sharedask_configpy-apiask_enginepy"
+        },
+        {
+          "level": 3,
+          "text": "Tools (api/ask_tools.py)",
+          "anchor": "tools-apiask_toolspy"
+        },
+        {
+          "level": 3,
+          "text": "API (api/routers/ask.py)",
+          "anchor": "api-apiroutersaskpy"
+        },
+        {
+          "level": 3,
+          "text": "Data (one migration)",
+          "anchor": "data-one-migration"
+        },
+        {
+          "level": 3,
+          "text": "UI",
+          "anchor": "ui"
+        },
+        {
+          "level": 2,
+          "text": "Build order",
+          "anchor": "build-order"
+        },
+        {
+          "level": 2,
+          "text": "Setting up Ask",
+          "anchor": "setting-up-ask"
+        },
+        {
+          "level": 3,
+          "text": "Privacy notes",
+          "anchor": "privacy-notes"
+        },
+        {
+          "level": 3,
+          "text": "API as built",
+          "anchor": "api-as-built"
+        },
+        {
+          "level": 2,
+          "text": "Out of scope for the first version",
+          "anchor": "out-of-scope-for-the-first-version"
         }
       ]
     },
@@ -2469,7 +2622,7 @@
     {
       "path": "docs/plan/open-questions.md",
       "title": "Open questions",
-      "lines": 183,
+      "lines": 194,
       "headings": [
         {
           "level": 2,
@@ -2555,6 +2708,11 @@
           "level": 2,
           "text": "Sharing activity concern (#62)",
           "anchor": "sharing-activity-concern-62"
+        },
+        {
+          "level": 2,
+          "text": "Ask (#67)",
+          "anchor": "ask-67"
         }
       ]
     },
@@ -2964,6 +3122,8 @@
     "routes": [
       "api/__init__.py",
       "api/adoption_gaps.py",
+      "api/ask_engine.py",
+      "api/ask_tools.py",
       "api/auth.py",
       "api/footprint.py",
       "api/main.py",
@@ -2971,8 +3131,10 @@
       "api/routers/__init__.py",
       "api/routers/activity.py",
       "api/routers/admin.py",
+      "api/routers/admin_ask.py",
       "api/routers/admin_roles.py",
       "api/routers/apps.py",
+      "api/routers/ask.py",
       "api/routers/audience.py",
       "api/routers/auth.py",
       "api/routers/bookings.py",
@@ -3016,6 +3178,7 @@
       "api/scope.py",
       "frontend/src/api/activity.ts",
       "frontend/src/api/apps.ts",
+      "frontend/src/api/ask.ts",
       "frontend/src/api/calendarSharing.ts",
       "frontend/src/api/client.ts",
       "frontend/src/api/concerns.ts",
@@ -3036,6 +3199,7 @@
       "frontend/src/pages/AdminRolesPage.tsx",
       "frontend/src/pages/AppPage.tsx",
       "frontend/src/pages/AppRegistrationsPage.tsx",
+      "frontend/src/pages/AskPage.tsx",
       "frontend/src/pages/BookingsPage.tsx",
       "frontend/src/pages/CalendarSharingPage.tsx",
       "frontend/src/pages/ConcernsPage.tsx",
@@ -3237,6 +3401,370 @@
             "name": "add",
             "parent": "",
             "signature": "add(card: dict[str, Any], gap: set[str] | None, unknown: set[str] | None = None) -> None"
+          }
+        ]
+      },
+      {
+        "path": "api/ask_engine.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "MAX_TOOL_ROUNDS",
+            "parent": "",
+            "signature": "MAX_TOOL_ROUNDS = 8"
+          },
+          {
+            "kind": "const",
+            "name": "HISTORY_MESSAGES",
+            "parent": "",
+            "signature": "HISTORY_MESSAGES = 20"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_OUTPUT_TOKENS",
+            "parent": "",
+            "signature": "MAX_OUTPUT_TOKENS = 6000"
+          },
+          {
+            "kind": "const",
+            "name": "MODEL_TIMEOUT_SECONDS",
+            "parent": "",
+            "signature": "MODEL_TIMEOUT_SECONDS = 120"
+          },
+          {
+            "kind": "const",
+            "name": "ATTEMPTS",
+            "parent": "",
+            "signature": "ATTEMPTS = 4"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_RETRY_WAIT",
+            "parent": "",
+            "signature": "MAX_RETRY_WAIT = 30.0"
+          },
+          {
+            "kind": "const",
+            "name": "RETRY_STATUSES",
+            "parent": "",
+            "signature": "RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})"
+          },
+          {
+            "kind": "const",
+            "name": "TITLE_LENGTH",
+            "parent": "",
+            "signature": "TITLE_LENGTH = 60"
+          },
+          {
+            "kind": "class",
+            "name": "AskModelError",
+            "parent": "",
+            "signature": "class AskModelError(RuntimeError)"
+          },
+          {
+            "kind": "function",
+            "name": "post_responses",
+            "parent": "",
+            "signature": "post_responses(http: httpx.AsyncClient, config: ModelConfig, body: dict[str, Any]) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "call_model",
+            "parent": "",
+            "signature": "call_model(items: list[dict[str, Any]], tools: list[dict[str, Any]], *, config: ModelConfig) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "output_text",
+            "parent": "",
+            "signature": "output_text(resp: dict[str, Any]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "system_prompt",
+            "parent": "",
+            "signature": "system_prompt(roles: Any, *, about: str = \"\", now: datetime | None = None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "history_for",
+            "parent": "",
+            "signature": "history_for(session: AsyncSession, session_id: int, *, before_id: int | None = None) -> list[dict[str, str]]"
+          },
+          {
+            "kind": "function",
+            "name": "title_from",
+            "parent": "",
+            "signature": "title_from(question: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "iso",
+            "parent": "",
+            "signature": "iso(value: datetime | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "session_out",
+            "parent": "",
+            "signature": "session_out(s: AskSession, message_count: int) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "public_steps",
+            "parent": "",
+            "signature": "public_steps(steps: list[dict[str, Any]] | None) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "message_out",
+            "parent": "",
+            "signature": "message_out(m: AskMessage) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "message_count",
+            "parent": "",
+            "signature": "message_count(session: AsyncSession, session_id: int) -> int"
+          }
+        ]
+      },
+      {
+        "path": "api/ask_tools.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "ROWS",
+            "parent": "",
+            "signature": "ROWS = 25"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_TOOL_OUTPUT",
+            "parent": "",
+            "signature": "MAX_TOOL_OUTPUT = 6000"
+          },
+          {
+            "kind": "const",
+            "name": "NESTED_ROWS",
+            "parent": "",
+            "signature": "NESTED_ROWS = 10"
+          },
+          {
+            "kind": "class",
+            "name": "ToolContext",
+            "parent": "",
+            "signature": "class ToolContext"
+          },
+          {
+            "kind": "class",
+            "name": "Tool",
+            "parent": "",
+            "signature": "class Tool"
+          },
+          {
+            "kind": "function",
+            "name": "call_route",
+            "parent": "",
+            "signature": "call_route(fn: Callable[..., Awaitable[Any]], **given: Any) -> Any"
+          },
+          {
+            "kind": "function",
+            "name": "user_page",
+            "parent": "",
+            "signature": "user_page(uid: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "group_page",
+            "parent": "",
+            "signature": "group_page(gid: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "site_page",
+            "parent": "",
+            "signature": "site_page(sid: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "app_page",
+            "parent": "",
+            "signature": "app_page(app_id: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "slim",
+            "parent": "",
+            "signature": "slim(value: Any, depth: int = 0) -> Any"
+          },
+          {
+            "kind": "function",
+            "name": "compact",
+            "parent": "",
+            "signature": "compact(result: Any) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "search_kinds",
+            "parent": "",
+            "signature": "search_kinds(roles: Roles) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "search",
+            "parent": "",
+            "signature": "search(ctx: ToolContext, query: str = \"\", kinds: list[str] | None = None) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "get_person",
+            "parent": "",
+            "signature": "get_person(ctx: ToolContext, id: str = \"\") -> dict[str, Any]:  # noqa: A002 - the model's argument name"
+          },
+          {
+            "kind": "function",
+            "name": "get_group",
+            "parent": "",
+            "signature": "get_group(ctx: ToolContext, id: str = \"\") -> dict[str, Any]:  # noqa: A002"
+          },
+          {
+            "kind": "function",
+            "name": "get_team",
+            "parent": "",
+            "signature": "get_team(ctx: ToolContext, id: str = \"\") -> dict[str, Any]:  # noqa: A002"
+          },
+          {
+            "kind": "function",
+            "name": "get_site",
+            "parent": "",
+            "signature": "get_site(ctx: ToolContext, id: str = \"\") -> dict[str, Any]:  # noqa: A002"
+          },
+          {
+            "kind": "function",
+            "name": "get_app",
+            "parent": "",
+            "signature": "get_app(ctx: ToolContext, app_id: str = \"\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "list_concerns",
+            "parent": "",
+            "signature": "list_concerns(ctx: ToolContext, severity: str = \"\", category: str = \"\", check: str = \"\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "overview_metrics",
+            "parent": "",
+            "signature": "overview_metrics(ctx: ToolContext) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "kpi",
+            "parent": "",
+            "signature": "kpi(v: Any) -> Any"
+          },
+          {
+            "kind": "function",
+            "name": "my_team",
+            "parent": "",
+            "signature": "my_team(ctx: ToolContext, manager_id: str = \"\", query: str = \"\", direct_only: bool = False) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "licences",
+            "parent": "",
+            "signature": "licences(ctx: ToolContext, include_free: bool = False, include_trial: bool = False) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "trends",
+            "parent": "",
+            "signature": "trends(ctx: ToolContext, types: list[str] | None = None, weeks: int | None = None) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "activity",
+            "parent": "",
+            "signature": "activity(ctx: ToolContext, population: str = \"licensed_enabled\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "power_bi",
+            "parent": "",
+            "signature": "power_bi(ctx: ToolContext, query: str = \"\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "power_platform",
+            "parent": "",
+            "signature": "power_platform(ctx: ToolContext, query: str = \"\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "what_changed",
+            "parent": "",
+            "signature": "what_changed(ctx: ToolContext, object_type: str = \"\", days: int | None = None) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "data_freshness",
+            "parent": "",
+            "signature": "data_freshness(ctx: ToolContext, collector: str = \"\") -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "tools_for",
+            "parent": "",
+            "signature": "tools_for(roles: Roles) -> list[Tool]"
+          },
+          {
+            "kind": "function",
+            "name": "tool_specs",
+            "parent": "",
+            "signature": "tool_specs(tools: list[Tool]) -> list[dict[str, Any]]"
+          },
+          {
+            "kind": "function",
+            "name": "status_label",
+            "parent": "",
+            "signature": "status_label(name: str, args: dict[str, Any]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "run_tool",
+            "parent": "",
+            "signature": "run_tool(ctx: ToolContext, name: str, args: dict[str, Any], offered: set[str]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "role_label",
+            "parent": "",
+            "signature": "role_label(roles: Roles) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "scope_sentence",
+            "parent": "",
+            "signature": "scope_sentence(roles: Roles) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "starters",
+            "parent": "",
+            "signature": "starters(roles: Roles) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "check_about",
+            "parent": "",
+            "signature": "check_about(ctx: ToolContext, about_type: str, about_id: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "about_context",
+            "parent": "",
+            "signature": "about_context(about_type: str | None, about_id: str | None, about_label: str | None) -> str"
           }
         ]
       },
@@ -3547,6 +4075,41 @@
         ]
       },
       {
+        "path": "api/routers/admin_ask.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "USAGE_KEYS",
+            "parent": "",
+            "signature": "USAGE_KEYS = (\"calls\", \"failed\", \"input_tokens\", \"cached_tokens\", \"output_tokens\")"
+          },
+          {
+            "kind": "class",
+            "name": "AskConfigIn",
+            "parent": "",
+            "signature": "class AskConfigIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "AskTestIn",
+            "parent": "",
+            "signature": "class AskTestIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "get_ask_config",
+            "parent": "",
+            "signature": "@router.get(\"/config\") -> get_ask_config(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+          },
+          {
+            "kind": "route",
+            "name": "test_ask_config",
+            "parent": "",
+            "signature": "@router.post(\"/test\") -> test_ask_config(body: AskTestIn, session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
         "path": "api/routers/admin_roles.py",
         "symbols": [
           {
@@ -3637,6 +4200,89 @@
             "name": "entry",
             "parent": "",
             "signature": "entry(resource_app_id, resource_name, name, pid, kind) -> dict[str, Any]"
+          }
+        ]
+      },
+      {
+        "path": "api/routers/ask.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "NOT_AVAILABLE",
+            "parent": "",
+            "signature": "NOT_AVAILABLE = \"Ask isn't available.\""
+          },
+          {
+            "kind": "const",
+            "name": "KEEPALIVE_SECONDS",
+            "parent": "",
+            "signature": "KEEPALIVE_SECONDS = 15"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_SESSIONS",
+            "parent": "",
+            "signature": "MAX_SESSIONS = 200"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_QUESTION",
+            "parent": "",
+            "signature": "MAX_QUESTION = 4000"
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_TITLE",
+            "parent": "",
+            "signature": "DEFAULT_TITLE = \"New conversation\""
+          },
+          {
+            "kind": "function",
+            "name": "require_available",
+            "parent": "",
+            "signature": "require_available(session: AsyncSession = Depends(get_session)) -> None"
+          },
+          {
+            "kind": "class",
+            "name": "AboutIn",
+            "parent": "",
+            "signature": "class AboutIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "SessionIn",
+            "parent": "",
+            "signature": "class SessionIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "RenameIn",
+            "parent": "",
+            "signature": "class RenameIn(BaseModel)"
+          },
+          {
+            "kind": "class",
+            "name": "MessageIn",
+            "parent": "",
+            "signature": "class MessageIn(BaseModel)"
+          },
+          {
+            "kind": "route",
+            "name": "ask_status",
+            "parent": "",
+            "signature": "@status_router.get(\"/status\") -> ask_status(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+          },
+          {
+            "kind": "route",
+            "name": "ask_starters",
+            "parent": "",
+            "signature": "@router.get(\"/starters\") -> ask_starters(roles: Roles = Depends(get_roles)) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "stream",
+            "parent": "",
+            "signature": "stream() -> AsyncIterator[str]"
           }
         ]
       },
@@ -5319,6 +5965,12 @@
             "signature": "JOB_STATUS_STATE ="
           },
           {
+            "kind": "const",
+            "name": "SUSPENDED_AFTER_SECONDS",
+            "parent": "",
+            "signature": "SUSPENDED_AFTER_SECONDS = 300"
+          },
+          {
             "kind": "function",
             "name": "run_history",
             "parent": "",
@@ -5654,6 +6306,161 @@
             "name": "App360",
             "parent": "",
             "signature": "export interface App360"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/api/ask.ts",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "AskAboutType",
+            "parent": "",
+            "signature": "export type AskAboutType = \"user\" | \"group\" | \"site\" | \"app\";"
+          },
+          {
+            "kind": "interface",
+            "name": "AskStatus",
+            "parent": "",
+            "signature": "export interface AskStatus"
+          },
+          {
+            "kind": "interface",
+            "name": "AskSession",
+            "parent": "",
+            "signature": "export interface AskSession"
+          },
+          {
+            "kind": "interface",
+            "name": "AskStep",
+            "parent": "",
+            "signature": "export interface AskStep"
+          },
+          {
+            "kind": "interface",
+            "name": "AskMessage",
+            "parent": "",
+            "signature": "export interface AskMessage"
+          },
+          {
+            "kind": "interface",
+            "name": "AskSessionDetail",
+            "parent": "",
+            "signature": "export interface AskSessionDetail"
+          },
+          {
+            "kind": "const",
+            "name": "askStatus",
+            "parent": "",
+            "signature": "export const askStatus = ()"
+          },
+          {
+            "kind": "const",
+            "name": "askStarters",
+            "parent": "",
+            "signature": "export const askStarters = () => api<"
+          },
+          {
+            "kind": "const",
+            "name": "listAskSessions",
+            "parent": "",
+            "signature": "export const listAskSessions = (q = \"\")"
+          },
+          {
+            "kind": "const",
+            "name": "createAskSession",
+            "parent": "",
+            "signature": "export const createAskSession = (about"
+          },
+          {
+            "kind": "const",
+            "name": "getAskSession",
+            "parent": "",
+            "signature": "export const getAskSession = (id: number) => api<AskSessionDetail>(`/ask/sessions/$"
+          },
+          {
+            "kind": "const",
+            "name": "renameAskSession",
+            "parent": "",
+            "signature": "export const renameAskSession = (id: number, title: string)"
+          },
+          {
+            "kind": "const",
+            "name": "deleteAskSession",
+            "parent": "",
+            "signature": "export const deleteAskSession = (id: number)"
+          },
+          {
+            "kind": "type",
+            "name": "AskEvent",
+            "parent": "",
+            "signature": "export type AskEvent ="
+          },
+          {
+            "kind": "function",
+            "name": "parseBlock",
+            "parent": "",
+            "signature": "function parseBlock(block: string): AskEvent | null"
+          },
+          {
+            "kind": "function",
+            "name": "streamAsk",
+            "parent": "",
+            "signature": "export async function streamAsk("
+          },
+          {
+            "kind": "interface",
+            "name": "AskConfig",
+            "parent": "",
+            "signature": "export interface AskConfig"
+          },
+          {
+            "kind": "interface",
+            "name": "AskConfigInput",
+            "parent": "",
+            "signature": "export interface AskConfigInput"
+          },
+          {
+            "kind": "interface",
+            "name": "AskTestResult",
+            "parent": "",
+            "signature": "export interface AskTestResult"
+          },
+          {
+            "kind": "interface",
+            "name": "AskUsageDay",
+            "parent": "",
+            "signature": "export interface AskUsageDay"
+          },
+          {
+            "kind": "interface",
+            "name": "AskUsage",
+            "parent": "",
+            "signature": "export interface AskUsage"
+          },
+          {
+            "kind": "const",
+            "name": "getAskConfig",
+            "parent": "",
+            "signature": "export const getAskConfig = ()"
+          },
+          {
+            "kind": "const",
+            "name": "putAskConfig",
+            "parent": "",
+            "signature": "export const putAskConfig = (body: AskConfigInput)"
+          },
+          {
+            "kind": "const",
+            "name": "testAsk",
+            "parent": "",
+            "signature": "export const testAsk = (body: AskConfigInput)"
+          },
+          {
+            "kind": "const",
+            "name": "getAskUsage",
+            "parent": "",
+            "signature": "export const getAskUsage = (days = 30) => api<AskUsage>(`/admin/ask/usage?days=$"
           }
         ]
       },
@@ -6653,6 +7460,12 @@
           },
           {
             "kind": "interface",
+            "name": "AccountStateSplit",
+            "parent": "",
+            "signature": "export interface AccountStateSplit"
+          },
+          {
+            "kind": "interface",
             "name": "OverviewCount",
             "parent": "",
             "signature": "export interface OverviewCount"
@@ -6968,6 +7781,64 @@
             "name": "RiskMark",
             "parent": "",
             "signature": "export function RiskMark("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/AskAboutButton.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "AskAboutButton",
+            "parent": "",
+            "signature": "export default function AskAboutButton("
+          },
+          {
+            "kind": "function",
+            "name": "go",
+            "parent": "",
+            "signature": "async function go()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/AskSettingsCard.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "nf",
+            "parent": "",
+            "signature": "const nf = (n: number)"
+          },
+          {
+            "kind": "interface",
+            "name": "Note",
+            "parent": "",
+            "signature": "interface Note"
+          },
+          {
+            "kind": "function",
+            "name": "apply",
+            "parent": "",
+            "signature": "function apply(c: AskConfig)"
+          },
+          {
+            "kind": "const",
+            "name": "body",
+            "parent": "",
+            "signature": "const body = (key: string | null): AskConfigInput => ("
+          },
+          {
+            "kind": "function",
+            "name": "save",
+            "parent": "",
+            "signature": "async function save(key: string | null)"
+          },
+          {
+            "kind": "function",
+            "name": "runTest",
+            "parent": "",
+            "signature": "async function runTest()"
           }
         ]
       },
@@ -7336,29 +8207,6 @@
         ]
       },
       {
-        "path": "frontend/src/components/FormsUsageCard.tsx",
-        "symbols": [
-          {
-            "kind": "interface",
-            "name": "FormsConfig",
-            "parent": "",
-            "signature": "interface FormsConfig"
-          },
-          {
-            "kind": "interface",
-            "name": "Note",
-            "parent": "",
-            "signature": "interface Note"
-          },
-          {
-            "kind": "function",
-            "name": "onToggle",
-            "parent": "",
-            "signature": "async function onToggle(next: boolean)"
-          }
-        ]
-      },
-      {
         "path": "frontend/src/components/GroupActivityCard.tsx",
         "symbols": [
           {
@@ -7596,6 +8444,29 @@
         ]
       },
       {
+        "path": "frontend/src/components/PageSearch.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "onKey",
+            "parent": "",
+            "signature": "const onKey = (e: globalThis.KeyboardEvent) =>"
+          },
+          {
+            "kind": "const",
+            "name": "onKeyDown",
+            "parent": "",
+            "signature": "const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) =>"
+          },
+          {
+            "kind": "const",
+            "name": "open",
+            "parent": "",
+            "signature": "const open = (entry: PageEntry) =>"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/PageSections.tsx",
         "symbols": [
           {
@@ -7816,29 +8687,6 @@
         ]
       },
       {
-        "path": "frontend/src/components/SharePointAdminListCard.tsx",
-        "symbols": [
-          {
-            "kind": "interface",
-            "name": "AdminListConfig",
-            "parent": "",
-            "signature": "interface AdminListConfig"
-          },
-          {
-            "kind": "interface",
-            "name": "Note",
-            "parent": "",
-            "signature": "interface Note"
-          },
-          {
-            "kind": "function",
-            "name": "onToggle",
-            "parent": "",
-            "signature": "async function onToggle(next: boolean)"
-          }
-        ]
-      },
-      {
         "path": "frontend/src/components/SvgDefs.tsx",
         "symbols": [
           {
@@ -7986,6 +8834,29 @@
             "name": "barGradId",
             "parent": "",
             "signature": "export function barGradId(i: number): string"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/hooks/useAskStatus.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "load",
+            "parent": "",
+            "signature": "function load(force = false): Promise<AskStatus | null>"
+          },
+          {
+            "kind": "function",
+            "name": "refreshAskStatus",
+            "parent": "",
+            "signature": "export function refreshAskStatus(): void"
+          },
+          {
+            "kind": "function",
+            "name": "useAskStatus",
+            "parent": "",
+            "signature": "export function useAskStatus()"
           }
         ]
       },
@@ -8195,6 +9066,53 @@
             "name": "readOpenSections",
             "parent": "",
             "signature": "export function readOpenSections(raw: string | null | undefined): Record<string, boolean>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/pageSearch.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "PageEntry",
+            "parent": "",
+            "signature": "export interface PageEntry"
+          },
+          {
+            "kind": "interface",
+            "name": "ExtraEntry",
+            "parent": "",
+            "signature": "interface ExtraEntry extends PageEntry"
+          },
+          {
+            "kind": "function",
+            "name": "searchablePages",
+            "parent": "",
+            "signature": "export function searchablePages(sections: NavSection[], user: RoleFlags | null | undefined): PageEntry[]"
+          },
+          {
+            "kind": "const",
+            "name": "add",
+            "parent": "",
+            "signature": "const add = (e: PageEntry) =>"
+          },
+          {
+            "kind": "function",
+            "name": "norm",
+            "parent": "",
+            "signature": "function norm(text: string): string"
+          },
+          {
+            "kind": "function",
+            "name": "wordScore",
+            "parent": "",
+            "signature": "function wordScore(word: string, field: string, weight: number): number"
+          },
+          {
+            "kind": "function",
+            "name": "searchPages",
+            "parent": "",
+            "signature": "export function searchPages(entries: PageEntry[], query: string, limit = 12): PageEntry[]"
           }
         ]
       },
@@ -8480,6 +9398,71 @@
             "name": "ownerRows",
             "parent": "",
             "signature": "function ownerRows(o: App360[\"owners\"]): (Owner &"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/AskPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "Spinner",
+            "parent": "",
+            "signature": "function Spinner()"
+          },
+          {
+            "kind": "function",
+            "name": "Steps",
+            "parent": "",
+            "signature": "function Steps("
+          },
+          {
+            "kind": "function",
+            "name": "Bubble",
+            "parent": "",
+            "signature": "function Bubble("
+          },
+          {
+            "kind": "const",
+            "name": "finish",
+            "parent": "",
+            "signature": "const finish = (save: boolean) =>"
+          },
+          {
+            "kind": "const",
+            "name": "setSession",
+            "parent": "",
+            "signature": "const setSession = (id: number | null)"
+          },
+          {
+            "kind": "function",
+            "name": "select",
+            "parent": "",
+            "signature": "function select(id: number | null)"
+          },
+          {
+            "kind": "function",
+            "name": "remove",
+            "parent": "",
+            "signature": "async function remove(s: AskSession)"
+          },
+          {
+            "kind": "function",
+            "name": "rename",
+            "parent": "",
+            "signature": "async function rename(id: number, title: string)"
+          },
+          {
+            "kind": "function",
+            "name": "send",
+            "parent": "",
+            "signature": "async function send(text: string)"
+          },
+          {
+            "kind": "function",
+            "name": "onKey",
+            "parent": "",
+            "signature": "function onKey(e: KeyboardEvent<HTMLTextAreaElement>)"
           }
         ]
       },
@@ -9170,6 +10153,12 @@
       {
         "path": "frontend/src/pages/RunHistoryPage.tsx",
         "symbols": [
+          {
+            "kind": "function",
+            "name": "collectorSummary",
+            "parent": "",
+            "signature": "function collectorSummary(run: RunRecord): string"
+          },
           {
             "kind": "function",
             "name": "fmtChanges",
@@ -13883,6 +14872,202 @@
         ]
       },
       {
+        "path": "shared/ask_config.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "EFFORTS",
+            "parent": "",
+            "signature": "EFFORTS: tuple[str, ...] = (\"\", \"none\", \"minimal\", \"low\", \"medium\", \"high\")"
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_RETENTION_DAYS",
+            "parent": "",
+            "signature": "DEFAULT_RETENTION_DAYS = 90"
+          },
+          {
+            "kind": "const",
+            "name": "MIN_RETENTION_DAYS",
+            "parent": "",
+            "signature": "MIN_RETENTION_DAYS = 7"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_RETENTION_DAYS",
+            "parent": "",
+            "signature": "MAX_RETENTION_DAYS = 365"
+          },
+          {
+            "kind": "const",
+            "name": "TEST_PROMPT",
+            "parent": "",
+            "signature": "TEST_PROMPT = \"Reply with the single word OK.\""
+          },
+          {
+            "kind": "const",
+            "name": "PROVIDER_NOTE",
+            "parent": "",
+            "signature": "PROVIDER_NOTE = ("
+          },
+          {
+            "kind": "class",
+            "name": "AskConfigError",
+            "parent": "",
+            "signature": "class AskConfigError(ValueError)"
+          },
+          {
+            "kind": "class",
+            "name": "ModelConfig",
+            "parent": "",
+            "signature": "class ModelConfig"
+          },
+          {
+            "kind": "function",
+            "name": "clean_base_url",
+            "parent": "",
+            "signature": "clean_base_url(url: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "responses_url",
+            "parent": "",
+            "signature": "responses_url(url: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "host_of",
+            "parent": "",
+            "signature": "host_of(url: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "is_azure",
+            "parent": "",
+            "signature": "is_azure(base_url: str) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "auth_headers",
+            "parent": "",
+            "signature": "auth_headers(base_url: str, api_key: str) -> dict[str, str]"
+          },
+          {
+            "kind": "function",
+            "name": "owner_key",
+            "parent": "",
+            "signature": "owner_key(user: Any) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "validate_base_url",
+            "parent": "",
+            "signature": "validate_base_url(url: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "validate_model",
+            "parent": "",
+            "signature": "validate_model(model: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "validate_effort",
+            "parent": "",
+            "signature": "validate_effort(effort: str | None) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "validate_retention",
+            "parent": "",
+            "signature": "validate_retention(days: int | None) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "configured",
+            "parent": "",
+            "signature": "configured(cfg: AppConfig | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "consented",
+            "parent": "",
+            "signature": "consented(cfg: AppConfig | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "available",
+            "parent": "",
+            "signature": "available(cfg: AppConfig | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "retention_days",
+            "parent": "",
+            "signature": "retention_days(cfg: AppConfig | None) -> int"
+          },
+          {
+            "kind": "function",
+            "name": "unavailable_reason",
+            "parent": "",
+            "signature": "unavailable_reason(cfg: AppConfig | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "status_view",
+            "parent": "",
+            "signature": "status_view(cfg: AppConfig | None) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "admin_view",
+            "parent": "",
+            "signature": "admin_view(cfg: AppConfig | None) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "saved_key",
+            "parent": "",
+            "signature": "saved_key(cfg: AppConfig | None) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "model_config",
+            "parent": "",
+            "signature": "model_config(cfg: AppConfig | None) -> ModelConfig | None"
+          },
+          {
+            "kind": "function",
+            "name": "key_for_test",
+            "parent": "",
+            "signature": "key_for_test(cfg: AppConfig | None, base_url: str, api_key: str | None) -> str | None"
+          }
+        ]
+      },
+      {
+        "path": "shared/ask_models.py",
+        "symbols": [
+          {
+            "kind": "class",
+            "name": "AskSession",
+            "parent": "",
+            "signature": "class AskSession(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "AskMessage",
+            "parent": "",
+            "signature": "class AskMessage(Base)"
+          },
+          {
+            "kind": "class",
+            "name": "AskUsage",
+            "parent": "",
+            "signature": "class AskUsage(Base)"
+          }
+        ]
+      },
+      {
         "path": "shared/bookings_activity.py",
         "symbols": [
           {
@@ -15703,6 +16888,29 @@
         ]
       },
       {
+        "path": "shared/list_counting.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "GENERIC_LIST",
+            "parent": "",
+            "signature": "GENERIC_LIST = \"genericList\""
+          },
+          {
+            "kind": "function",
+            "name": "is_counted_list",
+            "parent": "",
+            "signature": "is_counted_list(template: str | None, *, is_hidden: bool = False, is_system: bool = False) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "not_counted_reason",
+            "parent": "",
+            "signature": "not_counted_reason(template: str | None, *, is_hidden: bool = False, is_system: bool = False) -> str | None"
+          }
+        ]
+      },
+      {
         "path": "shared/mailbox_quota.py",
         "symbols": [
           {
@@ -17481,6 +18689,12 @@
           },
           {
             "kind": "const",
+            "name": "CALENDAR_REFRESH_DAYS",
+            "parent": "",
+            "signature": "CALENDAR_REFRESH_DAYS = 7"
+          },
+          {
+            "kind": "const",
             "name": "POWERBI_MAX_WORKSPACES_PER_RUN",
             "parent": "",
             "signature": "POWERBI_MAX_WORKSPACES_PER_RUN = 30_000"
@@ -17687,6 +18901,18 @@
           },
           {
             "kind": "function",
+            "name": "header_row",
+            "parent": "",
+            "signature": "header_row(values: Iterable[str]) -> list[str]"
+          },
+          {
+            "kind": "function",
+            "name": "row_dict",
+            "parent": "",
+            "signature": "row_dict(headers: list[str], values: list[str]) -> dict[str, str] | None"
+          },
+          {
+            "kind": "function",
             "name": "headers_of",
             "parent": "",
             "signature": "headers_of(text: str) -> list[str]"
@@ -17788,6 +19014,41 @@
         ]
       },
       {
+        "path": "shared/workload_licences.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "TEAMS",
+            "parent": "",
+            "signature": "TEAMS = \"teams\""
+          },
+          {
+            "kind": "const",
+            "name": "EXCHANGE",
+            "parent": "",
+            "signature": "EXCHANGE = \"exchange\""
+          },
+          {
+            "kind": "function",
+            "name": "is_workload_plan",
+            "parent": "",
+            "signature": "is_workload_plan(workload: str, plan_name: str | None) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "plan_map",
+            "parent": "",
+            "signature": "plan_map(workload: str, skus: Iterable[Mapping[str, Any]]) -> PlanMap | None"
+          },
+          {
+            "kind": "function",
+            "name": "load_plan_map",
+            "parent": "",
+            "signature": "load_plan_map(session: AsyncSession, workload: str) -> PlanMap | None"
+          }
+        ]
+      },
+      {
         "path": "worker/collectors/__init__.py",
         "symbols": [
           {
@@ -17820,6 +19081,18 @@
             "signature": "DEFINITION_SELECT = \"id,appId,displayName,appRoles,oauth2PermissionScopes\""
           },
           {
+            "kind": "const",
+            "name": "OWNERS_EXPAND",
+            "parent": "",
+            "signature": "OWNERS_EXPAND = \"owners($select=id)\""
+          },
+          {
+            "kind": "const",
+            "name": "EXPAND_CAP",
+            "parent": "",
+            "signature": "EXPAND_CAP = 20"
+          },
+          {
             "kind": "function",
             "name": "text",
             "parent": "",
@@ -17838,6 +19111,18 @@
             "signature": "owner_type(item: Mapping[str, Any]) -> str"
           },
           {
+            "kind": "function",
+            "name": "expanded_owners",
+            "parent": "",
+            "signature": "expanded_owners(item: Mapping[str, Any]) -> list[Mapping[str, Any]] | None"
+          },
+          {
+            "kind": "function",
+            "name": "owners_need_read",
+            "parent": "",
+            "signature": "owners_need_read(item: Mapping[str, Any]) -> bool"
+          },
+          {
             "kind": "class",
             "name": "OwnerOutcome",
             "parent": "",
@@ -17854,6 +19139,12 @@
             "name": "Definitions",
             "parent": "",
             "signature": "class Definitions"
+          },
+          {
+            "kind": "function",
+            "name": "unnamed_resources",
+            "parent": "",
+            "signature": "unnamed_resources(keys: Iterable[tuple[str | None, str | None, str]]) -> list[str]"
           },
           {
             "kind": "function",
@@ -18142,6 +19433,12 @@
           },
           {
             "kind": "const",
+            "name": "LIST_PARAMS",
+            "parent": "",
+            "signature": "LIST_PARAMS = {\"$select\": SELECT, \"$expand\": OWNERS_EXPAND, \"$top\": \"999\"}"
+          },
+          {
+            "kind": "const",
             "name": "CHUNK",
             "parent": "",
             "signature": "CHUNK = 100"
@@ -18307,6 +19604,12 @@
             "signature": "WRITE_CHUNK = 2000"
           },
           {
+            "kind": "const",
+            "name": "PAGE_SIZE",
+            "parent": "",
+            "signature": "PAGE_SIZE = 999"
+          },
+          {
             "kind": "class",
             "name": "TransformError",
             "parent": "",
@@ -18373,21 +19676,33 @@
           },
           {
             "kind": "const",
+            "name": "DELTA_URL",
+            "parent": "",
+            "signature": "DELTA_URL = \"/groups/delta\""
+          },
+          {
+            "kind": "const",
             "name": "SELECT_FIELDS",
             "parent": "",
             "signature": "SELECT_FIELDS = ("
           },
           {
             "kind": "const",
+            "name": "RELATIONSHIPS",
+            "parent": "",
+            "signature": "RELATIONSHIPS = (\"members\", \"owners\")"
+          },
+          {
+            "kind": "const",
             "name": "SELECT",
             "parent": "",
-            "signature": "SELECT = \",\".join(SELECT_FIELDS)"
+            "signature": "SELECT = \",\".join(SELECT_FIELDS + RELATIONSHIPS)"
           },
           {
             "kind": "const",
             "name": "SELECT_NO_LABELS",
             "parent": "",
-            "signature": "SELECT_NO_LABELS = \",\".join(f for f in SELECT_FIELDS if f != \"assignedLabels\")"
+            "signature": "SELECT_NO_LABELS = \",\".join(f for f in SELECT_FIELDS + RELATIONSHIPS if f != \"assignedLabels\")"
           },
           {
             "kind": "const",
@@ -18412,6 +19727,18 @@
             "name": "DETAIL_PAGE",
             "parent": "",
             "signature": "DETAIL_PAGE = 100"
+          },
+          {
+            "kind": "const",
+            "name": "ROLLING_SHARE",
+            "parent": "",
+            "signature": "ROLLING_SHARE = 7"
+          },
+          {
+            "kind": "const",
+            "name": "DELTA_MAX_INTERVAL_DAYS",
+            "parent": "",
+            "signature": "DELTA_MAX_INTERVAL_DAYS = 5"
           },
           {
             "kind": "const",
@@ -18445,6 +19772,12 @@
           },
           {
             "kind": "function",
+            "name": "is_relationship_only",
+            "parent": "",
+            "signature": "is_relationship_only(item: dict[str, Any]) -> bool"
+          },
+          {
+            "kind": "function",
             "name": "owner_type",
             "parent": "",
             "signature": "owner_type(item: dict[str, Any]) -> str"
@@ -18456,6 +19789,18 @@
             "signature": "transform_owners(group_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]"
           },
           {
+            "kind": "class",
+            "name": "DeltaPage",
+            "parent": "",
+            "signature": "class DeltaPage"
+          },
+          {
+            "kind": "function",
+            "name": "rolling_quota",
+            "parent": "",
+            "signature": "rolling_quota(rest: int, share: int = ROLLING_SHARE) -> int"
+          },
+          {
             "kind": "function",
             "name": "odata_count",
             "parent": "",
@@ -18465,13 +19810,19 @@
             "kind": "function",
             "name": "detail_requests",
             "parent": "",
-            "signature": "detail_requests(group_id: str, *, owners: bool) -> list[BatchRequest]"
+            "signature": "detail_requests(group_id: str, *, owners: bool = False) -> list[BatchRequest]"
           },
           {
             "kind": "class",
             "name": "DetailOutcome",
             "parent": "",
             "signature": "class DetailOutcome"
+          },
+          {
+            "kind": "function",
+            "name": "restart_full",
+            "parent": "",
+            "signature": "restart_full() -> None"
           },
           {
             "kind": "function",
@@ -18506,7 +19857,7 @@
             "kind": "const",
             "name": "PAGE",
             "parent": "",
-            "signature": "PAGE = 100"
+            "signature": "PAGE = 999"
           },
           {
             "kind": "const",
@@ -18641,6 +19992,12 @@
           },
           {
             "kind": "function",
+            "name": "untyped_principal_ids",
+            "parent": "",
+            "signature": "untyped_principal_ids(*batches: Iterable[Any]) -> set[str]"
+          },
+          {
+            "kind": "function",
             "name": "collect_role_assignments",
             "parent": "",
             "signature": "collect_role_assignments(ctx: CollectorContext) -> CollectorResult"
@@ -18691,6 +20048,18 @@
             "name": "ASSIGNMENT_SELECT",
             "parent": "",
             "signature": "ASSIGNMENT_SELECT = \"id,appRoleId,resourceId,resourceDisplayName,principalId,createdDateTime\""
+          },
+          {
+            "kind": "const",
+            "name": "PAGE_SIZE",
+            "parent": "",
+            "signature": "PAGE_SIZE = 100"
+          },
+          {
+            "kind": "const",
+            "name": "LIST_PARAMS",
+            "parent": "",
+            "signature": "LIST_PARAMS = {\"$select\": SELECT, \"$expand\": OWNERS_EXPAND, \"$top\": str(PAGE_SIZE)}"
           },
           {
             "kind": "const",
@@ -18751,6 +20120,12 @@
             "name": "flush",
             "parent": "",
             "signature": "flush() -> None"
+          },
+          {
+            "kind": "function",
+            "name": "read",
+            "parent": "",
+            "signature": "read(params: dict[str, str]) -> None"
           },
           {
             "kind": "function",
@@ -18822,6 +20197,12 @@
             "name": "CHECKPOINT_EVERY",
             "parent": "",
             "signature": "CHECKPOINT_EVERY = 5"
+          },
+          {
+            "kind": "const",
+            "name": "DELTA_MAX_INTERVAL_DAYS",
+            "parent": "",
+            "signature": "DELTA_MAX_INTERVAL_DAYS = 5"
           },
           {
             "kind": "const",
@@ -18897,6 +20278,12 @@
           },
           {
             "kind": "function",
+            "name": "expired_reason",
+            "parent": "",
+            "signature": "expired_reason(exc: GraphError, *, checkpoint: bool = False) -> str"
+          },
+          {
+            "kind": "function",
             "name": "collect_users",
             "parent": "",
             "signature": "collect_users(ctx: CollectorContext) -> CollectorResult"
@@ -18964,7 +20351,7 @@
             "kind": "function",
             "name": "retire_out_of_scope",
             "parent": "",
-            "signature": "retire_out_of_scope(ctx: CollectorContext) -> int"
+            "signature": "retire_out_of_scope(ctx: CollectorContext, plans: PlanMap | None = None) -> int"
           },
           {
             "kind": "function",
@@ -19009,9 +20396,21 @@
           },
           {
             "kind": "const",
+            "name": "ROLLING_SLOTS",
+            "parent": "",
+            "signature": "ROLLING_SLOTS = 28"
+          },
+          {
+            "kind": "const",
             "name": "SETTINGS_REFRESH_DAYS",
             "parent": "",
-            "signature": "SETTINGS_REFRESH_DAYS = 6"
+            "signature": "SETTINGS_REFRESH_DAYS = 28"
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_RUN_GAP_DAYS",
+            "parent": "",
+            "signature": "DEFAULT_RUN_GAP_DAYS = 7"
           },
           {
             "kind": "const",
@@ -19042,6 +20441,24 @@
             "name": "PageOutcome",
             "parent": "",
             "signature": "class PageOutcome"
+          },
+          {
+            "kind": "function",
+            "name": "slot_bounds",
+            "parent": "",
+            "signature": "slot_bounds(slot: int) -> tuple[str, str | None]"
+          },
+          {
+            "kind": "function",
+            "name": "rolling_slots",
+            "parent": "",
+            "signature": "rolling_slots(today_ordinal: int, days: int) -> list[int]"
+          },
+          {
+            "kind": "function",
+            "name": "rolling_condition",
+            "parent": "",
+            "signature": "rolling_condition(slots: list[int])"
           },
           {
             "kind": "function",
@@ -19160,6 +20577,12 @@
             "name": "MAX_TASK_PAGES",
             "parent": "",
             "signature": "MAX_TASK_PAGES = 50"
+          },
+          {
+            "kind": "const",
+            "name": "NO_PLANS_RECHECK_DAYS",
+            "parent": "",
+            "signature": "NO_PLANS_RECHECK_DAYS = 30"
           },
           {
             "kind": "function",
@@ -19455,7 +20878,7 @@
             "kind": "const",
             "name": "PARALLEL",
             "parent": "",
-            "signature": "PARALLEL = 4"
+            "signature": "PARALLEL = 8"
           },
           {
             "kind": "const",
@@ -19473,7 +20896,7 @@
             "kind": "const",
             "name": "FULL_EVERY",
             "parent": "",
-            "signature": "FULL_EVERY = timedelta(days=7)"
+            "signature": "FULL_EVERY = timedelta(days=30)"
           },
           {
             "kind": "const",
@@ -19548,6 +20971,18 @@
             "signature": "batches_allowed(wanted: int, max_batches: int, used: int, budget: int | None = None) -> tuple[int, str | None]"
           },
           {
+            "kind": "function",
+            "name": "retire_contents",
+            "parent": "",
+            "signature": "retire_contents(ctx: CollectorContext, workspace_ids: list[str]) -> tuple[int, int]"
+          },
+          {
+            "kind": "function",
+            "name": "retire_workspaces",
+            "parent": "",
+            "signature": "retire_workspaces(ctx: CollectorContext, listed: set[str]) -> int"
+          },
+          {
             "kind": "const",
             "name": "APPS_TOP",
             "parent": "",
@@ -19564,6 +20999,18 @@
             "name": "position",
             "parent": "",
             "signature": "position() -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "work",
+            "parent": "",
+            "signature": "work(entry: tuple[list[str], bool]) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "on_result",
+            "parent": "",
+            "signature": "on_result(idx: int, entry: tuple[list[str], bool], scan: Any) -> None"
           }
         ]
       },
@@ -19607,9 +21054,9 @@
         "symbols": [
           {
             "kind": "const",
-            "name": "ENV_CHUNK",
+            "name": "ENV_WINDOW",
             "parent": "",
-            "signature": "ENV_CHUNK = 4"
+            "signature": "ENV_WINDOW = 4"
           },
           {
             "kind": "const",
@@ -19703,9 +21150,33 @@
           },
           {
             "kind": "function",
+            "name": "snapshot",
+            "parent": "",
+            "signature": "snapshot() -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "store",
+            "parent": "",
+            "signature": "store(env_id: str, items: list[dict[str, Any]]) -> None"
+          },
+          {
+            "kind": "function",
+            "name": "read_pages",
+            "parent": "",
+            "signature": "read_pages(env_id: str) -> None"
+          },
+          {
+            "kind": "function",
             "name": "read",
             "parent": "",
-            "signature": "read(env_id: str) -> tuple[str, list[dict[str, Any]] | None, str | None]"
+            "signature": "read(env_id: str) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "on_result",
+            "parent": "",
+            "signature": "on_result(_index: int, env_id: str, problem: Any) -> None"
           },
           {
             "kind": "function",
@@ -20138,6 +21609,23 @@
         ]
       },
       {
+        "path": "worker/collectors/report_stream.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "stream_report",
+            "parent": "",
+            "signature": "stream_report(graph: Any, url: str, *, params: dict[str, Any] | None = None) -> AsyncIterator[str]"
+          },
+          {
+            "kind": "function",
+            "name": "csv_records",
+            "parent": "",
+            "signature": "csv_records(chunks: AsyncIterator[str]) -> AsyncIterator[list[str]]"
+          }
+        ]
+      },
+      {
         "path": "worker/collectors/runner.py",
         "symbols": [
           {
@@ -20159,6 +21647,24 @@
             "signature": "ADVISORY_LOCK_KEY = 0x4D585205"
           },
           {
+            "kind": "const",
+            "name": "DEFAULT_TIME_LIMIT_SECONDS",
+            "parent": "",
+            "signature": "DEFAULT_TIME_LIMIT_SECONDS = _env_seconds(\"MXR_COLLECTOR_TIME_LIMIT_SECONDS\", 4 * 3600)"
+          },
+          {
+            "kind": "const",
+            "name": "STATEMENT_TIMEOUT_SECONDS",
+            "parent": "",
+            "signature": "STATEMENT_TIMEOUT_SECONDS = _env_seconds(\"MXR_COLLECTOR_STATEMENT_TIMEOUT_SECONDS\", 600)"
+          },
+          {
+            "kind": "const",
+            "name": "LOCK_TIMEOUT_SECONDS",
+            "parent": "",
+            "signature": "LOCK_TIMEOUT_SECONDS = _env_seconds(\"MXR_COLLECTOR_LOCK_TIMEOUT_SECONDS\", 30)"
+          },
+          {
             "kind": "class",
             "name": "CollectionBusyError",
             "parent": "",
@@ -20169,6 +21675,12 @@
             "name": "UnknownCollectorError",
             "parent": "",
             "signature": "class UnknownCollectorError(KeyError)"
+          },
+          {
+            "kind": "function",
+            "name": "time_limit",
+            "parent": "",
+            "signature": "time_limit(spec: CollectorSpec) -> float | None"
           }
         ]
       },
@@ -20222,6 +21734,48 @@
             "name": "NO_REGION",
             "parent": "",
             "signature": "NO_REGION = ("
+          },
+          {
+            "kind": "const",
+            "name": "FULL_EVERY",
+            "parent": "",
+            "signature": "FULL_EVERY = timedelta(days=28)"
+          },
+          {
+            "kind": "const",
+            "name": "OVERLAP",
+            "parent": "",
+            "signature": "OVERLAP = timedelta(days=1)"
+          },
+          {
+            "kind": "class",
+            "name": "ReadPlan",
+            "parent": "",
+            "signature": "class ReadPlan"
+          },
+          {
+            "kind": "function",
+            "name": "incremental",
+            "parent": "ReadPlan",
+            "signature": "incremental(self) -> bool"
+          },
+          {
+            "kind": "function",
+            "name": "narrow",
+            "parent": "ReadPlan",
+            "signature": "narrow(self, kql: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "detail",
+            "parent": "ReadPlan",
+            "signature": "detail(self) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "plan_read",
+            "parent": "",
+            "signature": "plan_read(ctx: CollectorContext, now: datetime | None = None) -> ReadPlan"
           },
           {
             "kind": "function",
@@ -20517,7 +22071,19 @@
             "kind": "const",
             "name": "MAX_PAGES",
             "parent": "",
-            "signature": "MAX_PAGES = 500"
+            "signature": "MAX_PAGES = 5000"
+          },
+          {
+            "kind": "const",
+            "name": "PAGES_PER_RUN",
+            "parent": "",
+            "signature": "PAGES_PER_RUN = 450"
+          },
+          {
+            "kind": "const",
+            "name": "PACE_SECONDS",
+            "parent": "",
+            "signature": "PACE_SECONDS = 6.5"
           },
           {
             "kind": "function",
@@ -20585,10 +22151,28 @@
             "signature": "COUNT_CONCURRENCY = 8"
           },
           {
+            "kind": "const",
+            "name": "DELTA_SELECT",
+            "parent": "",
+            "signature": "DELTA_SELECT = \"id,createdDateTime,lastModifiedDateTime\""
+          },
+          {
+            "kind": "const",
+            "name": "DELTA_RECOUNT_AFTER",
+            "parent": "",
+            "signature": "DELTA_RECOUNT_AFTER = timedelta(days=90)"
+          },
+          {
             "kind": "function",
             "name": "utc_now",
             "parent": "",
             "signature": "utc_now() -> datetime"
+          },
+          {
+            "kind": "function",
+            "name": "read_items",
+            "parent": "",
+            "signature": "read_items(expand: str) -> tuple[list[dict[str, Any]], int, set[str]]"
           },
           {
             "kind": "function",
@@ -20603,10 +22187,34 @@
             "signature": "count_items(ctx: CollectorContext, site_id: str, list_id: str) -> dict[str, Any] | None"
           },
           {
+            "kind": "class",
+            "name": "ListRow",
+            "parent": "",
+            "signature": "class ListRow(NamedTuple)"
+          },
+          {
+            "kind": "function",
+            "name": "start_delta",
+            "parent": "",
+            "signature": "start_delta(ctx: CollectorContext, site_id: str, list_id: str) -> str | None"
+          },
+          {
+            "kind": "function",
+            "name": "delta_count",
+            "parent": "",
+            "signature": "delta_count(ctx: CollectorContext, row: ListRow) -> dict[str, Any]"
+          },
+          {
+            "kind": "function",
+            "name": "count_list",
+            "parent": "",
+            "signature": "count_list(ctx: CollectorContext, row: ListRow, now: datetime) -> dict[str, Any] | None"
+          },
+          {
             "kind": "function",
             "name": "one",
             "parent": "",
-            "signature": "one(row: Any) -> tuple[Any, dict[str, Any] | None, str | None]"
+            "signature": "one(row: ListRow) -> tuple[ListRow, dict[str, Any] | None, str | None]"
           },
           {
             "kind": "function",
@@ -20923,6 +22531,24 @@
             "signature": "PAGE = 100"
           },
           {
+            "kind": "const",
+            "name": "FILES_FOLDER_RECHECK_DAYS",
+            "parent": "",
+            "signature": "FILES_FOLDER_RECHECK_DAYS = 90"
+          },
+          {
+            "kind": "const",
+            "name": "INACTIVE_STATE",
+            "parent": "",
+            "signature": "INACTIVE_STATE = \"inactive\""
+          },
+          {
+            "kind": "const",
+            "name": "INACTIVE_REFRESH_DAYS",
+            "parent": "",
+            "signature": "INACTIVE_REFRESH_DAYS = 30"
+          },
+          {
             "kind": "function",
             "name": "utc_now",
             "parent": "",
@@ -20933,6 +22559,12 @@
             "name": "collect_teams",
             "parent": "",
             "signature": "collect_teams(ctx: CollectorContext) -> CollectorResult"
+          },
+          {
+            "kind": "function",
+            "name": "files_folder_due",
+            "parent": "",
+            "signature": "files_folder_due(stored: Any, now: datetime) -> bool"
           },
           {
             "kind": "function",
@@ -20961,7 +22593,7 @@
             "kind": "const",
             "name": "INSTALL_URL",
             "parent": "",
-            "signature": "INSTALL_URL = \"/users/{user}/teamwork/installedApps?$expand=teamsAppDefinition\""
+            "signature": "INSTALL_URL = (\"/users/{user}/teamwork/installedApps\""
           },
           {
             "kind": "const",
@@ -21065,6 +22697,12 @@
           },
           {
             "kind": "function",
+            "name": "read_report",
+            "parent": "",
+            "signature": "read_report(graph: Any, spec: ReportSpec) -> tuple[list[Parsed], list[str]]"
+          },
+          {
+            "kind": "function",
             "name": "collect_report",
             "parent": "",
             "signature": "collect_report(spec: ReportSpec, ctx: CollectorContext) -> CollectorResult"
@@ -21080,12 +22718,6 @@
             "name": "run",
             "parent": "",
             "signature": "run(ctx: CollectorContext) -> CollectorResult"
-          },
-          {
-            "kind": "const",
-            "name": "FORMS_OFF_REASON",
-            "parent": "",
-            "signature": "FORMS_OFF_REASON = ("
           },
           {
             "kind": "function",
@@ -21215,6 +22847,23 @@
         ]
       },
       {
+        "path": "worker/collectors/windowing.py",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "run",
+            "parent": "",
+            "signature": "run(item: Any) -> Any"
+          },
+          {
+            "kind": "function",
+            "name": "fill",
+            "parent": "",
+            "signature": "fill() -> None"
+          }
+        ]
+      },
+      {
         "path": "worker/connection.py",
         "symbols": [
           {
@@ -21337,27 +22986,21 @@
           },
           {
             "kind": "const",
-            "name": "HOST_CONCURRENCY",
+            "name": "TOKEN_TIMEOUT_SECONDS",
             "parent": "",
-            "signature": "HOST_CONCURRENCY: dict[str, int] ="
+            "signature": "TOKEN_TIMEOUT_SECONDS = 90.0"
           },
           {
             "kind": "const",
-            "name": "HOST_SCOPES",
+            "name": "TOKEN_HTTP_TIMEOUT_SECONDS",
             "parent": "",
-            "signature": "HOST_SCOPES: dict[str, list[str]] = dict(_pp.HOST_SCOPES)"
+            "signature": "TOKEN_HTTP_TIMEOUT_SECONDS = 30.0"
           },
           {
-            "kind": "const",
-            "name": "LICENCE_ERROR_CODES",
+            "kind": "class",
+            "name": "RateFamily",
             "parent": "",
-            "signature": "LICENCE_ERROR_CODES = frozenset("
-          },
-          {
-            "kind": "const",
-            "name": "DELTA_RESYNC_CODES",
-            "parent": "",
-            "signature": "DELTA_RESYNC_CODES = frozenset("
+            "signature": "class RateFamily"
           },
           {
             "kind": "class",
@@ -21402,6 +23045,12 @@
             "signature": "add_wait(self, seconds: float) -> None"
           },
           {
+            "kind": "function",
+            "name": "add_pace",
+            "parent": "GraphStats",
+            "signature": "add_pace(self, seconds: float) -> None"
+          },
+          {
             "kind": "class",
             "name": "GraphAuth",
             "parent": "",
@@ -21436,6 +23085,12 @@
             "name": "relative_graph_url",
             "parent": "",
             "signature": "relative_graph_url(url: str) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "graph_path",
+            "parent": "",
+            "signature": "graph_path(url: str) -> str | None"
           },
           {
             "kind": "class",
@@ -21496,6 +23151,18 @@
             "name": "remaining",
             "parent": "HostGate",
             "signature": "remaining(self) -> float"
+          },
+          {
+            "kind": "class",
+            "name": "FamilyGate",
+            "parent": "",
+            "signature": "class FamilyGate"
+          },
+          {
+            "kind": "function",
+            "name": "reserve",
+            "parent": "FamilyGate",
+            "signature": "reserve(self, n: int = 1) -> float"
           },
           {
             "kind": "class",
@@ -21643,7 +23310,7 @@
             "kind": "const",
             "name": "MAX_PAGES",
             "parent": "",
-            "signature": "MAX_PAGES = 200"
+            "signature": "MAX_PAGES = 20_000"
           },
           {
             "kind": "const",
@@ -21830,6 +23497,12 @@
           },
           {
             "kind": "function",
+            "name": "schedule_note",
+            "parent": "",
+            "signature": "schedule_note(spec: CollectorSpec, schedule: str) -> str | None"
+          },
+          {
+            "kind": "function",
             "name": "runs_in_full_run",
             "parent": "",
             "signature": "runs_in_full_run(state: CollectorState | None) -> bool"
@@ -21925,6 +23598,7 @@
     "tests/test_admin_roles_api.py",
     "tests/test_apps_api.py",
     "tests/test_apps_transforms.py",
+    "tests/test_ask.py",
     "tests/test_auth.py",
     "tests/test_bookings_collector.py",
     "tests/test_bookings_route.py",
@@ -21955,7 +23629,10 @@
     "tests/test_demo_data.py",
     "tests/test_demo_markers.py",
     "tests/test_devices_route.py",
+    "tests/test_efficiency_power.py",
+    "tests/test_efficiency_teams_groups.py",
     "tests/test_entra_apps_collectors.py",
+    "tests/test_entra_apps_owner_expand.py",
     "tests/test_entra_cross_tenant_collector.py",
     "tests/test_entra_devices_collector.py",
     "tests/test_entra_devices_transform.py",
@@ -21976,6 +23653,7 @@
     "tests/test_footprint_drills.py",
     "tests/test_footprint_table.py",
     "tests/test_graph_client.py",
+    "tests/test_graph_pacing.py",
     "tests/test_group_360.py",
     "tests/test_group_activity.py",
     "tests/test_group_activity_report.py",
@@ -22115,6 +23793,12 @@
     "alembic/versions/0048_user_footprint.py",
     "alembic/versions/0049_licence_subscriptions.py",
     "alembic/versions/0050_site_sharing_activity.py",
+    "alembic/versions/0051_ask.py",
+    "alembic/versions/0052_always_on_sources.py",
+    "alembic/versions/0053_group_counts_due.py",
+    "alembic/versions/0054_planner_recheck.py",
+    "alembic/versions/0055_site_list_item_delta.py",
+    "alembic/versions/0056_run_active_seconds.py",
     "docker-compose.yml",
     "install/docker/compose.yaml"
   ],
@@ -22129,8 +23813,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "c689caa7b30d15ef7ac92fd867fb5fb505bf71b8",
-    "content_hash": "3b368ad14d80d397",
+    "source_commit": "eb63b822364b231c08afd5e87dd89273426c974c",
+    "content_hash": "b40382720956ea6b",
     "generator": "navgen"
   }
 }
