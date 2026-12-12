@@ -39,6 +39,7 @@ from shared.teams_app_models import TeamsApp
 from shared.teams_apps import is_builtin, other_distribution
 from shared.teams_user_app_models import UserTeamsApp, UserTeamsAppCount
 from shared.user_models import User, UserLicence
+from shared.workload_licences import TEAMS, PlanMap, licensed_user_ids, load_plan_map
 from worker.collectors.app_common import text
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
@@ -47,7 +48,10 @@ from worker.graph import BatchRequest, BatchResponse, GraphPermissionError, rela
 COLLECTOR_ID = "teams.user_apps"
 PERMISSION = "TeamsAppInstallation.ReadForUser.All"
 #: ``$top`` is rejected by this endpoint (400), so it is not part of the URL.
-INSTALL_URL = "/users/{user}/teamwork/installedApps?$expand=teamsAppDefinition"
+#: ``$select`` inside the expand keeps only the fields ``transform_user_installs`` reads (the full definition
+#: carries descriptions, creator and RSC lists: about 90% of the bytes).
+INSTALL_URL = ("/users/{user}/teamwork/installedApps"
+               "?$expand=teamsAppDefinition($select=id,teamsAppId,displayName,version,publishingState)")
 #: People per page (one batch item each; five batches of 20).
 PAGE = 100
 #: A checkpoint (with the install tally) is saved every this many pages.
@@ -115,7 +119,9 @@ def install_request(user_id: str) -> BatchRequest:
 # ---------------------------------------------------------------------------
 # Collector
 # ---------------------------------------------------------------------------
-async def _next_users(ctx: CollectorContext, after: str) -> list[str]:
+async def _next_users(ctx: CollectorContext, after: str, plans: PlanMap | None
+                      ) -> tuple[list[str], list[str]]:
+    """``(scanned, to_read)``: the next page of candidates and those with an enabled Teams plan."""
     licensed = exists().where(UserLicence.user_id == User.id, UserLicence.deleted_at.is_(None))
     async with ctx.session_factory() as session:
         stmt = (
@@ -126,7 +132,8 @@ async def _next_users(ctx: CollectorContext, after: str) -> list[str]:
         )
         if after:
             stmt = stmt.where(User.id > after)
-        return list((await session.scalars(stmt)).all())
+        scanned = list((await session.scalars(stmt)).all())
+        return scanned, await licensed_user_ids(session, plans, scanned)
 
 
 async def _all_pages(ctx: CollectorContext, resp: BatchResponse) -> list[Any]:
@@ -217,15 +224,21 @@ async def collect_user_apps(ctx: CollectorContext) -> CollectorResult:
     stats.update({k: v for k, v in (cp.get("stats") or {}).items() if k in stats and k != "error_sample"})
     now = datetime.now(timezone.utc)
     pages = 0
+    async with ctx.session_factory() as session:
+        plans = await load_plan_map(session, TEAMS)
+    stats["no_teams_plan"] = int(cp.get("no_teams_plan") or 0)
     while True:
-        user_ids = await _next_users(ctx, after)
-        if not user_ids:
+        scanned, user_ids = await _next_users(ctx, after, plans)
+        if not scanned:
             break
-        await _page(ctx, user_ids, catalogue, tally, stats, now)
-        after = user_ids[-1]
+        stats["no_teams_plan"] += len(scanned) - len(user_ids)
+        if user_ids:
+            await _page(ctx, user_ids, catalogue, tally, stats, now)
+        after = scanned[-1]
         pages += 1
         if pages % CHECKPOINT_EVERY == 0:
             await ctx.save_checkpoint({"after_id": after, "tally": dict(tally),
+                                       "no_teams_plan": stats["no_teams_plan"],
                                        "stats": {k: v for k, v in stats.items() if k != "error_sample"}})
 
     # People who have each catalogue app installed (zero when nobody does). Skipped when a read failed,
@@ -248,6 +261,9 @@ async def collect_user_apps(ctx: CollectorContext) -> CollectorResult:
         "apps_installed_by_someone": len(tally),
         "uncatalogued_apps": len([a for a in tally if a not in catalogue]),
         "built_in_rule": "catalogue distribution method is store",
-        "licence_check": "any current licence; Teams service plan not checked",
+        "licence_check": ("a current licence with an enabled Teams service plan (people without one are not "
+                          "read and their old rows are retired by this run's sweep)"
+                          if plans is not None else
+                          "any current licence; SKU service plans not collected yet, so none were excluded"),
     })
     return result

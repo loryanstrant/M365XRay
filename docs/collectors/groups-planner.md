@@ -1,5 +1,7 @@
 # Collector: `groups.planner` (Planner)
 
+> **Efficiency changes (12 Dec 2026).** A group that had **no plans** when last read is asked again after 30 days instead of every run (`groups.planner_had_plans` and `planner_checked_at`, migration 0054, nullable; a new or never-checked group is asked at once, and a group with plans every run). A plan created in a no-plans group can therefore take up to 30 days to appear. Skipped groups have no plan rows, so nothing is swept or wiped. Run detail: `groups_skipped_no_plans_recently`.
+
 Basic Planner plans per Microsoft 365 group, with bucket and task counts and when the newest task
 was created.
 

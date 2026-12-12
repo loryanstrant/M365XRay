@@ -2,6 +2,17 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Teams, groups and Exchange collectors skip work they can prove is unneeded
+
+- **Licence population** (`shared/workload_licences.py`): a person is read for Teams or Exchange only if one of their SKUs has an enabled plan of that workload (`licence_skus.service_plans` minus `user_licences.disabled_plans`; Exchange excludes `EXCHANGE_S_FOUNDATION`, which rides on SKUs with no mailbox). It fails open: no SKU collected, or a SKU with no plan list, excludes nobody. People skipped this way are cleared deliberately (Teams apps: the run's sweep; calendar: the out-of-scope step), because without the plan they cannot have the data.
+- **`teams.user_apps` expand**: `$select=id,teamsAppId,displayName,version,publishingState` inside `$expand=teamsAppDefinition`, exactly what `transform_user_installs` reads.
+- **`filesFolder`**: reuse `channels.files_collected_at` as the "checked at" stamp (it is already written on every read, ok or error), so no new column; re-read when new, `files_status != ok`, no URL, or 90 days old.
+- **`groups.details` rolling refresh**: slots come from the last two hex digits of the group ID (portable SQL, no hash column or ties), 28 slots, one per day since the last success. "Changed" is `groups.last_seen_run_id > group_details.last_seen_run_id`, not `groups.updated_at`, because `entra.groups` bumps `updated_at` whenever it rewrites a group's member counts.
+- **Inactive teams** (`group_activity.activity_state = inactive`): `teams.teams` and `teams.channels` read them monthly; unread rows are marked seen (`last_seen_run_id`, `updated_at` untouched) so a complete run does not sweep them.
+- **`groups.planner`**: `groups.planner_had_plans` and `planner_checked_at` (migration 0054); groups with no plans are re-asked after 30 days.
+- **Calendar refresh** is the editable threshold `calendar_refresh_days` (default 7).
+- Lesson: when a collector skips objects, say what happens to their stored rows (kept and marked seen, or deliberately cleared); a sweep treats "not read" as "gone".
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and

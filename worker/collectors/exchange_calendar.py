@@ -41,6 +41,7 @@ from shared.calendar_models import CalendarPermission, CalendarSharingCheck
 from shared.models import VerifiedDomain
 from shared.threshold_settings import load_thresholds
 from shared.user_models import User
+from shared.workload_licences import EXCHANGE, PlanMap, licensed_user_ids, load_plan_map
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
 from worker.graph import BatchRequest, BatchResponse, GraphError, GraphPermissionError
@@ -150,10 +151,16 @@ def request_for(user_id: str) -> BatchRequest:
 # ---------------------------------------------------------------------------
 # Collector
 # ---------------------------------------------------------------------------
-async def _next_page(ctx: CollectorContext, after_id: str, now: datetime) -> tuple[list[str], str | None]:
-    """The next page of due mailboxes and the last user ID scanned (None: no more users)."""
+async def _next_page(ctx: CollectorContext, after_id: str, now: datetime,
+                     refresh_days: int = REFRESH_DAYS, plans: PlanMap | None = None
+                     ) -> tuple[list[str], str | None]:
+    """The next page of due mailboxes and the last user ID scanned (None: no more users).
+
+    People without an enabled Exchange service plan (``plans``, from the stored licence data) are scanned
+    but not returned, so no call is spent on them.
+    """
     c = aliased(CalendarSharingCheck)
-    week = now - timedelta(days=REFRESH_DAYS)
+    week = now - timedelta(days=refresh_days)
     month = now - timedelta(days=NO_MAILBOX_RECHECK_DAYS)
     due = or_(
         c.user_id.is_(None), c.collected_at.is_(None),
@@ -169,9 +176,11 @@ async def _next_page(ctx: CollectorContext, after_id: str, now: datetime) -> tup
                    User.id > after_id, due)
             .order_by(User.id).limit(PAGE)
         )).all()
-    if not rows:
-        return [], None
-    return [r[0] for r in rows if r[1]], rows[-1][0]
+        if not rows:
+            return [], None
+        with_skus = [r[0] for r in rows if r[1]]
+        ids = await licensed_user_ids(session, plans, with_skus, {r[0]: r[1] for r in rows})
+    return ids, rows[-1][0]
 
 
 async def _resolve_people(ctx: CollectorContext, addresses: set[str]) -> dict[str, str]:
@@ -225,12 +234,12 @@ async def _follow_pages(ctx: CollectorContext, link: str) -> tuple[list[Any], bo
     return items, bool(nxt)
 
 
-async def retire_out_of_scope(ctx: CollectorContext) -> int:
+async def retire_out_of_scope(ctx: CollectorContext, plans: PlanMap | None = None) -> int:
     """Soft-delete the grants (and the check row) of people no longer in the scanned population.
 
-    The population is licensed, enabled member users that are not deleted: someone who was
-    deleted, disabled, unlicensed or changed to a guest would otherwise keep showing live grants
-    that are never read again. Their check row is retired with ``collected_at`` cleared, so the
+    The population is licensed, enabled member users that are not deleted and hold an enabled
+    Exchange service plan: someone who was deleted, disabled, unlicensed, lost their Exchange plan
+    or changed to a guest would otherwise keep showing live grants that are never read again. Their check row is retired with ``collected_at`` cleared, so the
     mailbox is read again at once if the person comes back.
     """
     now = datetime.now(timezone.utc)
@@ -241,10 +250,11 @@ async def retire_out_of_scope(ctx: CollectorContext) -> int:
         )).all()
         for i in range(0, len(owners), 500):
             chunk = owners[i:i + 500]
-            eligible = {uid for uid, skus in (await session.execute(
+            held = {uid: skus for uid, skus in (await session.execute(
                 select(User.id, User.assigned_sku_ids).where(
                     User.id.in_(chunk), User.deleted_at.is_(None), User.user_type == "Member",
                     User.account_enabled.is_(True), User.assigned_sku_ids.is_not(None)))).all() if skus}
+            eligible = set(await licensed_user_ids(session, plans, list(held), held))
             gone = [u for u in chunk if u not in eligible]
             if not gone:
                 continue
@@ -282,7 +292,10 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
     after = str(cp.get("after_id") or "")
     now = datetime.now(timezone.utc)
     async with ctx.session_factory() as session:
-        cap = (await load_thresholds(session)).calendar_mailboxes_per_run
+        limits = await load_thresholds(session)
+        cap = limits.calendar_mailboxes_per_run
+        refresh_days = int(getattr(limits, "calendar_refresh_days", REFRESH_DAYS))
+        plans = await load_plan_map(session, EXCHANGE)
     domains = await _verified_domains(ctx)
     stats = {"mailboxes": 0, "collected": 0, "no_mailbox": 0, "out_of_scope": 0, "retry": 0,
              "permissions": 0, "external": 0, "truncated": 0}
@@ -290,7 +303,7 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
     first_page = True
     try:
         while stats["mailboxes"] < cap:
-            ids, last = await _next_page(ctx, after, now)
+            ids, last = await _next_page(ctx, after, now, refresh_days, plans)
             if last is None:
                 finished = True
                 break
@@ -353,7 +366,7 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
     except GraphError as exc:
         result.status = "partial"
         result.error = f"Calendar sharing was not all read: {exc}"
-    stats["retired"] = await retire_out_of_scope(ctx)
+    stats["retired"] = await retire_out_of_scope(ctx, plans)
     if finished:
         await ctx.save_checkpoint({"after_id": ""})  # next run starts a fresh pass
     if stats["retry"] and result.status == "succeeded":
@@ -371,6 +384,9 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
         "calendars_truncated": stats["truncated"],
         "retired_grants": stats["retired"],
         "per_run_cap": cap,
+        "refresh_days": refresh_days,
+        "exchange_plan_check": "enabled Exchange service plan" if plans is not None
+        else "SKU service plans not collected yet; nobody excluded",
         "pass_complete": finished,
         "note": "Published calendar links and group calendars are not collected (not available "
                 "to app-only Graph).",

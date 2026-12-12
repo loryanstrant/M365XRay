@@ -38,6 +38,7 @@ class Thresholds:
     group_dormant_days: int
     group_inactive_days: int
     calendar_mailboxes_per_run: int
+    calendar_refresh_days: int
     powerbi_max_workspaces_per_run: int
     profile_extras_refresh_days: int
     profile_extras_per_run: int
