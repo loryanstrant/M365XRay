@@ -2,6 +2,18 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
+
+The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and
+re-added it per call, which on that resource lost the `/v1` (or `api-version`) Azure needs, so every call was 404.
+The endpoint is now stored whole and `shared.ask_config.responses_url` decides the call URL: a path ending in
+`/responses` is used as is (query kept), an Azure host with only `/openai` goes to `/openai/v1/responses`, anything
+else gets `/responses` added. Checked live: `/openai/v1/responses` and `/openai/responses?api-version=2025-04-01-preview`
+answer 200, bare `/openai/responses` answers 404. The separate consent box is dropped at the maintainer's request:
+turning Ask on is the agreement, still recorded with who and when (`ask_consented_by/at`, no migration).
+
+Lesson: store a URL the admin pasted as pasted; normalise only when building the request, so what they see is what they typed.
+
 ## 2026-12-12: How Ask's backend keeps to the caller's scope (#67)
 
 Ask's tools (`api/ask_tools.py`) call the existing route handlers as plain functions through one helper,

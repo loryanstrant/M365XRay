@@ -1,7 +1,7 @@
 """Ask routes (issue #67): conversations with X-Ray's assistant, answers streamed as Server-Sent Events.
 
 * ``GET /ask/status``: whether Ask is on, for any signed-in user.
-* Every other route here returns 404 ``Ask isn't available.`` unless Ask is enabled, configured and consented
+* Every other route here returns 404 ``Ask isn't available.`` unless Ask is turned on and configured
   (:func:`shared.ask_config.available`), and works on the caller's own conversations only: another user's
   conversation is 404, administrators included.
 * ``POST /ask/sessions/{id}/messages`` stores the question, answers it in a background task as the caller (their

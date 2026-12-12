@@ -15,7 +15,7 @@ own collected data, with links to the pages it used. The design is borrowed from
 |---|---|
 | Model | A **Responses API** endpoint: Azure OpenAI or OpenAI. Endpoint, model (deployment), API key and reasoning effort entered in Settings; the key is Fernet-encrypted like the client secret and is write-only. |
 | Who | **Every signed-in role.** Ask can only reach data through the same server-gated functions the pages use, so a person sees their own footprint, a manager their line, adoption and admin the organisation. |
-| Privacy | **Off until an admin enables it.** Ask is hidden until an admin configures a model and ticks a consent box that explains what is sent to the provider. Concealed usage-report names stay concealed. Every question and answer is stored per user. |
+| Privacy | **Off until an admin enables it.** Ask is hidden until an admin configures a model and turns Ask on; turning it on is the agreement to what is sent to the provider (explained next to the switch), and who did it and when is recorded. Concealed usage-report names stay concealed. Every question and answer is stored per user. |
 | Retention | **90 days, editable** in Settings. Conversations are private to their owner and pruned by the existing retention step. |
 
 This changes the stack rule "No Azure OpenAI / LLM dependency" to: a language model is an **optional** dependency,
@@ -90,7 +90,7 @@ entry; the tool list is a single module.
   status lines, "What I looked at" steps under each answer, starter questions per role, and a footer saying what is
   sent to the model provider.
 - **"Ask about this"** button on User 360, Group / Team 360, Site 360 and App pages.
-- **Settings → Ask**: endpoint, model, effort, key, Test, consent box with the explanation, retention, and a usage
+- **Settings → Ask** (its own tab): endpoint, model, effort, key, Test, the on switch with the explanation, retention, and a usage
   card (calls and tokens by day).
 - Menu entry under "At a glance", shown only when Ask is enabled and the user may use it.
 - Demo mode: when demo data is loaded and no model is configured, Ask stays hidden (no fake answers).
@@ -107,22 +107,24 @@ entry; the tool list is a single module.
 ## Setting up Ask
 
 Ask needs a model that speaks the OpenAI **Responses API**. Nothing is sent anywhere until an administrator has
-entered a model, ticked the consent box and turned Ask on.
+entered a model and turned Ask on.
 
 1. **Create a deployment.** In Azure AI Foundry (or the Azure OpenAI resource in the Azure portal), deploy a model that
    supports the Responses API and tool calling (for example a `gpt-5-mini` deployment). Note the deployment name and
    copy a key from the resource's *Keys and Endpoint* page. With OpenAI itself, create an API key instead.
-2. **Endpoint.** For Azure OpenAI use `https://<resource>.openai.azure.com/openai/v1` (or the
-   `https://<resource>.cognitiveservices.azure.com/openai/v1` form); for OpenAI use `https://api.openai.com/v1`.
-   X-Ray adds `/responses` itself; a pasted `/responses` or trailing slash is trimmed. The endpoint must be `https://`.
+2. **Endpoint.** Paste the full Responses API URL; it is stored as pasted. For Azure OpenAI that is
+   `https://<resource>.openai.azure.com/openai/v1/responses` (or the `cognitiveservices.azure.com` form), or the
+   older `…/openai/responses?api-version=…`; for OpenAI `https://api.openai.com/v1/responses`. A URL whose path
+   doesn't end in `/responses` has it added; an Azure host with only `/openai` uses `/openai/v1/responses` (the
+   un-versioned `/openai/responses` answers 404 without an `api-version`). The endpoint must be `https://`.
    X-Ray sends the key in the `api-key` header to `*.openai.azure.com` and `*.cognitiveservices.azure.com` hosts, and
    as `Authorization: Bearer` to any other host.
 3. **Settings → Ask.** Enter the endpoint, the model (deployment name), the reasoning effort (blank = the model's
    default; it is dropped automatically if the model rejects it) and the API key, then **Test**: X-Ray sends
    "Reply with the single word OK." and reports how long it took.
-4. **Consent.** Tick the box confirming that questions, and the X-Ray data Ask looks up to answer them, are sent to
-   the configured provider. X-Ray records who ticked it and when. Unticking it turns Ask off.
-5. **Turn it on** and choose how long conversations are kept (7 to 365 days, default 90).
+4. **Turn it on** and choose how long conversations are kept (7 to 365 days, default 90). Turning it on is the
+   agreement that questions, and the X-Ray data Ask looks up to answer them, are sent to the configured provider
+   (the note beside the switch says so); X-Ray records who turned it on and when. Turning it off clears that.
 
 The key is stored encrypted (`FERNET_KEY`) and never shown again. A saved key is only ever sent to the host it was
 saved for: changing the endpoint's host needs the key to be entered again. Token use per day appears in Settings
@@ -138,7 +140,7 @@ saved for: changing the endpoint's host needs the key to be entered again. Token
 ### API as built
 - `GET /ask/status`; `GET /ask/starters`; `GET/POST /ask/sessions`; `GET/PATCH/DELETE /ask/sessions/{id}`;
   `POST /ask/sessions/{id}/messages` (SSE: `session`, `user`, `status`, `message`, `error`, `done`, `: keep-alive`).
-  Every route but `/ask/status` is 404 `Ask isn't available.` until Ask is enabled, configured and consented, and
+  Every route but `/ask/status` is 404 `Ask isn't available.` until Ask is turned on and configured, and
   404 for a conversation that isn't the caller's.
 - `GET/PUT /admin/ask/config`, `POST /admin/ask/test`, `GET /admin/ask/usage?days=30` (admin only).
 - Tables (migration 0051): `ask_sessions` (owner = Entra object ID, or `local:<username>`), `ask_messages` (steps

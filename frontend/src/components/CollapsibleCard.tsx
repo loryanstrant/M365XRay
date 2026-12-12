@@ -7,7 +7,7 @@ function storeKey(user: string | undefined, id: string): string {
 }
 
 function readOpen(key: string, fallback: boolean, anchorId?: string): boolean {
-  // A link to the card (for example /settings?tab=schedule#thresholds) always opens it.
+  // A link to the card (for example /settings?tab=rules#thresholds) always opens it.
   if (anchorId && typeof window !== "undefined" && window.location.hash === `#${anchorId}`) return true;
   try {
     const v = localStorage.getItem(key);

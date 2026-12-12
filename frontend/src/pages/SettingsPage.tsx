@@ -12,8 +12,6 @@ import ThresholdsCard from "../components/ThresholdsCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
 import RetentionCard from "../components/RetentionCard";
-import SharePointAdminListCard from "../components/SharePointAdminListCard";
-import FormsUsageCard from "../components/FormsUsageCard";
 import ScheduleSettings from "../components/ScheduleSettings";
 import SetupWizard from "../components/SetupWizard";
 
@@ -35,7 +33,9 @@ function bannerClass(kind: Banner["kind"]): string {
 const TABS = [
   { id: "connection", title: "Connection", description: "Link Microsoft 365 and check that it works." },
   { id: "access", title: "Sign-in and access", description: "Who can sign in and what each group can see." },
-  { id: "schedule", title: "Schedule and data", description: "Time zone, collection schedule, retention and licence rules." },
+  { id: "schedule", title: "Schedule and data", description: "Time zone, collection schedule and how long history is kept." },
+  { id: "rules", title: "Rules and thresholds", description: "Licences to ignore, the Bookings naming check and concern thresholds." },
+  { id: "ask", title: "Ask", description: "The language model Ask uses to answer questions, and its usage." },
   { id: "appearance", title: "Appearance and demo", description: "Branding, and demo data for trying the app out." },
 ];
 const ActiveTab = createContext("connection");
@@ -532,9 +532,9 @@ export default function SettingsPage() {
           <ScheduleSettings />
         </div>
         <RetentionCard />
-        <AskSettingsCard />
-        <SharePointAdminListCard />
-        <FormsUsageCard />
+      </Panel>
+
+      <Panel id="rules" description={TABS[3].description}>
         {/* Licences ignore list (issue #13). */}
         <LicenceIgnoreCard />
         <BookingsNamingCard />
@@ -544,7 +544,13 @@ export default function SettingsPage() {
         </div>
       </Panel>
 
-      <Panel id="appearance" description={TABS[3].description}>
+      <Panel id="ask" description={TABS[4].description}>
+        <div className="lg:col-span-2">
+          <AskSettingsCard />
+        </div>
+      </Panel>
+
+      <Panel id="appearance" description={TABS[5].description}>
         <BrandingCard />
         <DemoDataCard />
         <MenuPreferencesCard />

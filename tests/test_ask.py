@@ -143,8 +143,24 @@ def test_auth_header_is_chosen_by_host() -> None:
     assert openai["Authorization"] == "Bearer k" and "api-key" not in openai
 
 
+def test_endpoint_is_kept_as_pasted_and_calls_go_to_responses() -> None:
+    # Stored whole: path and query kept, only a trailing slash trimmed.
+    assert ask_config.validate_base_url(BASE + "/responses/") == BASE + "/responses"
+    legacy = "https://x.cognitiveservices.azure.com/openai/responses?api-version=2025-04-01-preview"
+    assert ask_config.validate_base_url(legacy) == legacy
+    url = ask_config.responses_url
+    assert url(BASE + "/responses") == BASE + "/responses"
+    assert url(BASE) == BASE + "/responses"
+    assert url(legacy) == legacy
+    # An Azure host with only /openai (or nothing) goes to the v1 API, not the un-versioned path that 404s.
+    assert url("https://x.cognitiveservices.azure.com/openai") == (
+        "https://x.cognitiveservices.azure.com/openai/v1/responses")
+    assert url("https://x.openai.azure.com/") == "https://x.openai.azure.com/openai/v1/responses"
+    assert url("https://api.openai.com/v1") == "https://api.openai.com/v1/responses"
+    assert url("http://localhost:8080/v1/") == "http://localhost:8080/v1/responses"
+
+
 def test_validation_rules() -> None:
-    assert ask_config.validate_base_url(BASE + "/responses/") == BASE
     with pytest.raises(ask_config.AskConfigError):
         ask_config.validate_base_url("http://example.com/v1")
     assert ask_config.validate_base_url("http://localhost:8080/v1") == "http://localhost:8080/v1"
@@ -156,28 +172,26 @@ def test_validation_rules() -> None:
         with pytest.raises(ask_config.AskConfigError):
             ask_config.validate_retention(bad)
     cfg = AppConfig(id=1)
-    with pytest.raises(ask_config.AskConfigError, match="tick"):
-        ask_config.apply(cfg, enabled=True, base_url=BASE, model="m", reasoning_effort="", api_key="k",
-                         consent=False, retention=90, username="admin")
     with pytest.raises(ask_config.AskConfigError, match="API key"):
         ask_config.apply(cfg, enabled=True, base_url=BASE, model="m", reasoning_effort="", api_key=None,
-                         consent=True, retention=90, username="admin")
+                         retention=90, username="admin")
+    # No consent box: turning it on with everything filled in is enough.
+    ask_config.apply(cfg, enabled=True, base_url=BASE, model="m", reasoning_effort="", api_key="k",
+                     retention=90, username="admin")
+    assert cfg.ask_enabled is True and cfg.ask_consented_by == "admin"
 
 
-async def test_admin_config_encrypts_the_key_and_records_consent(client) -> None:
+async def test_admin_config_encrypts_the_key_and_records_who_turned_it_on(client) -> None:
     await _seed(ask=False)
     assert (await client.get("/admin/ask/config", headers=_as(STAFF))).status_code == 403
     assert (await client.get("/admin/ask/usage", headers=_as(ADOPTER))).status_code == 403
 
     body = {"enabled": True, "base_url": BASE + "/responses/", "model": "gpt-test", "reasoning_effort": "low",
-            "api_key": "sk-secret-value", "consent": False, "retention_days": 90}
+            "api_key": "sk-secret-value", "retention_days": 90}
     r = await client.put("/admin/ask/config", json=body, headers=ADMIN)
-    assert r.status_code == 422 and "tick" in r.json()["detail"].lower()
-
-    r = await client.put("/admin/ask/config", json={**body, "consent": True}, headers=ADMIN)
     assert r.status_code == 200, r.text
     view = r.json()
-    assert view["enabled"] is True and view["has_api_key"] is True and view["base_url"] == BASE
+    assert view["enabled"] is True and view["has_api_key"] is True and view["base_url"] == BASE + "/responses"
     assert view["consented_by"] == "admin" and view["consented_at"]
     assert view["efforts"] == ["", "none", "minimal", "low", "medium", "high"]
     assert "sk-secret-value" not in r.text
@@ -189,22 +203,22 @@ async def test_admin_config_encrypts_the_key_and_records_consent(client) -> None
     status = (await client.get("/ask/status", headers=_as(STAFF))).json()
     assert status["available"] is True and status["reason"] is None and status["model"] == "gpt-test"
 
-    # null keeps the key; unticking consent turns Ask off and clears the record.
+    # null keeps the key; turning Ask off clears who turned it on.
     r = await client.put("/admin/ask/config", headers=ADMIN, json={
-        **body, "enabled": False, "api_key": None, "consent": False})
+        **body, "enabled": False, "api_key": None})
     view = r.json()
     assert view["enabled"] is False and view["has_api_key"] is True and view["consented_at"] is None
     assert (await client.get("/ask/status", headers=_as(STAFF))).json()["available"] is False
 
     # A saved key is never sent to a new host.
     r = await client.put("/admin/ask/config", headers=ADMIN, json={
-        **body, "base_url": "https://elsewhere.example.com/v1", "api_key": None, "consent": True})
+        **body, "base_url": "https://elsewhere.example.com/v1", "api_key": None})
     assert r.status_code == 422 and "host" in r.json()["detail"]
 
     # "" clears the key; then it can't be turned on.
     r = await client.put("/admin/ask/config", headers=ADMIN, json={**body, "enabled": False, "api_key": ""})
     assert r.json()["has_api_key"] is False
-    r = await client.put("/admin/ask/config", headers=ADMIN, json={**body, "api_key": None, "consent": True})
+    r = await client.put("/admin/ask/config", headers=ADMIN, json={**body, "api_key": None})
     assert r.status_code == 422 and "API key" in r.json()["detail"]
 
     for days in (3, 400):
@@ -247,15 +261,21 @@ async def test_every_ask_route_is_404_until_ask_is_available(client) -> None:
     for method, path, body in ROUTES:
         r = await client.request(method, path, json=body, headers=_as(STAFF))
         assert r.status_code == 404 and r.json() == NOT_AVAILABLE, (method, path)
-    # Configured and enabled but no consent recorded: still not available.
+    # Configured but not turned on: still not available.
     async with SessionLocal() as s:
         cfg = await s.get(AppConfig, 1)
-        cfg.ask_enabled, cfg.ask_base_url, cfg.ask_model = True, BASE, "gpt-test"
+        cfg.ask_enabled, cfg.ask_base_url, cfg.ask_model = False, BASE, "gpt-test"
         cfg.ask_api_key_encrypted = encrypt("k")
         await s.commit()
     status = (await client.get("/ask/status", headers=_as(STAFF))).json()
-    assert status["configured"] is True and status["consented"] is False and status["available"] is False
+    assert status["configured"] is True and status["available"] is False
     assert (await client.get("/ask/sessions", headers=ADMIN)).json() == NOT_AVAILABLE
+    # Turned on (no separate consent needed): available.
+    async with SessionLocal() as s:
+        cfg = await s.get(AppConfig, 1)
+        cfg.ask_enabled, cfg.ask_consented_at = True, None
+        await s.commit()
+    assert (await client.get("/ask/status", headers=_as(STAFF))).json()["available"] is True
 
 
 async def test_conversations_belong_to_their_owner(client) -> None:
@@ -431,8 +451,11 @@ async def test_model_call_retries_honours_retry_after_and_drops_reasoning(monkey
                httpx.Response(200, json=_say("OK"))]
     seen: list[tuple[dict[str, str], dict[str, Any]]] = []
 
+    urls: list[str] = []
+
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append((dict(request.headers), json.loads(request.content)))
+        urls.append(str(request.url))
         return replies.pop(0)
 
     config = ask_config.ModelConfig(BASE, "gpt-test", "low", "k")
@@ -443,6 +466,7 @@ async def test_model_call_retries_honours_retry_after_and_drops_reasoning(monkey
     assert waits == [3.0]
     assert "reasoning" in seen[1][1] and "reasoning" not in seen[2][1]
     assert seen[0][0]["api-key"] == "k" and "authorization" not in seen[0][0]
+    assert urls[0] == BASE + "/responses"
 
     def always_500(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503, text="busy")

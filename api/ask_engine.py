@@ -1,6 +1,6 @@
 """Ask's engine (issue #67): the model call, the bounded tool loop, the prompt and token usage.
 
-* :func:`call_model` is one Responses API round (``POST {base_url}/responses``) with ``httpx.AsyncClient``. One
+* :func:`call_model` is one Responses API round (``POST`` to :func:`shared.ask_config.responses_url`) with ``httpx.AsyncClient``. One
   auth header, chosen by host (:func:`shared.ask_config.auth_headers`). 429 and 5xx are retried with
   ``Retry-After``; a 400 that mentions ``reasoning`` is retried without it. It is a module-level function so tests
   replace it; no test ever calls a real model.
@@ -27,7 +27,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from api.ask_tools import ToolContext, run_tool, scope_sentence, status_label, tool_specs, tools_for
-from shared.ask_config import ModelConfig, auth_headers
+from shared.ask_config import ModelConfig, auth_headers, responses_url
 from shared.ask_models import AskMessage, AskSession, AskUsage
 
 logger = logging.getLogger("api.ask")
@@ -65,7 +65,7 @@ def _retry_after(r: httpx.Response, attempt: int) -> float:
 
 async def post_responses(http: httpx.AsyncClient, config: ModelConfig, body: dict[str, Any]) -> dict[str, Any]:
     """POST one Responses API body, with the retries. Raises :class:`AskModelError`."""
-    url = config.base_url.rstrip("/") + "/responses"
+    url = responses_url(config.base_url)
     headers = auth_headers(config.base_url, config.api_key)
     r: httpx.Response | None = None
     for attempt in range(ATTEMPTS):
