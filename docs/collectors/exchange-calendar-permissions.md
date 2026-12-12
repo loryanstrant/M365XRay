@@ -1,5 +1,7 @@
 # Collector: `exchange.calendar_permissions` (Calendar sharing)
 
+> **Efficiency changes (12 Dec 2026).** Only people with an **enabled Exchange Online service plan** are read (from `licence_skus.service_plans` and `user_licences.disabled_plans`; `EXCHANGE_S_FOUNDATION` does not count; if no SKU is collected nobody is excluded). Someone who loses the plan leaves the scanned population, so their grants and check row are retired by the existing out-of-scope step. The refresh interval is now the setting `calendar_refresh_days` (Settings, Rules and thresholds, Exchange; default **7**, range 1 to 90) in place of the fixed 7 days; the no-mailbox re-check stays 30 days. The run detail gives `refresh_days` and `exchange_plan_check`.
+
 Who each licensed person's primary calendar is shared with and at what level, including people
 outside the organisation. Source: `worker/collectors/exchange_calendar.py`.
 

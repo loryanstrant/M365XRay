@@ -18,6 +18,9 @@
     resolved to the user through the OneDrive accounts data. The personal-site host is built
     from ``sites/root`` (issue #148). Counts are approximate.
     Loop workspaces (SharePoint Embedded) aren't searchable app-only: see ``DECISIONS.md``.
+    Weekly runs are incremental (``AND LastModifiedTime>=`` the last complete read, minus one
+    day) and a full enumeration, which also sweeps deleted files, is made every 28 days or more
+    (:func:`worker.collectors.search_common.plan_read`). The OneDrive Lists count is always full.
 
 Run on their own::
 
@@ -42,6 +45,7 @@ from worker.collectors.groups_mailbox_activity import names_concealed
 from worker.collectors.registry import collector
 from worker.collectors.search_common import (
     Enumeration,
+    plan_read,
     private_index_seen,
     require_region,
     root_personal_host,
@@ -190,6 +194,9 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
     now = datetime.now(timezone.utc)
     owners = await user_index(ctx)
     ctx.track(OneDriveFile)
+    # Weekly runs read only what changed since the last complete read; a full enumeration (the
+    # only read that can see deletions, and the only one that sweeps) is made about monthly.
+    plan = await plan_read(ctx, now)
 
     counts: list[dict[str, Any]] = []
     notes: list[str] = []
@@ -198,9 +205,10 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
     for kind, kql in FILE_KINDS:
         # A first request settles whether private content is accepted; the enumeration then
         # reuses that choice (and does its own first request, so there is no from/size mix).
-        _, used_private = await search_probing_private(graph, region=region, kql=kql, size=1)
+        # Its total is for the whole query, so it is the tenant count even in an incremental run.
+        probe, used_private = await search_probing_private(graph, region=region, kql=kql, size=1)
         private = used_private if private is None else (private and used_private)
-        en = Enumeration(graph, region=region, kql=kql, private=used_private)
+        en = Enumeration(graph, region=region, kql=plan.narrow(kql), private=used_private)
         rows: dict[str, dict[str, Any]] = {}
         async for hits in en.pages():
             ctx.add_items(len(hits))
@@ -214,7 +222,7 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
             if values:
                 await ctx.upsert(OneDriveFile, values, key=["drive_item_id"], compare=_FILE_COMPARE)
         stored += len(rows)
-        total = en.total
+        total = probe["total"] if plan.incremental else en.total
         counts.append({"kind": kind, "hit_count": total, "truncated": en.truncated,
                        "method": en.method})
         if en.truncated or en.method != "keyset":
@@ -272,7 +280,13 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
             private_index_ready=ready, truncated=c["truncated"], collected_at=now) for c in counts)
         await session.commit()
 
+    if plan.incremental:
+        # Deleted files aren't visible to an incremental read, so nothing may be swept: they stay
+        # until the next full read finds them missing.
+        result.complete = False
+    result.detail.update(plan.detail())
     result.detail.update({
+        "read_complete": not any(c["truncated"] for c in counts),
         "regions": [region],
         "counts": {c["kind"]: c["hit_count"] for c in counts},
         "rows_stored": stored,

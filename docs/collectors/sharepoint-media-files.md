@@ -56,10 +56,21 @@ it alive. `private_index_ready` is false while the index shows no extra hits.
 
 ## Change detection
 
-* **No delta.** Each run replaces the sample. Rows are upserted on `drive_item_id` and the compare set is
-  the data columns, so a file whose name, size, owner or location moved is an update.
-* **Deletions.** `media_files` is swept after a succeeded, complete run: a file over 100 MB that the index no
-  longer returns is soft-deleted (on the fallback path, one that falls out of the largest 1,000).
+* **Weekly incremental, monthly full (B8).** Run history decides (`plan_read` in `search_common.py`). The first run, or
+  any run when the last complete full read is **28 days or more** old (or the last full read was cut short), is a
+  **full** enumeration as described above. Between full reads the run is **incremental**: request B adds
+  `AND LastModifiedTime>=<date>`, where the date is the start of the last complete run minus one day (index lag, clock
+  skew), so only new and changed files are read and upserted. Request A (the distribution) is still asked every run.
+  The all-files and per-creator totals need every file, so an incremental run **copies the last full read's
+  `media_creator_totals` rows to its own run** (the page shows the newest run's rows) and reports `enumerated_files`
+  and `total_bytes` from them; `large_files` is the live count of stored files. Run detail records `read_mode`,
+  `read_since`, `last_full_read_at`, `read_reason` and `read_complete`.
+* Rows are upserted on `drive_item_id` and the compare set is the data columns, so a file whose name, size, owner or
+  location moved is an update.
+* **Deletions.** `media_files` is swept after a succeeded, complete **full** run: a file over 100 MB that the index no
+  longer returns is soft-deleted (on the fallback path, one that falls out of the largest 1,000). **An incremental run
+  can't see deletions and never sweeps** (it ends with `complete` false): a deleted file stays listed until the next full
+  read, at most about four weeks.
 * **History.** `media_file_summary` and `media_creator_totals` get new rows every run (with `run_id` and
   `region`); they are never swept. Pages read the latest run.
 * No checkpoint: a run is a handful of calls.

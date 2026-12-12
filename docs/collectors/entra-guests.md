@@ -7,7 +7,7 @@ doesn't read them again.
 
 | | |
 |---|---|
-| Endpoints | `GET /v1.0/users?$filter=userType eq 'Guest'&$select=id&$expand=sponsors($select=id,displayName,mail,userPrincipalName)&$top=100` (sponsors come with the guest list, #143). Only for a guest with 20 sponsors back (the `$expand` cap): `POST /v1.0/$batch` of `GET /users/{id}/sponsors?$select=…` |
+| Endpoints | `GET /v1.0/users?$filter=userType eq 'Guest'&$select=id&$expand=sponsors($select=id,displayName,mail,userPrincipalName)&$top=999` (sponsors come with the guest list, #143). Only for a guest with 20 sponsors back (the `$expand` cap): `POST /v1.0/$batch` of `GET /users/{id}/sponsors?$select=…` |
 | Version | v1.0 |
 | Application permission | **`User.Read.All`** (least privileged for List sponsors; `User.ReadWrite.All` is higher). Already granted for `entra.users` |
 | Licence | None for sponsors. The activity state uses sign-in dates, which need Entra ID P1 or P2 and `AuditLog.Read.All` (read by `entra.users`) |
@@ -29,15 +29,18 @@ type gets that sponsor with `id` and `@odata.type` only.
 
 ## How it reads a large tenant
 
-- One list request returns 100 guests with their sponsors, so a tenant of 50,000 guests is about 500
-  requests (it was about 2,500 `$batch` calls, one item per guest). The run metrics show the drop.
+- One list request returns up to 999 guests with their sponsors (`$top=999`, the users maximum,
+  honoured live with `$expand` on 12 December 2026), so a tenant of 50,000 guests is about 51
+  requests (it was about 500 at 100 a page, and about 2,500 `$batch` calls before that). The run
+  metrics show the drop.
 - `$expand` returns at most 20 sponsors per guest. A guest with 20 back is re-read through
   `/users/{id}/sponsors` (batched, 20 per call, follows `@odata.nextLink`); `sponsor_fallback_reads` in the run
   detail counts them. The sponsor rows are the same either way.
 - After every page the `@odata.nextLink` is saved as a checkpoint, so a restarted run resumes there.
 - Sponsors aren't exposed by `users/delta`, so every run reads them for every guest.
-- Not confirmed live: `$filter` with `$expand` and `$top=100` on `/users`. If Graph refuses the shape the
-  run fails with the Graph error; the read-only probe `mxr-tools/probes/143.py` checks it (counts only).
+- `$filter` with `$expand` and `$top` on `/users`: `$top=999` was honoured live on 12 December 2026
+  (users, counts only). If Graph ever refuses the shape the run fails with the Graph error; the
+  read-only probe `mxr-tools/probes/143.py` checks it (counts only).
 
 ## Outcomes
 

@@ -1,5 +1,7 @@
 # Collector: `teams.channels` (Channels)
 
+> **Efficiency changes (12 Dec 2026).** A private or shared channel's `filesFolder` is read only when the channel is new, its stored folder is missing or errored (`files_status` not `ok`), or it was last read 90 days ago or more (`files_collected_at`, which already records the last read, so no new column). Otherwise the stored folder values are copied into the row and nothing is wiped; the run detail gives `files_folders_kept`. A team whose group's activity state is `inactive` (`group_activity`) and whose channels were read less than 30 days ago is not asked; its stored channels are marked seen so the sweep keeps them (`inactive_teams_kept_without_reading`).
+
 Every channel of every team with its membership type (standard, private, shared), archived state
 and, for private and shared channels hosted here, the SharePoint folder where their files live.
 Channels other tenants share with a team are recorded as incoming. Source:

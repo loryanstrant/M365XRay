@@ -4,22 +4,30 @@ they have been granted and when they last signed in (issue #26).
 Endpoints (checked against Microsoft Learn and a live tenant on 2026-12-09, see
 ``DECISIONS.md``):
 
-* ``GET /v1.0/servicePrincipals?$select=…`` — "List servicePrincipals", paged.
-  ``Application.Read.All`` (``Directory.Read.All`` also works).
-* ``GET /v1.0/servicePrincipals/{id}/owners`` — through ``$batch``, for apps that
-  are *not* Microsoft first party (Microsoft's own have no meaningful owners).
+* ``GET /v1.0/servicePrincipals?$select=…&$expand=owners($select=id)&$top=100`` —
+  "List servicePrincipals", paged. ``Application.Read.All`` (``Directory.Read.All``
+  also works). 100 is the page maximum. Owners come with the list (every owner
+  type, by ID and ``@odata.type``; names filled in from stored users and service
+  principals). Graph allows only one ``$expand`` per request and returns at most
+  20 related objects.
+* ``GET /v1.0/servicePrincipals/{id}/owners`` — through ``$batch``, only for a
+  non-Microsoft service principal whose expanded owners came back at the cap of
+  20 (or for every one if Graph refuses the expand). Microsoft's own apps have
+  no meaningful owners, so theirs are not stored.
 * ``GET /v1.0/servicePrincipals/{id}/appRoleAssignments`` — the application
   permissions granted *to* each service principal, through ``$batch`` for every
   one (managed identities hold the riskiest). Chosen over ``appRoleAssignedTo``
-  on each resource because the resources are not known up front; a tenant of
-  50,000 service principals costs 2,500 batch calls (about ten minutes).
+  on each resource because the resources are not known up front; kept out of the
+  list call because only one ``$expand`` is allowed and assignments often pass
+  20. A tenant of 50,000 service principals costs 2,500 batch calls.
 * ``GET /v1.0/oauth2PermissionGrants`` — **tenant-wide**, one paged list of every
   delegated grant (``Directory.Read.All`` is the least privileged per Learn, so the
   collector declares it), instead of
   one call per service principal.
 * ``GET /v1.0/servicePrincipals/{resourceId}?$select=…appRoles,oauth2PermissionScopes``
-  for each resource API that holds assignments, to name the application
-  permission IDs (then the ``reference.permissions`` catalogue; then the ID).
+  only for a resource API with an assigned app role the stored
+  ``reference.permissions`` catalogue can't name (catalogue first; then the
+  tenant's definitions; then the ID).
 * ``GET /beta/reports/servicePrincipalSignInActivities`` and
   ``GET /beta/reports/appCredentialSignInActivities`` — one tenant-wide paged
   list each. Beta, ``AuditLog.Read.All`` (or ``Directory.Read.All``), needs Entra
@@ -56,6 +64,7 @@ from shared.app_models import (
 from shared.app_risk import (
     KIND_ROLE,
     normalise_guid,
+    permission_name,
     permission_risk,
     publisher_kind,
     resolve_permission,
@@ -63,9 +72,13 @@ from shared.app_risk import (
 )
 from worker.collectors.app_common import (
     OWNER_SELECT,
+    OWNERS_EXPAND,
     credential_summary,
+    expanded_owners,
     fetch_definitions,
     install_catalogue_lookup,
+    name_owner_rows,
+    owners_need_read,
     read_owners,
     text,
     transform_owners,
@@ -79,6 +92,7 @@ from worker.graph import (
     GRAPH_BETA,
     BatchRequest,
     BatchResponse,
+    GraphError,
     GraphLicenceError,
     GraphPermissionError,
     relative_graph_url,
@@ -96,6 +110,12 @@ SELECT_FIELDS = (
 )
 SELECT = ",".join(SELECT_FIELDS)
 ASSIGNMENT_SELECT = "id,appRoleId,resourceId,resourceDisplayName,principalId,createdDateTime"
+#: Graph's maximum page for servicePrincipals (Learn; confirmed live 12 Dec 2026: a larger
+#: ``$top`` is silently treated as 100, with or without ``$expand``).
+PAGE_SIZE = 100
+#: The list call: owners come with each service principal (one ``$expand`` per request is
+#: all Graph allows, so app role assignments stay batched: they often pass 20 anyway).
+LIST_PARAMS = {"$select": SELECT, "$expand": OWNERS_EXPAND, "$top": str(PAGE_SIZE)}
 #: Service principals per checkpointed chunk (batches of 20, five at a time).
 CHUNK = 100
 WRITE_CHUNK = 1000
@@ -243,7 +263,9 @@ def transform_credential_sign_in(item: Mapping[str, Any]) -> dict[str, Any] | No
 
 
 def batch_requests(sp_rows: Sequence[Mapping[str, Any]]) -> list[BatchRequest]:
-    """The ``$batch`` items for a chunk: app role assignments for all, owners for non-Microsoft."""
+    """The ``$batch`` items for a chunk: app role assignments for all; owners for a
+    non-Microsoft service principal whose owners didn't come with the list (or came
+    back at the 20-item expand cap)."""
     reqs: list[BatchRequest] = []
     for row in sp_rows:
         sid = row["id"]
@@ -251,7 +273,7 @@ def batch_requests(sp_rows: Sequence[Mapping[str, Any]]) -> list[BatchRequest]:
             id=f"a:{sid}",
             url=f"/servicePrincipals/{sid}/appRoleAssignments?$select={ASSIGNMENT_SELECT}&$top=999",
         ))
-        if row["publisher_kind"] != "microsoft":
+        if row["publisher_kind"] != "microsoft" and owners_need_read(row):
             reqs.append(BatchRequest(
                 id=f"o:{sid}", url=f"/servicePrincipals/{sid}/owners?$select={OWNER_SELECT}"))
     return reqs
@@ -278,8 +300,15 @@ _CRED_SIGN_IN_COMPARE = ["key_id", "app_id", "app_object_id", "service_principal
                          "created_date_time", "expiration_date_time", "last_sign_in_date_time"]
 
 
-async def _list_service_principals(ctx: CollectorContext, own_tenant: str | None) -> list[dict[str, Any]]:
-    """Read and write every service principal; returns light rows for the next stages."""
+async def _list_service_principals(
+    ctx: CollectorContext, own_tenant: str | None, stats: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Read and write every service principal; returns light rows for the next stages.
+
+    Owners come with the list (``$expand=owners($select=id)``). If Graph refuses
+    the expand (400) before any page arrived, the list is read again without it
+    and owners are batched per service principal, as before.
+    """
     now = datetime.now(timezone.utc)
     light: list[dict[str, Any]] = []
     buffer: list[dict[str, Any]] = []
@@ -289,15 +318,34 @@ async def _list_service_principals(ctx: CollectorContext, own_tenant: str | None
             await ctx.upsert(ServicePrincipal, buffer, key=["id"], compare=_SP_COMPARE)
             buffer.clear()
 
-    async for item in ctx.graph.paged("/servicePrincipals", params={"$select": SELECT, "$top": "999"}):
-        ctx.add_items(1)
-        row = transform_service_principal(item, own_tenant_id=own_tenant, now=now) if isinstance(item, dict) else None
-        if row is None:
-            continue
-        buffer.append(row)
-        light.append({"id": row["id"], "app_id": row["app_id"], "publisher_kind": row["publisher_kind"]})
-        if len(buffer) >= WRITE_CHUNK:
-            await flush()
+    async def read(params: dict[str, str]) -> None:
+        async for item in ctx.graph.paged("/servicePrincipals", params=params):
+            ctx.add_items(1)
+            row = (transform_service_principal(item, own_tenant_id=own_tenant, now=now)
+                   if isinstance(item, dict) else None)
+            if row is None:
+                continue
+            buffer.append(row)
+            entry = {"id": row["id"], "app_id": row["app_id"], "publisher_kind": row["publisher_kind"]}
+            if row["publisher_kind"] != "microsoft":
+                # Only non-Microsoft owners are stored (Microsoft's own have none that matter).
+                entry["owners"] = expanded_owners(item)
+            light.append(entry)
+            if len(buffer) >= WRITE_CHUNK:
+                await flush()
+
+    stats["owners_expanded"] = True
+    try:
+        await read(LIST_PARAMS)
+    except (GraphPermissionError, GraphLicenceError):
+        raise
+    except GraphError as exc:
+        if exc.status != 400 or light:
+            raise
+        ctx.logger.info("Graph refused $expand=owners on servicePrincipals (%s); batching owners", exc)
+        stats["owners_expanded"] = False
+        buffer.clear()
+        await read({"$select": SELECT, "$top": str(PAGE_SIZE)})
     await flush()
     return light
 
@@ -349,21 +397,32 @@ async def _assignments_and_owners(
             raise GraphPermissionError(
                 f"every appRoleAssignments request was refused; {PERMISSION} is probably "
                 "missing or not consented.", status=403, code="Authorization_RequestDenied")
-        owner_ids = [r["id"] for r in chunk if r["publisher_kind"] != "microsoft"]
+        third_party = [r for r in chunk if r["publisher_kind"] != "microsoft"]
+        owner_ids = [r["id"] for r in third_party if owners_need_read(r)]
         o_resp = {sid: responses[f"o:{sid}"] for sid in owner_ids if f"o:{sid}" in responses}
         outcome = read_owners("service_principal_id", owner_ids, o_resp)
         for sid, link in outcome.more.items():
             rest = [o async for o in ctx.graph.paged(relative_graph_url(link))]
             outcome.owners[sid] += transform_owners("service_principal_id", sid, rest)
+        # Owners that came with the list (under the expand cap) need no request at all.
+        for r in third_party:
+            if not owners_need_read(r):
+                outcome.owners[r["id"]] = transform_owners(
+                    "service_principal_id", r["id"], expanded_owners(r) or [])
+        stats["owner_reads"] += len(owner_ids)
 
         role_rows = [r for rows in assignments.values() for r in rows]
         resources.update(r["resource_id"] for r in role_rows)
         if role_rows:
             await ctx.upsert(ServicePrincipalAppRole, role_rows, key=["id"], compare=_ROLE_COMPARE)
         owner_rows = [o for rows in outcome.owners.values() for o in rows]
-        if owner_rows:
-            await ctx.upsert(ServicePrincipalOwner, owner_rows,
+        named, bare = await name_owner_rows(ctx.session_factory, owner_rows)
+        if named:
+            await ctx.upsert(ServicePrincipalOwner, named,
                              key=["service_principal_id", "owner_id"], compare=_OWNER_COMPARE)
+        if bare:  # not in Users or Service principals yet: keep any stored name
+            await ctx.upsert(ServicePrincipalOwner, bare,
+                             key=["service_principal_id", "owner_id"], compare=["owner_type"])
         if outcome.owners:
             await ctx.upsert(
                 ServicePrincipal,
@@ -394,16 +453,44 @@ async def _grants(ctx: CollectorContext, stats: dict[str, Any]) -> None:
     ctx.track(DelegatedGrant)
 
 
-async def _name_assignments(ctx: CollectorContext, resources: set[str], stats: dict[str, Any]) -> int:
-    """Stage 4: name the application permissions from their resource APIs."""
-    found = await fetch_definitions(ctx.graph, {rid: f"/servicePrincipals/{rid}" for rid in sorted(resources)})
+def resources_to_fetch(
+    pairs: Sequence[tuple[str, str | None]], app_ids: Mapping[str, str | None]
+) -> list[str]:
+    """Resource service principals whose definitions must be read from the tenant.
+
+    Catalogue first: a resource is read only when one of its assigned app roles
+    can't be named from the stored catalogue, or its app ID isn't known (so the
+    catalogue can't be asked). The default-access role never needs a name.
+    """
+    out: dict[str, None] = {}
+    for resource_id, role_id in pairs:
+        if resource_id in out or not role_id or role_id == _DEFAULT_ROLE:
+            continue
+        app_id = app_ids.get(resource_id)
+        if not app_id or permission_name(app_id, role_id, KIND_ROLE) is None:
+            out[resource_id] = None
+    return sorted(out)
+
+
+async def _name_assignments(
+    ctx: CollectorContext, resources: set[str], stats: dict[str, Any],
+    app_ids: Mapping[str, str | None],
+) -> int:
+    """Stage 4: name the application permissions, from the catalogue first and the
+    resource APIs' own definitions only where the catalogue has a gap."""
     t = ServicePrincipalAppRole.__table__
     async with ctx.session_factory() as session:
         pairs = (await session.execute(
             select(t.c.resource_id, t.c.app_role_id).where(t.c.deleted_at.is_(None)).distinct()
         )).all()
+    to_fetch = resources_to_fetch(pairs, app_ids)
+    found = await fetch_definitions(ctx.graph, {rid: f"/servicePrincipals/{rid}" for rid in to_fetch})
+    known = {**app_ids, **found.app_ids}
+    stats["definitions_fetched"] = len(to_fetch)
+    stats["resources_named_from_catalogue"] = len({r for r, _ in pairs} - set(to_fetch))
+    async with ctx.session_factory() as session:
         for resource_id, role_id in pairs:
-            values = name_assignment(found.app_ids.get(resource_id), role_id, found.permissions)
+            values = name_assignment(known.get(resource_id), role_id, found.permissions)
             await session.execute(
                 update(t).where(t.c.resource_id == resource_id, t.c.app_role_id == role_id)
                 .values(**values).execution_options(synchronize_session=False)
@@ -458,13 +545,14 @@ async def collect_service_principals(ctx: CollectorContext) -> CollectorResult:
     await install_catalogue_lookup()
     stats: dict[str, Any] = {"service_principals": 0, "assignments": 0, "owners": 0, "grants": 0,
                              "named": 0, "unnamed": 0, "batch_errors": 0, "sign_in_rows": 0,
-                             "error_sample": []}
-    light = await _list_service_principals(ctx, own_tenant)
+                             "owner_reads": 0, "error_sample": []}
+    light = await _list_service_principals(ctx, own_tenant, stats)
     stats["service_principals"] = len(light)
     stats["microsoft"] = sum(1 for r in light if r["publisher_kind"] == "microsoft")
     resources = await _assignments_and_owners(ctx, light, stats)
     await _grants(ctx, stats)
-    def_failures = await _name_assignments(ctx, resources, stats)
+    app_ids = {r["id"]: r["app_id"] for r in light}
+    def_failures = await _name_assignments(ctx, resources, stats, app_ids)
     await _sign_ins(ctx, stats)
 
     reasons = stats.pop("sign_in_reasons")

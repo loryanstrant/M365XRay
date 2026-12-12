@@ -12,7 +12,7 @@ User and Guests pages, the manager role (`users.manager_id`) and identity resolu
 | Application permissions | **`User.Read.All`** (least privileged for delta; `Directory.Read.All` also works). **`AuditLog.Read.All`** for sign-in activity only — optional |
 | Licence | None for users. Sign-in activity needs Microsoft Entra ID P1 or P2 |
 | Depends on | `tenant.organisation` |
-| Default schedule | Weekly |
+| Default schedule | Weekly, and **at least every 5 days** whatever the schedule (`max_interval_days = 5`) |
 | Tables | `users`, `user_licences`; rows in `principals`; change log in `object_changes` |
 | API | `GET /inventory/users`, `/inventory/users/facets` (adoption); `GET /inventory/users/{id}`, `/inventory/users/{id}/manager`, `/inventory/users/{id}/direct-reports`, `/inventory/users/{id}/changes` (person in scope) |
 
@@ -30,7 +30,11 @@ Checked against Microsoft Learn on 8 December 2026:
    start from the stored `deltaLink` and get only what changed: updated users carry at least the
    changed properties (only those columns are written), removed users carry `@removed` and are
    soft-deleted with their licences. An expired token (`410`, `syncStateNotFound` …; seven days
-   for directory objects) restarts a full round.
+   for directory objects), from the stored link or a saved checkpoint, restarts a full round and
+   the run detail says why (`delta.resync_reason`). So that this rarely happens, the collector
+   declares `max_interval_days = 5`: the scheduler runs it on any daily tick once five days have
+   passed since its last success, whatever its schedule (except *off*; fortnightly and monthly
+   are shortened to every five days), and Settings → Schedule shows a note saying so.
 2. **Manager.** `manager` is in `$select`, so Graph tracks manager changes and returns a
    `manager@delta` annotation; no per-user manager calls.
 3. **Licences.** `assignedLicenses` gives the SKUs and disabled plans (`users.assigned_sku_ids`,

@@ -23,6 +23,11 @@ time. On each tick a collector is *due* when its effective schedule is
 * ``fortnightly`` / ``monthly`` — the tick on the configured day, once at least
   13 / 27 days have passed since it last succeeded (or it never has).
 
+A collector that declares ``max_interval_days`` (Users and Groups: 5, because
+directory delta links expire after seven days) is also due on *any* tick once
+that long has passed since its last success, whatever its schedule (only *off*
+is left alone). Settings shows a note saying so.
+
 When every enabled collector is due the tick queues a full run; otherwise it
 queues a run of just the due collectors (their dependencies' existing data is
 used, as for any subset run).
@@ -105,6 +110,35 @@ def effective_schedule(spec: CollectorSpec, state: CollectorState | None) -> str
     return override if override in SCHEDULE_CHOICES else spec.default_schedule
 
 
+def overdue(
+    max_interval_days: int | None, *, last_success_at: datetime | None, now: datetime
+) -> bool:
+    """Has a collector with a maximum interval gone that long since its last success?
+
+    Never succeeded is *not* overdue: there is no delta link to expire yet, so the
+    collector's own schedule decides its first run.
+    """
+    if not max_interval_days:
+        return False
+    last = _aware(last_success_at)
+    if last is None:
+        return False
+    # The same slack as below, so a run that finished a little late still counts.
+    return now - last >= timedelta(days=max_interval_days) - timedelta(hours=12)
+
+
+def schedule_note(spec: CollectorSpec, schedule: str) -> str | None:
+    """Why a collector may run more often than its schedule says (shown in Settings)."""
+    days = getattr(spec, "max_interval_days", None)
+    if not days or schedule in ("daily", "off"):
+        return None
+    note = (f"Runs at least every {days} days whatever its schedule: its delta link "
+            "expires after 7 days, and an expired link means reading everything again.")
+    if schedule in MIN_GAP:
+        note += f" The {schedule} schedule is shortened to every {days} days."
+    return note
+
+
 def is_due(
     schedule: str,
     *,
@@ -112,11 +146,21 @@ def is_due(
     day_of_week: int,
     last_success_at: datetime | None,
     now: datetime,
+    max_interval_days: int | None = None,
 ) -> bool:
-    """Is a collector with ``schedule`` due on a tick that falls on ``weekday``?"""
+    """Is a collector with ``schedule`` due on a tick that falls on ``weekday``?
+
+    ``max_interval_days`` clamps any schedule but *off*: once that long has passed
+    since the last success, the collector is due on any tick (A6: delta links
+    expire after seven days, so users and groups run at least every five).
+    """
     if schedule == "daily":
         return True
-    if schedule == "off" or weekday != day_of_week:
+    if schedule == "off":
+        return False
+    if overdue(max_interval_days, last_success_at=last_success_at, now=now):
+        return True
+    if weekday != day_of_week:
         return False
     if schedule == "weekly":
         return True
@@ -154,6 +198,7 @@ def due_collectors(
             day_of_week=day_of_week,
             last_success_at=state.last_success_at if state else None,
             now=now,
+            max_interval_days=getattr(spec, "max_interval_days", None),
         ):
             due.append(spec.id)
     return due

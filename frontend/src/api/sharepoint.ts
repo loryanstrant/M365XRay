@@ -101,6 +101,8 @@ export interface SiteListRow {
   /** Counted up to 100,000; a capped list reports 100000 with item_count_capped. */
   item_count: number | null;
   item_count_capped: boolean;
+  /** Why there is no count (libraries and classic list types are never counted), or null. */
+  not_counted_reason?: string | null;
   last_item_modified_at: string | null;
   site_name: string | null;
   site_web_url: string | null;

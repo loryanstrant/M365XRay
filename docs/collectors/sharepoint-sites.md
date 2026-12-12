@@ -48,8 +48,9 @@ stay empty until it has been collected.
 6. **Admin list** (undocumented Microsoft list, on by default; skipped when switched off in Settings). The admin host is built from the root site
    (`GET /sites/root`, `siteCollection.hostname`, `contoso.sharepoint.com` becomes
    `contoso-admin.sharepoint.com`; the initial domain is only a fallback). Then
-   `GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items?$expand=fields&$top=999`,
-   paged. Each item is joined to `sites` on the **site-collection GUID, lower case, braces removed**
+   `GET /sites/{admin host}/lists/DO_NOT_DELETE_SPLIST_TENANTADMIN_AGGREGATED_SITECOLLECTIONS/items?$expand=fields($select=SiteId,ExternalSharing,HubSiteId,AllowGuestUserSignIn,CreatedBy,State,ArchiveStatus,AnonymousLinkCount,CompanyLinkCount)&$top=999`,
+   paged. Only the confirmed field names the transform reads are asked for (the whole row is far larger); if
+   Microsoft answers 400 to the field list, the read is repeated with `$expand=fields`. Each item is joined to `sites` on the **site-collection GUID, lower case, braces removed**
    (`parse_admin_item`); every `sites` row of that collection gets the five values. Field names are matched
    case-insensitively against several candidates (the list is undocumented; the probe
    `mxr-tools/probes/133-137.py` prints the real names): `SiteId`, `ExternalSharing`,

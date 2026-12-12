@@ -7,7 +7,7 @@ in `worker/collectors/app_common.py` and `shared/app_risk.py`.
 
 | | |
 |---|---|
-| Endpoints | `GET /v1.0/applications?$select=…&$top=999`; `GET /v1.0/applications/{id}/owners?$select=id,displayName,userPrincipalName` (through `$batch`); `GET /v1.0/servicePrincipals(appId='{resourceAppId}')?$select=id,appId,displayName,appRoles,oauth2PermissionScopes` (through `$batch`, once per resource API the registrations ask for) |
+| Endpoints | `GET /v1.0/applications?$select=…&$expand=owners($select=id)&$top=999`; `GET /v1.0/applications/{id}/owners?$select=id,displayName,userPrincipalName` (through `$batch`, only for a registration whose expanded owners hit the 20-item cap, or for all if Graph refuses the expand); `GET /v1.0/servicePrincipals(appId='{resourceAppId}')?$select=id,appId,displayName,appRoles,oauth2PermissionScopes` (through `$batch`, only for a resource API with a permission the stored catalogue can't name) |
 | Version | v1.0 |
 | Application permissions | **`Application.Read.All`** (`Directory.Read.All` also satisfies the start gate) |
 | Licence | None |
@@ -22,20 +22,28 @@ Checked against Microsoft Learn and a live tenant on 9 December 2026 (module doc
 
 ## How it runs
 
-1. **Read.** `GET /applications` with `$top=999`, following `@odata.nextLink` to the end. Items
-   without a valid `id` are dropped (other registration kinds share the endpoint). `keyCredentials`
-   has to be named in `$select`; the `key` and `secretText` values are never stored (the transform
-   keeps only identifying and date fields).
-2. **Resource definitions.** The distinct `resourceAppId` values in `requiredResourceAccess` are
-   each read once (`fetch_definitions`) so that every requested permission ID can be named from
-   the tenant's own copy of the resource. A 404 (resource not in this tenant) is not a failure;
-   any other failure counts in `definition_failures`.
-3. **Chunks of 100 registrations** (`CHUNK`). For each chunk, owners are read through `$batch`
-   (20 requests per call, five calls at a time), the rows are built, then written. Owner lists
-   that continue are followed with `graph.paged`.
+1. **Read.** `GET /applications` with `$top=999` and `$expand=owners($select=id)`, following
+   `@odata.nextLink` to the end. Graph allows one `$expand` per directory request and returns at
+   most 20 related objects; owners come back by ID and `@odata.type`, every owner type (users and
+   service principals). If Graph refuses the expand (400), the list is read again without it and
+   every registration's owners are batched, as before (`owners_expanded: false` in the run
+   detail). Items without a valid `id` are dropped (other registration kinds share the endpoint).
+   `keyCredentials` has to be named in `$select`; the `key` and `secretText` values are never
+   stored (the transform keeps only identifying and date fields).
+2. **Resource definitions, catalogue first.** For each distinct `resourceAppId` in
+   `requiredResourceAccess`, the stored `reference.permissions` catalogue is asked to name every
+   permission requested of it (`app_common.unnamed_resources`). Only a resource with a permission
+   the catalogue can't name is read from the tenant (`fetch_definitions`). A 404 (resource not in
+   this tenant) is not a failure; any other failure counts in `definition_failures`. The run detail
+   shows `resources_requested`, `definitions_fetched` and `resources_named_from_catalogue`.
+3. **Chunks of 100 registrations** (`CHUNK`). Owners come from the list. Only a registration whose
+   expanded owners came back with exactly 20 (there may be more) is read separately through
+   `$batch` (`owner_reads` in the run detail), following its `nextLink`. Owner names come from
+   stored users and service principals (`app_common.name_owner_rows`); an owner not stored yet
+   keeps the name its row already has. The rows are built, then written.
 
-No checkpoint: the whole read costs one paged list plus `ceil(apps / 20)` owner batches, and a
-restart starts over.
+No checkpoint: the whole read costs one paged list plus a handful of owner batches, and a restart
+starts over.
 
 ## Batch size and concurrency
 
@@ -69,11 +77,13 @@ step reads `app_credential_warn_days` (Settings, default 90) and records
 ## Identity resolution
 
 * **Owners** are stored by object ID (`normalise_object_id`); the owner type comes from
-  `@odata.type` (`user`, `service_principal`, otherwise `other`). They are not joined to
-  `principals` here.
-* **Permissions** are resolved from `(resource app ID, permission ID, kind)` to a name, first from
-  the tenant's own resource service principal, then from the `reference.permissions` catalogue
-  (`shared.app_risk.resolve_permission`). A permission neither can name is stored with
+  `@odata.type` (`user`, `service_principal`, otherwise `other`; a missing type is taken from the
+  stored user or service principal). Names and UPNs come from the stored `users` and
+  `service_principals` rows. They are not joined to `principals` here.
+* **Permissions** are resolved from `(resource app ID, permission ID, kind)` to a name. Resources
+  the stored catalogue names completely are never read; for the others the tenant's own resource
+  service principal wins, then the catalogue (`shared.app_risk.resolve_permission`). A permission
+  neither can name is stored with
   `permission_name = NULL`, shown as its ID, and treated as neither wide-scope nor write
   (`permission_risk(None)` is `(False, False)`). It is counted in `unnamed_permissions`; it does
   not fail the run.
@@ -84,12 +94,17 @@ step reads `app_credential_warn_days` (Settings, default 90) and records
 
 * The start gate skips the collector if `Application.Read.All` (or `Directory.Read.All`) is not in
   the token.
-* If every owners request of a chunk is refused (403) and none returned owners, the collector
-  raises a permission error and the runner ends the run **skipped** with the Setup guide link.
+* If owners weren't expanded and every owners request of a chunk is refused (403) with none
+  returning owners, the collector raises a permission error and the runner ends the run
+  **skipped** with the Setup guide link.
 
 ## Live check
 
 Endpoints and behaviour checked against Microsoft Learn and a live tenant on 9 December 2026, as
-recorded in the module docstring and `DECISIONS.md`.
+recorded in the module docstring and `DECISIONS.md`. On 12 December 2026 a read-only probe on the lab
+tenant confirmed one `$expand` per directory request; the 20-item cap on expanded collections is
+from Microsoft Learn. Still to check on the lab instance:
+`$expand=owners($select=id)` on `/applications` together with `$top=999` (the page size Graph
+uses with the expand), and that `@odata.type` comes back on each expanded owner.
 
 Run it on its own: `python -m worker.run entra.applications`.

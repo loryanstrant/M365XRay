@@ -53,6 +53,15 @@ Reports another collector already reads are not repeated: `getOneDriveUsageAccou
 No paging, batching or concurrency beyond the single download. No per-run cap: the report is stored in
 full.
 
+**Streamed, not held.** The download is read in chunks (`worker/collectors/report_stream.py`) and parsed one CSV
+record at a time (a record with a quoted newline is kept together across chunk boundaries; the byte-order mark is
+removed even when it is split between chunks). The file's text and a list of dicts per row are never held, which
+at 330,000 users saved hundreds of megabytes for the largest reports. What is still held is one small typed row
+per report row, because UPN resolution needs every UPN before rows are built, and the stored rows themselves. The
+key column is checked as soon as the header record arrives. The request, retries on 429/503/504 and the single
+credential-free redirect are the same as `download_report`. (The client in `worker/graph.py` is untouched: the
+streaming helper uses its request path, so a later `download_report` stream method can replace it.)
+
 ## What is stored
 
 `usage_report_rows`, the latest snapshot per object per report: `object_key`, `object_id` (the Entra object

@@ -57,6 +57,13 @@ class CollectorSpec:
     phase: int = 0
     description: str = ""
     extra: dict[str, Any] = field(default_factory=dict)
+    #: Longest this collector may run before the runner stops it (partial, checkpoint
+    #: kept). ``None`` uses the runner's default; ``0`` or less means no limit.
+    time_limit_seconds: float | None = None
+    #: The longest a collector may go between successful runs, whatever its schedule
+    #: (``None`` = no limit). Delta collectors set it below the delta token's
+    #: lifetime so a schedule can't let the token expire (the scheduler clamps).
+    max_interval_days: int | None = None
 
     @property
     def optional(self) -> bool:
@@ -85,6 +92,12 @@ class Registry:
                 f"collector {spec.id!r}: unknown schedule {spec.default_schedule!r} "
                 f"(expected one of {sorted(SCHEDULES)})"
             )
+        if spec.max_interval_days is not None and (
+            not isinstance(spec.max_interval_days, int) or spec.max_interval_days < 1
+        ):
+            raise RegistryError(
+                f"collector {spec.id!r}: max_interval_days must be a whole number of days, 1 or more"
+            )
         if spec.id in spec.depends_on:
             raise RegistryError(f"collector {spec.id!r} depends on itself")
         if not spec.title.strip():
@@ -103,6 +116,8 @@ class Registry:
         default_schedule: str = "weekly",
         phase: int = 0,
         description: str = "",
+        time_limit_seconds: float | None = None,
+        max_interval_days: int | None = None,
     ) -> Callable[[CollectorFunc], CollectorFunc]:
         def decorate(func: CollectorFunc) -> CollectorFunc:
             self.add(
@@ -116,6 +131,8 @@ class Registry:
                     default_schedule=default_schedule,
                     phase=int(phase),
                     description=description or (func.__doc__ or "").strip(),
+                    time_limit_seconds=time_limit_seconds,
+                    max_interval_days=max_interval_days,
                 )
             )
             return func

@@ -4,15 +4,17 @@ Imported from ``shared.models`` so Alembic and the app see these tables. Kept in
 its own module so collectors built in parallel don't all edit ``models.py``.
 
 * ``groups`` — one row per group, keyed on the Entra object ID. Properties come
-  from ``groups/delta``; ``owner_count`` / ``member_count`` / ``guest_count`` are
-  filled in by the collector's ``$batch`` pass (``counts_collected_at`` says
-  when). A count of ``NULL`` means "not collected", never zero.
-* ``group_owners`` — one row per (group, owner). Owners are stored by object ID
-  (the one identity key); ``display_name`` / ``user_principal_name`` are a
-  snapshot from the owners call so the page reads well before ``entra.users``
-  has run. Distribution and mail-enabled security groups have no owners in
-  Microsoft Graph, so they never have rows here (``owners_supported`` on the
-  group says so).
+  from ``groups/delta``; ``owner_count`` is counted from ``group_owners``;
+  ``member_count`` / ``guest_count`` are filled in by the collector's ``$batch``
+  pass for groups that changed plus a rolling one-seventh of the rest
+  (``counts_collected_at`` says when, ``counts_due`` marks the ones still to
+  read). A count of ``NULL`` means "not collected", never zero.
+* ``group_owners`` — one row per (group, owner), maintained from ``owners@delta``
+  (adds and ``@removed``). Owners are stored by object ID (the one identity key);
+  ``display_name`` / ``user_principal_name`` are a snapshot from stored users and
+  service principals. Distribution and mail-enabled security groups have no
+  owners in Microsoft Graph, so they never have rows here (``owners_supported``
+  on the group says so).
 """
 from __future__ import annotations
 
@@ -89,6 +91,16 @@ class Group(ObjectMixin, Base):
     member_count: Mapped[int | None] = mapped_column(Integer)
     guest_count: Mapped[int | None] = mapped_column(Integer)
     counts_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # groups.planner: when the plan list was last read for this group, and whether it had any plan.
+    # A group with no plans is only asked again after a month (migration 0054).
+    planner_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    planner_had_plans: Mapped[bool | None] = mapped_column(Boolean)
+    # Member and guest counts are due for a re-read: set when the group changes in a delta
+    # pass (properties, owners or members) or when it is in the run's rolling one-seventh;
+    # cleared once its counts are read. A failed read leaves it set, so the next run retries.
+    counts_due: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), index=True
+    )
 
 
 class GroupOwner(ObjectMixin, Base):

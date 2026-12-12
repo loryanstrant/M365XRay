@@ -247,21 +247,29 @@ export default function ScheduleSettings() {
                   filter: "select",
                   accessor: (c) => (c.override ? SCHEDULE_LABEL[c.override] ?? c.override : "Use default"),
                   render: (c) => (
-                    <select
-                      value={c.override ?? ""}
-                      onChange={(e) => setOverride(c, e.target.value)}
-                      aria-label={`Schedule for ${c.title}`}
-                      className="input w-auto py-1.5"
-                    >
-                      <option value="">
-                        Use default ({(SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule).toLowerCase()})
-                      </option>
-                      {schedule.choices.map((v) => (
-                        <option key={v} value={v}>
-                          {SCHEDULE_LABEL[v] ?? v}
+                    <>
+                      <select
+                        value={c.override ?? ""}
+                        onChange={(e) => setOverride(c, e.target.value)}
+                        aria-label={`Schedule for ${c.title}`}
+                        className="input w-auto py-1.5"
+                      >
+                        <option value="">
+                          Use default ({(SCHEDULE_LABEL[c.default_schedule] ?? c.default_schedule).toLowerCase()})
                         </option>
-                      ))}
-                    </select>
+                        {schedule.choices.map((v) => (
+                          <option key={v} value={v}>
+                            {SCHEDULE_LABEL[v] ?? v}
+                          </option>
+                        ))}
+                      </select>
+                      {c.schedule_note && (
+                        <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
+                          <span aria-hidden>ⓘ </span>
+                          {c.schedule_note}
+                        </p>
+                      )}
+                    </>
                   ),
                 },
                 {

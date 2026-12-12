@@ -53,11 +53,21 @@ Loop workspaces (SharePoint Embedded) are not searchable app-only; see `DECISION
 
 ## Change detection
 
-* **No delta.** Every run re-reads the sample and upserts on `drive_item_id`; the compare set is `kind`,
-  `name`, owner, site URL, drive, dates, web URL and location.
-* **Deletions.** `onedrive_files` and `onedrive_user_lists` are swept after a succeeded, complete run, so a file
-  the index no longer returns, or a OneDrive with no lists left, is soft-deleted. An enumeration cut short makes
-  the run incomplete, so nothing is swept then.
+* **Weekly incremental, monthly full (B8).** Run history decides (`plan_read` in `search_common.py`). The first run,
+  or any run when the last complete full read is **28 days or more** old (or was cut short), enumerates every hit as
+  described above. Between full reads each kind's query becomes `(filetype:loop) AND LastModifiedTime>=<date>`, the date
+  being the start of the last complete run minus one day (search index lag, clock skew), so only new and changed Loop,
+  Fluid and Whiteboard files are read and upserted. `hit_count` for the kind still comes from the whole-index count
+  request (the first request of each kind), so the tenant totals stay right. The OneDrive Lists count is **always a
+  full read** (it groups every list by site). Run detail records `read_mode`, `read_since`, `last_full_read_at`,
+  `read_reason` and `read_complete`.
+* Rows are upserted on `drive_item_id`; the compare set is `kind`, `name`, owner, site URL, drive, dates, web URL and
+  location.
+* **Deletions.** `onedrive_files` and `onedrive_user_lists` are swept after a succeeded, complete **full** run, so a
+  file the index no longer returns, or a OneDrive with no lists left, is soft-deleted. **An incremental run can't see
+  deletions and never sweeps** (it ends with `complete` false): a deleted file, or a OneDrive whose last list went,
+  stays until the next full read, at most about four weeks. An enumeration cut short also makes the run incomplete,
+  and it can't be the base of an incremental read.
 * **History.** `onedrive_file_counts` receives new rows every run and is never swept.
 * No checkpoint.
 

@@ -13,9 +13,12 @@ from worker.collectors.entra_groups import (
     TransformError,
     classify_group,
     detail_requests,
+    is_relationship_only,
     odata_count,
     read_detail,
+    rolling_quota,
     transform_delta,
+    transform_delta_page,
     transform_group,
     transform_owners,
 )
@@ -56,6 +59,9 @@ def test_select_asks_for_the_planned_properties():
                  "assignedLabels"):
         assert prop in SELECT.split(",")
     assert "assignedLabels" not in SELECT_NO_LABELS.split(",")
+    # B2: owners and members are tracked through delta ($expand is ignored on delta).
+    for rel in ("members", "owners"):
+        assert rel in SELECT.split(",") and rel in SELECT_NO_LABELS.split(",")
 
 
 def test_m365_team_with_label():
@@ -70,6 +76,7 @@ def test_m365_team_with_label():
     assert row["owners_supported"] is True
     assert row["created_date_time"] == datetime(2021, 3, 4, 5, 6, 7, tzinfo=timezone.utc)
     assert "@odata.type" not in row["raw_json"]
+    assert "owners@delta" not in row["raw_json"] and "members@delta" not in row["raw_json"]
 
 
 def test_dynamic_security_group_and_seven_digit_fractions():
@@ -88,7 +95,7 @@ def test_labels_missing_is_none_not_empty():
 
 
 def test_distribution_and_mail_security_have_no_owners_in_graph():
-    dl, mesg, _ = (transform_group(i) for i in load("delta_page_2")["value"])
+    dl, mesg, _ = (transform_group(i) for i in load("delta_page_2")["value"][:3])
     assert (dl["group_type"], dl["owners_supported"]) == ("distribution", False)
     assert (mesg["group_type"], mesg["owners_supported"]) == ("mail_security", False)
 
@@ -205,3 +212,84 @@ def test_read_detail_counts_owners_gone_and_errors():
     assert out.counts[g4] == {"member_count": None, "guest_count": 0}
     assert out.owners[g4] == []
     assert out.errors == [f"{g4}: members 500"]
+    # A failed member count is retried next run rather than overwriting the stored one.
+    assert out.failed == {g4}
+
+
+# --- B2: owners and members from delta, rolling recount ---------------------------------
+U1 = "aaaaaaaa-0000-0000-0000-000000000001"
+U2 = "aaaaaaaa-0000-0000-0000-000000000002"
+SP = "bbbbbbbb-0000-0000-0000-000000000001"
+
+
+def _user_ref(oid: str, removed: bool = False) -> dict:
+    ref = {"@odata.type": "#microsoft.graph.user", "id": oid}
+    if removed:
+        ref["@removed"] = {"reason": "deleted"}
+    return ref
+
+
+def test_delta_page_takes_owners_and_members_from_delta():
+    page = transform_delta_page(_items("delta_page_1", "delta_page_2"))
+    assert len(page.rows) == 5 and page.removed == []
+    assert {(o["group_id"], o["principal_id"], o["principal_type"]) for o in page.owners_added} == {
+        (G1, U1, "user"), (G1, U2, "user"),
+        ("11111111-0000-0000-0000-000000000005", SP, "service_principal")}
+    assert all(o["display_name"] is None for o in page.owners_added)  # names come from stored rows
+    assert page.owners_removed == []
+    # Two members on G1 in page 1, one more in the split item on page 2.
+    assert (page.members_added, page.members_removed) == (3, 0)
+    assert len(page.touched) == 5
+
+
+def test_split_member_item_does_not_overwrite_the_group():
+    first = load("delta_page_1")["value"][0]
+    split = {"id": G1, "members@delta": [_user_ref(U2)]}
+    page = transform_delta_page([first, split])
+    assert [r["display_name"] for r in page.rows] == ["Contoso Marketing"]
+    assert page.touched == [G1] and page.members_added == 3
+    assert is_relationship_only(split) and not is_relationship_only(first)
+    assert is_relationship_only({"id": G1, "@odata.type": "#microsoft.graph.group"})
+
+
+def test_owner_and_member_removals_are_applied_in_order():
+    items = [
+        {"id": G1, "displayName": "A", "owners@delta": [_user_ref(U1), _user_ref(U2, removed=True)],
+         "members@delta": [_user_ref(U1, removed=True), _user_ref(U2)]},
+        # Later in the same round U1 stops owning and U2 owns again: the later change wins.
+        {"id": G1, "owners@delta": [_user_ref(U1, removed=True), _user_ref(U2)]},
+    ]
+    page = transform_delta_page(items)
+    assert [(o["group_id"], o["principal_id"]) for o in page.owners_added] == [(G1, U2)]
+    assert page.owners_removed == [(G1, U1)]
+    assert page.owner_groups == [G1]
+    assert (page.members_added, page.members_removed) == (1, 1)
+
+
+def test_a_removed_group_drops_its_pending_owner_changes():
+    items = [{"id": G1, "displayName": "A", "owners@delta": [_user_ref(U1)]},
+             {"id": G1, "@removed": {"reason": "deleted"}}]
+    page = transform_delta_page(items)
+    assert page.rows == [] and page.removed == [G1]
+    assert page.owners_added == [] and page.touched == [] and page.owner_groups == []
+
+
+def test_rolling_quota_is_one_seventh_rounded_up():
+    assert rolling_quota(0) == 0
+    assert rolling_quota(1) == 1
+    assert rolling_quota(7) == 1
+    assert rolling_quota(8) == 2
+    assert rolling_quota(100_000) == 14_286
+
+
+@pytest.mark.parametrize("groups", [1, 5, 7, 13, 100, 1001])
+def test_rolling_recount_covers_every_group_within_seven_runs(groups):
+    """Oldest-counted first, one-seventh a run: after seven runs every group has been recounted."""
+    counted = {f"g{i:05d}": None for i in range(groups)}  # never counted (NULL sorts first)
+    refreshed: set[str] = set()
+    for run in range(1, 8):
+        order = sorted(counted, key=lambda g: (counted[g] is not None, counted[g] or 0, g))
+        for gid in order[: rolling_quota(len(counted))]:
+            counted[gid] = run
+            refreshed.add(gid)
+    assert refreshed == set(counted)

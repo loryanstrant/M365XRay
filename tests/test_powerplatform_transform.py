@@ -38,7 +38,8 @@ def test_client_admin_route_urls_scopes_and_paging():
                                 "environments/E/apps?api-version=2016-11-01")
     assert pp.connections_url("E").endswith("/environments/E/connections?api-version=2016-11-01")
     assert pp.flows_url("E") == ("https://api.flow.microsoft.com/providers/Microsoft.ProcessSimple/scopes/admin/"
-                                 "environments/E/v2/flows?api-version=2016-11-01")
+                                 "environments/E/v2/flows?api-version=2016-11-01"
+                                 "&include=includeSolutionCloudFlows")
     assert pp.HOST_SCOPES["api.bap.microsoft.com"] == ["https://service.powerapps.com/.default"]
     assert pp.HOST_SCOPES["api.powerapps.com"] == ["https://service.powerapps.com/.default"]
     assert pp.HOST_SCOPES["api.flow.microsoft.com"] == ["https://service.flow.microsoft.com/.default"]

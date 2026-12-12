@@ -246,6 +246,16 @@ async def test_expired_delta_link_restarts_with_a_full_sync():
     assert row.detail["delta"]["resynced"] is True
     assert row.detail["delta"]["full_sync"] is True
     assert row.detail["complete"] is True
+    # The run says why it read everything again (A6).
+    reason = row.detail["delta"]["resync_reason"]
+    assert "syncStateNotFound" in reason and "delta link had expired" in reason
+
+
+def test_users_and_groups_run_at_least_every_five_days():
+    """A6: delta links last seven days, so both delta collectors declare a 5-day maximum."""
+    reg = load_collectors()
+    assert reg.get("entra.users").max_interval_days == 5
+    assert reg.get("entra.groups").max_interval_days == 5
 
 
 async def test_throttled_page_is_retried():

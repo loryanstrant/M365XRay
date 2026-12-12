@@ -1,5 +1,7 @@
 # Collector: `groups.details` (Group details)
 
+> **Efficiency changes (12 Dec 2026).** Settings are no longer re-read for every group each week. A group's settings are read when: it has no row or its last read failed; its Entra record changed since the last details read (`groups.last_seen_run_id` is newer than `group_details.last_seen_run_id`, which `entra.groups` advances only for groups its delta returned); its ID falls in this run's **rolling slots**; or the last read is 28 days old or more (backstop). The 256 two-hex-digit suffixes of the (random GUID) group ID are split into 28 slots; one slot comes due per day since the last successful run, so a weekly run takes seven slots (about a quarter of the groups) and every group is read at least every 28 days whatever the schedule. The site link keeps its 30-day refresh. Run detail: `rolling_slots_due`, `rolling_cycle_days`. Staleness: a settings change that does not show in the group's delta can take up to 28 days to appear.
+
 Per-group settings that the group list does not return (hidden from address lists, hidden from
 Outlook, external senders, auto-subscribe) and the SharePoint site behind each Microsoft 365 group.
 Source: `worker/collectors/groups_details.py`.

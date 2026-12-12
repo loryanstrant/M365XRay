@@ -24,19 +24,30 @@ Rules (``docs/plan/architecture.md`` → Collector framework):
   advisory lock taken and released on one dedicated connection held for the
   whole run, so the API and the worker can't overlap. A second request
   waits its turn (``wait=False`` raises :class:`CollectionBusyError` instead).
+* Every collector has a time limit (``DEFAULT_TIME_LIMIT_SECONDS``, or the
+  registry's ``time_limit_seconds``). One that reaches it is stopped and ends
+  *partial* with the reason; its checkpoint is kept so the next run resumes.
+* Collector database sessions carry Postgres statement and lock timeouts
+  (``STATEMENT_TIMEOUT_SECONDS``, ``LOCK_TIMEOUT_SECONDS``), so a stuck query
+  or lock fails the collector instead of hanging the run.
+* Each run records its monotonic duration (``active_seconds``) beside the
+  wall-clock times, so Run history can tell a suspended host from a slow run.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import time
 import traceback
 from collections.abc import AsyncIterator, Callable, Iterable
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import Session
 
 from shared.models import AppConfig, CollectionRun, CollectorRun, CollectorState
 from shared.upsert import soft_delete_missing
@@ -65,9 +76,58 @@ JOB_NAMES = {"schedule": "scheduled", "manual": "manual", "single": "single"}
 ADVISORY_LOCK_KEY = 0x4D585205
 _OK = ("succeeded", "partial")
 
+
+def _env_seconds(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+#: How long one collector may run before it is stopped (seconds of the
+#: event loop's monotonic clock, so time the host spends suspended doesn't
+#: count). A collector can set its own with ``time_limit_seconds``.
+DEFAULT_TIME_LIMIT_SECONDS = _env_seconds("MXR_COLLECTOR_TIME_LIMIT_SECONDS", 4 * 3600)
+#: Postgres timeouts for collector sessions: one statement, and waiting for a lock.
+STATEMENT_TIMEOUT_SECONDS = _env_seconds("MXR_COLLECTOR_STATEMENT_TIMEOUT_SECONDS", 600)
+LOCK_TIMEOUT_SECONDS = _env_seconds("MXR_COLLECTOR_LOCK_TIMEOUT_SECONDS", 30)
+
 GraphFactory = Callable[[AppConfig], GraphClient]
 
 _lock = asyncio.Lock()
+
+
+def _monotonic() -> float:
+    """Seconds on a clock that doesn't move while the host is suspended (patched in tests)."""
+    return time.monotonic()
+
+
+class _CollectorSession(Session):
+    """The sync session behind collector work: Postgres timeouts on every transaction."""
+
+
+@event.listens_for(_CollectorSession, "after_begin")
+def _apply_db_timeouts(session: Any, transaction: Any, connection: Any) -> None:
+    if connection.dialect.name != "postgresql":
+        return
+    # SET LOCAL lasts for this transaction only, so pooled connections go back clean.
+    connection.exec_driver_sql(
+        f"SET LOCAL statement_timeout = {int(STATEMENT_TIMEOUT_SECONDS * 1000)}"
+    )
+    connection.exec_driver_sql(f"SET LOCAL lock_timeout = {int(LOCK_TIMEOUT_SECONDS * 1000)}")
+
+
+def with_db_timeouts(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> async_sessionmaker[AsyncSession]:
+    """The same session factory, with collector statement and lock timeouts on Postgres."""
+    if not isinstance(session_factory, async_sessionmaker):
+        return session_factory
+    kw = dict(session_factory.kw)
+    if kw.get("sync_session_class") not in (None, Session):
+        return session_factory  # a custom session class: leave it alone
+    kw["sync_session_class"] = _CollectorSession
+    return async_sessionmaker(class_=session_factory.class_, **kw)
 
 
 class CollectionBusyError(RuntimeError):
@@ -163,7 +223,7 @@ async def run_collection(
 
     async with _collection_lock(session_factory, wait=wait):
         return await _run_locked(
-            session_factory,
+            with_db_timeouts(session_factory),
             trigger=trigger,
             requested=requested,
             registry=registry,
@@ -179,6 +239,7 @@ async def _run_locked(
     registry: Registry,
     graph_factory: GraphFactory,
 ) -> int:
+    mono_start = _monotonic()
     async with session_factory() as session:
         run = CollectionRun(
             job_name=JOB_NAMES[trigger],
@@ -238,11 +299,13 @@ async def _run_locked(
                 roles=roles,
             )
         status = _overall(outcomes.values())
-        await _finish(session_factory, run_id, status, outcomes, error=None)
+        await _finish(session_factory, run_id, status, outcomes, error=None,
+                      active_seconds=_monotonic() - mono_start)
     except BaseException as exc:
         await _finish(
             session_factory, run_id, "failed", outcomes,
             error=f"{type(exc).__name__}: {exc}",
+            active_seconds=_monotonic() - mono_start,
         )
         raise
     finally:
@@ -269,6 +332,7 @@ async def _finish(
     outcomes: dict[str, str],
     *,
     error: str | None,
+    active_seconds: float | None = None,
 ) -> None:
     stats: dict[str, Any] = {"collectors": len(outcomes)}
     for s in ("succeeded", "partial", "failed", "skipped"):
@@ -284,6 +348,8 @@ async def _finish(
             run.status = status
             run.finished_at = _now()
             run.stats = stats
+            if active_seconds is not None:
+                run.active_seconds = round(max(0.0, active_seconds), 3)
             await session.commit()
 
 
@@ -326,6 +392,7 @@ async def _run_one(
     roles: list[str],
 ) -> str:
     started = _now()
+    mono_start = _monotonic()
     async with session_factory() as session:
         row = CollectorRun(
             collection_run_id=run_id, collector_id=spec.id, status="running",
@@ -368,12 +435,24 @@ async def _run_one(
             state=states.get(spec.id),
         )
         token = current_stats.set(stats)
+        limit = time_limit(spec)
+        deadline = asyncio.timeout(limit)
         try:
-            returned = await spec.func(ctx)
+            async with deadline:
+                returned = await spec.func(ctx)
             result = _merge(ctx.result, returned)
             if result.status not in STATUSES:
                 result.error = f"Collector returned an unknown status {result.status!r}."
                 result.status = "failed"
+        except TimeoutError as exc:
+            result = ctx.result
+            if deadline.expired():
+                _stopped_at_time_limit(result, spec, limit, has_checkpoint=ctx.checkpoint is not None)
+                logger.warning("Collector %s stopped at its time limit (%ss)", spec.id, limit)
+            else:  # a timeout of the collector's own, not the runner's limit
+                result.status = "failed"
+                result.error = f"{type(exc).__name__}: {exc}"
+                logger.error("Collector %s failed:\n%s", spec.id, traceback.format_exc())
         except CollectorSkip as exc:
             result = ctx.result
             result.status = "skipped"
@@ -418,8 +497,12 @@ async def _run_one(
         result.detail.setdefault("batch_items", stats.batch_items)
     if stats.retries:
         result.detail.setdefault("retries", stats.retries)
+    if stats.paced_waits:
+        result.detail.setdefault("paced_waits", stats.paced_waits)
+        result.detail.setdefault("paced_seconds", round(stats.paced_seconds, 3))
 
     finished = _now()
+    active_seconds = round(max(0.0, _monotonic() - mono_start), 3)
     async with session_factory() as session:
         # Soft delete only after a successful, complete enumeration.
         if ctx is not None and result.status == "succeeded" and result.complete:
@@ -451,6 +534,7 @@ async def _run_one(
         row = await session.get(CollectorRun, collector_run_id)
         row.status = result.status
         row.finished_at = finished
+        row.active_seconds = active_seconds
         row.items_read = result.items_read
         row.rows_inserted = result.rows_inserted
         row.rows_updated = result.rows_updated
@@ -472,6 +556,45 @@ async def _run_one(
         f": {result.skip_reason or result.error}" if result.skip_reason or result.error else "",
     )
     return result.status
+
+
+def time_limit(spec: CollectorSpec) -> float | None:
+    """Seconds this collector may run (``None``: no limit)."""
+    limit = spec.time_limit_seconds
+    if limit is None:
+        limit = DEFAULT_TIME_LIMIT_SECONDS
+    return float(limit) if limit and limit > 0 else None
+
+
+def _fmt_seconds(seconds: float) -> str:
+    seconds = int(round(seconds))
+    if seconds < 120:
+        return f"{seconds} seconds"
+    minutes = seconds // 60
+    if minutes < 120:
+        return f"{minutes} minutes"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours} hours" + (f" {minutes} minutes" if minutes else "")
+
+
+def _stopped_at_time_limit(
+    result: CollectorResult, spec: CollectorSpec, limit: float | None, *, has_checkpoint: bool
+) -> None:
+    """End a collector the runner stopped at its time limit: partial, checkpoint kept."""
+    result.status = "partial"
+    result.complete = False
+    result.keep_checkpoint = True
+    resume = (
+        "the next run continues from its last checkpoint"
+        if has_checkpoint else
+        "this collector keeps no checkpoint, so the next run starts again from the beginning"
+    )
+    result.error = (
+        f"Stopped after {_fmt_seconds(limit or 0)}, the time limit for {spec.title}. "
+        f"What it had read is kept; {resume}."
+    )
+    result.detail["stopped_at_time_limit"] = True
+    result.detail["time_limit_seconds"] = limit
 
 
 def _set_anchor(result: CollectorResult, anchor: str | None) -> None:

@@ -7,6 +7,9 @@ test builds its own ``Registry`` of fake collectors. Graph goes through
 from __future__ import annotations
 
 import asyncio
+import itertools
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -522,3 +525,145 @@ async def test_run_history_nests_collector_rows():
     assert by_id["test.denied"]["state"] == "skipped"
     assert by_id["test.denied"]["setup_link"] == "/setup-guide#permissions"
     assert "Nope.Read.All" in by_id["test.denied"]["skip_reason"]
+
+
+# -- time limits, monotonic duration and database timeouts ------------------------------
+async def test_a_collector_at_its_time_limit_ends_partial_and_keeps_its_checkpoint():
+    await _configure()
+    reg = Registry()
+    ran: list[str] = []
+
+    # Long enough for the writes below even on a slow CI runner; the sleep is what hits it.
+    @reg.collector(id="test.long", title="Long", source="reference", phase=1,
+                   time_limit_seconds=0.5)
+    async def long(ctx):
+        await ctx.upsert(Thing, [{"id": "a", "name": "A"}], key=["id"])
+        ctx.add_items(1)
+        await ctx.save_checkpoint({"next": 1})
+        await asyncio.sleep(30)  # never finishes on its own
+
+    @reg.collector(id="test.after", title="After", source="reference", phase=2,
+                   depends_on=["test.long"])
+    async def after(ctx):
+        ran.append("after")
+
+    run_id = await _run(reg)
+    rows = await _collector_rows(run_id)
+    row = rows["test.long"]
+    assert row.status == "partial"
+    assert "time limit for Long" in row.error and "continues from its last checkpoint" in row.error
+    assert row.detail["stopped_at_time_limit"] is True and row.detail["complete"] is False
+    assert row.items_read == 1 and row.rows_inserted == 1
+    async with SessionLocal() as s:
+        state = await s.get(CollectorState, "test.long")
+    assert state.checkpoint["data"] == {"next": 1}  # the next run resumes from here
+    assert "a" in await _things()  # what it read is kept
+    # A partial run is good enough for its dependants, as with any other partial.
+    assert ran == ["after"] and rows["test.after"].status == "succeeded"
+
+
+async def test_the_default_time_limit_applies_and_says_when_there_is_no_checkpoint(monkeypatch):
+    await _configure()
+    reg = Registry()
+    monkeypatch.setattr(runner, "DEFAULT_TIME_LIMIT_SECONDS", 0.05)
+
+    @reg.collector(id="test.stuck", title="Stuck", source="reference", phase=1)
+    async def stuck(ctx):
+        await asyncio.sleep(30)
+
+    @reg.collector(id="test.unlimited", title="Unlimited", source="reference", phase=1,
+                   time_limit_seconds=0)
+    async def unlimited(ctx):
+        await asyncio.sleep(0.1)  # longer than the default here, but no limit applies
+
+    rows = await _collector_rows(await _run(reg))
+    assert rows["test.stuck"].status == "partial"
+    assert "starts again from the beginning" in rows["test.stuck"].error
+    assert rows["test.unlimited"].status == "succeeded"
+
+
+async def test_a_collectors_own_timeout_is_a_failure_not_the_time_limit():
+    await _configure()
+    reg = Registry()
+
+    @reg.collector(id="test.own", title="Own", source="reference", phase=1)
+    async def own(ctx):
+        raise TimeoutError("upstream took too long")
+
+    row = (await _collector_rows(await _run(reg)))["test.own"]
+    assert row.status == "failed" and "upstream took too long" in row.error
+    assert "stopped_at_time_limit" not in row.detail
+
+
+async def test_monotonic_duration_is_recorded_and_a_suspended_host_is_flagged(monkeypatch):
+    await _configure()
+    reg = Registry()
+
+    @reg.collector(id="test.sleepy", title="Sleepy", source="reference", phase=1)
+    async def sleepy(ctx):
+        ctx.add_items(1)
+
+    # Each wall-clock reading is an hour after the last (the PC slept in between);
+    # the monotonic clock moves one second.
+    base = datetime(2026, 12, 11, 14, 0, tzinfo=timezone.utc)
+    wall, mono = itertools.count(), itertools.count()
+    monkeypatch.setattr(runner, "_now", lambda: base + timedelta(hours=next(wall)))
+    monkeypatch.setattr(runner, "_monotonic", lambda: float(next(mono)))
+
+    run_id = await _run(reg)
+    row = (await _collector_rows(run_id))["test.sleepy"]
+    assert row.active_seconds is not None and row.active_seconds < 10
+    async with SessionLocal() as s:
+        run = await s.get(CollectionRun, run_id)
+        history = await runs.run_history(s)
+    assert run.active_seconds is not None and run.active_seconds < 10
+    entry = next(e for e in history if e["id"] == run_id)
+    assert entry["duration_seconds"] >= 3600
+    assert entry["suspended_seconds"] >= 3600 - 10
+    collector = entry["collectors"][0]
+    assert collector["active_seconds"] == row.active_seconds
+    assert collector["suspended_seconds"] >= 3600 - 10
+
+
+async def test_a_run_on_an_awake_host_is_not_flagged():
+    await _configure()
+    reg = Registry()
+
+    @reg.collector(id="test.quick", title="Quick", source="reference", phase=1)
+    async def quick(ctx):
+        pass
+
+    run_id = await _run(reg)
+    async with SessionLocal() as s:
+        entry = next(e for e in await runs.run_history(s) if e["id"] == run_id)
+    assert entry["active_seconds"] is not None
+    assert entry["suspended_seconds"] is None
+    assert entry["collectors"][0]["suspended_seconds"] is None
+
+
+async def test_collector_sessions_get_postgres_statement_and_lock_timeouts():
+    timed = runner.with_db_timeouts(SessionLocal)
+    assert timed.kw["bind"] is SessionLocal.kw["bind"]
+    session = timed()
+    try:
+        assert isinstance(session.sync_session, runner._CollectorSession)
+    finally:
+        await session.close()
+
+    class Conn:
+        def __init__(self, dialect: str) -> None:
+            self.dialect = SimpleNamespace(name=dialect)
+            self.sql: list[str] = []
+
+        def exec_driver_sql(self, sql: str) -> None:
+            self.sql.append(sql)
+
+    pg, lite = Conn("postgresql"), Conn("sqlite")
+    runner._apply_db_timeouts(None, None, pg)
+    runner._apply_db_timeouts(None, None, lite)
+    assert pg.sql == [
+        f"SET LOCAL statement_timeout = {int(runner.STATEMENT_TIMEOUT_SECONDS * 1000)}",
+        f"SET LOCAL lock_timeout = {int(runner.LOCK_TIMEOUT_SECONDS * 1000)}",
+    ]
+    assert (runner.STATEMENT_TIMEOUT_SECONDS, runner.LOCK_TIMEOUT_SECONDS) == (600, 30)
+    assert lite.sql == []

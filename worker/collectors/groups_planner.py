@@ -29,10 +29,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, select, update
 
 from shared.group_models import Group
 from shared.dates import parse_iso_datetime
@@ -54,6 +54,8 @@ TASK_SELECT = "id,createdDateTime,percentComplete"
 PAGE = 100
 #: Follow a plan's task list at most this many pages (then flag it truncated).
 MAX_TASK_PAGES = 50
+#: A group that had no plans when last read is asked again after this many days (new groups at once).
+NO_PLANS_RECHECK_DAYS = 30
 
 
 # ---------------------------------------------------------------------------
@@ -196,13 +198,39 @@ def read_plan_details(
 # ---------------------------------------------------------------------------
 # Collection
 # ---------------------------------------------------------------------------
-async def _next_page(ctx: CollectorContext, after_id: str) -> list[str]:
+async def _next_page(ctx: CollectorContext, after_id: str,
+                     now: datetime | None = None) -> tuple[list[str], str | None, int]:
+    """The next page of groups to ask, and the last group ID scanned (``None``: no more groups).
+
+    A group that had no plans when last read is left out until ``NO_PLANS_RECHECK_DAYS`` have passed; a
+    new group (never checked) and every group that has plans are asked every run."""
+    now = now or datetime.now(timezone.utc)
+    quiet = and_(Group.planner_had_plans.is_(False), Group.planner_checked_at.is_not(None),
+                 Group.planner_checked_at >= now - timedelta(days=NO_PLANS_RECHECK_DAYS))
     async with ctx.session_factory() as session:
-        return list((await session.scalars(
-            select(Group.id)
+        rows = (await session.execute(
+            select(Group.id, quiet)
             .where(Group.group_type == "m365", Group.deleted_at.is_(None), Group.id > after_id)
             .order_by(Group.id).limit(PAGE)
-        )).all())
+        )).all()
+    if not rows:
+        return [], None, 0
+    return [r[0] for r in rows if not r[1]], rows[-1][0], len(rows)
+
+
+async def _remember_plan_lists(ctx: CollectorContext, lists: "PlanListOutcome", now: datetime) -> None:
+    """Record, per group read, when and whether it had plans (``updated_at`` is left as it was)."""
+    if not lists.plans:
+        return
+    async with ctx.session_factory() as session:
+        for had, gids in ((True, [g for g, p in lists.plans.items() if p]),
+                          (False, [g for g, p in lists.plans.items() if not p])):
+            for i in range(0, len(gids), 500):
+                await session.execute(
+                    update(Group).where(Group.id.in_(gids[i:i + 500]))
+                    .values(planner_checked_at=now, planner_had_plans=had, updated_at=Group.updated_at)
+                    .execution_options(synchronize_session=False))
+        await session.commit()
 
 
 async def _batched(ctx: CollectorContext, reqs: list[BatchRequest]) -> dict[str, BatchResponse]:
@@ -230,6 +258,7 @@ async def _follow(ctx: CollectorContext, link: str, *, max_pages: int) -> tuple[
 async def _page(ctx: CollectorContext, group_ids: list[str], stats: dict[str, Any],
                 samples: list[str]) -> None:
     lists = read_plan_lists(group_ids, await _batched(ctx, [plans_request(g) for g in group_ids]))
+    await _remember_plan_lists(ctx, lists, datetime.now(timezone.utc))
     if lists.forbidden and not lists.plans:
         raise GraphPermissionError(
             f"every Planner request was refused ({lists.errors[0]}); "
@@ -298,18 +327,20 @@ async def collect_planner(ctx: CollectorContext) -> CollectorResult:
     cp = ctx.checkpoint if isinstance(ctx.checkpoint, dict) else {}
     ctx.track(PlannerPlan)
     stats: dict[str, Any] = {"groups": 0, "groups_with_plans": 0, "plans": 0, "tasks": 0,
-                             "truncated": 0, "gone": 0, "errors": 0, "pages": 0}
+                             "truncated": 0, "gone": 0, "errors": 0, "pages": 0, "skipped_no_plans": 0}
     samples: list[str] = []
     after = str(cp.get("after_id") or "")
     try:
         while True:
-            ids = await _next_page(ctx, after)
-            if not ids:
+            ids, last, scanned = await _next_page(ctx, after)
+            if last is None:
                 break
-            await _page(ctx, ids, stats, samples)
-            ctx.add_items(len(ids))
+            stats["skipped_no_plans"] += scanned - len(ids)
+            if ids:
+                await _page(ctx, ids, stats, samples)
+                ctx.add_items(len(ids))
             stats["pages"] += 1
-            after = ids[-1]
+            after = last
             await ctx.save_checkpoint({"after_id": after})
     except GraphPermissionError:
         raise
@@ -324,6 +355,8 @@ async def collect_planner(ctx: CollectorContext) -> CollectorResult:
         result.error = result.error or f"Planner could not be read for {stats['errors']} item(s)."
     result.detail.update({
         "groups_checked": stats["groups"],
+        "groups_skipped_no_plans_recently": stats["skipped_no_plans"],
+        "no_plans_recheck_days": NO_PLANS_RECHECK_DAYS,
         "groups_with_plans": stats["groups_with_plans"],
         "plans": stats["plans"],
         "tasks": stats["tasks"],

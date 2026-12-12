@@ -1,5 +1,7 @@
 # Collector: `teams.teams` (Teams)
 
+> **Efficiency changes (12 Dec 2026).** A team whose group's activity state is `inactive` (`group_activity`) and whose settings were read less than 30 days ago is not asked this run; its stored row is marked seen so the sweep keeps it, and it is read again once 30 days have passed or the state changes (`inactive_teams_kept_without_reading` in the run detail).
+
 Every team: its settings (member, guest, messaging, fun, discovery), archived state, visibility and
 member, owner and guest counts. It feeds the Teams pages and is the base for `teams.channels`.
 Source: `worker/collectors/teams_teams.py`, with the transform in

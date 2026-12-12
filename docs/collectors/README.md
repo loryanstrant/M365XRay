@@ -60,3 +60,25 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [users-profile-extras.md](users-profile-extras.md) | `users.profile_extras` (Profile photo and To Do) |
 
 The twelve v1.0 `usage.*` collectors (and the optional beta `usage.forms`) share [usage-reports.md](usage-reports.md); their own pages list only the report's endpoint, columns and join key.
+
+## Shared plumbing: pacing, retries and time limits
+
+These rules live in `worker/graph.py` (the Graph client) and `worker/collectors/runner.py` (the runner) and apply to every collector.
+
+**Limit families (pacing).** Some Graph services have their own limit, counted per request, and Microsoft counts every request inside a `$batch` against it ([JSON batching](https://learn.microsoft.com/en-us/graph/json-batching), [service limits](https://learn.microsoft.com/en-us/graph/throttling-limits)). The client paces those families itself with a token bucket, before a request takes a slot on the host, so other Graph traffic is not held up. The table is `RATE_FAMILIES` in `worker/graph.py`: a name, a rate, a burst and the path patterns (matched after `/v1.0` or `/beta`, case ignored).
+
+| Family | Paths | Rate | Burst |
+|---|---|---|---|
+| `teams` | `/teams…`, `/chats…`, `/users/{id}/teamwork…`, `/appCatalogs/teamsApps…` | 25 requests a second | 25 |
+
+Microsoft's Teams limits are about 30 requests a second per app per tenant for team, installed-app and permission-grant reads (60 for channels); 25 for the whole family leaves headroom. A batch of 20 Teams items takes 20 slots, so Teams collectors send about one full batch a second however many batches they start at once. Other Graph paths are not paced (the per-host concurrency limit still applies). To add a family, add a row; to split Teams into separate limits, give each its own row.
+
+**Throttling.** A `429`, `503` or `504` is retried after `Retry-After` (or exponential backoff). A throttled request in a limit family pauses that family only; any other throttled Graph request pauses every request to the host, as before. Inside a `$batch`, throttled items pause the families they belong to, and the host only if a throttled item is in no family. Pacing waits are recorded as `paced_waits` / `paced_seconds` in the run detail, apart from throttle waits.
+
+**No nested retries.** A `$batch` POST that is throttled, fails on the network or comes back with throttled items uses the same attempt budget (`max_retries`, 6), so a batch is sent at most seven times in all. Items still throttled after the last attempt are handed back with their `429` for the collector to judge.
+
+**Timeouts.** A token request to Entra ID gives up after 90 seconds (MSAL's own HTTP calls after 30) and fails the collector with a reason. Each HTTP call times out after 60 seconds and is retried as a network error. Collector database sessions on Postgres carry `statement_timeout` 10 minutes and `lock_timeout` 30 seconds (`SET LOCAL` per transaction; override with `MXR_COLLECTOR_STATEMENT_TIMEOUT_SECONDS` and `MXR_COLLECTOR_LOCK_TIMEOUT_SECONDS`).
+
+**Time limit per collector.** The runner stops a collector after 4 hours (`DEFAULT_TIME_LIMIT_SECONDS`, override with `MXR_COLLECTOR_TIME_LIMIT_SECONDS`, or per collector with `time_limit_seconds=` on `@collector`; `0` means no limit). The limit counts the event loop's monotonic clock, so time the host spends suspended does not use it up. A stopped collector ends **partial** with the reason ("Stopped after 4 hours, the time limit for …"), is never treated as a complete enumeration (no soft delete, no new delta link), and keeps its checkpoint so the next run continues from it. A collector without a checkpoint starts again, and the reason says so.
+
+**Monotonic duration.** Each collection run and collector run stores `active_seconds` (migration 0056): seconds on the monotonic clock, which doesn't advance while the host is suspended. Run history shows "host was suspended for about N" under a duration when the wall-clock time exceeds the monotonic time by more than 5 minutes (`SUSPENDED_AFTER_SECONDS` in `api/runs.py`), for example a run that spanned the PC's Modern Standby. Whether a suspended container's monotonic clock stops depends on the host (it does for Linux suspend and a paused virtual machine); where it doesn't, no note is shown.

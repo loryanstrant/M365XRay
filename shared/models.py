@@ -118,6 +118,9 @@ class CollectionRun(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, default="running")
     stats: Mapped[dict | None] = mapped_column(JsonType)
+    # Seconds on the monotonic clock (time the host was awake); finished - started
+    # minus this is roughly how long the host was suspended. NULL on older rows.
+    active_seconds: Mapped[float | None] = mapped_column(Float)
 
 
 class CollectorRun(Base):
@@ -148,6 +151,8 @@ class CollectorRun(Base):
     skip_reason: Mapped[str | None] = mapped_column(Text)
     # Free-form extras: setup-guide anchor, batch items, retries, full/incremental …
     detail: Mapped[dict | None] = mapped_column(JsonType)
+    # Monotonic seconds, as on collection_runs.active_seconds.
+    active_seconds: Mapped[float | None] = mapped_column(Float)
 
 
 class CollectorState(Base):

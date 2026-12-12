@@ -38,6 +38,7 @@ from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.groups_planner import parse_time
 from worker.collectors.prereq import ANCHOR_POWER_PLATFORM
 from worker.collectors.registry import collector
+from worker.collectors.windowing import sliding_window
 from worker.graph import GraphError, GraphPermissionError
 from worker import powerplatform_client as _ppc
 from worker.powerplatform_client import (  # noqa: F401  (re-exported for tests)
@@ -53,8 +54,9 @@ from worker.powerplatform_client import (  # noqa: F401  (re-exported for tests)
     refusal_reason,
 )
 
-#: Environments read at once; the host gate (4) bounds the calls anyway.
-ENV_CHUNK = 4
+#: Environments in flight at once (a sliding window: as one finishes the next starts); the host
+#: gate (4) bounds the calls anyway.
+ENV_WINDOW = 4
 FLOW_STATE_CODES = {0: "draft", 1: "started", 2: "suspended"}
 
 
@@ -498,61 +500,123 @@ async def _collect_per_environment(ctx: CollectorContext, *, model: Any, url_for
     if not env_ids:
         ctx.skip("No Power Platform environments are collected yet. Run Power Platform "
                  "environments first, then run this again.", setup_anchor=ANCHOR_POWER_PLATFORM)
-    done = (ctx.checkpoint or {}).get("done_through") if ctx.resumed else None
-    if done:
-        env_ids = [e for e in env_ids if e > done]
+    all_ids = list(env_ids)
+    cp = (ctx.checkpoint or {}) if ctx.resumed else {}
+    done_through: str | None = cp.get("done_through") or None
+    finished: set[str] = {e for e in cp.get("done_extra") or [] if isinstance(e, str)}
+    #: In-flight environments that have read at least one page: environment -> next page URL.
+    partial: dict[str, str] = {k: v for k, v in (cp.get("partial") or {}).items()
+                               if isinstance(k, str) and isinstance(v, str)}
+    if done_through:
+        env_ids = [e for e in env_ids if e > done_through]
+    env_ids = [e for e in env_ids if e not in finished]
     resolver = Resolver()
     stats = {"environments": 0, "gone": 0, "no_dataverse": 0, "errors": 0, "refused": 0,
-             "objects": 0, "owners_unresolved": 0}
+             "objects": 0, "owners_unresolved": 0, "resumed_in_environment": 0}
     samples: list[str] = []
-
     truncated_envs: list[str] = []
+    #: One writer at a time (SQLite and the connection pool), and a checkpoint that is never
+    #: overwritten by an older snapshot.
+    db_lock = asyncio.Lock()
 
-    async def read(env_id: str) -> tuple[str, list[dict[str, Any]] | None, str | None]:
+    def snapshot() -> dict[str, Any]:
+        return {"done_through": done_through, "done_extra": sorted(finished), "partial": dict(partial)}
+
+    async def store(env_id: str, items: list[dict[str, Any]]) -> None:
+        ctx.add_items(len(items))
+        rows = [r for r in (transform(env_id, i) for i in items) if r]
+        if not rows:
+            return
+        async with db_lock:
+            async with ctx.session_factory() as session:
+                resolved = await resolver.resolve(session, owner_identifiers(rows, who))
+            stats["owners_unresolved"] += apply_owners(rows, resolved, who)
+            await ctx.upsert(model, rows, key=["id"], compare=compare)
+            stats["objects"] += len(rows)
+            links = connector_rows(resource_type, rows) if resource_type else []
+            if links:
+                await ctx.upsert(PpResourceConnector, links,
+                                 key=["resource_type", "resource_id", "connector_id"],
+                                 scope={"resource_type": resource_type},
+                                 compare=["connector_name", "tier"])
+
+    async def read_pages(env_id: str) -> None:
+        """Page by page: each page is stored and the next-page URL checkpointed before the next read."""
+        url: str | None = partial.get(env_id)
+        resumed = url is not None
+        if resumed:
+            stats["resumed_in_environment"] += 1
+        url = url or url_for(env_id)
+        pages = 0
+        while url:
+            if pages >= _ppc.MAX_PAGES:
+                truncated_envs.append(env_id)
+                return
+            try:
+                body = await ctx.graph.request(url)
+            except GraphPermissionError:
+                raise
+            except GraphError:
+                if not (resumed and pages == 0):
+                    raise
+                # The saved next-page URL no longer works: start this environment again.
+                resumed, url = False, url_for(env_id)
+                partial.pop(env_id, None)
+                continue
+            await store(env_id, items_of(body))
+            url = next_link(body)
+            pages += 1
+            async with db_lock:
+                if url:
+                    partial[env_id] = url
+                else:
+                    partial.pop(env_id, None)
+                await ctx.save_checkpoint(snapshot())
+
+    async def read(env_id: str) -> str | None:
         try:
             if fetch is not None:
-                return env_id, await fetch(ctx, env_id), None
-            items, cut = await list_pages(ctx.graph, url_for(env_id))
-            if cut:
-                truncated_envs.append(env_id)
-            return env_id, items, None
+                await store(env_id, await fetch(ctx, env_id))
+            else:
+                await read_pages(env_id)
+            return None
         except GraphPermissionError as exc:
-            return env_id, None, f"refused:{_refused(exc)}"
+            return f"refused:{_refused(exc)}"
         except GraphError as exc:
             if exc.status == 404:
-                return env_id, None, "gone"
-            return env_id, None, f"error:{exc}"
+                return "gone"
+            return f"error:{exc}"
 
-    for start in range(0, len(env_ids), ENV_CHUNK):
-        chunk = env_ids[start:start + ENV_CHUNK]
-        outcomes = await asyncio.gather(*(read(e) for e in chunk))
-        for env_id, items, problem in outcomes:
-            if problem == "gone":
-                # Flows: the environment has no Dataverse database. Apps: it was deleted.
-                stats["no_dataverse" if label == "flows" else "gone"] += 1
-                continue
-            if problem:
-                kind, _, text = problem.partition(":")
-                stats["refused" if kind == "refused" else "errors"] += 1
-                if len(samples) < 10:
-                    samples.append(f"{env_id}: {text}")
-                continue
-            ctx.add_items(len(items or []))
-            rows = [r for r in (transform(env_id, i) for i in items or []) if r]
-            if rows:
-                async with ctx.session_factory() as session:
-                    resolved = await resolver.resolve(session, owner_identifiers(rows, who))
-                stats["owners_unresolved"] += apply_owners(rows, resolved, who)
-                await ctx.upsert(model, rows, key=["id"], compare=compare)
-                stats["objects"] += len(rows)
-                links = connector_rows(resource_type, rows) if resource_type else []
-                if links:
-                    await ctx.upsert(PpResourceConnector, links,
-                                     key=["resource_type", "resource_id", "connector_id"],
-                                     scope={"resource_type": resource_type},
-                                     compare=["connector_name", "tier"])
+    async def on_result(_index: int, env_id: str, problem: Any) -> None:
+        nonlocal done_through
+        if isinstance(problem, BaseException):
+            raise problem
+        partial.pop(env_id, None)
+        if problem == "gone":
+            # Flows: the environment has no Dataverse database. Apps: it was deleted.
+            stats["no_dataverse" if label == "flows" else "gone"] += 1
+        elif problem:
+            kind, _, text = problem.partition(":")
+            stats["refused" if kind == "refused" else "errors"] += 1
+            if len(samples) < 10:
+                samples.append(f"{env_id}: {text}")
+        else:
             stats["environments"] += 1
-        await ctx.save_checkpoint({"done_through": chunk[-1]})
+        # Finished environments beyond the first unfinished one are listed, so a restart
+        # does not read them again; the prefix of finished ones collapses into done_through.
+        finished.add(env_id)
+        for e in all_ids:
+            if done_through is not None and e <= done_through:
+                continue
+            if e in finished:
+                done_through = e
+                finished.discard(e)
+            else:
+                break
+        async with db_lock:
+            await ctx.save_checkpoint(snapshot())
+
+    await sliding_window(env_ids, read, on_result, limit=ENV_WINDOW)
 
     if stats["refused"] and not stats["environments"] and not stats["gone"] and not stats["no_dataverse"]:
         ctx.skip(samples[0] if samples else refusal_reason(),
@@ -563,7 +627,7 @@ async def _collect_per_environment(ctx: CollectorContext, *, model: Any, url_for
                        f"{stats['refused'] + stats['errors']} environment(s).")
     if truncated_envs:
         reasons.append(f"{len(truncated_envs)} environment(s) have more than {_ppc.MAX_PAGES} pages of "
-                       f"{label}, so only the first {_ppc.MAX_PAGES} pages were read.")
+                       f"{label}, so only the first {_ppc.MAX_PAGES} pages were read (the safety stop).")
     if reasons:
         result.status = "partial"
         result.complete = False
@@ -575,6 +639,7 @@ async def _collect_per_environment(ctx: CollectorContext, *, model: Any, url_for
         "environments_refused": stats["refused"],
         "environments_failed": stats["errors"],
         "environments_truncated": sorted(truncated_envs)[:20],
+        "environments_resumed_mid_list": stats["resumed_in_environment"],
         label: stats["objects"],
         "owners_unresolved": stats["owners_unresolved"],
         "error_sample": samples,

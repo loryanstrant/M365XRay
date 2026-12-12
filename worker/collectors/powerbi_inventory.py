@@ -7,12 +7,14 @@ getArtifactUsers on; datasetSchema and datasetExpressions off, so no model conte
 
 * **Incremental:** the stored watermark is the start of the last successful run; the next run asks
   for workspaces modified since then (at least 30 minutes ago, at most 29 days ago). A full scan
-  runs when there is no watermark, the watermark is too old, or the last full scan is over 7 days
-  old (an incremental run cannot see deleted items inside a scanned workspace).
+  runs when there is no watermark, the watermark is too old, or the last full scan is over 30 days
+  old (a monthly safety net). Between full scans nothing is missed: each scanned workspace's stored
+  items and access rows that its scan no longer returns are retired, and workspaces missing from the
+  tenant-wide ID list (one call without ``modifiedSince``) are retired with their items.
 * **Personal workspaces are included** (``excludePersonalWorkspaces=false``): the correlation with
   users needs each person's own content. Their owner is the workspace's Admin user in the scan.
 * **Rate limits:** at most ``powerbi_max_workspaces_per_run`` workspaces a run (a Settings threshold,
-  default 30,000), 4 scans in flight (16 is the limit), polling with a pause. 429 is handled by the
+  default 30,000), a sliding window of 8 scans in flight (16 is the limit), polling with a pause. 429 is handled by the
   shared client. getInfo is limited to 500 calls an hour: every call's timestamp is kept in the run
   detail, and a run never starts more than 450 in any rolling hour (about 10% headroom).
 * **Resumable:** a run stopped by the cap or the hourly budget is ``partial`` and keeps its checkpoint
@@ -43,14 +45,18 @@ from worker.collectors.powerbi_common import (
 )
 from worker.collectors.prereq import ANCHOR_POWER_BI
 from worker.collectors.registry import collector
+from worker.collectors.windowing import sliding_window
 from worker.graph import GraphError
 
 COLLECTOR_ID = "powerbi.inventory"
 BATCH = 100
-PARALLEL = 4
+#: Scan requests in flight (a sliding window). getInfo allows 16 at once; 8 leaves headroom, and the
+#: hourly budget below still bounds the total.
+PARALLEL = 8
 POLL_SECONDS = 5.0
 POLL_LIMIT = 180  # about 15 minutes
-FULL_EVERY = timedelta(days=7)
+#: A full scan (the safety net for anything an incremental scan cannot see) runs monthly.
+FULL_EVERY = timedelta(days=30)
 MAX_SINCE = timedelta(days=29)
 MIN_SINCE = timedelta(minutes=31)
 #: getInfo allows 500 calls an hour; stay about 10% under it.
@@ -146,6 +152,58 @@ async def _recent_calls(ctx: CollectorContext, now: datetime) -> list[str]:
     return calls_in_window(stamps, now)
 
 
+_IN_CHUNK = 500
+
+
+async def _active_ids(ctx: CollectorContext, model: Any, workspace_ids: list[str]) -> list[str]:
+    """IDs of the live items (or access rows) stored for these workspaces. Apps are left out:
+    they come from ``admin/apps`` and are not part of any workspace scan."""
+    out: list[str] = []
+    async with ctx.session_factory() as session:
+        for start in range(0, len(workspace_ids), _IN_CHUNK):
+            query = select(model.id).where(model.workspace_id.in_(workspace_ids[start:start + _IN_CHUNK]),
+                                           model.deleted_at.is_(None))
+            if model is PowerBIItem:
+                query = query.where(PowerBIItem.item_type != "app")
+            out += (await session.scalars(query)).all()
+    return out
+
+
+async def sweep_scanned(ctx: CollectorContext, workspace_ids: list[str], keep_items: set[str],
+                        keep_access: set[str]) -> tuple[int, int]:
+    """Retire stored items and access rows of the scanned workspaces that the scan no longer returns."""
+    stale_items = [i for i in await _active_ids(ctx, PowerBIItem, workspace_ids) if i not in keep_items]
+    stale_access = [i for i in await _active_ids(ctx, PowerBIItemAccess, workspace_ids) if i not in keep_access]
+    if stale_items:
+        await ctx.mark_deleted(PowerBIItem, key="id", ids=stale_items)
+    if stale_access:
+        await ctx.mark_deleted(PowerBIItemAccess, key="id", ids=stale_access)
+    return len(stale_items), len(stale_access)
+
+
+async def retire_contents(ctx: CollectorContext, workspace_ids: list[str]) -> tuple[int, int]:
+    """Retire every stored item and access row of workspaces that no longer exist."""
+    return await sweep_scanned(ctx, workspace_ids, set(), set())
+
+
+async def retire_workspaces(ctx: CollectorContext, listed: set[str]) -> int:
+    """Retire stored workspaces (and their items) missing from the tenant-wide workspace ID list.
+
+    An empty list is not trusted: it would retire everything, so nothing is retired.
+    """
+    if not listed:
+        return 0
+    async with ctx.session_factory() as session:
+        stored = (await session.scalars(
+            select(PowerBIWorkspace.id).where(PowerBIWorkspace.deleted_at.is_(None)))).all()
+    missing = [w for w in stored if w not in listed]
+    if not missing:
+        return 0
+    await ctx.mark_deleted(PowerBIWorkspace, key="id", ids=missing)
+    await retire_contents(ctx, missing)
+    return len(missing)
+
+
 async def _store(ctx: CollectorContext, resolver: Resolver, scan: dict[str, Any],
                  stats: dict[str, int]) -> None:
     now = datetime.now(timezone.utc)
@@ -162,7 +220,18 @@ async def _store(ctx: CollectorContext, resolver: Resolver, scan: dict[str, Any]
     if sources:
         await ctx.upsert(PowerBIDataSource, sources, key=["id"])
     if rows["gone"]:
-        await ctx.mark_deleted(PowerBIWorkspace, key="id", ids=[g["id"] for g in rows["gone"]])
+        gone = [g["id"] for g in rows["gone"]]
+        await ctx.mark_deleted(PowerBIWorkspace, key="id", ids=gone)
+        i, a = await retire_contents(ctx, gone)
+        stats["items_retired"] += i
+        stats["access_retired"] += a
+    # A scan returns everything a workspace holds now, so what is stored for it and missing
+    # from the scan is gone. Only the scanned workspaces are looked at.
+    if rows["workspaces"]:
+        i, a = await sweep_scanned(ctx, [w["id"] for w in rows["workspaces"]],
+                                   {r["id"] for r in rows["items"]}, {r["id"] for r in rows["access"]})
+        stats["items_retired"] += i
+        stats["access_retired"] += a
     stats["workspaces"] += len(rows["workspaces"])
     stats["items"] += len(rows["items"])
     stats["access"] += len(rows["access"])
@@ -212,7 +281,8 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         ctx.track(model)
     started = datetime.now(timezone.utc)
     stats = {"workspaces": 0, "items": 0, "access": 0, "unresolved_access": 0, "data_sources": 0,
-             "batches": 0, "apps": 0, "errors": 0}
+             "batches": 0, "apps": 0, "errors": 0, "retired": 0, "items_retired": 0,
+             "access_retired": 0}
     samples: list[str] = []
     cp = ctx.checkpoint or {}
     stored = ctx.delta_link
@@ -245,27 +315,39 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         failed_ids = list(retry)
         if capped:
             await ctx.save_checkpoint(position())
-        for start in range(0, len(todo), PARALLEL):
-            group = todo[start:start + PARALLEL]
-            stamp = datetime.now(timezone.utc).isoformat()
-            calls += [stamp] * len(group)
+        base_done = done
+        finished_idx: set[int] = set()
+        prefix = 0
+
+        async def work(entry: tuple[list[str], bool]) -> dict[str, Any]:
+            calls.append(datetime.now(timezone.utc).isoformat())
             result.detail["getinfo_calls"] = calls
-            outcomes = await asyncio.gather(*(scan_batch(pbi, b) for b, _ in group), return_exceptions=True)
-            for (batch, was_retry), scan in zip(group, outcomes):
-                if isinstance(scan, BaseException):
-                    if is_not_authorised(scan):
-                        raise scan
-                    stats["errors"] += 1
-                    samples.append(str(scan)[:200])
-                    failed_ids += [] if was_retry else batch
-                    continue
+            return await scan_batch(pbi, entry[0])
+
+        async def on_result(idx: int, entry: tuple[list[str], bool], scan: Any) -> None:
+            nonlocal done, failed_ids, prefix
+            batch, was_retry = entry
+            if isinstance(scan, BaseException):
+                if is_not_authorised(scan):
+                    raise scan
+                stats["errors"] += 1
+                samples.append(str(scan)[:200])
+                failed_ids += [] if was_retry else batch
+            else:
                 if was_retry:
                     failed_ids = [i for i in failed_ids if i not in set(batch)]
                 await _store(ctx, resolver, scan, stats)
                 ctx.add_items(len(batch))
                 stats["batches"] += 1
-            done += sum(len(b) for b, r in group if not r)
+            # ``done`` is the first position every earlier batch has been dealt with (a failed
+            # one is kept in ``failed``), so a restart never skips a batch that did not finish.
+            finished_idx.add(idx)
+            while prefix in finished_idx:
+                prefix += 1
+            done = base_done + sum(len(b) for b, r in todo[:prefix] if not r)
             await ctx.save_checkpoint(position())
+
+        await sliding_window(todo, work, on_result, limit=PARALLEL)
         if full and not capped:
             try:
                 stats["apps"] = await _apps(ctx, pbi, resolver, result)
@@ -274,6 +356,16 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
                     raise
                 stats["errors"] += 1
                 samples.append(f"apps: {str(exc)[:200]}")
+        if not full and not capped and not stats["errors"]:
+            # An incremental run cannot see workspaces that no longer exist: compare the stored
+            # workspaces with the tenant-wide ID list (one call, no modifiedSince).
+            try:
+                stats["retired"] = await retire_workspaces(ctx, set(await list_modified(pbi, None)))
+            except GraphError as exc:
+                if is_not_authorised(exc):
+                    raise
+                stats["errors"] += 1
+                samples.append(f"workspace list: {str(exc)[:200]}")
     except GraphError as exc:
         if is_not_authorised(exc):
             ctx.skip(SKIP_REASON, setup_anchor=ANCHOR_POWER_BI)
@@ -301,6 +393,8 @@ async def collect_inventory(ctx: CollectorContext) -> CollectorResult:
         "access_rows": stats["access"], "access_unresolved": stats["unresolved_access"],
         "data_sources": stats["data_sources"], "batches": stats["batches"],
         "errors": stats["errors"], "error_sample": samples[:10],
+        "workspaces_retired": stats["retired"], "items_retired": stats["items_retired"],
+        "access_retired": stats["access_retired"],
         "stopped_by": stop, "resumes": bool(capped),
         "getinfo_calls_last_hour": len(calls),
         "principals": resolver.telemetry(),

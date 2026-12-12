@@ -85,6 +85,10 @@ export interface CollectorRunRecord {
   started_at: string | null;
   finished_at: string | null;
   duration_seconds: number | null;
+  /** Seconds the host was awake (monotonic clock); null on older rows. */
+  active_seconds?: number | null;
+  /** Set when wall-clock time exceeded awake time by more than a few minutes (PC asleep). */
+  suspended_seconds?: number | null;
   items_read: number;
   rows_inserted: number;
   rows_updated: number;
@@ -113,6 +117,8 @@ export interface RunRecord {
   started_at: string | null;
   finished_at: string | null;
   duration_seconds: number | null;
+  active_seconds?: number | null;
+  suspended_seconds?: number | null;
   error: string | null;
   stats: Record<string, unknown>;
   collectors?: CollectorRunRecord[];
@@ -155,6 +161,10 @@ export interface CollectorSchedule {
   last_status: string | null;
   last_run_at: string | null;
   last_success_at: string | null;
+  /** The longest it may go between runs whatever its schedule (delta collectors); null: no limit. */
+  max_interval_days?: number | null;
+  /** Why it may run more often than its schedule says; null when it doesn't. */
+  schedule_note?: string | null;
 }
 
 /** GET /admin/schedule. day_of_week: 0 = Monday. */

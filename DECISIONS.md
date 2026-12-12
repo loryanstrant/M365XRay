@@ -2,6 +2,156 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Pace Teams requests per limit family; one retry budget per batch; time limits and monotonic durations
+
+**Pacing.** Microsoft counts every request inside a `$batch` against the Teams service limits (about 30 requests a
+second per app per tenant for team, installed-app and permission-grant reads). The client allowed 15 batches of 20 in
+flight, so up to 300 Teams items at once, and a throttled item paused all Graph traffic, so Teams runs alternated
+bursts and stalls and slowed every other collector. The client now paces limit families with a token bucket
+(`RATE_FAMILIES` in `worker/graph.py`, a table of path patterns to a rate and burst): Teams paths (`/teams`, `/chats`,
+`/users/{id}/teamwork`, `/appCatalogs/teamsApps`) at 25 a second with a burst of 25, counting each batch item. The
+wait happens before a request takes a host slot, so paced Teams work doesn't hold up other Graph calls. A throttle on a
+family pauses that family only. One family for all Teams paths is the conservative reading of the limits table (some
+Teams limits are separate, channels allow 60); splitting it later is one row each. Pacing waits are counted apart from
+throttle waits.
+
+**No nested retries.** A `$batch` POST went through `request()`, which retried a throttled POST up to six times, inside
+the batch loop that retried throttled items up to six times: up to 49 POSTs for one batch. Both now share one attempt
+counter, so a batch is sent at most `max_retries + 1` times.
+
+**Timeouts.** Token requests stop after 90 seconds (MSAL HTTP timeout 30); collector sessions on Postgres get
+`statement_timeout` 10 minutes and `lock_timeout` 30 seconds through `SET LOCAL` in an `after_begin` hook on a session
+class used only by the runner, so the API's sessions and the run's advisory lock are unaffected. Values are code
+constants with environment overrides, not Settings: they are safety nets, not tuning knobs.
+
+**Time limit.** Each collector may run 4 hours (registry `time_limit_seconds` overrides; 0 disables). One that reaches it
+ends partial with the reason and keeps its checkpoint (the same path as a capped Power BI run), rather than failed,
+because what it wrote is valid and dependants can use it. The limit runs on the event loop's monotonic clock so a
+sleeping PC doesn't use it up.
+
+**Monotonic duration.** The 7.5-hour role assignments run on 11 Dec was the PC in Modern Standby, timed on the wall
+clock. Runs now also store `active_seconds` from `time.monotonic()` (migration 0056, nullable), and Run history says
+"host was suspended for about N" when wall-clock time exceeds it by more than 5 minutes. Whether the monotonic clock
+stops during suspend depends on the host; this needs one live check on the Docker host.
+
+Lesson: when a service counts requests rather than calls, pace the requests, and pause only the service that throttled.
+## 2026-12-12: Teams, groups and Exchange collectors skip work they can prove is unneeded
+
+- **Licence population** (`shared/workload_licences.py`): a person is read for Teams or Exchange only if one of their SKUs has an enabled plan of that workload (`licence_skus.service_plans` minus `user_licences.disabled_plans`; Exchange excludes `EXCHANGE_S_FOUNDATION`, which rides on SKUs with no mailbox). It fails open: no SKU collected, or a SKU with no plan list, excludes nobody. People skipped this way are cleared deliberately (Teams apps: the run's sweep; calendar: the out-of-scope step), because without the plan they cannot have the data.
+- **`teams.user_apps` expand**: `$select=id,teamsAppId,displayName,version,publishingState` inside `$expand=teamsAppDefinition`, exactly what `transform_user_installs` reads.
+- **`filesFolder`**: reuse `channels.files_collected_at` as the "checked at" stamp (it is already written on every read, ok or error), so no new column; re-read when new, `files_status != ok`, no URL, or 90 days old.
+- **`groups.details` rolling refresh**: slots come from the last two hex digits of the group ID (portable SQL, no hash column or ties), 28 slots, one per day since the last success. "Changed" is `groups.last_seen_run_id > group_details.last_seen_run_id`, not `groups.updated_at`, because `entra.groups` bumps `updated_at` whenever it rewrites a group's member counts.
+- **Inactive teams** (`group_activity.activity_state = inactive`): `teams.teams` and `teams.channels` read them monthly; unread rows are marked seen (`last_seen_run_id`, `updated_at` untouched) so a complete run does not sweep them.
+- **`groups.planner`**: `groups.planner_had_plans` and `planner_checked_at` (migration 0054); groups with no plans are re-asked after 30 days.
+- **Calendar refresh** is the editable threshold `calendar_refresh_days` (default 7).
+- Lesson: when a collector skips objects, say what happens to their stored rows (kept and marked seen, or deliberately cleared); a sweep treats "not read" as "gone".
+## 2026-12-12: SharePoint lists, sharing activity, OneDrive and media files, usage reports: efficiency changes (A2, A8, B5, B8, B9)
+
+* **Only `genericList` is counted (maintainer decision).** Visible, non-system lists of that template get an item
+  count; document libraries, the site pages library, system lists and the classic types (events, tasks, announcements,
+  discussions) keep their metadata but show "Not counted" with the reason, never 0. Nothing used their counts and
+  paging them was most of the SharePoint budget (6,250 RU a minute at 50,000+ licences). Old counts on such rows are
+  cleared when their site is next read, and the API hides them meanwhile.
+* **List item delta, with the count kept by arithmetic.** Delta returns changed items, not a count change. Removed =
+  `deleted` facet; added = `createdDateTime` after the time the previous link was taken; edits change nothing. Exact
+  except for an item created and deleted between two syncs (counted as a removal, reads one low), so a full count by
+  paging runs every 90 days, at once if the link is refused, expired or missing, and the result is clamped at 0. Links
+  are taken with `token=latest` after the full count, so no extra paging. Lists under 200 items or at the 100,000 cap
+  never get a link. Chosen over a probabilistic gate because the error is bounded and self-correcting.
+* **Sharing activity is resumable and paced in the collector.** `worker/graph.py` is the plumbing agent's, so the
+  6.5-second spacing (about 92 requests every 10 minutes, under the beta 100) lives in the collector. A run reads at
+  most 450 pages, ends partial with its checkpoint kept, and the next run resumes; the sweep still covers the whole
+  pass because the runner sweeps from the run the pass began in. A first-page failure still skips; a later-page
+  failure is now partial (earlier pages are kept) instead of discarding everything.
+* **OneDrive files and media files: incremental weekly, full about monthly.** The mode comes from run history (no new
+  table): the last succeeded run with `read_complete` fixes the watermark (minus one day for index lag); the last
+  complete full read must be under 28 days old or the run is full. Deletions are visible only to a full read, so
+  incremental runs never sweep and a deleted file stays up to about four weeks. Media totals (all files, bytes per
+  creator) need every file, so they are copied from the last full read into each incremental run. The OneDrive Lists
+  count stays a full read every run (it is grouped per site and swept as a whole).
+* **Usage reports are streamed, through the client's own request path.** `report_stream.py` mirrors
+  `download_report` (retries, one credential-free redirect) but yields chunks, which a record reader turns into rows;
+  the file text and a dict per row are no longer held. A proper `GraphClient` streaming method belongs in `worker/graph.py`
+  later. The admin list asks `$expand=fields($select=…)` with the confirmed names, falling back to `fields` on a 400.
+
+Lesson: when a source gives changes but not totals, keep the total by arithmetic and say exactly where it can drift, with a scheduled full recount and an immediate one on any doubt.
+## 2026-12-12: Power Platform and Power BI collectors stop re-reading and stop capping (efficiency)
+
+**Power Platform.** The 200-page cap per environment made the default environment of a large tenant partial every
+week, so nothing was swept. The cap is now a 20,000-page safety stop (partial, with a reason). Pages are stored as
+they are read and the next-page URL is checkpointed per environment, so a long environment resumes mid-list; the
+environment-level checkpoint became `{done_through, done_extra, partial}` because a sliding window of 4 finishes
+environments out of order (chunks of 4 waited for the slowest). Flows send `include=includeSolutionCloudFlows` (same
+63 flows live, so a safeguard only). No migration: the checkpoint is JSON. **Power BI.** A weekly full scan would be
+permanent once personal workspaces number in the hundreds of thousands. Incremental scans are exact for each workspace
+they scan, so stored items and access rows are retired per scanned workspace; workspaces are retired against one
+tenant-wide ID list (an empty list is never trusted); the full scan is monthly as a safety net (it relies on a deleted
+item marking its workspace modified, which Learn implies but we have not proved); scans run in a sliding window of 8
+(16 allowed), still inside the 450-an-hour getInfo budget.
+
+Lesson: when work finishes out of order, checkpoint "everything before here is done, plus this set", not a single high-water mark.
+## 2026-12-12: Users and groups delta run at least every five days, whatever the schedule
+
+Microsoft expires a delta link after seven days; a weekly run that slips (a stopped container, a
+failed run) forces a full resync, and a fortnightly or monthly schedule always would. The collector
+registry gains an optional `max_interval_days` (5 on `entra.users` and `entra.groups`) and the
+scheduler runs a collector early once its last success is that old (12 hours' slack, as for the
+other gaps). The schedule the admin picked is kept and shown with a note; it is not rewritten.
+"Off" still means off, and a collector that has never succeeded follows its schedule (there is no
+link to keep alive). An expired link (410 / `syncStateNotFound`) still falls back to a full read,
+now with the reason in the run detail.
+
+Lesson: when a token has a lifetime, enforce the cadence where the schedule is decided, not by hoping the admin picks the right one.
+
+## 2026-12-12: Groups take owners and member changes from delta; counts are recounted on a rolling share
+
+A read-only probe on the lab tenant showed `groups/delta?$select=…,members,owners` returns
+`owners@delta` and `members@delta` (`$expand` on delta is ignored). So the per-group owners read is
+gone: owners are applied from delta, `@removed` included, and named from stored users and service
+principals. Members are not stored (as before); a `members@delta` entry only marks the group for a
+recount. Member and guest counts are read for groups touched in this pass (`groups.counts_due`,
+migration 0053) plus a seventh of the rest, oldest `counts_collected_at` first, so every group is
+recounted within seven runs (about three and a half weeks on the default weekly schedule with the
+five-day clamp). The delta pass is written and checkpointed page by page. Migration 0053 clears the
+stored groups delta link once, because a link minted without `members,owners` would never return
+them.
+
+Lesson: when a delta query changes its `$select`, throw away the old link; it remembers the old shape.
+
+## 2026-12-12: App and service principal owners come with the list; permissions are named catalogue first
+
+Graph allows one `$expand` per directory request (probed: `owners,appRoleAssignments` is refused)
+and an expanded collection stops at 20 with no nextLink. Owners are the expand
+(`owners($select=id)`, every owner type) because they are almost always under 20; app role
+assignments often exceed 20, so they stay batched per object. An object returned with exactly 20
+owners is read again in full. Owner names come from stored `users` and `service_principals` rows; an
+owner not stored keeps the name its row already has. A 400 on the expand falls back to the batched
+owners read. Service principals are listed 100 a page (Graph's maximum; probed, `$top=999` gives
+100). Permission names now come from the `reference.permissions` catalogue first and a resource's
+definitions are read from the tenant only when the catalogue can't name one of its roles, so the
+catalogue name wins for a resource it fully knows (previously the tenant's definition did).
+
+Lesson: spend the single expand on the relationship that fits under the cap, and check the cap on every object.
+
+## 2026-12-12: Role assignments look up untyped principals once, for just those IDs
+
+`entra.role_assignments` loaded every stored user and group ID and passed the sets with each
+assignment, about 1.3 billion membership copies at 330,000 users across a few thousand assignments.
+The collector now reads the assignments first, collects the principal IDs Graph returned without a
+type, and looks those up in `users` and `groups` in chunks of 500. Output is unchanged (a test keeps
+the old transform as a reference).
+
+Lesson: look up the keys you have, not the whole table you might need.
+
+## 2026-12-12: Devices and guests ask for 999 a page
+
+A probe showed `$top=999` honoured on users and on devices with `$expand=registeredOwners` (61 in
+one page on the lab tenant). Devices and guests now ask for 999 (was the default 100 or an explicit
+100); the 20-item cap checks on owners and sponsors are unchanged. If Graph caps the page silently
+the cost is nothing.
+
+Lesson: ask for the largest page Graph will give; it caps silently rather than refusing.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and

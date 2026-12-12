@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qs, unquote, unquote_plus, urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -176,6 +176,8 @@ async def test_collects_sponsors_domain_and_activity():
     # plus the second page of that guest's sponsors: 3 calls, not one per guest.
     assert [i["id"] for i in fake.batch_items] == [G[2]] and row.api_calls == 3
     assert row.detail["sponsor_fallback_reads"] == 1
+    listed = [r for r in fake.requests if r.url.path == "/v1.0/users"]
+    assert parse_qs(urlsplit(str(listed[0].url)).query)["$top"] == ["999"]  # A9
 
     guests = await _guests()
     assert set(guests) == set(G[:4])
