@@ -183,6 +183,15 @@ Failure handling is unchanged: an unreadable admin list is a warning in the run 
 Lesson: a source that fails soft and needs no extra setup does not need an admin switch; a switch just adds a way to
 end up with empty pages.
 
+## 2026-12-12: Keep the investigation in the report URL
+
+Overview links to a check by ID, not its position in the severity ranking. Concerns keeps
+`?concern=` for destination filters; Groups uses a separate `preview` parameter that is
+never sent as a filter. Only the selected group loads related records. Inventory changes
+are labelled by the latest change-recording run per type, not one common collection time.
+
+**Lesson:** Keep selection separate from query scope so inspecting a result does not rerun the list.
+
 ## 2026-12-12: How Ask's backend keeps to the caller's scope (#67)
 
 Ask's tools (`api/ask_tools.py`) call the existing route handlers as plain functions through one helper,

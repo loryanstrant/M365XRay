@@ -24,11 +24,12 @@ import {
 import { useTheme } from "../theme/ThemeContext";
 import CustomerLogo, { useHasCustomerBranding } from "./CustomerLogo";
 import SvgDefs from "./SvgDefs";
+import MenuIcon from "./MenuIcon";
 
 function navClass({ isActive }: { isActive: boolean }, nested = false): string {
   return [
-    "block rounded-lg px-3 py-2 font-normal transition-colors",
-    nested ? "text-[13px]" : "text-sm",
+    "flex items-center gap-2 rounded-lg px-2 py-2 transition-colors",
+    nested ? "text-[13px]" : "text-sm font-medium",
     isActive
       ? "bg-brand-600 text-white"
       : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white",
@@ -79,12 +80,14 @@ function loadOpen(): Record<string, boolean> {
 }
 
 function NavSectionToggle({
+  icon,
   label,
   open,
   here,
   controls,
   onToggle,
 }: {
+  icon: string;
   label: string;
   open: boolean;
   here: boolean;
@@ -102,21 +105,17 @@ function NavSectionToggle({
         e.stopPropagation();
         onToggle();
       }}
-      className="mt-2 flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600"
+      className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-medium transition-colors ${
+        here && !open ? "bg-brand-600 text-white" :
+        "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
+      }`}
     >
-      <span className="flex min-w-0 items-center gap-1.5">
-        {/* Down when open, along when shut: the state is a shape, not a colour. */}
-        <span aria-hidden>{open ? "\u25BE" : "\u25B8"}</span>
-        <span className="truncate">{label}</span>
-      </span>
-      {here && !open && (
-        <span className="flex shrink-0 items-center gap-1">
-          <span aria-hidden title="The page you are on is in here">
-            {"\u25CF"}
-          </span>
-          <span className="sr-only">the page you are on is in here</span>
-        </span>
-      )}
+      <MenuIcon name={icon} />
+      <span className="min-w-0 flex-1">{label}</span>
+      {here && !open && <span title="Contains the current page">●<span className="sr-only"> Current section</span></span>}
+      <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-3 w-3 shrink-0 ${open ? "rotate-90" : ""}`}>
+        <path d="m5 2 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
     </button>
   );
 }
@@ -261,21 +260,23 @@ export default function Layout({ children }: { children: ReactNode }) {
         />
         <nav
           hidden={searching}
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4"
+          className="min-h-0 flex-1 overflow-y-auto px-3 pb-2"
           onClick={closeNav}
         >
           {sections.map((section) => {
-            // A heading over one page hides nothing, so it is shown as the link.
-            if (section.items.length === 1) {
-              const only = section.items[0];
+            const primary = section.id === "at-a-glance";
+            if (primary || section.items.length === 1) {
               return (
-                <div key={section.id} className="pt-2">
-                  {isUnbuilt(only) ? (
-                    <UnbuiltItem label={only.label} nested={false} />
-                  ) : (
-                    <NavLink to={only.to} className={navClass}>
-                      {only.label}
-                    </NavLink>
+                <div key={section.id} className={primary ? "mb-2 border-b border-slate-200 pb-2 dark:border-slate-700" : ""}>
+                  {section.items.map((item) =>
+                    isUnbuilt(item) ? (
+                      <UnbuiltItem key={item.to} label={item.label} nested={false} />
+                    ) : (
+                      <NavLink key={item.to} to={item.to} className={navClass}>
+                        <MenuIcon name={primary ? item.to : section.id} />
+                        {item.label}
+                      </NavLink>
+                    ),
                   )}
                 </div>
               );
@@ -285,6 +286,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             return (
               <div key={section.id}>
                 <NavSectionToggle
+                  icon={section.id}
                   label={section.label}
                   open={open}
                   here={section.id === activeSection}
@@ -292,7 +294,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   onToggle={() => toggleSection(section.id)}
                 />
                 {/* Hidden rather than removed, so aria-controls always points at something. */}
-                <div id={panelId} hidden={!open} className="space-y-1 pb-1 pl-5 pt-1">
+                <div id={panelId} hidden={!open} className="ml-4 border-l border-slate-200 pb-1 pl-2 dark:border-slate-700">
                   {section.items.map((item) =>
                     isUnbuilt(item) ? (
                       <UnbuiltItem key={item.to} label={item.label} nested />
@@ -300,6 +302,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                       <NavLink
                         key={item.to}
                         to={item.to}
+                        end={item.to === "/about"}
                         className={(state) => navClass(state, true)}
                       >
                         {item.label}
@@ -311,13 +314,13 @@ export default function Layout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="shrink-0 space-y-3 border-t border-slate-200 px-4 py-4 text-sm dark:border-slate-700">
+        <div className="shrink-0 space-y-2 border-t border-slate-200 px-4 py-3 text-sm dark:border-slate-700">
           <button
             onClick={toggle}
             className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             <span>{theme === "dark" ? "Dark" : "Light"} mode</span>
-            <span aria-hidden>{theme === "dark" ? "🌙" : "☀️"}</span>
+            <MenuIcon name={theme} />
           </button>
           <div>
             <div
@@ -335,20 +338,21 @@ export default function Layout({ children }: { children: ReactNode }) {
                 {identifier}
               </div>
             )}
-            <div className="mb-3 mt-1 text-xs uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <div className="mb-2 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
               {user?.role}
             </div>
             <button
               onClick={logout}
-              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
+              className="flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-700"
             >
               Sign out
+              <MenuIcon name="logout" />
             </button>
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto w-full max-w-[1600px] px-8 py-8">{children}</div>
+      <main ref={mainRef} className="min-w-0 flex-1 overflow-auto">
+        <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-5 xl:p-8">{children}</div>
       </main>
     </div>
   );

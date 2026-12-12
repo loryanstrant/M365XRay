@@ -42,6 +42,12 @@ npm run build
 
 `npm run build` writes `frontend/dist`, which the API serves when `FRONTEND_DIST` points at it.
 
+On a disposable demo database, follow **Group without owners** from Overview through
+Concerns to Groups. The selected check and the group filter should match. Open a preview,
+follow its full details link and go Back. The same group must be selected. Escape should
+return focus to its name without clearing the filter. Repeat on a narrow screen and in dark
+mode. With an adoption-only account, confirm the admin links and requests are absent.
+
 ## Migrations
 
 Every schema change is an Alembic migration in `alembic/versions/`. The API applies pending
