@@ -413,6 +413,7 @@ soft-deleted) rows count.
 | KPI | Rule | Source |
 |---|---|---|
 | Members, guests (`overview.users`) | Count of `users` by `user_kind`: `guest` when `user_type` is `Guest` (any case, trimmed), otherwise `member` (null counts as member) | `users` |
+| Members, guests: `enabled`, `disabled`, `unknown` | The same people split by `account_enabled` (true, false, null when Graph didn't return it); the three add up to the figure. Read live by the Overview API (no trend), shown on the Overview cards and given to Ask | `users` |
 | Groups (`overview.groups`) | Count by `group_type` (`unknown` when null) | `groups` |
 | Teams (`overview.teams`) | Groups with `is_team` | `groups` |
 | Devices (`overview.devices`) | All current devices | `devices` |
