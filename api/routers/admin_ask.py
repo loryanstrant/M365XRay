@@ -1,9 +1,9 @@
 """Ask settings for administrators (issue #67): ``/admin/ask/...``, admin role only.
 
 * ``GET /admin/ask/config`` / ``PUT /admin/ask/config``: endpoint, model, reasoning effort, API key (write-only:
-  ``null`` keeps the saved key, ``""`` clears it), consent and retention. Turning Ask on needs an endpoint, a
-  model, a key and consent (422 with the reason otherwise); consent is recorded with the admin's username and
-  time, and unticking it turns Ask off.
+  ``null`` keeps the saved key, ``""`` clears it) and retention. Turning Ask on needs an endpoint, a model and a
+  key (422 with the reason otherwise); turning it on is the admin's agreement to what is sent, and is recorded
+  with their username and the time. ``consent`` is accepted from older clients and ignored.
 * ``POST /admin/ask/test``: one small call with the values given (the saved key when none is given, and only
   against the saved host).
 * ``GET /admin/ask/usage?days=30``: model calls and tokens per day, newest first, with totals.
@@ -35,7 +35,7 @@ class AskConfigIn(BaseModel):
     model: str = ""
     reasoning_effort: str = ""
     api_key: str | None = None
-    consent: bool = False
+    consent: bool | None = None  # ignored: turning Ask on is the consent
     retention_days: int | None = None
 
 

@@ -109,11 +109,11 @@ export default function SharePointSite360Page() {
               <Row label="Channel">
                 {data.channel ? <Link to={`/groups/${encodeURIComponent(data.channel.team_id)}`} className="text-brand-700 hover:underline dark:text-brand-400">{data.channel.channel} ({data.channel.type}) in {data.channel.team ?? data.channel.team_id}</Link> : "Not a channel site"}
               </Row>
-              <Row label="Hub">{data.hub ? `${data.hub.name ?? data.hub.hub_site_id}${data.hub.is_hub ? " (this site is the hub)" : ""}` : sh?.collected ? "Not in a hub" : <NotCollected title="Needs the optional SharePoint admin-list source" />}</Row>
+              <Row label="Hub">{data.hub ? `${data.hub.name ?? data.hub.hub_site_id}${data.hub.is_hub ? " (this site is the hub)" : ""}` : sh?.collected ? "Not in a hub" : <NotCollected title="Shown once the SharePoint admin list has been collected" />}</Row>
             </dl>
           </ChartCard>
 
-          <ChartCard title="Sharing" size="section" subtitle={sh?.collected ? undefined : "These need the optional SharePoint admin-list source, which is off or returned nothing."}>
+          <ChartCard title="Sharing" size="section" subtitle={sh?.collected ? undefined : "Shown once the SharePoint admin list has been collected."}>
             <dl>
               <Row label="External sharing">{sh?.capability ?? <NotCollected />}</Row>
               <Row label="Guests can sign in">{sh?.allow_guest_sign_in === null || sh?.allow_guest_sign_in === undefined ? <NotCollected /> : sh.allow_guest_sign_in ? "Yes" : "No"}</Row>
@@ -165,7 +165,7 @@ export default function SharePointSite360Page() {
             title="Concerns"
             size="section"
             flush
-            subtitle={sh?.collected ? undefined : "Site allows anyone links needs the optional SharePoint admin-list source, which is off or returned nothing, so it isn't checked."}
+            subtitle={sh?.collected ? undefined : "Site allows anyone links is checked once the SharePoint admin list has been collected."}
           >
             <DataTable columns={CONCERN_COLUMNS} rows={data.concerns} getRowKey={(c) => c.check_id} searchPlaceholder="Search concerns" emptyMessage="No concerns raised for this site." />
           </ChartCard>

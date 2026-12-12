@@ -6,10 +6,13 @@ one is saved.
 
 Rules (``docs/plan/ask.md``):
 
-* Ask is **available** only when it is enabled, configured (endpoint, model and key) and an admin has recorded
-  consent. Every ``/ask`` route except ``/ask/status`` returns 404 otherwise.
-* Turning it on needs an endpoint, a model, a key and the consent box ticked. Consent is recorded with the
-  admin's username and the time; unticking it turns Ask off.
+* Ask is **available** only when it is turned on and configured (endpoint, model and key). Every ``/ask`` route
+  except ``/ask/status`` returns 404 otherwise.
+* Turning it on is the admin's agreement to send question context to the model provider; no separate consent
+  box. The admin and the time it was first turned on are recorded (``ask_consented_by`` / ``ask_consented_at``);
+  turning it off clears them.
+* The endpoint is stored as pasted, e.g. ``https://<resource>.openai.azure.com/openai/v1/responses`` or
+  ``…/openai/responses?api-version=…``. :func:`responses_url` works out the URL each call goes to.
 * A saved key is only ever sent to the host it was saved for: changing the endpoint's host needs the key to be
   entered again, and Test uses the saved key only against the saved host.
 * Conversations are kept 7 to 365 days (default 90) after their last update.
@@ -21,7 +24,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -61,9 +64,31 @@ class ModelConfig:
 # Helpers
 # ---------------------------------------------------------------------------
 def clean_base_url(url: str | None) -> str:
-    """An endpoint as pasted: trims spaces, a trailing slash and a trailing ``/responses`` (added per call)."""
-    url = (url or "").strip().rstrip("/")
-    return url[: -len("/responses")] if url.endswith("/responses") else url
+    """An endpoint as pasted, kept whole (path and query): only spaces and a trailing slash are trimmed."""
+    url = (url or "").strip()
+    parts = urlsplit(url)
+    if parts.path.endswith("/"):
+        url = urlunsplit(parts._replace(path=parts.path.rstrip("/")))
+    return url
+
+
+def responses_url(url: str | None) -> str:
+    """The URL a Responses API call goes to, from the endpoint as saved.
+
+    * A path ending in ``/responses`` is used as is, with its query (``?api-version=…``).
+    * An Azure OpenAI host with no path, or only ``/openai``, uses the v1 API: ``/openai/v1/responses`` (the
+      un-versioned ``/openai/responses`` needs an ``api-version`` and answers 404 without one).
+    * Anything else gets ``/responses`` added to its path, e.g. ``https://api.openai.com/v1``.
+    """
+    parts = urlsplit(clean_base_url(url))
+    path = parts.path.rstrip("/")
+    if path.endswith("/responses"):
+        pass
+    elif is_azure(url or "") and path in ("", "/openai"):
+        path = "/openai/v1/responses"
+    else:
+        path = path + "/responses"
+    return urlunsplit(parts._replace(path=path))
 
 
 def host_of(url: str | None) -> str:
@@ -112,7 +137,8 @@ def validate_base_url(url: str | None) -> str:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if not host or re.search(r"\s", url):
-        raise AskConfigError("The endpoint should be a URL such as https://<resource>.openai.azure.com/openai/v1.")
+        raise AskConfigError(
+            "The endpoint should be a URL such as https://<resource>.openai.azure.com/openai/v1/responses.")
     if parts.scheme != "https" and not (parts.scheme == "http" and host in ("localhost", "127.0.0.1")):
         raise AskConfigError("The endpoint must start with https:// so the API key is never sent unencrypted.")
     return url
@@ -150,11 +176,12 @@ def configured(cfg: AppConfig | None) -> bool:
 
 
 def consented(cfg: AppConfig | None) -> bool:
-    return bool(cfg and cfg.ask_consented_at is not None)
+    """Turning Ask on is the consent; kept for the status shape."""
+    return bool(cfg and cfg.ask_enabled)
 
 
 def available(cfg: AppConfig | None) -> bool:
-    return bool(cfg and cfg.ask_enabled) and configured(cfg) and consented(cfg)
+    return bool(cfg and cfg.ask_enabled) and configured(cfg)
 
 
 def retention_days(cfg: AppConfig | None) -> int:
@@ -169,9 +196,8 @@ def unavailable_reason(cfg: AppConfig | None) -> str | None:
         return None
     if not (cfg and cfg.ask_enabled):
         return "An administrator hasn't turned on Ask."
-    if not configured(cfg):
-        return "Ask isn't set up yet: an administrator needs to enter a model endpoint, model and API key."
-    return "An administrator needs to record consent before Ask can be used."
+    # Turned on but not (or no longer) fully configured.
+    return "Ask isn't set up yet: an administrator needs to enter a model endpoint, model and API key."
 
 
 def status_view(cfg: AppConfig | None) -> dict[str, Any]:
@@ -234,14 +260,15 @@ def apply(
     model: str | None,
     reasoning_effort: str | None,
     api_key: str | None,
-    consent: bool,
+    consent: bool | None = None,
     retention: int | None,
     username: str,
     now: datetime | None = None,
 ) -> None:
     """Validate and write the settings onto ``cfg`` (not committed). Raises :class:`AskConfigError`.
 
-    ``api_key``: None keeps the saved key, "" clears it, anything else replaces it.
+    ``api_key``: None keeps the saved key, "" clears it, anything else replaces it. ``consent`` is ignored (turning
+    Ask on is the consent); it is accepted so older clients still save.
     """
     now = now or datetime.now(timezone.utc)
     url = validate_base_url(base_url)
@@ -259,22 +286,20 @@ def apply(
         missing = [label for label, ok in (("an endpoint", url), ("a model", name), ("an API key", has_key)) if not ok]
         if missing:
             raise AskConfigError("To turn Ask on, enter " + _and(missing) + ".")
-        if not consent:
-            raise AskConfigError("To turn Ask on, tick the box to confirm what is sent to the model provider.")
 
     cfg.ask_base_url = url or None
     cfg.ask_model = name or None
     cfg.ask_reasoning_effort = effort or None
     if new_key is not None:
         cfg.ask_api_key_encrypted = encrypt(new_key) if new_key else None
-    if consent:
+    if enabled:
         if cfg.ask_consented_at is None:
             cfg.ask_consented_at = now
             cfg.ask_consented_by = username
     else:
         cfg.ask_consented_at = None
         cfg.ask_consented_by = None
-    cfg.ask_enabled = bool(enabled and consent)
+    cfg.ask_enabled = bool(enabled)
     cfg.ask_retention_days = keep_days
 
 
@@ -310,10 +335,10 @@ async def run_test(base_url: str, model: str, effort: str, api_key: str | None,
     started = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as http:
-            r = await http.post(base_url + "/responses", headers=headers, json=body)
+            r = await http.post(responses_url(base_url), headers=headers, json=body)
             if r.status_code == 400 and "reasoning" in r.text and "reasoning" in body:
                 body.pop("reasoning", None)
-                r = await http.post(base_url + "/responses", headers=headers, json=body)
+                r = await http.post(responses_url(base_url), headers=headers, json=body)
     except httpx.HTTPError as exc:
         return {"ok": False, "message": f"Couldn't reach the endpoint: {type(exc).__name__}.", "seconds": None}
     seconds = round(time.monotonic() - started, 1)
@@ -330,6 +355,6 @@ async def run_test(base_url: str, model: str, effort: str, api_key: str | None,
 
 __all__ = [
     "AskConfigError", "DEFAULT_RETENTION_DAYS", "EFFORTS", "ModelConfig", "PROVIDER_NOTE", "admin_view", "apply",
-    "auth_headers", "available", "clean_base_url", "configured", "consented", "is_azure", "model_config",
+    "auth_headers", "available", "clean_base_url", "responses_url", "configured", "consented", "is_azure", "model_config",
     "owner_key", "retention_days", "run_test", "saved_key", "status_view", "key_for_test", "unavailable_reason",
 ]

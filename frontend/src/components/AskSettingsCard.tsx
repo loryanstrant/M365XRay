@@ -35,7 +35,7 @@ interface Note {
 }
 
 /**
- * Settings → Ask (issue #67): the model connection, consent, retention and a usage table.
+ * Settings → Ask (issue #67): the model connection, on/off, retention and a usage table.
  * The key is write-only: an empty field keeps the saved key, "Clear key" removes it.
  */
 export default function AskSettingsCard() {
@@ -46,7 +46,6 @@ export default function AskSettingsCard() {
   const [model, setModel] = useState("");
   const [effort, setEffort] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [consent, setConsent] = useState(false);
   const [retention, setRetention] = useState("90");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -60,7 +59,6 @@ export default function AskSettingsCard() {
     setBaseUrl(c.base_url);
     setModel(c.model);
     setEffort(c.reasoning_effort);
-    setConsent(!!c.consented_at);
     setRetention(String(c.retention_days));
     setApiKey("");
   }
@@ -79,7 +77,6 @@ export default function AskSettingsCard() {
     model: model.trim(),
     reasoning_effort: effort,
     api_key: key,
-    consent,
     retention_days: days,
   });
 
@@ -122,13 +119,13 @@ export default function AskSettingsCard() {
       anchorId="ask"
       title="Ask"
       testId="ask-card"
-      defaultOpen={false}
+      defaultOpen
       summary={summary}
       bodyClassName="space-y-5"
     >
       <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
         Ask answers questions from X-Ray&rsquo;s own data using a language model you provide (a Responses API endpoint, such as
-        Azure OpenAI or OpenAI). It is off until you turn it on and confirm consent. Everything else works without it.
+        Azure OpenAI or OpenAI). It is off until you turn it on. Everything else works without it.
       </p>
 
       {loadError && (
@@ -156,9 +153,14 @@ export default function AskSettingsCard() {
               className="input"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://your-resource.openai.azure.com/openai/v1"
+              placeholder="https://your-resource.openai.azure.com/openai/v1/responses"
               autoComplete="off"
+              aria-describedby="ask-url-hint"
             />
+            <p id="ask-url-hint" className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+              Paste the full Responses API URL, e.g. <code>…/openai/v1/responses</code> or{" "}
+              <code>…/openai/responses?api-version=…</code>. A URL without <code>/responses</code> has it added.
+            </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -207,25 +209,17 @@ export default function AskSettingsCard() {
           </div>
 
           <div className="space-y-2 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>
-                <span className="font-medium">I consent to this.</span>{" "}
-                <span className="text-slate-600 dark:text-slate-300">{PROVIDER_NOTE}</span>
-              </span>
-            </label>
-            {cfg.consented_at && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                ● Consent given by {cfg.consented_by ?? "an administrator"} on {fmtDateTime(cfg.consented_at)}.
-              </p>
-            )}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
               <span className="font-medium">Ask is on</span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                (needs an endpoint, model, key and consent)
-              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">(needs an endpoint, model and key)</span>
             </label>
+            <p className="text-xs text-slate-600 dark:text-slate-300">{PROVIDER_NOTE}</p>
+            {cfg.enabled && cfg.consented_at && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ● Turned on by {cfg.consented_by ?? "an administrator"} on {fmtDateTime(cfg.consented_at)}.
+              </p>
+            )}
           </div>
 
           <div className="max-w-xs">

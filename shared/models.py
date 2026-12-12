@@ -79,17 +79,6 @@ class AppConfig(Base):
     powerplatform_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false()
     )
-    # On by default (issues #133, #180): the SharePoint admin site's hidden aggregated
-    # site-collection list (an undocumented Microsoft list), for per-site sharing, hub, guest
-    # sign-in, lock and archive state. Fails soft; a Settings switch turns it off.
-    sharepoint_admin_list_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=True, server_default=true()
-    )
-    # Off by default (issue #142): the Forms user activity report exists only on the beta
-    # Graph endpoint, so usage.forms asks for it only when an administrator turns this on.
-    forms_usage_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=false()
-    )
     # --- Ask (issue #67, shared.ask_config): an optional language model. Off until an
     # admin configures it and records consent. The API key is Fernet-encrypted, write-only.
     ask_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

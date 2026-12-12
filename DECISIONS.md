@@ -2,6 +2,29 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
+
+The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and
+re-added it per call, which on that resource lost the `/v1` (or `api-version`) Azure needs, so every call was 404.
+The endpoint is now stored whole and `shared.ask_config.responses_url` decides the call URL: a path ending in
+`/responses` is used as is (query kept), an Azure host with only `/openai` goes to `/openai/v1/responses`, anything
+else gets `/responses` added. Checked live: `/openai/v1/responses` and `/openai/responses?api-version=2025-04-01-preview`
+answer 200, bare `/openai/responses` answers 404. The separate consent box is dropped at the maintainer's request:
+turning Ask on is the agreement, still recorded with who and when (`ask_consented_by/at`, no migration).
+
+Lesson: store a URL the admin pasted as pasted; normalise only when building the request, so what they see is what they typed.
+## 2026-12-12: SharePoint admin list and Forms usage report are always on; no Settings switches
+
+The two switches `app_config.sharepoint_admin_list_enabled` and `app_config.forms_usage_enabled` are removed
+(migration 0052 drops the columns; the Settings cards, the `/admin/config` fields and the front-end components
+go with them). `sharepoint.sites` always reads the admin list and `usage.forms` always asks for the beta report.
+Failure handling is unchanged: an unreadable admin list is a warning in the run detail, and a refused Forms report
+(400, 403, 404) ends the run as skipped with a reason. Pages that depend on admin-list values keep their
+`admin_list.has_data` check and now say the values show once the SharePoint admin list has been collected; the
+`admin_list.enabled` field in responses is kept for compatibility and is always true.
+Lesson: a source that fails soft and needs no extra setup does not need an admin switch; a switch just adds a way to
+end up with empty pages.
+
 ## 2026-12-12: How Ask's backend keeps to the caller's scope (#67)
 
 Ask's tools (`api/ask_tools.py`) call the existing route handlers as plain functions through one helper,

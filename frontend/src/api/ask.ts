@@ -157,7 +157,7 @@ export interface AskConfigInput {
   reasoning_effort: string;
   /** null keeps the saved key; "" clears it. */
   api_key: string | null;
-  consent: boolean;
+  consent?: boolean;
   retention_days: number;
 }
 

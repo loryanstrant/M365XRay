@@ -159,11 +159,7 @@ export default function SharePointOverview() {
         <NotAvailable
           title="External sharing"
           missing="Each site's external sharing setting"
-          why={
-            data.admin_list.enabled
-              ? "The optional SharePoint admin-list source is on, but its last run returned no values."
-              : "Microsoft Graph does not return it. It comes only from the optional SharePoint admin-list source, which is off by default."
-          }
+          why="Microsoft Graph does not return it. Shown once the SharePoint admin list has been collected."
           className="col-span-12 md:col-span-6 lg:col-span-4"
         />
       )}
@@ -183,7 +179,7 @@ export default function SharePointOverview() {
         className="col-span-12"
       />
 
-      {!adminData && <AdminListNote enabled={data.admin_list.enabled} />}
+      {!adminData && <AdminListNote />}
 
       <nav className="col-span-12 flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="More SharePoint pages">
         <DrillLink slug="sharepoint-sites">Sites</DrillLink>

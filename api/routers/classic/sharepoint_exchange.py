@@ -27,7 +27,6 @@ from shared.db import get_session
 from shared.files_models import OneDriveAccount
 from shared.group_models import Group
 from shared.mailbox_quota import quota_bytes
-from shared.models import AppConfig
 from shared.site_models import GENERIC_LIST, Site, SiteList, SiteUsage
 from shared.usage_models import UsageReportRow
 from shared.user_models import User
@@ -68,7 +67,6 @@ async def sites(
     rows = (await session.execute(
         query.order_by(func.lower(func.coalesce(Site.display_name, Site.name, Site.web_url)), Site.id)
         .limit(MAX_ROWS))).all()
-    cfg = await session.get(AppConfig, 1)
     items = []
     for s, u, group_name in rows:
         items.append({
@@ -103,7 +101,7 @@ async def sites(
         "truncated": int(total) > len(items),
         # Hub, sharing and guest sign-in come only from the optional admin-list source.
         "admin_list": {
-            "enabled": bool(cfg.sharepoint_admin_list_enabled) if cfg else False,
+            "enabled": True,
             "has_data": any(i["sharing_capability"] is not None or i["hub_site_id"] is not None
                             or i["allow_guest_sign_in"] is not None for i in items),
         },

@@ -1,14 +1,11 @@
-"""Optional beta Forms usage collector ``usage.forms`` (issue #142)."""
+"""Beta Forms usage collector ``usage.forms`` (issue #142); always on, no Settings switch."""
 from __future__ import annotations
 
 import httpx
 import pytest
-import pytest_asyncio
-from asgi_lifespan import LifespanManager
 from sqlalchemy import select
 
 from shared.db import SessionLocal
-from shared.models import AppConfig
 from shared.usage_models import UsageReportRow, UsageReportTotals
 from shared.usage_reports import FORMS_SPEC, SPECS, parse_report
 from tests.payloads.framework.fakes import json_response, make_client
@@ -46,13 +43,6 @@ async def _run(fake: FakeBeta) -> int:
     )
 
 
-async def _switch(on: bool) -> None:
-    async with SessionLocal() as s:
-        cfg = await s.get(AppConfig, 1)
-        cfg.forms_usage_enabled = on
-        await s.commit()
-
-
 # ---------------------------------------------------------------------------
 # Spec and registration
 # ---------------------------------------------------------------------------
@@ -64,7 +54,7 @@ def test_forms_is_beta_optional_and_outside_the_twelve_v1_reports():
     spec = load_collectors().get("usage.forms")
     assert spec.phase == 6 and spec.depends_on == ("entra.users",)
     assert set(spec.permissions) == {"Reports.Read.All", "ReportSettings.Read.All"}
-    assert "beta" in spec.description.lower() and "Settings" in spec.description
+    assert "beta" in spec.description.lower() and "Settings" not in spec.description
 
 
 def test_forms_report_parses_created_responded_and_last_activity():
@@ -89,18 +79,8 @@ def test_a_report_without_the_key_column_is_refused_clearly():
 # ---------------------------------------------------------------------------
 # Collector
 # ---------------------------------------------------------------------------
-async def test_off_by_default_skips_without_calling_graph():
+async def test_always_on_collects_resolves_and_flags_the_run_as_beta():
     await _seed()
-    fake = FakeBeta(text("forms.csv"))
-    row = await _row(await _run(fake), "usage.forms")
-    assert row.status == "skipped" and "Settings" in row.skip_reason and "beta" in row.skip_reason
-    assert not any(c.startswith("/beta/") for c in fake.calls)
-    assert await _stored("forms") == {}
-
-
-async def test_switched_on_collects_resolves_and_flags_the_run_as_beta():
-    await _seed()
-    await _switch(True)
     fake = FakeBeta(text("forms.csv"))
     row = await _row(await _run(fake), "usage.forms")
     assert row.status == "succeeded", row.error or row.skip_reason
@@ -119,7 +99,6 @@ async def test_switched_on_collects_resolves_and_flags_the_run_as_beta():
 @pytest.mark.parametrize("status", [400, 403, 404])
 async def test_a_refused_beta_report_is_skipped_with_a_reason_not_failed(status):
     await _seed()
-    await _switch(True)
     row = await _row(await _run(FakeBeta(status=status)), "usage.forms")
     assert row.status == "skipped"
     assert f"HTTP {status}" in row.skip_reason and "beta" in row.skip_reason
@@ -128,49 +107,13 @@ async def test_a_refused_beta_report_is_skipped_with_a_reason_not_failed(status)
 
 async def test_other_failures_still_fail_the_run():
     await _seed()
-    await _switch(True)
     row = await _row(await _run(FakeBeta(status=500)), "usage.forms")
     assert row.status == "failed"
 
 
 async def test_forms_rows_do_not_appear_in_the_v1_listing_counts():
     await _seed()
-    await _switch(True)
     await _run(FakeBeta(text("forms.csv")))
     async with SessionLocal() as s:
         stored = (await s.execute(select(UsageReportRow).where(UsageReportRow.report_id == "forms"))).scalars().all()
     assert len(stored) == 3
-
-
-# ---------------------------------------------------------------------------
-# The Settings switch
-# ---------------------------------------------------------------------------
-@pytest_asyncio.fixture
-async def client():
-    from api.main import app
-
-    async with LifespanManager(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
-            yield c
-
-
-async def _admin(client: httpx.AsyncClient) -> dict[str, str]:
-    from shared.models import AppUser
-    from shared.security import hash_password
-
-    async with SessionLocal() as s:
-        s.add(AppUser(username="admin", password_hash=hash_password("pw"), role="admin"))
-        await s.commit()
-    r = await client.post("/auth/login", json={"username": "admin", "password": "pw"})
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
-async def test_the_switch_is_off_by_default_and_editable_by_admins_only(client):
-    h = await _admin(client)
-    assert (await client.get("/admin/config", headers=h)).json()["forms_usage_enabled"] is False
-    r = await client.put("/admin/config", json={"forms_usage_enabled": True}, headers=h)
-    assert r.status_code == 200 and r.json()["forms_usage_enabled"] is True
-    # A save that leaves it out does not reset it.
-    r = await client.put("/admin/config", json={"time_zone": "Australia/Sydney"}, headers=h)
-    assert r.json()["forms_usage_enabled"] is True
-    assert (await client.put("/admin/config", json={"forms_usage_enabled": False})).status_code in (401, 403)

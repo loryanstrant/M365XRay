@@ -263,7 +263,7 @@ export default function AskPage() {
           {user?.is_admin && (
             <>
               {" "}
-              <Link to="/settings?tab=schedule#ask" className="font-semibold underline">
+              <Link to="/settings?tab=ask" className="font-semibold underline">
                 Set it up in Settings → Ask
               </Link>
               .
