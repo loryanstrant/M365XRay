@@ -8,7 +8,7 @@ and `shared/app_risk.py`.
 
 | | |
 |---|---|
-| Endpoints | `GET /v1.0/servicePrincipals?$select=…&$top=999`; `GET /v1.0/servicePrincipals/{id}/appRoleAssignments?$select=…&$top=999` (all, `$batch`); `GET /v1.0/servicePrincipals/{id}/owners?$select=id,displayName,userPrincipalName` (non-Microsoft only, `$batch`); `GET /v1.0/oauth2PermissionGrants?$top=999` (tenant-wide); `GET /v1.0/servicePrincipals/{resourceId}?$select=…appRoles,oauth2PermissionScopes` (`$batch`, per resource API holding assignments); `GET /beta/reports/servicePrincipalSignInActivities?$top=1000`; `GET /beta/reports/appCredentialSignInActivities?$top=1000` |
+| Endpoints | `GET /v1.0/servicePrincipals?$select=…&$expand=owners($select=id)&$top=100`; `GET /v1.0/servicePrincipals/{id}/appRoleAssignments?$select=…&$top=999` (all, `$batch`); `GET /v1.0/servicePrincipals/{id}/owners?$select=id,displayName,userPrincipalName` (`$batch`, non-Microsoft only, and only when the expanded owners hit the 20-item cap or Graph refused the expand); `GET /v1.0/oauth2PermissionGrants?$top=999` (tenant-wide); `GET /v1.0/servicePrincipals/{resourceId}?$select=…appRoles,oauth2PermissionScopes` (`$batch`, only for a resource API holding an assignment the stored catalogue can't name); `GET /beta/reports/servicePrincipalSignInActivities?$top=1000`; `GET /beta/reports/appCredentialSignInActivities?$top=1000` |
 | Version | v1.0, except the two sign-in reports (beta) |
 | Application permissions | **`Application.Read.All`**, **`Directory.Read.All`** (least privileged for `oauth2PermissionGrants`) and **`AuditLog.Read.All`** (sign-in reports). The start gate requires `Application.Read.All` and `Directory.Read.All`; `AuditLog.Read.All` is optional: without it the collector runs and the sign-in columns show "not available" (the run detail lists `skipped_optional_permissions`; see Skipped) |
 | Licence | Entra ID P1 or P2 for the two sign-in reports |
@@ -23,21 +23,34 @@ Checked against Microsoft Learn and a live tenant on 9 December 2026 (module doc
 
 ## Stages
 
-1. **List** (`_list_service_principals`). Paged with `$top=999`; rows are written in blocks of 1,000
-   (`WRITE_CHUNK`). Each row gets `publisher_kind` (below) and `credential_count` (secrets plus
-   certificates), `credentials_latest_expiry`.
+1. **List** (`_list_service_principals`). Paged with `$top=100` (Graph's documented maximum for
+   service principals: a larger `$top` is silently treated as 100) and
+   `$expand=owners($select=id)`, so owners come with the list, every owner type, by ID and
+   `@odata.type`. Graph allows one `$expand` per directory request, so app role assignments stay
+   batched (they often pass the 20-item expand cap anyway). If Graph refuses the expand (400) the
+   list is read again without it and owners are batched as before (`owners_expanded: false`). Rows
+   are written in blocks of 1,000 (`WRITE_CHUNK`). Each row gets `publisher_kind` (below) and
+   `credential_count` (secrets plus certificates), `credentials_latest_expiry`.
 2. **Assignments and owners** (`_assignments_and_owners`). Chunks of 100 service principals
-   (`CHUNK`). Per principal one `appRoleAssignments` item; for principals that are not Microsoft
-   first-party also one `owners` item. A chunk's batches (20 items each) run together, bounded by
-   the Graph host gate (15). A 404 on assignments is skipped silently; nextLinks are followed.
+   (`CHUNK`). Per principal one `appRoleAssignments` item. Owners of non-Microsoft principals come
+   from the list; only a principal whose expanded owners came back with exactly 20 (there may be
+   more) gets an `owners` item (`owner_reads` in the run detail). A chunk's batches (20 items each)
+   run together, bounded by the Graph host gate. A 404 on assignments is skipped silently;
+   nextLinks are followed. Owner names come from stored users and service principals
+   (`app_common.name_owner_rows`); an owner not stored yet keeps the name its row already has.
    `owner_count` and `owners_collected_at` are written only for principals whose owners were read.
 3. **Delegated grants** (`_grants`). One tenant-wide paged list, written in blocks of 1,000.
-4. **Naming** (`_name_assignments`). Each resource service principal that holds an assignment is read
-   once; every `(resource, app role ID)` pair is then named (`name_assignment`) and the stored
-   rows updated. The all-zero app role ID is "default access", not a permission, and stays unnamed.
+4. **Naming** (`_name_assignments`), catalogue first. Every stored `(resource, app role ID)` pair is
+   looked up in the `reference.permissions` catalogue using the resource's app ID from the list
+   (`resources_to_fetch`). Only a resource with a role the catalogue can't name (or whose app ID
+   isn't known) is read from the tenant; then every pair is named (`name_assignment`) and the
+   stored rows updated. The all-zero app role ID is "default access", not a permission, and stays
+   unnamed. The run detail shows `definitions_fetched` and `resources_named_from_catalogue`.
 5. **Sign-in reports** (`_sign_ins`). Two tenant-wide beta lists, written in blocks of 1,000.
 
-Cost: 50,000 service principals are about 2,500 batch calls (the docstring estimates ten minutes).
+Cost: 50,000 service principals are 500 list pages plus about 2,500 assignment batch calls; the
+owner batches (about 2,250 at that size before) are gone except for principals with 20 or more
+owners.
 
 ## Microsoft first party (`shared.app_risk.publisher_kind`)
 
@@ -49,9 +62,10 @@ tenant IDs in `MICROSOFT_TENANT_IDS` (`f8cdef31-a31e-4b4a-93e4-5f571e91255a`,
 ## Batch size and concurrency
 
 * `$batch`: 20 items per call (`BATCH_LIMIT`).
-* A chunk of 100 principals sends up to 200 items, so up to ten batches concurrently, bounded by
-  the host gate of 15 requests in flight for `graph.microsoft.com`.
-* Paging: `$top=999` for the principals, grants and assignments; `$top=1000` for the reports.
+* A chunk of 100 principals sends about 100 items (assignments, plus owners for the few at the
+  expand cap), so about five batches concurrently, bounded by the Graph host gate.
+* Paging: `$top=100` for the principals (the maximum); `$top=999` for grants and assignments;
+  `$top=1000` for the reports.
 
 ## Change detection
 
@@ -70,13 +84,15 @@ tenant IDs in `MICROSOFT_TENANT_IDS` (`f8cdef31-a31e-4b4a-93e4-5f571e91255a`,
 
 ## Identity resolution
 
-* Owners are stored by object ID with their type (`user`, `service_principal`, `other`); they are
-  not joined to `principals` here.
+* Owners are stored by object ID with their type (`user`, `service_principal`, `other`; a missing
+  type is taken from the stored user or service principal), named from stored `users` and
+  `service_principals` rows; they are not joined to `principals` here.
 * A service principal's sign-in activity joins on **`appId`** (`app_sign_in_activity.app_id` to
   `service_principals.app_id`); the credential report keeps `appObjectId` and
   `servicePrincipalObjectId`.
-* Permission names come from the resource's own definitions, then the `reference.permissions`
-  catalogue, else stay `NULL` (shown as the ID). Unnamed permissions are neither wide-scope nor
+* Permission names come from the `reference.permissions` catalogue where it knows every role of a
+  resource; otherwise from the resource's own definitions, then the catalogue, else stay `NULL`
+  (shown as the ID). Unnamed permissions are neither wide-scope nor
   write; they are counted in `unnamed`.
 * Delegated grants are matched to their service principal by `client_id`; assignments by
   `principal_id`.
@@ -106,6 +122,11 @@ counting principals whose `publisher_kind` is not `microsoft`) and `apps.delegat
 ## Live check
 
 Checked against Microsoft Learn and a live tenant on 9 December 2026, as recorded in the module
-docstring and `DECISIONS.md`.
+docstring and `DECISIONS.md`. On 12 December 2026 a read-only probe on the lab tenant confirmed the
+100-a-page cap (with or without `$expand`) and that two expands in one request
+(`owners,appRoleAssignments`) are refused; the 20-item, no-nextLink cap on expanded collections is
+from Microsoft Learn. Still to check
+on the lab instance: that `@odata.type` comes back on each owner expanded with `$select=id`, and
+that the owner expand is accepted with nested `$select` (a 400 falls back to batched owners).
 
 Run it on its own: `python -m worker.run entra.service_principals`.

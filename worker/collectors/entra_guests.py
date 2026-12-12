@@ -5,7 +5,7 @@ Guests themselves — profile, ``externalUserState`` (+ change date),
 into ``users``, so this collector reads only what that one can't:
 
 * ``GET /v1.0/users?$filter=userType eq 'Guest'&$select=id&$expand=sponsors($select=…)``
-  — sponsors come with the guest list, a page of 100 guests per request (#143).
+  — sponsors come with the guest list, a page of up to 999 guests per request (#143).
   ``$expand`` returns at most 20 sponsors per guest; a guest with 20 back is
   re-read through the call below.
 * ``GET /v1.0/users/{id}/sponsors?$select=id,displayName,mail,userPrincipalName``
@@ -19,7 +19,7 @@ It also writes ``guests``: the guest's home domain and the derived activity
 state (:func:`activity_state`), recomputed for every guest by the
 ``guests.activity`` derive step after every run.
 
-Design for 330,000 users: one list request per 100 guests (not one request per
+Design for 330,000 users: one list request per 999 guests (not one request per
 guest), checkpointed on the ``@odata.nextLink``. Sponsors change rarely but aren't
 exposed by ``users/delta``, so every run re-reads them for every guest. Guests
 are matched to the ``users`` table; one Users hasn't read yet waits for its next run.
@@ -58,8 +58,9 @@ from worker.graph import (
 COLLECTOR_ID = "entra.guests"
 PERMISSION = "User.Read.All"
 SPONSOR_SELECT = "id,displayName,mail,userPrincipalName"
-#: Guests per list page; sponsors come with them through ``$expand`` (#143).
-PAGE = 100
+#: Guests per list page; sponsors come with them through ``$expand`` (#143). 999 is the
+#: users maximum and was honoured live with ``$expand`` (12 Dec 2026): ~10x fewer pages.
+PAGE = 999
 #: ``$expand`` returns at most 20 sponsors per guest; 20 back means there may be more.
 EXPAND_CAP = 20
 GUEST_LIST_PARAMS = {

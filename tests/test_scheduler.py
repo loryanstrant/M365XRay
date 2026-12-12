@@ -94,6 +94,81 @@ def test_is_due_rules():
     assert sch.is_due("monthly", weekday=5, last_success_at=naive, **kw)
 
 
+def test_max_interval_clamps_every_schedule_but_off():
+    """A6: a delta collector runs at least every 5 days, whatever its schedule says."""
+    now = SAT_SYDNEY
+    kw = dict(day_of_week=5, now=now, max_interval_days=5)
+    for schedule in ("weekly", "fortnightly", "monthly"):
+        # Not the configured day, but 5 days since the last success: due anyway.
+        assert sch.is_due(schedule, weekday=2, last_success_at=now - timedelta(days=5), **kw)
+        # ... with the usual slack for a run that finished a little late.
+        assert sch.is_due(schedule, weekday=2,
+                          last_success_at=now - timedelta(days=5, hours=-2), **kw)
+        # 4 days: not yet (and not the configured day).
+        assert not sch.is_due(schedule, weekday=2, last_success_at=now - timedelta(days=4), **kw)
+    # Fortnightly and monthly are shortened to 5 days on the configured day too.
+    assert sch.is_due("monthly", weekday=5, last_success_at=now - timedelta(days=6), **kw)
+    assert sch.is_due("fortnightly", weekday=5, last_success_at=now - timedelta(days=5), **kw)
+    # Off stays off: the admin chose it.
+    assert not sch.is_due("off", weekday=2, last_success_at=now - timedelta(days=30), **kw)
+    # Never succeeded: no delta link to expire, so the normal schedule decides.
+    assert not sch.is_due("weekly", weekday=2, last_success_at=None, **kw)
+    assert sch.is_due("weekly", weekday=5, last_success_at=None, **kw)
+    # Without a maximum nothing changes.
+    assert not sch.is_due("monthly", weekday=2, last_success_at=now - timedelta(days=20),
+                          day_of_week=5, now=now)
+
+
+def test_max_interval_never_lets_a_gap_pass_five_days_over_a_month():
+    """Simulate daily ticks for 35 days: a weekly or monthly delta collector never goes
+    more than 5 days between successes."""
+    reg = Registry()
+
+    async def _collect(ctx):  # noqa: ANN001
+        return None
+
+    reg.collector(id="a.delta", title="Delta", source="reference", default_schedule="weekly",
+                  max_interval_days=5)(_collect)
+    spec = reg.get("a.delta")
+    for override in (None, "weekly", "fortnightly", "monthly"):
+        state = CollectorState(collector_id="a.delta", enabled=True, schedule_override=override,
+                               last_success_at=SAT_SYDNEY)
+        runs = [SAT_SYDNEY]
+        for day in range(1, 36):
+            tick = SAT_SYDNEY + timedelta(days=day)
+            if sch.due_collectors([spec], {"a.delta": state}, now=tick, tz=SYDNEY, day_of_week=5):
+                state.last_success_at = tick + timedelta(minutes=20)
+                runs.append(tick)
+        gaps = [(b - a).days for a, b in zip(runs, runs[1:])]
+        assert gaps and max(gaps) <= 5, (override, gaps)
+
+
+def test_schedule_note_explains_the_clamp():
+    reg = Registry()
+
+    async def _collect(ctx):  # noqa: ANN001
+        return None
+
+    reg.collector(id="a.delta", title="Delta", source="reference", max_interval_days=5)(_collect)
+    reg.collector(id="a.plain", title="Plain", source="reference")(_collect)
+    delta, plain = reg.get("a.delta"), reg.get("a.plain")
+    assert "at least every 5 days" in sch.schedule_note(delta, "weekly")
+    assert "shortened to every 5 days" in sch.schedule_note(delta, "monthly")
+    assert sch.schedule_note(delta, "daily") is None and sch.schedule_note(delta, "off") is None
+    assert sch.schedule_note(plain, "monthly") is None
+
+
+def test_max_interval_must_be_a_positive_whole_number():
+    from worker.collectors.registry import RegistryError
+
+    async def _collect(ctx):  # noqa: ANN001
+        return None
+
+    with pytest.raises(RegistryError):
+        Registry().collector(id="a.bad", title="Bad", source="reference",
+                             max_interval_days=0)(_collect)
+
+
 def test_weekday_is_taken_in_the_tenant_time_zone():
     reg = _registry(("a.weekly", "weekly"))
     # Friday 14:00 UTC is already Saturday in Sydney.

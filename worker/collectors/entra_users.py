@@ -63,6 +63,8 @@ USERS_URL = "/users"
 SIGN_IN_PAGE_SIZE = 500
 #: Save the delta position after this many pages (a page is ~100-200 users).
 CHECKPOINT_EVERY = 5
+#: Directory delta links expire after seven days; the scheduler runs Users at least this often.
+DELTA_MAX_INTERVAL_DAYS = 5
 _RETIRE_CHUNK = 200
 
 #: Graph property → (column, parser). ``None`` parser keeps the value as is.
@@ -289,7 +291,17 @@ def group_by_columns(rows: Iterable[dict[str, Any]]) -> list[list[dict[str, Any]
 
 
 def is_delta_expired(exc: GraphError) -> bool:
+    """Graph says the delta token can't be used any more (410 Gone, syncStateNotFound,
+    resyncRequired …): the collector falls back to a full read."""
     return exc.status == 410 or (exc.code in DELTA_RESYNC_CODES)
+
+
+def expired_reason(exc: GraphError, *, checkpoint: bool = False) -> str:
+    """Plain words for the run detail: why this run read everything again."""
+    what = "The saved position of an interrupted run" if checkpoint else "The stored delta link"
+    said = exc.code or (f"HTTP {exc.status}" if exc.status else "expired")
+    return (f"{what} had expired (Microsoft said {said}; delta links last seven days), "
+            "so this run read everything again.")
 
 
 # ---------------------------------------------------------------------------
@@ -416,6 +428,7 @@ async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
         url, params, full = DELTA_URL, {"$select": select_value}, True
     stats = {"pages": 0, "removed": 0, "licences": 0, "principals": 0}
     resynced = False
+    resync_reason: str | None = None
     states_dropped = False
 
     while url:
@@ -426,6 +439,8 @@ async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
                 raise
             if is_delta_expired(exc) and not resynced and stats["pages"] == 0:
                 # Stored link (or checkpoint) expired: full sync from the start.
+                resync_reason = expired_reason(exc, checkpoint=resumed)
+                ctx.logger.info("%s", resync_reason)
                 resynced, full, seen, resumed = True, True, set(), False
                 ctx.sweep_run_id = ctx.run_id
                 url, params = DELTA_URL, {"$select": select_value}
@@ -459,6 +474,7 @@ async def _delta_pass(ctx: CollectorContext) -> dict[str, Any]:
     return {
         "full_sync": full,
         "resynced": resynced,
+        "resync_reason": resync_reason,
         "licence_assignment_states": not states_dropped,
         **stats,
     }
@@ -517,6 +533,9 @@ async def _sign_in_pass(ctx: CollectorContext) -> dict[str, Any]:
     depends_on=["tenant.organisation"],
     permissions=[PERMISSION],
     default_schedule="weekly",
+    # Delta links last seven days: run at least every five so a slip never forces
+    # a full re-read (the scheduler clamps any schedule but off; A6).
+    max_interval_days=DELTA_MAX_INTERVAL_DAYS,
     phase=1,
     description=(
         "Every user and guest: profile, account status, manager, assigned licences and, "

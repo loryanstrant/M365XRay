@@ -2,6 +2,68 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-12: Users and groups delta run at least every five days, whatever the schedule
+
+Microsoft expires a delta link after seven days; a weekly run that slips (a stopped container, a
+failed run) forces a full resync, and a fortnightly or monthly schedule always would. The collector
+registry gains an optional `max_interval_days` (5 on `entra.users` and `entra.groups`) and the
+scheduler runs a collector early once its last success is that old (12 hours' slack, as for the
+other gaps). The schedule the admin picked is kept and shown with a note; it is not rewritten.
+"Off" still means off, and a collector that has never succeeded follows its schedule (there is no
+link to keep alive). An expired link (410 / `syncStateNotFound`) still falls back to a full read,
+now with the reason in the run detail.
+
+Lesson: when a token has a lifetime, enforce the cadence where the schedule is decided, not by hoping the admin picks the right one.
+
+## 2026-12-12: Groups take owners and member changes from delta; counts are recounted on a rolling share
+
+A read-only probe on the lab tenant showed `groups/delta?$select=…,members,owners` returns
+`owners@delta` and `members@delta` (`$expand` on delta is ignored). So the per-group owners read is
+gone: owners are applied from delta, `@removed` included, and named from stored users and service
+principals. Members are not stored (as before); a `members@delta` entry only marks the group for a
+recount. Member and guest counts are read for groups touched in this pass (`groups.counts_due`,
+migration 0053) plus a seventh of the rest, oldest `counts_collected_at` first, so every group is
+recounted within seven runs (about three and a half weeks on the default weekly schedule with the
+five-day clamp). The delta pass is written and checkpointed page by page. Migration 0053 clears the
+stored groups delta link once, because a link minted without `members,owners` would never return
+them.
+
+Lesson: when a delta query changes its `$select`, throw away the old link; it remembers the old shape.
+
+## 2026-12-12: App and service principal owners come with the list; permissions are named catalogue first
+
+Graph allows one `$expand` per directory request (probed: `owners,appRoleAssignments` is refused)
+and an expanded collection stops at 20 with no nextLink. Owners are the expand
+(`owners($select=id)`, every owner type) because they are almost always under 20; app role
+assignments often exceed 20, so they stay batched per object. An object returned with exactly 20
+owners is read again in full. Owner names come from stored `users` and `service_principals` rows; an
+owner not stored keeps the name its row already has. A 400 on the expand falls back to the batched
+owners read. Service principals are listed 100 a page (Graph's maximum; probed, `$top=999` gives
+100). Permission names now come from the `reference.permissions` catalogue first and a resource's
+definitions are read from the tenant only when the catalogue can't name one of its roles, so the
+catalogue name wins for a resource it fully knows (previously the tenant's definition did).
+
+Lesson: spend the single expand on the relationship that fits under the cap, and check the cap on every object.
+
+## 2026-12-12: Role assignments look up untyped principals once, for just those IDs
+
+`entra.role_assignments` loaded every stored user and group ID and passed the sets with each
+assignment, about 1.3 billion membership copies at 330,000 users across a few thousand assignments.
+The collector now reads the assignments first, collects the principal IDs Graph returned without a
+type, and looks those up in `users` and `groups` in chunks of 500. Output is unchanged (a test keeps
+the old transform as a reference).
+
+Lesson: look up the keys you have, not the whole table you might need.
+
+## 2026-12-12: Devices and guests ask for 999 a page
+
+A probe showed `$top=999` honoured on users and on devices with `$expand=registeredOwners` (61 in
+one page on the lab tenant). Devices and guests now ask for 999 (was the default 100 or an explicit
+100); the 20-item cap checks on owners and sponsors are unchanged. If Graph caps the page silently
+the cost is nothing.
+
+Lesson: ask for the largest page Graph will give; it caps silently rather than refusing.
+
 ## 2026-12-12: Ask stores the endpoint as pasted, and turning it on is the consent (#67)
 
 The maintainer pasted an Azure OpenAI Responses URL (`…/openai/responses` style); X-Ray trimmed `/responses` and

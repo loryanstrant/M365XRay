@@ -12,7 +12,13 @@
       "visibility": "Private",
       "expirationDateTime": "2027-03-04T05:06:07Z",
       "resourceProvisioningOptions": ["Team"],
-      "assignedLabels": [{"labelId": "aaaaaaaa-0000-0000-0000-000000000001", "displayName": "Confidential"}]
+      "assignedLabels": [{"labelId": "aaaaaaaa-0000-0000-0000-000000000001", "displayName": "Confidential"}],
+      "owners@delta": [
+        {"@odata.type": "#microsoft.graph.user", "id": "aaaaaaaa-0000-0000-0000-000000000002", "@removed": {"reason": "deleted"}}
+      ],
+      "members@delta": [
+        {"@odata.type": "#microsoft.graph.user", "id": "aaaaaaaa-0000-0000-0000-000000000004"}
+      ]
     },
     {
       "id": "11111111-0000-0000-0000-000000000003",

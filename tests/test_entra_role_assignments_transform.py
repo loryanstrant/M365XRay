@@ -7,11 +7,14 @@ from pathlib import Path
 
 from shared.role_activity import admin_activity, is_inactive
 from worker.collectors.entra_role_assignments import (
+    _guid,
     parse_duration,
+    principal_type,
     schedule_window,
     transform_assignment,
     transform_assignments,
     transform_role_definition,
+    untyped_principal_ids,
 )
 
 P = Path(__file__).parent / "payloads" / "roles"
@@ -64,6 +67,66 @@ def test_type_falls_back_to_known_users_and_groups_then_unknown():
     assert f(known_users={"dddddddd-0000-4000-8000-000000000001"})["principal_type"] == "user"
     assert f(known_groups=["dddddddd-0000-4000-8000-000000000001"])["principal_type"] == "group"
     assert f()["principal_type"] == "unknown"
+
+
+def _old_transform_assignment(item, *, kind, source, known_users=(), known_groups=()):
+    """The pre-A7 ``transform_assignment`` (a set copy per assignment), verbatim, as the reference."""
+    gid = item.get("id")
+    pid = _guid(item.get("principalId"))
+    rid = _guid(item.get("roleDefinitionId"))
+    if not (isinstance(gid, str) and gid and pid and rid):
+        return None
+    principal = item.get("principal")
+    ptype = principal_type(principal)
+    if ptype is None:
+        ptype = ("user" if pid in set(known_users) else
+                 "group" if pid in set(known_groups) else "unknown")
+    if source == "pim":
+        start, end, permanent = schedule_window(item.get("scheduleInfo"))
+    else:
+        start, end, permanent = None, None, True
+    atype = item.get("assignmentType") if kind == "active" else None
+    name = principal.get("displayName") if isinstance(principal, dict) else None
+    return {
+        "id": f"{kind}:{gid}", "kind": kind, "source": source, "role_definition_id": rid,
+        "principal_id": pid, "principal_type": ptype, "principal_display_name": name,
+        "directory_scope_id": item.get("directoryScopeId"), "app_scope_id": item.get("appScopeId"),
+        "assignment_type": atype, "member_type": item.get("memberType"),
+        "status": item.get("status"), "start_at": start, "end_at": end, "permanent": permanent,
+        "raw_json": {"id": gid, "principalId": pid, "roleDefinitionId": rid},
+    }
+
+
+def _old_transform_assignments(items, *, kind, source, known_users=(), known_groups=()):
+    out = {}
+    for item in items or []:
+        if isinstance(item, dict) and (row := _old_transform_assignment(
+                item, kind=kind, source=source, known_users=known_users,
+                known_groups=known_groups)):
+            out[row["id"]] = row
+    return list(out.values())
+
+
+def test_role_assignment_output_is_unchanged_by_the_shared_lookup():
+    """A7: membership tests against one set give the same rows as the old per-item copies."""
+    items = load("active_schedules") + load("eligible_schedules") + load("role_assignments_plain")
+    untyped = [{k: v for k, v in i.items() if k != "principal"} for i in items]
+    users = {"aaaaaaaa-0000-4000-8000-000000000001"}
+    groups = ["cccccccc-0000-4000-8000-000000000001"]  # any collection still works
+    for batch in (items, untyped, items + untyped):
+        new = transform_assignments(batch, kind="active", source="pim",
+                                    known_users=users, known_groups=groups)
+        old = _old_transform_assignments(batch, kind="active", source="pim",
+                                         known_users=users, known_groups=groups)
+        assert new == old
+
+
+def test_untyped_principal_ids_lists_only_principals_without_a_type():
+    items = load("active_schedules")
+    assert untyped_principal_ids(items) == set()
+    bare = [{k: v for k, v in i.items() if k != "principal"} for i in items]
+    assert untyped_principal_ids(bare, [None, "x", {"principalId": "not-a-guid"}]) == {
+        "aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000001"}
 
 
 def test_bad_items_are_dropped():

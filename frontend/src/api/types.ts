@@ -155,6 +155,10 @@ export interface CollectorSchedule {
   last_status: string | null;
   last_run_at: string | null;
   last_success_at: string | null;
+  /** The longest it may go between runs whatever its schedule (delta collectors); null: no limit. */
+  max_interval_days?: number | null;
+  /** Why it may run more often than its schedule says; null when it doesn't. */
+  schedule_note?: string | null;
 }
 
 /** GET /admin/schedule. day_of_week: 0 = Monday. */

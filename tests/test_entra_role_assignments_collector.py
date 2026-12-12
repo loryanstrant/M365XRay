@@ -117,6 +117,51 @@ async def test_falls_back_when_graph_refuses_the_schedules():
     assert set(await _assignments()) == {"active:plain-1"}
 
 
+class NoExpandGraph(FakeGraph):
+    """Graph refuses ``$expand=principal`` on the schedules: types must come from the database."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        url = urlsplit(str(request.url))
+        if url.path.endswith(("/roleAssignmentSchedules", "/roleEligibilitySchedules")):
+            self.paths.append(url.path)
+            if "expand=principal" in url.query:
+                return json_response(400, {"error": {"code": "BadRequest",
+                                                     "message": "Expand is not supported"}})
+            name = "active_schedules" if url.path.endswith("AssignmentSchedules") else "eligible_schedules"
+            body = load(name)
+            for item in body["value"]:
+                item.pop("principal")
+            return json_response(200, body)
+        return super().__call__(request)
+
+
+async def test_untyped_principals_are_looked_up_once_for_just_those_ids():
+    """A7: no load of every user and group ID; the output is what it always was."""
+    from shared.group_models import Group
+    from shared.user_models import User
+
+    async with SessionLocal() as s:
+        s.add(User(id="aaaaaaaa-0000-4000-8000-000000000001"))
+        s.add(User(id="eeeeeeee-0000-4000-8000-00000000000e"))  # not a principal here
+        s.add(Group(id="cccccccc-0000-4000-8000-000000000001", group_type="security"))
+        await s.commit()
+    row = await _run(NoExpandGraph(), FULL)
+    assert row.status == "succeeded", row.error or row.skip_reason
+    # Three assignments, three distinct principals without a type: only those are looked up.
+    assert row.detail["principals_looked_up"] == 3
+    got = await _assignments()
+    assert got["active:s-perm-user"].principal_type == "user"
+    assert got["eligible:e-group"].principal_type == "group"
+    # The service principal isn't in Users or Groups: unknown, as before.
+    assert got["active:s-timed-sp"].principal_type == "unknown"
+    assert got["active:s-perm-user"].principal_display_name is None
+
+
+async def test_expanded_principals_need_no_lookup():
+    row = await _run(FakeGraph(), FULL)
+    assert row.detail["principals_looked_up"] == 0
+
+
 async def test_eligible_skipped_keeps_stored_eligible_and_beta_fallback():
     await _run(FakeGraph(), FULL)
     row = await _run(FakeGraph(eligible=False, beta=False), FULL)

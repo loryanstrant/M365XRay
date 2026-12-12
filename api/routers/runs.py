@@ -35,6 +35,7 @@ from worker.scheduler import (
     load_schedule,
     next_weekly_run,
     parse_time,
+    schedule_note,
     tenant_zone,
 )
 
@@ -84,6 +85,10 @@ class CollectorScheduleOut(BaseModel):
     last_status: str | None
     last_run_at: datetime | None
     last_success_at: datetime | None
+    #: The longest the collector may go between runs whatever its schedule (None = no limit).
+    max_interval_days: int | None = None
+    #: Why it may run more often than its schedule says (None when it doesn't).
+    schedule_note: str | None = None
 
 
 class ScheduleOut(BaseModel):
@@ -169,6 +174,7 @@ async def _schedule_out(session: AsyncSession, registry: Registry) -> ScheduleOu
         state = states.get(spec.id)
         last = latest.get(spec.id)
         override = state.schedule_override if state is not None else None
+        effective = effective_schedule(spec, state)
         collectors.append(
             CollectorScheduleOut(
                 id=spec.id,
@@ -177,7 +183,9 @@ async def _schedule_out(session: AsyncSession, registry: Registry) -> ScheduleOu
                 phase=spec.phase,
                 default_schedule=spec.default_schedule,
                 override=override if override in SCHEDULE_CHOICES else None,
-                effective=effective_schedule(spec, state),
+                effective=effective,
+                max_interval_days=getattr(spec, "max_interval_days", None),
+                schedule_note=schedule_note(spec, effective),
                 enabled=state is None or bool(state.enabled),
                 last_status=(
                     run_queries.JOB_STATUS_STATE.get(last.status, last.status) if last else None

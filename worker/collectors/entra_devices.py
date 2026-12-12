@@ -14,9 +14,9 @@ Endpoints (checked against Microsoft Learn on 2026-12-08, see ``DECISIONS.md``):
 
 How it reads a tenant of any size:
 
-1. One paged enumeration of ``/devices`` with ``$select`` and both
-   relationships expanded to ``id,displayName,userPrincipalName``. Rows are
-   written page by page, so memory stays flat.
+1. One paged enumeration of ``/devices`` with ``$select``, ``$top=999`` and
+   both relationships expanded to ``id,displayName,userPrincipalName``. Rows
+   are written page by page, so memory stays flat.
 2. If Graph refuses expanding two relationships in one request (400), it falls
    back to two enumerations: devices with ``registeredOwners`` expanded, then
    ``$select=id`` with ``registeredUsers`` expanded.
@@ -77,6 +77,9 @@ USERS_EXPAND = f"registeredUsers($select={RELATED_SELECT})"
 EXPAND_LIMIT = 20
 #: Rows buffered before a write.
 WRITE_CHUNK = 2000
+#: Devices per page. Learn gives no maximum for devices; 999 was honoured live with
+#: ``$expand`` (12 Dec 2026), so a 100,000-device tenant takes ~100 pages, not ~1,000.
+PAGE_SIZE = 999
 
 _RELATIONSHIPS = {"registeredOwners": REGISTERED_OWNER, "registeredUsers": REGISTERED_USER}
 
@@ -340,7 +343,8 @@ async def collect_devices(ctx: CollectorContext) -> CollectorResult:
     try:
         overflow = await _enumerate(
             ctx, writer,
-            {"$select": SELECT, "$expand": f"{OWNERS_EXPAND},{USERS_EXPAND}"},
+            {"$select": SELECT, "$expand": f"{OWNERS_EXPAND},{USERS_EXPAND}",
+             "$top": str(PAGE_SIZE)},
         )
     except GraphError as exc:
         if exc.status != 400 or writer.device_count:
@@ -348,8 +352,10 @@ async def collect_devices(ctx: CollectorContext) -> CollectorResult:
         # Two relationships in one $expand refused: one enumeration per relationship.
         ctx.logger.info("Graph refused a double $expand (%s); using two passes", exc)
         mode = "two_pass"
-        overflow = await _enumerate(ctx, writer, {"$select": SELECT, "$expand": OWNERS_EXPAND})
-        more = await _enumerate(ctx, writer, {"$select": "id", "$expand": USERS_EXPAND})
+        overflow = await _enumerate(ctx, writer, {"$select": SELECT, "$expand": OWNERS_EXPAND,
+                                                  "$top": str(PAGE_SIZE)})
+        more = await _enumerate(ctx, writer, {"$select": "id", "$expand": USERS_EXPAND,
+                                              "$top": str(PAGE_SIZE)})
         for k, v in more.items():
             overflow.setdefault(k, []).extend(v)
     await writer.flush()

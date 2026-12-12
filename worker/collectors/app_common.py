@@ -1,7 +1,8 @@
 """Pure transforms and batch helpers shared by ``entra.applications`` and
 ``entra.service_principals`` (issues #25, #26).
 
-Nothing here writes to the database. The transforms are unit-tested against
+Nothing here writes to the database (:func:`name_owner_rows` only reads stored
+users and service principals). The transforms are unit-tested against
 synthetic payloads in ``tests/payloads/apps/``.
 """
 from __future__ import annotations
@@ -11,13 +12,22 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 
-from shared.app_risk import definitions_from_service_principal, normalise_guid
+from sqlalchemy import select
+
+from shared.app_risk import definitions_from_service_principal, normalise_guid, permission_name
 from shared.principals import normalise_object_id
 from worker.collectors.tenant_organisation import parse_graph_datetime
 from worker.graph import BatchRequest, BatchResponse, GraphClient
 
 OWNER_SELECT = "id,displayName,userPrincipalName"
 DEFINITION_SELECT = "id,appId,displayName,appRoles,oauth2PermissionScopes"
+#: Owners folded into the list call. Graph allows one ``$expand`` per request on
+#: directory objects; every owner type comes back (users *and* service principals),
+#: by ID and ``@odata.type``. Names are filled in from stored rows (:func:`name_owner_rows`).
+OWNERS_EXPAND = "owners($select=id)"
+#: ``$expand`` on directory objects returns at most this many related objects (no next link).
+EXPAND_CAP = 20
+_LOOKUP_CHUNK = 500
 _OWNER_TYPES = {
     "#microsoft.graph.user": "user",
     "#microsoft.graph.serviceprincipal": "service_principal",
@@ -108,6 +118,76 @@ def transform_owners(
     return list(out.values())
 
 
+def expanded_owners(item: Mapping[str, Any]) -> list[Mapping[str, Any]] | None:
+    """The owners Graph expanded on a list item, or None when they weren't expanded."""
+    value = item.get("owners")
+    if not isinstance(value, list):
+        return None
+    return [o for o in value if isinstance(o, Mapping)]
+
+
+def owners_need_read(item: Mapping[str, Any]) -> bool:
+    """Read this object's owners separately: not expanded, or exactly at the expand cap
+    (20 back means there may be more, and an expanded collection has no next link)."""
+    owners = expanded_owners(item)
+    return owners is None or len(owners) >= EXPAND_CAP
+
+
+async def name_owner_rows(
+    session_factory: Any, rows: Sequence[dict[str, Any]], *,
+    id_key: str = "owner_id", type_key: str = "owner_type",
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Owner rows from an ID-only read (``$expand=owners($select=id)``, ``owners@delta``)
+    → ``(named, bare)``.
+
+    Names (and a type Graph didn't state) come from stored users and service
+    principals, one ``IN`` lookup per 500 IDs. Rows already carrying a name (from a
+    full owners read) pass through. ``bare`` rows have no name keys at all, so an
+    upsert keeps whatever name is stored for them. ``id_key`` / ``type_key`` name
+    the row's owner ID and type columns (``group_owners`` uses ``principal_*``).
+    """
+    from shared.app_models import ServicePrincipal
+    from shared.user_models import User
+
+    need = sorted({r[id_key] for r in rows
+                   if r.get("display_name") is None and r.get("user_principal_name") is None})
+    users: dict[str, tuple[str | None, str | None]] = {}
+    sps: dict[str, str | None] = {}
+    if need:
+        async with session_factory() as session:
+            for start in range(0, len(need), _LOOKUP_CHUNK):
+                chunk = need[start:start + _LOOKUP_CHUNK]
+                for uid, name, upn in (await session.execute(
+                        select(User.id, User.display_name, User.user_principal_name)
+                        .where(User.id.in_(chunk)))).all():
+                    users[uid] = (name, upn)
+                for sid, name in (await session.execute(
+                        select(ServicePrincipal.id, ServicePrincipal.display_name)
+                        .where(ServicePrincipal.id.in_(chunk)))).all():
+                    sps[sid] = name
+    wanted = set(need)
+    named: list[dict[str, Any]] = []
+    bare: list[dict[str, Any]] = []
+    for row in rows:
+        oid = row[id_key]
+        if oid not in wanted:
+            named.append(row)
+        elif oid in users:
+            out = {**row, "display_name": users[oid][0], "user_principal_name": users[oid][1]}
+            if out[type_key] == "other":
+                out[type_key] = "user"
+            named.append(out)
+        elif oid in sps:
+            out = {**row, "display_name": sps[oid], "user_principal_name": None}
+            if out[type_key] == "other":
+                out[type_key] = "service_principal"
+            named.append(out)
+        else:
+            bare.append({k: v for k, v in row.items()
+                         if k not in ("display_name", "user_principal_name")})
+    return named, bare
+
+
 @dataclass
 class OwnerOutcome:
     """What a page of ``…/owners`` batch responses produced."""
@@ -161,6 +241,24 @@ class Definitions:
     #: ``{request id: appId}`` for every resource that answered.
     app_ids: dict[str, str] = field(default_factory=dict)
     failures: int = 0
+
+
+def unnamed_resources(keys: Iterable[tuple[str | None, str | None, str]]) -> list[str]:
+    """Resource app IDs with at least one permission the stored catalogue can't name.
+
+    ``keys`` are ``(resourceAppId, permissionId, kind)``. Only these resources need
+    their definitions read from the tenant; a key without an app ID can't be looked
+    up in the catalogue, so its resource isn't listed (callers handle that case).
+    The catalogue is consulted through :func:`shared.app_risk.permission_name`, so
+    with no catalogue installed every resource is listed, as before.
+    """
+    out: dict[str, None] = {}
+    for rid, pid, kind in keys:
+        if not rid or rid in out or not pid:
+            continue
+        if permission_name(rid, pid, kind) is None:
+            out[rid] = None
+    return list(out)
 
 
 async def fetch_definitions(graph: GraphClient, urls: Mapping[str, str]) -> Definitions:

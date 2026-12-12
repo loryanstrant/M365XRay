@@ -28,7 +28,7 @@ Run on its own::
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -52,6 +52,8 @@ BASE = "https://graph.microsoft.com"
 DEFINITIONS_SELECT = "id,displayName,description,templateId,isBuiltIn,isEnabled,isPrivileged"
 DEFINITIONS_V1_SELECT = "id,displayName,description,templateId,isBuiltIn,isEnabled"
 EXPAND = {"$expand": "principal"}
+#: Principal IDs per ``IN (...)`` lookup in Users / Groups.
+_LOOKUP_CHUNK = 500
 _PRINCIPAL_TYPES = {
     "#microsoft.graph.user": "user",
     "#microsoft.graph.group": "group",
@@ -126,13 +128,14 @@ def transform_assignment(
     *,
     kind: str,
     source: str,
-    known_users: Iterable[str] = (),
-    known_groups: Iterable[str] = (),
+    known_users: Collection[str] = (),
+    known_groups: Collection[str] = (),
 ) -> dict[str, Any] | None:
     """One schedule (or plain role assignment) → a ``role_assignments`` row.
 
     A principal whose type Graph didn't say is looked up in ``known_users`` and
     ``known_groups`` (object IDs Users and Groups hold); otherwise ``unknown``.
+    Pass sets: they are only tested for membership, never copied.
     """
     gid = item.get("id")
     pid = _guid(item.get("principalId"))
@@ -142,8 +145,8 @@ def transform_assignment(
     principal = item.get("principal")
     ptype = principal_type(principal)
     if ptype is None:
-        ptype = ("user" if pid in set(known_users) else
-                 "group" if pid in set(known_groups) else "unknown")
+        ptype = ("user" if pid in known_users else
+                 "group" if pid in known_groups else "unknown")
     if source == "pim":
         start, end, permanent = schedule_window(item.get("scheduleInfo"))
     else:
@@ -174,7 +177,9 @@ def transform_assignments(
     items: Iterable[Any], *, kind: str, source: str,
     known_users: Iterable[str] = (), known_groups: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
-    users, groups = set(known_users), set(known_groups)
+    # One set per call (not per assignment): the per-item lookup is then O(1).
+    users = known_users if isinstance(known_users, (set, frozenset)) else set(known_users)
+    groups = known_groups if isinstance(known_groups, (set, frozenset)) else set(known_groups)
     out: dict[str, dict[str, Any]] = {}
     for item in items or []:
         if isinstance(item, Mapping) and (
@@ -218,10 +223,42 @@ async def _read_schedules(ctx: CollectorContext, path: str) -> list[dict[str, An
         return [i async for i in ctx.graph.paged(url)]
 
 
-async def _known_principals(ctx: CollectorContext) -> tuple[set[str], set[str]]:
+def untyped_principal_ids(*batches: Iterable[Any]) -> set[str]:
+    """Principal IDs whose type Graph didn't name (no expanded ``principal``).
+
+    Only these need a lookup in Users and Groups; with ``$expand=principal``
+    honoured the set is empty and no lookup runs at all.
+    """
+    out: set[str] = set()
+    for items in batches:
+        for item in items or []:
+            if not isinstance(item, Mapping) or principal_type(item.get("principal")):
+                continue
+            if pid := _guid(item.get("principalId")):
+                out.add(pid)
+    return out
+
+
+async def _known_principals(
+    ctx: CollectorContext, ids: Iterable[str]
+) -> tuple[set[str], set[str]]:
+    """Which of ``ids`` are stored users and which are stored groups.
+
+    One shared lookup for just the principals that need it, in chunks, instead
+    of loading every user and group ID in the tenant.
+    """
+    wanted = sorted(set(ids))
+    users: set[str] = set()
+    groups: set[str] = set()
+    if not wanted:
+        return users, groups
     async with ctx.session_factory() as session:
-        users = set((await session.scalars(select(User.id).where(User.deleted_at.is_(None)))).all())
-        groups = set((await session.scalars(select(Group.id).where(Group.deleted_at.is_(None)))).all())
+        for start in range(0, len(wanted), _LOOKUP_CHUNK):
+            chunk = wanted[start:start + _LOOKUP_CHUNK]
+            users.update((await session.scalars(
+                select(User.id).where(User.deleted_at.is_(None), User.id.in_(chunk)))).all())
+            groups.update((await session.scalars(
+                select(Group.id).where(Group.deleted_at.is_(None), Group.id.in_(chunk)))).all())
     return users, groups
 
 
@@ -250,10 +287,10 @@ async def collect_role_assignments(ctx: CollectorContext) -> CollectorResult:
     if not flagged:
         notes.append("Role definitions came from v1.0, which doesn't say which roles are "
                      "privileged, so that flag is blank.")
-    known_users, known_groups = await _known_principals(ctx)
 
-    active: list[dict[str, Any]] | None = None
-    eligible: list[dict[str, Any]] | None = None
+    raw_active: list[dict[str, Any]] | None = None
+    raw_eligible: list[dict[str, Any]] | None = None
+    active_source = "pim"
     pim = False
     eligible_reason: str | None = None
     if not is_granted(ACTIVE_PERMISSION, ctx.roles):
@@ -263,9 +300,7 @@ async def collect_role_assignments(ctx: CollectorContext) -> CollectorResult:
             "weren't read.")
     else:
         try:
-            active = transform_assignments(
-                await _read_schedules(ctx, "roleAssignmentSchedules"), kind="active",
-                source="pim", known_users=known_users, known_groups=known_groups)
+            raw_active = await _read_schedules(ctx, "roleAssignmentSchedules")
             pim = True
         except GraphLicenceError as exc:
             eligible_reason = _reason_active(
@@ -279,18 +314,24 @@ async def collect_role_assignments(ctx: CollectorContext) -> CollectorResult:
                                "eligible assignments were skipped.")
         else:
             try:
-                eligible = transform_assignments(
-                    await _read_schedules(ctx, "roleEligibilitySchedules"), kind="eligible",
-                    source="pim", known_users=known_users, known_groups=known_groups)
+                raw_eligible = await _read_schedules(ctx, "roleEligibilitySchedules")
             except (GraphLicenceError, GraphPermissionError) as exc:
                 eligible_reason = (f"Eligible assignments were skipped: Microsoft said: {exc}")
-    if active is None:
-        raw = [i async for i in ctx.graph.paged("/roleManagement/directory/roleAssignments",
-                                                  params=EXPAND)]
-        active = transform_assignments(raw, kind="active", source="directory",
-                                       known_users=known_users, known_groups=known_groups)
+    if raw_active is None:
+        raw_active = [i async for i in ctx.graph.paged(
+            "/roleManagement/directory/roleAssignments", params=EXPAND)]
+        active_source = "directory"
     if eligible_reason:
         notes.append(eligible_reason)
+
+    # Types Graph didn't name are looked up once, for just those principals.
+    untyped = untyped_principal_ids(raw_active, raw_eligible or [])
+    known_users, known_groups = await _known_principals(ctx, untyped)
+    active = transform_assignments(raw_active, kind="active", source=active_source,
+                                   known_users=known_users, known_groups=known_groups)
+    eligible = (transform_assignments(raw_eligible, kind="eligible", source="pim",
+                                      known_users=known_users, known_groups=known_groups)
+                if raw_eligible is not None else None)
 
     ctx.add_items(len(definitions) + len(active) + len(eligible or []))
     await ctx.upsert(RoleDefinition, definitions, key=["id"],
@@ -311,6 +352,7 @@ async def collect_role_assignments(ctx: CollectorContext) -> CollectorResult:
         "active": len(active),
         "eligible": len(eligible) if eligible is not None else None,
         "eligible_skipped_reason": eligible_reason,
+        "principals_looked_up": len(untyped),
         "setup_anchor": "permissions" if eligible_reason else None,
         "notes": notes,
     })

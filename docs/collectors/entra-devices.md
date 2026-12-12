@@ -6,7 +6,7 @@ and registered users.
 
 | | |
 |---|---|
-| Endpoint | `GET https://graph.microsoft.com/v1.0/devices?$select=…&$expand=registeredOwners(…),registeredUsers(…)` (paged) |
+| Endpoint | `GET https://graph.microsoft.com/v1.0/devices?$select=…&$expand=registeredOwners(…),registeredUsers(…)&$top=999` (paged) |
 | Overflow | `POST /v1.0/$batch` of `GET /devices/{id}/registeredUsers?$select=id,displayName,userPrincipalName` for devices with 20 or more expanded users |
 | Version | v1.0 |
 | Application permission | **`Device.Read.All`** (least privileged for list, `registeredOwners` and `registeredUsers`). `Directory.Read.All` also satisfies it |
@@ -29,9 +29,11 @@ Checked against Microsoft Learn on 8 December 2026:
 
 ## How it reads a large tenant
 
-1. **One paged enumeration** of `/devices` with `$select` and both relationships expanded to
-   `id,displayName,userPrincipalName`. Rows are written every 2,000, so memory stays flat with
-   hundreds of thousands of devices.
+1. **One paged enumeration** of `/devices` with `$select`, `$top=999` and both relationships
+   expanded to `id,displayName,userPrincipalName`. Learn gives no page maximum for devices; 999 was
+   honoured live with `$expand` on 12 December 2026, so 100,000 devices take about 100 pages
+   instead of about 1,000 (each fallback pass asks for 999 too). Rows are written every 2,000, so
+   memory stays flat with hundreds of thousands of devices.
 2. **Fallback.** Learn says "for some APIs, only one relationship can be expanded in a single
    request". If Graph answers the first page with a 400, the collector runs two enumerations
    instead: devices with `registeredOwners` expanded, then `$select=id` with `registeredUsers`
@@ -78,6 +80,7 @@ or **Run Devices** in Run history.
 
 ## Not checked live
 
-Agents have no tenant credentials. For the maintainer's live run, check: whether Graph accepts both
-`$expand`s in one request (`detail.mode`), the page size Graph uses with `$expand`, and that owner
-names come back with `User.Read.All` granted (`detail.names_returned`).
+Agents have no tenant credentials. A live probe on 12 December 2026 found that Graph allows only
+one `$expand` per directory request (so live runs use `two_pass`) and honours `$top=999` with
+`$expand` (61 devices in one page). For the maintainer's live run, check the page count with 999
+and that owner names come back with `User.Read.All` granted (`detail.names_returned`).
