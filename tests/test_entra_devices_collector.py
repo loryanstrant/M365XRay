@@ -108,6 +108,7 @@ async def test_collects_devices_owners_and_users():
     q = parse_qs(first.query)
     assert q["$select"] == [SELECT]
     assert q["$expand"] == [f"{OWNERS_EXPAND},{USERS_EXPAND}"]
+    assert q["$top"] == ["999"]  # A9: honoured live, ~10x fewer pages
     # list page 1, page 2, one $batch, one next page of the re-read relationship.
     assert row.api_calls == 4
 
@@ -157,10 +158,13 @@ async def test_second_run_soft_deletes_removed_devices_and_links():
 async def test_falls_back_to_two_passes_when_double_expand_is_refused():
     await _configure()
     seen: list[str] = []
+    tops: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        expand = parse_qs(urlsplit(str(request.url)).query).get("$expand", [""])[0]
+        query = parse_qs(urlsplit(str(request.url)).query)
+        expand = query.get("$expand", [""])[0]
         seen.append(expand)
+        tops.append(query.get("$top", [""])[0])
         if OWNERS_EXPAND in expand and USERS_EXPAND in expand:
             return json_response(400, load("error_double_expand"))
         if expand == OWNERS_EXPAND:
@@ -171,6 +175,7 @@ async def test_falls_back_to_two_passes_when_double_expand_is_refused():
     assert row.status == "succeeded", row.error
     assert row.detail["mode"] == "two_pass"
     assert seen == [f"{OWNERS_EXPAND},{USERS_EXPAND}", OWNERS_EXPAND, USERS_EXPAND]
+    assert tops == ["999", "999", "999"]  # both passes ask for 999 a page too
     links = {(x.relationship, x.user_id[-1]) for x in await _all(DeviceOwner)}
     assert links == {("owner", "1"), ("user", "1"), ("user", "2")}
 

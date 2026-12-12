@@ -203,3 +203,71 @@ def test_batch_requests_skip_owners_for_microsoft_apps():
     rows = [{"id": "s1", "publisher_kind": "other_tenant"}, {"id": "s2", "publisher_kind": "microsoft"}]
     ids = [r.id for r in sps.batch_requests(rows)]
     assert ids == ["a:s1", "o:s1", "a:s2"]
+
+
+# --- B3: owners from the list call, catalogue-first naming --------------------
+def _refs(n: int) -> list[dict]:
+    return [{"@odata.type": "#microsoft.graph.user", "id": f"ab000001-0000-4000-8000-{i:012d}"}
+            for i in range(n)]
+
+
+def test_owners_need_a_separate_read_only_when_missing_or_at_the_cap():
+    assert app_common.owners_need_read({"id": "x"})  # not expanded
+    assert app_common.owners_need_read({"id": "x", "owners": None})
+    assert not app_common.owners_need_read({"id": "x", "owners": []})
+    assert not app_common.owners_need_read({"id": "x", "owners": _refs(19)})
+    assert app_common.owners_need_read({"id": "x", "owners": _refs(20)})  # exactly 20: maybe more
+    assert app_common.EXPAND_CAP == 20
+    assert app_common.OWNERS_EXPAND == "owners($select=id)"
+
+
+def test_expanded_owners_keep_every_owner_type():
+    item = {"owners": [{"@odata.type": "#microsoft.graph.user", "id": "ab000001-0000-4000-8000-000000000001"},
+                       {"@odata.type": "#microsoft.graph.servicePrincipal",
+                        "id": "ab000001-0000-4000-8000-000000000002"}, "junk"]}
+    rows = app_common.transform_owners("application_id", "a1", app_common.expanded_owners(item))
+    assert [r["owner_type"] for r in rows] == ["user", "service_principal"]
+    assert all(r["display_name"] is None for r in rows)  # names come from stored rows
+
+
+def test_batch_requests_read_owners_only_at_the_expand_cap():
+    rows = [
+        {"id": "s1", "publisher_kind": "other_tenant", "owners": _refs(2)},
+        {"id": "s2", "publisher_kind": "other_tenant", "owners": _refs(20)},
+        {"id": "s3", "publisher_kind": "microsoft"},
+        {"id": "s4", "publisher_kind": "this_tenant", "owners": None},
+    ]
+    ids = [r.id for r in sps.batch_requests(rows)]
+    # App role assignments stay batched for everyone (they often pass 20).
+    assert ids == ["a:s1", "a:s2", "o:s2", "a:s3", "a:s4", "o:s4"]
+
+
+def test_list_calls_ask_for_one_expand_and_the_right_page_size():
+    assert apps.LIST_PARAMS["$expand"] == "owners($select=id)" and apps.LIST_PARAMS["$top"] == "999"
+    assert sps.LIST_PARAMS["$expand"] == "owners($select=id)" and sps.LIST_PARAMS["$top"] == "100"
+    assert "," not in sps.LIST_PARAMS["$expand"]  # one expand per request
+
+
+def test_unnamed_resources_are_those_the_catalogue_cannot_name():
+    known = {(GRAPH, ROLE_MAIL, app_risk.KIND_ROLE): "Mail.ReadWrite.All",
+             (GRAPH, SCOPE_USER, app_risk.KIND_SCOPE): "User.Read"}
+    other = "99990000-0000-4000-8000-000000000009"
+    app_risk.set_permission_lookup(lambda rid, pid, kind: known.get((rid, pid, kind)))
+    try:
+        keys = [(GRAPH, ROLE_MAIL, app_risk.KIND_ROLE), (GRAPH, SCOPE_USER, app_risk.KIND_SCOPE),
+                (other, "eeee0000-0000-4000-8000-000000000001", app_risk.KIND_SCOPE)]
+        assert app_common.unnamed_resources(keys) == [other]
+        # One unknown permission is enough to read the resource's definitions.
+        assert app_common.unnamed_resources(
+            keys + [(GRAPH, ROLE_USER, app_risk.KIND_ROLE)]) == [other, GRAPH]
+        # Service principals: by resource object ID, with the app ID from the stored list.
+        graph_sp, unknown_sp = "90000000-0000-4000-8000-000000000001", "90000000-0000-4000-8000-000000000002"
+        pairs = [(graph_sp, ROLE_MAIL), (graph_sp, "00000000-0000-0000-0000-000000000000"),
+                 (unknown_sp, ROLE_MAIL)]
+        assert sps.resources_to_fetch(pairs, {graph_sp: GRAPH}) == [unknown_sp]  # no app ID known
+        assert sps.resources_to_fetch(pairs[:2], {graph_sp: GRAPH}) == []
+        assert sps.resources_to_fetch([(graph_sp, ROLE_USER)], {graph_sp: GRAPH}) == [graph_sp]
+    finally:
+        app_risk.set_permission_lookup(None)
+    # No catalogue at all: every resource is read, as before.
+    assert app_common.unnamed_resources([(GRAPH, ROLE_MAIL, app_risk.KIND_ROLE)]) == [GRAPH]
