@@ -299,7 +299,10 @@ async def test_second_run_is_incremental_and_sweeps_nothing():
     assert row.status == "succeeded", row.error
     assert row.detail["scan"] == "incremental" and row.detail["modified_since"]
     modified_calls = [r for r in fake.requests if r.url.path.endswith("/workspaces/modified")]
-    assert "modifiedSince" not in str(modified_calls[0].url) and "modifiedSince" in str(modified_calls[-1].url)
+    assert "modifiedSince" not in str(modified_calls[0].url)  # the first run is a full scan
+    assert any("modifiedSince" in str(r.url) for r in modified_calls[1:])  # the second is incremental
+    # A clean incremental run ends with one tenant-wide list (no modifiedSince) to retire missing workspaces.
+    assert "modifiedSince" not in str(modified_calls[-1].url)
     assert row.detail["apps"] == 0  # apps have no incremental view, so only full scans read them
     async with SessionLocal() as s:
         assert len((await s.scalars(select(PowerBIItem).where(PowerBIItem.deleted_at.is_(None)))).all()) == 5
