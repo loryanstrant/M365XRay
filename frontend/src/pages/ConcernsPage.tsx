@@ -95,10 +95,6 @@ function CheckList({ checks, status, selected }: {
       setSeverity("");
       return;
     }
-    if (!container || !active) return;
-    const box = container.getBoundingClientRect();
-    const row = active.getBoundingClientRect();
-    if (row.top < box.top || row.bottom > box.bottom) container.scrollTop += row.top - box.top - 48;
   }, [selected, sort, filtered]);
 
   const item = (c: ConcernCheck) => {
@@ -150,7 +146,7 @@ function CheckList({ checks, status, selected }: {
           </select>
         </ConcernSearch>
       </div>
-      <div ref={list} className="divide-y divide-slate-200 overflow-y-auto dark:divide-slate-700 lg:max-h-[max(22rem,calc(100dvh-19rem))]">
+      <div ref={list} className="divide-y divide-slate-200 dark:divide-slate-700">
         {!matches.length ? (
           <p role="status" className="muted p-3 text-sm">No checks match.</p>
         ) : sort !== "priority" ? (

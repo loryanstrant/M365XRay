@@ -1,79 +1,71 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { FootprintResponse } from "../api/footprint";
+import type { PersonalFootprint } from "../api/footprint";
 import EmptyState from "../components/EmptyState";
-import { FootprintKpis, FootprintSections } from "../components/Footprint";
-import { useDemoStatus } from "../hooks/useDemoStatus";
-
-// My footprint (issue #57): the signed-in person's own footprint. The server derives the person from the
-// session; this page never sends an ID.
-
-const KPI_KEYS = ["groups_owned", "onedrive_gb", "mailbox_percent", "devices", "power_apps", "power_automate", "pbi_items", "photo"];
+import PersonalSections from "../components/PersonalSections";
+import { DEMO_CHANGED_EVENT } from "../hooks/useDemoStatus";
+import { fmtDateTime } from "../lib/format";
 
 export default function MyFootprintPage() {
-  const { demoLoaded } = useDemoStatus();
-  const [data, setData] = useState<FootprintResponse | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [data, setData] = useState<PersonalFootprint | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let live = true;
-    api<FootprintResponse>("/me/footprint")
+    const controller = new AbortController();
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener(DEMO_CHANGED_EVENT, refresh);
+    setData(null);
+    setError(null);
+    api<PersonalFootprint>("/me/footprint", { signal: controller.signal })
       .then((d) => {
-        if (!live) return;
-        setData(d);
-        setError(null);
+        if (!controller.signal.aborted) setData(d);
       })
       .catch((e) => {
-        if (!live) return;
+        if (controller.signal.aborted) return;
         setError(
           e instanceof ApiError && e.status === 403
-            ? "My footprint needs a Microsoft sign-in. A local account has no directory identity to show a footprint for."
-            : e instanceof Error
-              ? e.message
-              : "Couldn't load your footprint",
+            ? "My M365 needs a Microsoft sign-in. A local account has no directory identity."
+            : "Couldn’t load My M365. Please try again.",
         );
       });
     return () => {
-      live = false;
+      controller.abort();
+      window.removeEventListener(DEMO_CHANGED_EVENT, refresh);
     };
-  }, [demoLoaded]);
+  }, [revision]);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">My footprint</h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          What you own or belong to in Microsoft 365, from the data already collected. Only you see this page.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold">My M365</h1>
+          <p className="muted mt-1 break-words text-sm">
+            {data?.user && <strong>{data.user.display_name || data.user.user_principal_name} · </strong>}
+            What you own, share and use in Microsoft 365.
+          </p>
+        </div>
+        {data?.in_directory && (
+          <p className="muted text-xs">
+            Directory updated: {data.freshness.last_success_at ? fmtDateTime(data.freshness.last_success_at) : "Unknown"}
+          </p>
+        )}
+      </header>
 
       {error && (
-        <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>
+        <div role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+          {error} <button type="button" className="underline" onClick={() => setRevision(revision + 1)}>Retry</button>
+        </div>
       )}
-      {!data && !error && <div className="text-sm text-slate-500 dark:text-slate-400">Loading…</div>}
+      {!data && !error && <p className="muted text-sm" role="status">Loading My M365…</p>}
 
       {data && !data.in_directory && (
         <EmptyState title="You are not in the collected directory data yet">
-          Your account has not been collected by the Users collector, so there is no footprint to show. It appears after the next
-          run.
+          My M365 will be available once the directory collection includes your Microsoft account.
         </EmptyState>
       )}
 
-      {data && data.in_directory && (
-        <>
-          <FootprintKpis columns={data.columns} values={data.footprint} keys={KPI_KEYS} state={data.footprint_state} />
-          {data.direct_report_count > 0 && (
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              You have {data.direct_report_count} direct {data.direct_report_count === 1 ? "report" : "reports"}.{" "}
-              <Link to="/my-team" className="font-semibold text-brand-700 hover:underline dark:text-brand-400">
-                See your team
-              </Link>
-            </p>
-          )}
-          <FootprintSections data={data} ownView />
-        </>
-      )}
+      {data?.in_directory && <PersonalSections data={data} />}
     </div>
   );
 }

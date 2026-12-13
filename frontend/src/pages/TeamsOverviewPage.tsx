@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { APP_KIND, type TeamsAppKind } from "../api/teamsApps";
+import { SCOPE_NOTE, useTeamsAppScope } from "../components/TeamsAppScope";
 import type { GroupFreshness } from "../api/groups";
 import ChartCard from "../components/ChartCard";
 import { Donut } from "../components/Charts";
@@ -19,32 +21,35 @@ interface TeamsOverview {
   channels_by_type: { type: string; count: number }[];
   incoming_channels: number;
   visibility: { visibility: string; count: number }[];
-  apps: { installs: number; distinct_apps: number; teams_with_apps: number; top: { name: string | null; installs: number }[] };
+  apps: { installs: number; installs_collected: boolean; distinct_apps: number; top: { id: string; name: string | null; installs: number; kind: TeamsAppKind }[] };
   freshness: GroupFreshness;
 }
 
 const TYPE_LABEL: Record<string, string> = { standard: "Standard", private: "Private", shared: "Shared" };
 
-const APP_COLUMNS: Column<{ name: string | null; installs: number }>[] = [
+const APP_COLUMNS: Column<TeamsOverview["apps"]["top"][number]>[] = [
   { key: "name", header: "App", accessor: (a) => a.name, render: (a) => <span className="font-medium">{a.name || "(No name)"}</span> },
+  { key: "kind", header: "Classification", filter: "select", accessor: (a) => APP_KIND[a.kind] },
   { key: "installs", header: "Installed in teams", type: "number", align: "right", accessor: (a) => a.installs },
 ];
 
 export default function TeamsOverviewPage() {
   const { demoLoaded } = useDemoStatus();
   const { user } = useAuth();
+  const { scope, control } = useTeamsAppScope();
   const [data, setData] = useState<TeamsOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    api<TeamsOverview>("/inventory/teams/overview")
+    setError(null);
+    api<TeamsOverview>(`/inventory/teams/overview?scope=${scope}`)
       .then((d) => live && setData(d))
       .catch((e) => live && setError(e instanceof ApiError && e.status === 403 ? "Your access doesn't include the Teams inventory." : e instanceof Error ? e.message : "Couldn't load the overview"));
     return () => {
       live = false;
     };
-  }, [demoLoaded]);
+  }, [demoLoaded, scope]);
 
   const s = data?.summary;
   return (
@@ -71,7 +76,7 @@ export default function TeamsOverviewPage() {
               <KpiCard label="Channels" value={s.channels.toLocaleString()} info="Channels across all teams." />
               <KpiCard label="With shared channels" value={s.with_shared_channels.toLocaleString()} hint={`${data.incoming_channels.toLocaleString()} incoming from other tenants`} info="Teams that host a shared channel, which can include people from other teams and tenants." />
               <KpiCard label="With guests" value={s.with_guests.toLocaleString()} info="Teams with at least one guest member." />
-              <KpiCard label="Apps installed" value={data.apps.distinct_apps.toLocaleString()} hint={`${data.apps.installs.toLocaleString()} installs`} info="Distinct Teams apps installed in at least one team." />
+              <KpiCard label={scope === "all" || scope === "feature" ? "Entries installed" : "Apps installed"} value={data.apps.installs_collected ? data.apps.distinct_apps.toLocaleString() : "—"} hint={data.apps.installs_collected ? `${data.apps.installs.toLocaleString()} installs in scope` : "Not collected"} info="Distinct entries installed in at least one team, using the Teams app scope below." />
             </div>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <ChartCard title="Channels by type" info="Standard channels are open to the whole team, private ones to chosen members, shared ones to people outside the team.">
@@ -87,13 +92,15 @@ export default function TeamsOverviewPage() {
             </div>
             <ChartCard
               flush
-              title="Most installed apps"
-              action={user?.is_admin ? <Link to="/teams-apps" className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">Apps and permissions</Link> : undefined}
+              title="Most installed in teams"
+              subtitle="Top 10 by team count"
+              action={user?.is_admin ? <Link to={`/teams-apps?scope=${scope}`} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">Apps and permissions</Link> : undefined}
             >
+              <div className="space-y-2 px-5 pb-4">{control}<p className="muted text-sm">{SCOPE_NOTE}</p></div>
               {data.apps.top.length === 0 ? (
-                <p className="px-5 text-sm text-slate-500 dark:text-slate-400">No installed apps recorded. Run <strong>Teams installed apps</strong> on the Collectors page.</p>
+                <p className="px-5 text-sm text-slate-500 dark:text-slate-400">{data.apps.installs_collected ? "No installs in this scope." : "Team installs not collected."}</p>
               ) : (
-                <DataTable columns={APP_COLUMNS} rows={data.apps.top} getRowKey={(a) => a.name ?? ""} searchPlaceholder="Search apps" />
+                <DataTable columns={APP_COLUMNS} rows={data.apps.top} getRowKey={(a) => a.id} searchPlaceholder="Search apps" />
               )}
             </ChartCard>
           </>

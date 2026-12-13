@@ -9,6 +9,7 @@ import { LoadDemoDataButton } from "../components/DemoDataCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -191,6 +192,14 @@ interface Filters {
 
 const NO_FILTERS: Filters = { q: "", domain: "", activity_state: "", has_sponsor: "", external_user_state: "", account_enabled: "" };
 type SortKey = "display_name" | "domain" | "created_date_time" | "last_successful_sign_in" | "activity_state" | "sponsor_count" | "sponsor";
+const GUEST_COLUMNS: { key: SortKey; header: string }[] = [
+  { key: "display_name", header: "Guest" },
+  { key: "domain", header: "Domain" },
+  { key: "sponsor", header: "Sponsor" },
+  { key: "created_date_time", header: "Invited" },
+  { key: "last_successful_sign_in", header: "Last successful sign-in" },
+  { key: "activity_state", header: "Activity" },
+];
 const PAGE_SIZE = 50;
 
 export default function GuestsPage() {
@@ -206,6 +215,9 @@ export default function GuestsPage() {
   const [page, setPage] = useState(1);
   const [list, setList] = useState<GuestPage | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const results = useResultStart(page);
+  const { columns, chooser, hiddenSort, shown } = useDirectoryColumns(GUEST_COLUMNS, sort.key);
+  const filterCount = Object.entries(filters).filter(([k, v]) => k !== "q" && v).length;
 
   useEffect(() => {
     let live = true;
@@ -273,6 +285,7 @@ export default function GuestsPage() {
 
   const header = (key: SortKey, label: string) => (
     <th
+      key={key}
       scope="col"
       className="px-3 py-2 text-left"
       aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
@@ -300,7 +313,7 @@ export default function GuestsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1600px] space-y-6">
+    <div className="mx-auto min-w-0 max-w-[1600px] space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Guests</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -362,6 +375,7 @@ export default function GuestsPage() {
             </EmptyState>
           )}
 
+          <DirectorySummary title="Guest totals, activity and domains">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
             <KpiCard
               label="Median days since sign-in"
@@ -464,6 +478,7 @@ export default function GuestsPage() {
             </ChartCard>
           </div>
 
+          </DirectorySummary>
           <ChartCard
             title="All guests"
             size="section"
@@ -471,16 +486,18 @@ export default function GuestsPage() {
             id="guest-list"
             subtitle={list ? `${list.total.toLocaleString()} of ${total.toLocaleString()} guests` : undefined}
           >
-            <div className="flex flex-wrap items-end gap-3 px-5 pb-4">
-              <label className="text-xs text-slate-500 dark:text-slate-400">
-                Search
-                <input
-                  className="input mt-1 block w-56"
-                  value={query}
-                  placeholder="Name, email or domain"
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
+            <DirectoryTools
+              id="guest"
+              search={query}
+              setSearch={setQuery}
+              placeholder="Search guests"
+              searchLabel="Search guests by name, email or domain"
+              filterCount={filterCount}
+              clear={filterCount || query ? () => { setQuery(""); setFilters(NO_FILTERS); } : undefined}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={sort.dir}
+            >
               {(
                 [
                   ["domain", "Domain", summary.domains.map((d) => [d.domain ?? UNKNOWN_DOMAIN, d.domain ?? "Unknown domain"])],
@@ -495,7 +512,7 @@ export default function GuestsPage() {
                   <select
                     className="input mt-1 block max-w-[14rem]"
                     value={filters[key]}
-                    onChange={(e) => setFilters((f) => ({ ...f, [key]: e.target.value }))}
+                    onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
                   >
                     <option value="">All</option>
                     {options.map(([v, l]) => (
@@ -506,36 +523,19 @@ export default function GuestsPage() {
                   </select>
                 </label>
               ))}
-              {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters(NO_FILTERS);
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
+            </DirectoryTools>
             {listError && <p className="px-5 text-sm text-red-700 dark:text-red-400">{listError}</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div ref={results} className="overflow-x-auto" tabIndex={0} role="region" aria-label="Guest results">
+              <table className="w-full text-sm" aria-label="Guests">
                 <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
                   <tr>
-                    {header("display_name", "Guest")}
-                    {header("domain", "Domain")}
-                    {header("sponsor", "Sponsor")}
-                    {header("created_date_time", "Invited")}
-                    {header("last_successful_sign_in", "Last successful sign-in")}
-                    {header("activity_state", "Activity")}
+                    {columns.map((c) => header(c.key, c.header))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
                   {list?.items.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                      <td colSpan={columns.length} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
                         No guests match these filters.
                       </td>
                     </tr>
@@ -556,10 +556,10 @@ export default function GuestsPage() {
                             {g.account_enabled === false && " · disabled"}
                           </div>
                         </td>
-                        <td className="px-3 py-2">
+                        {shown("domain") && <td className="px-3 py-2">
                           {g.domain ?? <span className="text-slate-400 dark:text-slate-500">Unknown</span>}
-                        </td>
-                        <td className="px-3 py-2">
+                        </td>}
+                        {shown("sponsor") && <td className="px-3 py-2">
                           {g.sponsor_count === null ? (
                             <span className="text-slate-400 dark:text-slate-500">— Not read yet</span>
                           ) : g.sponsors.length === 0 ? (
@@ -576,8 +576,8 @@ export default function GuestsPage() {
                               )}
                             </>
                           )}
-                        </td>
-                        <td className="px-3 py-2">
+                        </td>}
+                        {shown("created_date_time") && <td className="px-3 py-2">
                           <span title={fmtDateTime(g.invited_date_time)}>{fmtDate(g.invited_date_time)}</span>
                           {invite ? (
                             <div className="text-xs">
@@ -588,8 +588,8 @@ export default function GuestsPage() {
                               <div className="text-xs text-slate-400 dark:text-slate-500">{g.external_user_state}</div>
                             )
                           )}
-                        </td>
-                        <td className="px-3 py-2">
+                        </td>}
+                        {shown("last_successful_sign_in") && <td className="px-3 py-2">
                           <span title={fmtDateTime(g.last_successful_sign_in_date_time)}>
                             {g.last_successful_sign_in_date_time ? fmtDate(g.last_successful_sign_in_date_time) : "—"}
                           </span>
@@ -598,10 +598,10 @@ export default function GuestsPage() {
                               Last attempt {fmtDate(g.activity_at)}
                             </div>
                           )}
-                        </td>
-                        <td className="px-3 py-2">
+                        </td>}
+                        {shown("activity_state") && <td className="px-3 py-2">
                           <Mark {...ACTIVITY[g.activity_state]} />
-                        </td>
+                        </td>}
                       </tr>
                     );
                   })}

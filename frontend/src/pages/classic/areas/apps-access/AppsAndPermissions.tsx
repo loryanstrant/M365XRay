@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { api } from "../../../../api/client";
+import { APP_KIND, type TeamsAppRow } from "../../../../api/teamsApps";
+import { SCOPE_NOTE, useTeamsAppScope } from "../../../../components/TeamsAppScope";
 import type { Column } from "../../../../components/DataTable";
 import ClassicPage from "../../components/ClassicPage";
 import ClassicTable from "../../components/ClassicTable";
@@ -20,34 +22,16 @@ import {
   type AppDetail,
 } from "./shared";
 
-interface RscName {
-  name: string | null;
-  type: string | null;
-  is_write: boolean;
-}
-
-interface TeamsAppItem {
-  id: string;
-  display_name: string | null;
-  publisher: string;
-  in_catalogue: boolean;
-  entra_app_id: string | null;
-  install_count: number | null;
-  requested_rsc_count: number | null;
-  requested_rsc: RscName[];
-  granted_teams: number;
-  granted_rsc: (RscName & { teams: number })[];
-}
-
 const PUBLISHER_LABEL: Record<string, string> = {
   store: "Microsoft store",
   organization: "Your organisation",
   sideloaded: "Sideloaded",
+  unknown: "Unknown",
 };
 const YES = "Yes";
 const NO = "No";
 
-interface Row extends TeamsAppItem {
+interface Row extends TeamsAppRow {
   name: string;
   type: string;
   spnMatch: string;
@@ -57,7 +41,9 @@ interface Row extends TeamsAppItem {
 export default function AppsAndPermissions() {
   const slicers = useSlicers();
   const [selected] = useSelectedApp();
-  const { data, error } = useLoad(() => fetchAll<TeamsAppItem>("/inventory/teams-apps"), "teams-apps");
+  const { scope, control } = useTeamsAppScope();
+  const path = `/inventory/teams-apps?scope=${scope}`;
+  const { data, error } = useLoad(() => fetchAll<TeamsAppRow>(path, Infinity), path);
 
   const all = useMemo<Row[]>(
     () =>
@@ -81,7 +67,8 @@ export default function AppsAndPermissions() {
   const columns: Column<Row>[] = useMemo(
     () => [
       { key: "name", header: "Display name", accessor: (r) => r.name },
-      { key: "type", header: "App type", filter: "select", accessor: (r) => r.type },
+      { key: "kind", header: "Classification", filter: "select", accessor: (r) => APP_KIND[r.kind] },
+      { key: "type", header: "Distribution", filter: "select", accessor: (r) => r.type },
       { key: "spn", header: "Service principal match", filter: "select", accessor: (r) => r.spnMatch },
       { key: "perm", header: "Permissions", filter: "select", accessor: (r) => r.hasRsc },
       { key: "installs", header: "Installs", type: "number", align: "right", accessor: (r) => r.install_count },
@@ -112,12 +99,16 @@ export default function AppsAndPermissions() {
   ];
 
   const rscRows = useMemo(() => {
-    const granted = new Map((chosen?.granted_rsc ?? []).map((g) => [`${g.name}|${g.type}`, g.teams]));
-    return (chosen?.requested_rsc ?? []).map((p) => ({
+    const permissions = new Map((chosen?.granted_rsc ?? []).map((g) => [`${g.name}|${g.type}`, g]));
+    for (const p of chosen?.requested_rsc ?? []) {
+      const key = `${p.name}|${p.type}`;
+      if (!permissions.has(key)) permissions.set(key, { ...p, teams: 0 });
+    }
+    return [...permissions.values()].map((p) => ({
       name: p.name || "Unnamed",
       type: p.type || "",
       write: p.is_write ? "Can write" : "Standard",
-      teams: granted.get(`${p.name}|${p.type}`) ?? 0,
+      teams: p.teams,
     }));
   }, [chosen]);
   const rscColumns: Column<(typeof rscRows)[number]>[] = [
@@ -133,16 +124,17 @@ export default function AppsAndPermissions() {
   return (
     <ClassicPage
       title="Apps and permissions"
-      subtitle="The Teams apps in your catalogue and teams, the permissions they ask for in teams, and the Entra ID app behind them."
+      subtitle={`${SCOPE_NOTE} Select all entries to inspect features and their permissions.`}
       slicers={
         <>
-          <Slicer param="type" label="App type" options={Object.values(PUBLISHER_LABEL)} />
+          {control}
+          <Slicer param="type" label="Distribution" options={Object.values(PUBLISHER_LABEL)} />
           <Slicer param="spn" label="Service principal match" options={[YES, NO]} />
           <Slicer param="perm" label="Permissions" options={[YES, NO]} />
         </>
       }
     >
-      <KpiCard label="Teams apps" value={rows.length.toLocaleString()} hint={`of ${all.length.toLocaleString()}`} />
+      <KpiCard label="Teams entries" value={rows.length.toLocaleString()} hint={`of ${all.length.toLocaleString()} in scope`} />
       <KpiCard
         label="Installed in at least one team"
         value={rows.filter((r) => (r.install_count ?? 0) > 0).length.toLocaleString()}
@@ -195,7 +187,7 @@ export default function AppsAndPermissions() {
             columns={rscColumns}
             rows={rscRows}
             getRowKey={(r) => `${r.name}|${r.type}`}
-            emptyMessage="This app asks for no permissions in teams."
+            emptyMessage={chosen.requested_rsc_count ? "Requested permission names unavailable." : "No named permissions recorded."}
             className="col-span-12"
           />
         )}

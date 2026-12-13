@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.auth import require_adoption as require_audience
 from api.routers.concerns import concern_filter
 from api.routers.groups import group_hubs
+from api.teams_app_inventory import AppScope, app_inventory, in_scope, named_installs
 from shared.concerns import shared_channel_key
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
@@ -209,10 +210,8 @@ async def list_teams(
 
 
 @router.get("/overview")
-async def teams_overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def teams_overview(scope: AppScope = "apps", session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """Tenant-wide figures for the Teams overview page (declared before ``/{team_id}``)."""
-    from shared.teams_app_models import TeamInstalledApp
-
     by_kind = (await session.execute(
         select(Channel.membership_type, func.count()).where(Channel.deleted_at.is_(None))
         .group_by(Channel.membership_type).order_by(Channel.membership_type))).all()
@@ -221,20 +220,25 @@ async def teams_overview(session: AsyncSession = Depends(get_session)) -> dict[s
     vis_rows = (await session.execute(
         select(Team.visibility, func.count()).where(Team.deleted_at.is_(None)).group_by(Team.visibility))).all()
     visibility = sorted((v or "Not set", c) for v, c in vis_rows)
-    I = TeamInstalledApp
-    inst = (await session.execute(
-        select(func.count(), func.count(func.distinct(I.teams_app_id)), func.count(func.distinct(I.team_id)))
-        .where(I.deleted_at.is_(None)))).one()
-    top = (await session.execute(
-        select(func.max(I.display_name), func.count()).where(I.deleted_at.is_(None), I.teams_app_id.is_not(None))
-        .group_by(I.teams_app_id).order_by(func.count().desc(), func.max(I.display_name)).limit(10))).all()
+    # Most store installs have no team-level row. Use catalogue tallies for
+    # rankings, not the much smaller set of named installs.
+    a = app_inventory().c
+    selected = in_scope(a.kind, scope) & (a.install_count > 0)
+    installs, apps, collected = (await session.execute(select(
+        func.sum(a.install_count).filter(selected), func.count().filter(selected), func.count(a.install_count)
+    ))).one()
+    top = (await session.execute(select(a.id, a.display_name, a.install_count, a.kind).where(selected)
+        .order_by(a.install_count.desc(), func.lower(a.display_name), a.id).limit(10))).all()
+    named = named_installs().subquery().c
+    with_apps = await session.scalar(select(func.count(func.distinct(named.team_id))).where(in_scope(named.kind, scope)))
     return {
         "summary": await _team_summary_counts(session),
         "channels_by_type": [{"type": k, "count": int(c)} for k, c in by_kind],
         "incoming_channels": incoming,
         "visibility": [{"visibility": v, "count": int(c)} for v, c in visibility],
-        "apps": {"installs": int(inst[0]), "distinct_apps": int(inst[1]), "teams_with_apps": int(inst[2]),
-                 "top": [{"name": nme, "installs": int(c)} for nme, c in top]},
+        "apps": {"installs": int(installs or 0), "distinct_apps": apps, "installs_collected": bool(collected),
+                 "teams_with_apps": with_apps, "teams_with_apps_basis": "named_installs_only",
+                 "top": [{"id": i, "name": n, "installs": c, "kind": k} for i, n, c, k in top]},
         "freshness": await freshness(session, "teams.teams", Team),
     }
 

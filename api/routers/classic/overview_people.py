@@ -402,7 +402,7 @@ MEASURES: tuple[Measure, ...] = (
             uid_col=UserProfileExtras.user_id, value=func.sum(UserProfileExtras.todo_default_open_task_count),
             avail_model=UserProfileExtras,
             avail_where=(_live(UserProfileExtras), UserProfileExtras.todo_status == "collected")),
-    Measure("teams_apps", "Teams apps installed", "count",
+    Measure("teams_apps", "Raw Teams installs (including features)", "count",
             reason="Teams apps per person have not been collected (collector teams.user_apps).",
             build=_sql(UserTeamsAppCount.user_id, func.sum(UserTeamsAppCount.total_installs),
                        where=(_live(UserTeamsAppCount),)),

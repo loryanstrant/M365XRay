@@ -34,7 +34,7 @@ from api.auth import (
     require_person_in_scope,
 )
 from shared import footprint_store
-from api.routers.users import collection_status, last_sign_in, owned_groups, summary
+from api.routers.users import collection_status, last_sign_in, licences_for, owned_groups, summary
 from shared.app_models import (
     Application,
     ApplicationOwner,
@@ -47,6 +47,9 @@ from shared.calendar_models import CalendarPermission, CalendarSharingCheck
 from shared.concern_models import Concern
 from shared.db import get_session
 from shared.files_models import OneDriveAccount, OneDriveFile, OneDriveFileCount, OneDriveUserList
+from shared.device_models import Device, DeviceOwner
+from shared.group_models import Group, GroupOwner
+from shared.site_models import Site
 from shared.guest_models import UserSponsor
 from shared.powerbi_models import PowerBIItem, PowerBIWidelyShared, PowerBIWorkspace
 from shared.powerplatform_models import PpApp, PpConnection, PpEnvironment, PpFlow
@@ -352,7 +355,9 @@ async def admin_detail(session: AsyncSession, u: User) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Assembly
 # ---------------------------------------------------------------------------
-async def build_footprint(session: AsyncSession, uid: str, roles: Roles, *, is_self: bool) -> dict[str, Any]:
+async def build_footprint(
+    session: AsyncSession, uid: str, roles: Roles, *, is_self: bool, personal_view: bool = False,
+) -> dict[str, Any]:
     """The whole footprint of one person, for a viewer who is already known to be in scope."""
     u = await session.get(User, uid)
     fp = await footprint_store.read(session, [uid])
@@ -384,9 +389,73 @@ async def build_footprint(session: AsyncSession, uid: str, roles: Roles, *, is_s
         },
         **await collection_status(session),
     }
-    if roles.is_admin and u is not None:
+    if personal_view and is_self:
+        await _personal_sections(session, uid, u if out["in_directory"] else None, out["sections"])
+    elif roles.is_admin and u is not None:
         out["admin"] = await admin_detail(session, u)
     return out
+
+
+async def _personal_sections(
+    session: AsyncSession, uid: str, person: User | None, sections: dict[str, Any],
+) -> None:
+    """Enrich /me only. Never return tenant-wide device metadata or other users' assets."""
+    device_rows = (await session.execute(
+        select(Device.id, Device.display_name, Device.operating_system)
+        .join(DeviceOwner, DeviceOwner.device_id == Device.id)
+        .where(DeviceOwner.user_id == uid, _live(DeviceOwner), _live(Device))
+        .distinct().order_by(Device.display_name.asc().nulls_last(), Device.id).limit(LIMIT)
+    )).all() if person else []
+    sections["devices"] = _section(
+        bool(device_rows) or (person is not None and await _exists(session, DeviceOwner, _live(DeviceOwner))),
+        "Device ownership has not been collected.",
+        [{"id": str(index), "name": row.display_name, "os": row.operating_system}
+         for index, row in enumerate(device_rows)],
+    )
+    # The group owner relationship is directory-backed. A matching display name
+    # or an old owner email alone is not evidence that this site belongs here.
+    sites = (await session.execute(
+        select(Site.display_name, Site.name, Site.web_url, Group.display_name)
+        .join(Group, Group.id == Site.group_id)
+        .join(GroupOwner, GroupOwner.group_id == Group.id)
+        .where(GroupOwner.principal_id == uid, _live(GroupOwner), _live(Group), _live(Site),
+               Site.is_personal_site.is_(False), Site.is_site_collection_root.is_(True))
+        .order_by(Site.display_name.asc().nulls_last(), Site.id).limit(LIMIT)
+    )).all() if person else []
+    sections["group_sites"] = _section(
+        bool(sites) or (person is not None and await _exists(session, Site, _live(Site), Site.group_id.is_not(None))
+                        and await _exists(session, GroupOwner, _live(GroupOwner))),
+        "Group-to-site links or ownership have not been collected.",
+        [{"id": str(index), "name": display or name or url, "web_url": url, "group": group}
+         for index, (display, name, url, group) in enumerate(sites)],
+    )
+    licences = await licences_for(session, uid) if person else []
+    known = bool(licences) or (person is not None and person.assigned_sku_ids is not None)
+    sections["licences"] = _section(
+        known, "Your licence assignments have not been collected.",
+        _az([{"id": row["sku_id"], "name": row["name"] or row["sku_id"],
+              "state": row["assignment_state"], "direct": row["assigned_directly"],
+              "via_group": bool(row["assigned_by_groups"])} for row in licences])[:LIMIT],
+        assigned_count=max(len(licences), len(person.assigned_sku_ids or [])) if known and person else None,
+    )
+
+    # The shared report historically treats an empty group list as a known zero.
+    if not sections["groups_owned"]["items"] and not await _exists(
+        session, Group, _live(Group), Group.owner_count.is_not(None)
+    ):
+        sections["groups_owned"] = _section(False, "Group ownership has not been collected.")
+
+    # A file search does not mean the separate personal Lists read succeeded.
+    sections["files"]["lists_read"] = await _exists(
+        session, OneDriveUserList, OneDriveUserList.user_id == uid, _live(OneDriveUserList)
+    )
+    sections["files"]["kinds_read"] = list((await session.scalars(
+        select(OneDriveFileCount.kind).distinct().where(OneDriveFileCount.kind.in_(("loop", "whiteboard")))
+    )).all())
+    calendar = sections["calendar_sharing"]
+    calendar["truncated"] = calendar["checked"] and bool(await session.scalar(
+        select(CalendarSharingCheck.list_truncated).where(CalendarSharingCheck.user_id == uid, _live(CalendarSharingCheck))
+    ))
 
 
 @me_router.get("/footprint")
@@ -399,10 +468,7 @@ async def my_footprint(
     uid = (user.oid or "").lower()
     if not uid:
         raise scope.not_found()
-    body = await build_footprint(session, uid, roles, is_self=True)
-    # The administrator sections are not part of the personal view, even for an admin.
-    body.pop("admin", None)
-    return body
+    return await build_footprint(session, uid, roles, is_self=True, personal_view=True)
 
 
 @user_router.get("/{user_id}/footprint")

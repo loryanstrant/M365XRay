@@ -160,6 +160,13 @@ export default function RunHistoryPage() {
 
   const selected = runs.find((r) => r.id === selectedId) ?? runs[0] ?? null;
 
+  const showRun = useCallback((id: number) => {
+    setSelectedId(id);
+    // Only jump on explicit selection, never on the initial load or a poll.
+    document.getElementById("run-details")?.scrollIntoView({ block: "start" });
+    document.getElementById("back-to-runs")?.focus({ preventScroll: true });
+  }, []);
+
   const kindLabel = useCallback(
     (r: RunRecord) => (r.collector_id ? `${r.kind} · ${title(r.collector_id)}` : r.kind),
     [title],
@@ -176,7 +183,11 @@ export default function RunHistoryPage() {
         render: (r) => (
           <button
             type="button"
-            onClick={() => setSelectedId(r.id)}
+            onClick={(event) => {
+              event.stopPropagation();
+              showRun(r.id);
+            }}
+            aria-controls="run-details"
             aria-pressed={selected?.id === r.id}
             className="whitespace-nowrap text-left font-medium text-brand-700 hover:underline dark:text-brand-400"
           >
@@ -222,7 +233,7 @@ export default function RunHistoryPage() {
           ),
       },
     ],
-    [kindLabel, selected?.id],
+    [kindLabel, selected?.id, showRun],
   );
 
   const collectorColumns: Column<CollectorRunRecord>[] = useMemo(
@@ -424,6 +435,7 @@ export default function RunHistoryPage() {
       ) : (
         <>
           <ChartCard
+            id="run-list"
             title={`${runs.length.toLocaleString()} ${runs.length === 1 ? "run" : "runs"}`}
             subtitle="Scheduled, manual and single-collector runs"
             flush
@@ -432,7 +444,7 @@ export default function RunHistoryPage() {
               columns={columns}
               rows={runs}
               getRowKey={(r) => r.id}
-              onRowClick={(r) => setSelectedId(r.id)}
+              onRowClick={(r) => showRun(r.id)}
               rowClassName={(r) =>
                 `cursor-pointer ${
                   r.id === selected?.id
@@ -442,12 +454,13 @@ export default function RunHistoryPage() {
               }
               filterable
               searchPlaceholder="Search runs"
-              maxBodyHeight="max(280px, 45vh)"
             />
           </ChartCard>
 
           {selected && (
             <ChartCard
+              id="run-details"
+              action={<a id="back-to-runs" href="#run-list" className="text-sm text-brand-700 hover:underline dark:text-brand-300">Back to runs</a>}
               title={`${kindLabel(selected)} · ${fmtWhen(selected.started_at)}`}
               subtitle={`${stateLook(selected.state).word} · ${fmtDuration(selected.duration_seconds)}${
                 selected.suspended_seconds

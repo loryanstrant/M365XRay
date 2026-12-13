@@ -12,7 +12,7 @@ import {
 } from "../api/groups";
 import { getConcern, type ConcernCheck } from "../api/concerns";
 import GroupPreview, { activityDate, groupPath, type PreviewGroup } from "../components/GroupPreview";
-import InventoryColumns from "../components/InventoryColumns";
+import { DirectoryTools, useResultStart } from "./DirectoryTools";
 import { PreviewLayout } from "../components/InventoryPreview";
 import { ACTIVITY_STATE_LOOK } from "../components/GroupActivityState";
 import EmptyState from "../components/EmptyState";
@@ -225,11 +225,9 @@ export default function GroupsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
-  const [panel, setPanel] = useState<"filters" | "columns" | null>(null);
   const [check, setCheck] = useState<ConcernCheck | null>(null);
   const [checkError, setCheckError] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const results = useRef<HTMLDivElement>(null);
 
   const get = (k: string) => params.get(k) ?? "";
   const concern = get("concern");
@@ -247,6 +245,7 @@ export default function GroupsPage() {
   const sort = (get("sort") || "display_name") as GroupSortKey;
   const dir = (get("dir") || DEFAULT_DIR[sort] || "asc") as "asc" | "desc";
   const page = Math.max(1, Number(get("page")) || 1);
+  const results = useResultStart(page);
 
   // Search box is local while typing; it reaches the URL after a pause.
   const [search, setSearch] = useState(get("q"));
@@ -304,7 +303,6 @@ export default function GroupsPage() {
       .then((d) => {
         if (signal.aborted) return;
         setData(d);
-        if (results.current) results.current.scrollTop = 0;
       })
       .catch((e) => {
         if (signal.aborted) return;
@@ -529,9 +527,26 @@ export default function GroupsPage() {
               onClose={() => update({ preview: null }, false)}
             />
           )}>
-          <section className="card min-w-0" aria-label="Group results">
-            <div className="space-y-4 p-4 sm:p-5">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <section className="card min-w-0 pt-4" aria-label="Group results">
+            <DirectoryTools
+              id="group"
+              search={search}
+              setSearch={setSearch}
+              placeholder={anyFilter ? "Search these groups" : "Search groups"}
+              searchLabel="Search groups by name or email address"
+              maxLength={200}
+              filterCount={filterCount}
+              clear={anyFilter ? clearFilters : undefined}
+              clearLabel={concern && !filterCount && !get("owner") && !get("q") ? "Clear filter" : "Clear filters"}
+              chooser={{
+                columns: allColumns,
+                required: "name",
+                visible: columns.map((c) => c.key),
+                onChange: (keys) => update({ columns: keys?.join(",") ?? null }, false),
+              }}
+              hiddenSort={hiddenSort}
+              dir={dir}
+              status={<>
                 {concern && (
                   <button
                     type="button"
@@ -545,56 +560,7 @@ export default function GroupsPage() {
                 <span className="muted tabular-nums" role="status">
                   {anyFilter && `${count(total)} of `}{count(summary.total)} groups
                 </span>
-                {anyFilter && (
-                  <button type="button" className="ml-auto font-semibold text-brand-700 hover:underline dark:text-brand-300" onClick={clearFilters}>
-                    {concern && !filterCount && !get("owner") && !get("q") ? "Clear filter" : "Clear filters"}
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <label className="relative min-w-0 basis-full sm:flex-1">
-                  <span className="sr-only">Search groups by name or email address</span>
-                  <svg aria-hidden width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" className="muted pointer-events-none absolute left-3 top-2.5">
-                    <circle cx="8" cy="8" r="6" /><path d="m13 13 5 5" />
-                  </svg>
-                  <input
-                    type="search"
-                    className="input pl-9"
-                    placeholder={anyFilter ? "Search these groups" : "Search groups"}
-                    value={search}
-                    maxLength={200}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-                {(["filters", "columns"] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-expanded={panel === key}
-                    aria-controls={`group-${key}`}
-                    className="btn-secondary inline-flex flex-auto items-center justify-center gap-2 px-3 aria-expanded:bg-slate-100 sm:flex-initial dark:aria-expanded:bg-slate-700"
-                    onClick={() => setPanel(panel === key ? null : key)}
-                  >
-                    <svg aria-hidden width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
-                      <path d={key === "filters" ? "M2 3h16l-6.5 8v6l-3-1v-5Z" : "M2 3h16v14H2ZM7 3v14m6-14v14"} />
-                    </svg>
-                    {key === "filters" ? `Filters${filterCount ? ` (${filterCount})` : ""}` : "Columns"}
-                  </button>
-                ))}
-              </div>
-              {hiddenSort && <p className="muted text-xs">Sorted by {hiddenSort.header} {dir === "asc" ? "↑" : "↓"}</p>}
-            </div>
-            <div hidden={panel !== "columns"} id="group-columns">
-              <InventoryColumns
-                columns={allColumns}
-                required="name"
-                visible={columns.map((c) => c.key)}
-                onChange={(keys) => update({ columns: keys?.join(",") ?? null }, false)}
-              />
-            </div>
-            <div
-              id="group-filters"
-              className={`${panel === "filters" ? "grid" : "hidden"} grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3 px-4 pb-5 sm:px-5`}
+              </>}
             >
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 Type
@@ -671,18 +637,18 @@ export default function GroupsPage() {
                   Contains guests
                 </label>
               </div>
-            </div>
+            </DirectoryTools>
 
             <div
               ref={results}
-              className={`max-h-[clamp(18rem,54dvh,38rem)] overflow-auto ${loading ? "opacity-60" : ""}`}
+              className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}
               aria-busy={loading}
               aria-label="Groups"
               role="region"
               tabIndex={0}
             >
               <table className="w-full text-sm" aria-label="Groups and Teams">
-                <thead className="sticky top-0 z-10">
+                <thead>
                   <tr className="bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                     {columns.map((c) => {
                       const active = c.sort === sort;

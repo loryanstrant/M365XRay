@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import ReportToolbar, { ReportPagination, useReportColumns, type ReportFilter } from "./ReportToolbar";
 
 // THE table component. AGENTS.md "Every table" rule: every table is sorted
 // alphabetically by default, offers column sorting, and offers filtering. New
@@ -20,10 +21,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // numerically, and date sorts chronologically (newest/oldest). Empty values
 // (null / undefined / "") always sort to the bottom regardless of direction.
 //
-// Tables of people or other long lists can also opt into a row of per-column
-// filter boxes by passing `filterable`. It is opt-in rather than automatic
-// because most tables here are short summaries where a filter row is noise —
-// but a directory of a few thousand users is unusable without one.
+// `filterable` adds per-column text fields alongside any declared selects.
 
 export type ColumnType = "text" | "number" | "date";
 export type SortDir = "asc" | "desc";
@@ -49,8 +47,7 @@ export interface Column<Row> {
   /** With several fill columns, each one's share of the spare width as a
    *  Tailwind width class (e.g. "w-1/4"). Defaults to all of it. */
   fillShare?: string;
-  /** Exclude this column from the filter row (only relevant when the table
-   *  is filterable). Defaults to filterable when the column has an accessor. */
+  /** Exclude this column from the filter panel. Does not affect global search. */
   filterable?: boolean;
   /** "select": filter from a drop-down of the column's values instead of
    *  typing. Suits columns with a short list of repeated values. */
@@ -61,11 +58,6 @@ export interface Column<Row> {
 
 /** Drop-down value meaning "the column is empty". */
 const NOT_SET = "\u0000not-set";
-
-// w-0 + min-w-full: the box fills its column but never sets the column's
-// width. A drop-down otherwise sizes itself to its longest option.
-const FILTER_CLASS =
-  "w-0 min-w-full rounded border border-slate-200 bg-white px-2 py-1 text-xs font-normal normal-case tracking-normal text-slate-700 outline-none focus:border-brand-400 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200";
 
 export interface SortState {
   key: string;
@@ -80,18 +72,11 @@ interface Props<Row> {
   emptyMessage?: string;
   rowClassName?: (row: Row) => string;
   onRowClick?: (row: Row) => void;
-  /** When set, the table body scrolls within this height and the header sticks
-   * to the top — keeps long tables from pushing the page scrollbar away.
-   *
-   * A number is pixels; a string is any CSS length, which is the useful form.
-   * A fixed pixel cap hides rows behind an inner scrollbar even when the
-   * viewport has room to show them — on a run log that means a failed run can
-   * sit below an invisible fold on a page that is otherwise half empty. Prefer
-   * a viewport-relative value, with a floor: a bare calc() goes negative on a
-   * short window and a negative max-height clamps to zero, collapsing the
-   * table entirely. */
+  /** @deprecated Kept for callers; paging replaces nested vertical scrolling. */
   maxBodyHeight?: number | string;
-  /** Show a per-column filter row, and a "N of M rows" count beneath. */
+  /** Maximum rendered rows per page, after filtering and sorting. */
+  pageSize?: number;
+  /** Offer per-column filters and a "N of M rows" count beneath. */
   filterable?: boolean;
   /** The filter bar: text search plus a drop-down per `filter: "select"`
    *  column. On by default (the "Every table" rule); `false` to hide it. */
@@ -103,7 +88,7 @@ interface Props<Row> {
   keepOrder?: boolean;
   /** Denser toolbar, sentence-case headers and rows for narrow inventory views. */
   compact?: boolean;
-  /** Opt in to a local visibility picker. Hidden values remain searchable. */
+  /** Override picker defaults. Hidden values remain searchable and filterable. */
   columnPicker?: { initiallyHidden: string[]; fixed: string[] };
   footer?: (visible: number, total: number) => ReactNode;
 }
@@ -143,8 +128,8 @@ export default function DataTable<Row>({
   emptyMessage = "No data yet.",
   rowClassName,
   onRowClick,
-  maxBodyHeight,
-  filterable = false,
+  pageSize = 25,
+  filterable,
   toolbar = true,
   searchPlaceholder = "Search",
   keepOrder = false,
@@ -162,25 +147,25 @@ export default function DataTable<Row>({
   const [sort, setSort] = useState<SortState | null>(defaultSort);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
-  const [hidden, setHidden] = useState(columnPicker?.initiallyHidden ?? []);
-  const visible = columnPicker ? columns.filter((c) => !hidden.includes(c.key)) : columns;
-  function changeColumns(next: string[]) {
-    setHidden(next);
-    if (sort && next.includes(sort.key)) setSort(defaultSort);
-  }
+  const [requestedPage, setPage] = useState(1);
+  const table = useRef<HTMLTableElement>(null);
+  const { visible, picker } = useReportColumns(columns, columnPicker);
   const showBar = toolbar || filterable;
-  // Keep active filters accessible even after hiding their column.
-  const selectCols = columns.filter((c) =>
-    c.filter === "select" && c.accessor && c.filterable !== false &&
-    (!columnPicker || !hidden.includes(c.key) || filters[c.key]),
+  const hiddenSort = sort && !visible.some((c) => c.key === sort.key) && columns.find((c) => c.key === sort.key);
+  // Don't add secondary controls to tiny summaries. Never hide a user's
+  // selections if a parent slicer or refresh reduces the number of rows.
+  const report = !!columnPicker || filterable || columns.length >= 5 || (columns.length >= 3 && rows.length > 2);
+  const offerText = filterable ?? (report && !columns.some((c) => c.filter && c.accessor && c.filterable !== false));
+  const filterColumns = columns.filter((c) =>
+    c.accessor && c.filterable !== false && (offerText || c.filter || filters[c.key]),
   );
 
   // Case-insensitive substring per column (exact value for drop-downs), ANDed
   // across columns — the same behaviour people expect from a spreadsheet filter.
   const filteredRows = useMemo(() => {
     if (!showBar) return rows;
-    const active = Object.entries(filters).filter(([, term]) => term.trim());
-    const needle = search.trim().toLowerCase();
+    const active = columns.filter((c) => c.accessor && c.filterable !== false && filters[c.key]?.trim());
+    const needle = toolbar ? search.trim().toLowerCase() : "";
     if (active.length === 0 && !needle) return rows;
     return rows.filter((row) => {
       if (
@@ -188,22 +173,21 @@ export default function DataTable<Row>({
         !columns.some((c) => c.accessor && String(c.accessor(row) ?? "").toLowerCase().includes(needle))
       )
         return false;
-      return active.every(([key, term]) => {
-        const col = columns.find((c) => c.key === key);
-        if (!col?.accessor) return true;
-        const value = String(col.accessor(row) ?? "");
+      return active.every((col) => {
+        const term = filters[col.key];
+        const value = String(col.accessor?.(row) ?? "");
         if (col.filter === "select") return term === NOT_SET ? value === "" : value === term;
         return value.toLowerCase().includes(term.trim().toLowerCase());
       });
     });
-  }, [rows, columns, filters, search, showBar]);
+  }, [rows, columns, filters, search, showBar, toolbar]);
 
   // The choices for each drop-down filter: every value in the column, sorted.
   const choices = useMemo(() => {
-    const out: Record<string, { values: string[]; blank: boolean }> = {};
+    const out: Record<string, [string, string][]> = {};
     if (!showBar) return out;
     for (const col of columns) {
-      if (col.filter !== "select" || !col.accessor) continue;
+      if (col.filter !== "select" || !col.accessor || col.filterable === false) continue;
       const seen = new Set<string>();
       let blank = false;
       for (const row of rows) {
@@ -211,10 +195,20 @@ export default function DataTable<Row>({
         if (v) seen.add(v);
         else blank = true;
       }
-      out[col.key] = { values: [...seen].sort((a, b) => a.localeCompare(b)), blank };
+      out[col.key] = [...seen].sort((a, b) => a.localeCompare(b)).map((v) => [v, v]);
+      if (blank) out[col.key].push([NOT_SET, "(Not set)"]);
     }
     return out;
   }, [rows, columns, showBar]);
+  const fields: ReportFilter[] = filterColumns.map(({ key, header }) => {
+    const options = choices[key];
+    return {
+      key, label: header,
+      options: options && filters[key] === NOT_SET && !options.some(([v]) => v === NOT_SET)
+        ? [...options, [NOT_SET, "(Not set)"]]
+        : options,
+    };
+  });
 
   const sortedRows = useMemo(() => {
     const rows = filteredRows;
@@ -238,6 +232,7 @@ export default function DataTable<Row>({
   }, [filteredRows, sort, columns]);
 
   function toggle(col: Column<Row>) {
+    setPage(1);
     const type = col.type ?? "text";
     setSort((prev) =>
       prev && prev.key === col.key
@@ -249,94 +244,32 @@ export default function DataTable<Row>({
   const alignClass = (a?: Column<Row>["align"]) =>
     a === "right" ? "text-right" : a === "center" ? "text-center" : "text-left";
 
-  const anyFilter = search.trim() !== "" || Object.values(filters).some((v) => v.trim());
-  const searchInput = (
-    <input
-      type="search"
-      value={search}
-      onChange={(e) => setSearch(e.target.value)}
-      placeholder={`${searchPlaceholder}…`}
-      aria-label={searchPlaceholder}
-      className={compact ? "input h-9 pl-9" : "input w-full max-w-xs"}
-    />
-  );
+  const anyFilter = search.trim() !== "" || fields.some((field) => filters[field.key]?.trim());
+  const size = Number.isFinite(pageSize) ? Math.max(1, Math.floor(pageSize)) : 25;
+  const pages = Math.max(1, Math.ceil(sortedRows.length / size));
+  const page = Math.min(requestedPage, pages);
+  const start = (page - 1) * size;
+  useEffect(() => setPage((p) => Math.min(p, pages)), [pages]);
 
   return (
     <>
-    {toolbar && (
-      <div className={compact ? "flex flex-wrap items-center gap-2 p-4" : "flex flex-wrap items-end gap-3 px-5 pb-3"}>
-        {compact ? (
-          <div className="relative mr-auto min-w-0 max-w-xs flex-[1_1_11rem]">
-            <svg aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="10" cy="10" r="7" />
-              <path d="m15 15 6 6" />
-            </svg>
-            {searchInput}
-          </div>
-        ) : searchInput}
-        {!filterable &&
-          selectCols.map((col) => (
-            <label key={col.key} className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              <span className="sr-only">Filter by {col.header}</span>
-              <select
-                value={filters[col.key] ?? ""}
-                onChange={(e) => setFilters((f) => ({ ...f, [col.key]: e.target.value }))}
-                aria-label={`Filter by ${col.header}`}
-                className={compact ? "input h-9 max-w-[12rem] py-1" : "input"}
-              >
-                <option value="">{col.header}: all</option>
-                {columnPicker && filters[col.key] && filters[col.key] !== NOT_SET &&
-                  !choices[col.key]?.values.includes(filters[col.key]) && (
-                    <option value={filters[col.key]}>{filters[col.key]}</option>
-                  )}
-                {choices[col.key]?.values.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-                {(choices[col.key]?.blank || (columnPicker && filters[col.key] === NOT_SET)) && (
-                  <option value={NOT_SET}>(Not set)</option>
-                )}
-              </select>
-            </label>
-          ))}
-        {anyFilter && (
-          <button
-            type="button"
-            className={compact ? "btn-secondary h-9 px-2 py-1 text-xs" : "btn-secondary"}
-            onClick={() => {
-              setSearch("");
-              setFilters({});
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-        {columnPicker && (
-          <ColumnPicker
-            columns={columns.filter((c) => !columnPicker.fixed.includes(c.key))}
-            hidden={hidden}
-            onChange={changeColumns}
-            defaults={columnPicker.initiallyHidden}
-          />
-        )}
-      </div>
+    {showBar && (
+      <ReportToolbar
+        search={search}
+        searchPlaceholder={toolbar ? `${searchPlaceholder}…` : undefined}
+        onSearch={(value) => { setSearch(value); setPage(1); }}
+        filters={fields}
+        values={filters}
+        onFilter={(key, value) => { setFilters((f) => ({ ...f, [key]: value })); setPage(1); }}
+        onClear={() => { setSearch(""); setFilters({}); setPage(1); }}
+        picker={toolbar && (report || visible.length < columns.length) && picker}
+        hiddenSort={hiddenSort ? `${hiddenSort.header} ${sort.dir === "asc" ? "ascending" : "descending"}` : undefined}
+        compact={compact}
+      />
     )}
-    <div
-      className="overflow-auto"
-      style={
-        maxBodyHeight
-          ? {
-              maxHeight:
-                typeof maxBodyHeight === "number"
-                  ? `${maxBodyHeight}px`
-                  : maxBodyHeight,
-            }
-          : undefined
-      }
-    >
-      <table className="w-full text-sm">
-        <thead className={maxBodyHeight ? "sticky top-0 z-10" : undefined}>
+    <div className="min-w-0 overflow-x-auto">
+      <table ref={table} tabIndex={-1} className="w-full scroll-mt-20 text-sm">
+        <thead>
           <tr className={compact
             ? "bg-slate-100 text-[13px] text-slate-600 dark:bg-slate-900 dark:text-slate-300"
             : "bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500"}>
@@ -348,6 +281,7 @@ export default function DataTable<Row>({
               return (
                 <th
                   key={col.key}
+                  scope="col"
                   aria-sort={
                     active ? (sort!.dir === "asc" ? "ascending" : "descending") : "none"
                   }
@@ -374,45 +308,6 @@ export default function DataTable<Row>({
               );
             })}
           </tr>
-          {filterable && (
-            <tr className="bg-white dark:bg-slate-800">
-              {visible.map((col) => {
-                const canFilter = col.filterable !== false && !!col.accessor;
-                return (
-                  <th key={col.key} className="px-3 pb-3 first:pl-5 last:pr-5 2xl:px-5">
-                    {canFilter && col.filter === "select" ? (
-                      <select
-                        value={filters[col.key] ?? ""}
-                        onChange={(e) =>
-                          setFilters((f) => ({ ...f, [col.key]: e.target.value }))
-                        }
-                        aria-label={`Filter by ${col.header}`}
-                        className={`${FILTER_CLASS} pr-6`}
-                      >
-                        <option value="">All</option>
-                        {choices[col.key]?.values.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                        {choices[col.key]?.blank && <option value={NOT_SET}>(Not set)</option>}
-                      </select>
-                    ) : canFilter ? (
-                      <input
-                        value={filters[col.key] ?? ""}
-                        onChange={(e) =>
-                          setFilters((f) => ({ ...f, [col.key]: e.target.value }))
-                        }
-                        placeholder="Filter…"
-                        aria-label={`Filter by ${col.header}`}
-                        className={FILTER_CLASS}
-                      />
-                    ) : null}
-                  </th>
-                );
-              })}
-            </tr>
-          )}
         </thead>
         <tbody>
           {sortedRows.length === 0 ? (
@@ -421,13 +316,13 @@ export default function DataTable<Row>({
                 colSpan={visible.length}
                 className="px-5 py-6 text-center text-slate-400 dark:text-slate-500"
               >
-                {emptyMessage}
+                {anyFilter && rows.length ? "Nothing matches these filters." : emptyMessage}
               </td>
             </tr>
           ) : (
-            sortedRows.map((row, i) => (
+            sortedRows.slice(start, start + size).map((row, i) => (
               <tr
-                key={getRowKey(row, i)}
+                key={getRowKey(row, start + i)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={`border-t border-slate-100 dark:border-slate-700 ${
                   rowClassName?.(row) ?? ""
@@ -457,8 +352,9 @@ export default function DataTable<Row>({
         </tbody>
       </table>
     </div>
-    {footer ? footer(sortedRows.length, rows.length) : showBar && rows.length > 0 && (filterable || anyFilter) && (
-      <div className="px-5 py-3 text-xs text-slate-400 dark:text-slate-500">
+    <ReportPagination table={table} page={page} pages={pages} total={sortedRows.length} onPage={setPage} />
+    {footer ? footer(sortedRows.length, rows.length) : showBar && rows.length > 0 && (anyFilter || (filterable && pages === 1)) && (
+      <div role="status" className="muted px-5 py-3 text-xs">
         {sortedRows.length === rows.length
           ? `${rows.length.toLocaleString()} rows`
           : `${sortedRows.length.toLocaleString()} of ${rows.length.toLocaleString()} rows`}
@@ -468,80 +364,11 @@ export default function DataTable<Row>({
   );
 }
 
-function ColumnPicker<Row>({ columns, hidden, defaults, onChange }: {
-  columns: Column<Row>[];
-  hidden: string[];
-  defaults: string[];
-  onChange: (keys: string[]) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    function dismiss(event: Event) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", dismiss);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", dismiss);
-    };
-  }, [open]);
-
-  return (
-    <div
-      className="relative"
-      ref={root}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          setOpen(false);
-          trigger.current?.focus();
-        }
-      }}
-    >
-      <button
-        type="button"
-        className="btn-secondary inline-flex h-9 items-center gap-2 px-3 py-1 font-medium"
-        ref={trigger}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
-          <rect x="2" y="3" width="16" height="14" rx="1" />
-          <path d="M7 3v14m6-14v14" />
-        </svg>
-        Columns
-      </button>
-      {open && (
-        <div className="card absolute right-0 z-20 mt-1 max-h-[45vh] w-48 overflow-auto p-2 text-sm shadow-lg">
-          {columns.map(({ key, header, filter }) => (
-            <label key={key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-brand-600 dark:accent-brand-400"
-                checked={!hidden.includes(key)}
-                onChange={(e) => onChange(e.target.checked ? hidden.filter((k) => k !== key) : [...hidden, key])}
-              />
-              {header}
-              {filter === "select" && <span className="muted ml-auto text-xs">+ filter</span>}
-            </label>
-          ))}
-          <button type="button" className="px-2 py-1.5 text-brand-700 hover:underline dark:text-brand-300" onClick={() => onChange(defaults)}>
-            Reset columns
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function SortIcon({ state }: { state: "asc" | "desc" | "none" }) {
   const activeCls = "text-brand-600 dark:text-brand-400";
   const idleCls = "text-slate-300 dark:text-slate-600";
   return (
-    <span className="inline-flex flex-col text-[8px] leading-[8px]">
+    <span aria-hidden className="inline-flex flex-col text-[8px] leading-[8px]">
       <span className={state === "asc" ? activeCls : idleCls}>▲</span>
       <span className={state === "desc" ? activeCls : idleCls}>▼</span>
     </span>

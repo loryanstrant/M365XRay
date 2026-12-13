@@ -31,12 +31,13 @@ export function refreshAskStatus(): void {
 }
 
 /** Whether Ask is available to this person. `status` is null until the server has answered. */
-export function useAskStatus(): { status: AskStatus | null; available: boolean; loading: boolean } {
+export function useAskStatus(enabled = true): { status: AskStatus | null; available: boolean; loading: boolean } {
   const [status, setStatus] = useState<AskStatus | null>(cached);
   const [loading, setLoading] = useState(!cached);
   const apply = useCallback((s: AskStatus | null) => setStatus(s), []);
 
   useEffect(() => {
+    if (!enabled) return;
     listeners.add(apply);
     let live = true;
     load().then((s) => {
@@ -49,7 +50,7 @@ export function useAskStatus(): { status: AskStatus | null; available: boolean; 
       live = false;
       listeners.delete(apply);
     };
-  }, [apply]);
+  }, [apply, enabled]);
 
-  return { status, available: !!status?.available, loading };
+  return { status: enabled ? status : null, available: enabled && !!status?.available, loading: enabled && loading };
 }

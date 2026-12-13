@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- My M365 opens first for personal users. My team requires direct reports; Users by manager remains available to organisation-wide reporters. Data freshness moves to Administration.
+- Five new section overviews, compact summaries, collapsible filters and selectable columns reduce scrolling. Teams app reports distinguish features and likely defaults.
+
 - Teams requests are paced at about 25 a second (each `$batch` item counts, as Microsoft counts it), so Teams collectors run at a steady rate instead of bursts and throttling stalls, and a Teams throttle pauses only Teams requests, not all Graph traffic. The rule is a small table (`RATE_FAMILIES`) so other services can be added; see `docs/collectors/README.md`.
 - Fixed: batch retries nested (a throttled `$batch` POST was retried inside the item retry loop, up to 49 POSTs for one batch); a batch is now sent at most seven times.
 - Timeouts: a token request to Entra ID gives up after 90 seconds, collector database sessions on Postgres have a 10-minute statement and 30-second lock timeout, and every collector has a 4-hour time limit (per collector in the registry). A collector stopped at its limit ends partial with the reason and keeps its checkpoint, so the next run continues.

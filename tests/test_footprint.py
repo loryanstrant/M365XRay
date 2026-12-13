@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 import httpx
 import pytest_asyncio
 from asgi_lifespan import LifespanManager
+from sqlalchemy import select
 
 from api.auth import create_access_token
 from api.footprint import COLUMN_ORDER, compute_gaps, footprints, photo_state, sum_columns
@@ -20,6 +21,7 @@ from scripts.demo.tenant import build_tenant
 from shared.db import SessionLocal
 from shared.models import AppConfig, AppUser
 from shared.security import hash_password
+from shared.user_models import UserLicence
 from worker.collectors.users_profile_extras import transform_photo
 
 ADOPTION_GROUP = "adoption-group"
@@ -145,9 +147,58 @@ async def test_me_footprint_is_the_signed_in_person_only(client) -> None:
     other = (await client.get("/me/footprint", params={"user_id": OUTSIDER.object_id, "id": OUTSIDER.object_id},
                               headers=_as(REPORT.object_id))).json()
     assert other["user"]["id"] == REPORT.object_id
+    assert other["sections"]["licences"] == body["sections"]["licences"]
     # Even an admin gets no administrator sections on the personal view.
     admin = (await client.get("/me/footprint", headers=_as("admin-oid"))).json()
     assert "admin" not in admin
+    assert not admin["in_directory"] and not admin["sections"]["licences"]["available"]
+    assert admin["sections"]["licences"]["assigned_count"] is None
+
+
+async def test_personal_licences_and_coverage_are_only_on_me(client) -> None:
+    await _seed()
+    async with SessionLocal() as session:
+        uid = await session.scalar(select(UserLicence.user_id).where(UserLicence.deleted_at.is_(None)).limit(1))
+    assert uid
+    headers = _as(uid)
+    saved = (await client.get(f"/inventory/users/{uid}", headers=headers)).json()["licences"]
+    mine = (await client.get("/me/footprint", params={"user_id": "unrelated"}, headers=headers)).json()["sections"]
+    licences = mine["licences"]
+    assert licences["available"] and licences["assigned_count"] == len(saved)
+    assert {row["id"] for row in licences["items"]} == {row["sku_id"] for row in saved}
+    assert all(set(row) == {"id", "name", "state", "direct", "via_group"} for row in licences["items"])
+    assert all(set(row) == {"id", "name", "os"} for row in mine["devices"]["items"])
+    assert isinstance(mine["files"]["lists_read"], bool)
+    assert isinstance(mine["calendar_sharing"]["truncated"], bool)
+    for viewer in (uid, "adoption-oid", "admin-oid"):
+        report = (await client.get(f"/inventory/users/{uid}/footprint", headers=_as(viewer))).json()["sections"]
+        assert "licences" not in report and "lists_read" not in report["files"]
+        assert "devices" not in report and "group_sites" not in report
+        assert "truncated" not in report["calendar_sharing"]
+
+
+async def test_my_assets_are_linked_by_the_signed_in_identity(client) -> None:
+    from shared.device_models import Device, DeviceOwner
+    from shared.group_models import Group, GroupOwner
+    from shared.site_models import Site
+
+    await _seed()
+    async with SessionLocal() as session:
+        for label, uid in [("mine", REPORT.object_id), ("other", OUTSIDER.object_id)]:
+            session.add(Device(id=label, display_name=f"Device {label}"))
+            session.add(DeviceOwner(device_id=label, user_id=uid, relationship="owner"))
+            session.add(Group(id=label, display_name=label, group_type="m365"))
+            session.add(GroupOwner(group_id=label, principal_id=uid, principal_type="user"))
+            session.add(Site(id=label, display_name=f"Site {label}", group_id=label, is_site_collection_root=True))
+        session.add(DeviceOwner(device_id="mine", user_id=REPORT.object_id, relationship="user"))
+        await session.commit()
+    response = await client.get("/me/footprint", headers=_as(REPORT.object_id))
+    assert response.status_code == 200
+    sections = response.json()["sections"]
+    for key, label in [("devices", "Device"), ("group_sites", "Site")]:
+        names = [r["name"] for r in sections[key]["items"]]
+        assert names.count(f"{label} mine") == 1
+        assert f"{label} other" not in names
 
 
 async def test_user_footprint_is_scoped(client) -> None:

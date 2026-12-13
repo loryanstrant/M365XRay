@@ -6,6 +6,7 @@ import BarList from "../components/BarList";
 import ChartCard from "../components/ChartCard";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
 import { stateLook } from "../lib/runStatus";
@@ -171,7 +172,7 @@ export default function PlannerPage() {
     else update({ sort: key, dir: DEFAULT_DIR[key] });
   }
 
-  const columns: Col[] = [
+  const allColumns: Col[] = [
     {
       key: "title",
       header: "Plan",
@@ -214,11 +215,12 @@ export default function PlannerPage() {
     },
   ];
 
-  const selectCls =
-    "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200";
+  const { columns, chooser, hiddenSort } = useDirectoryColumns(allColumns, sort);
+  const results = useResultStart(page);
+  const selectCls = "input mt-1";
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Planner</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -268,6 +270,7 @@ export default function PlannerPage() {
         <>
           <LastRunWarning freshness={fresh} what="Planner" />
 
+          <DirectorySummary title="Planner totals and task breakdown">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
             <KpiCard label="Plans" value={summary.plans.toLocaleString()} info="Basic Planner plans owned by Microsoft 365 groups." />
             <KpiCard label="Groups with plans" value={summary.groups.toLocaleString()} info="Microsoft 365 groups that own at least one plan." />
@@ -302,18 +305,20 @@ export default function PlannerPage() {
             </ChartCard>
           </div>
 
-          <section className="card">
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-700">
-              <label className="block text-xs font-medium text-slate-500 sm:col-span-2 dark:text-slate-400">
-                Search
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search plans and groups"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                />
-              </label>
+          </DirectorySummary>
+          <section className="card min-w-0 pt-4">
+            <DirectoryTools
+              id="planner"
+              search={search}
+              setSearch={setSearch}
+              placeholder="Search plans and groups"
+              filterCount={[get("activity"), get("empty")].filter(Boolean).length}
+              clear={anyFilter ? () => { setSearch(""); update({ q: null, activity: null, empty: null }); } : undefined}
+              status={<span className="muted tabular-nums" role="status">{total.toLocaleString()} plans</span>}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={dir}
+            >
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 Last task created
                 <select className={selectCls} value={get("activity")} onChange={(e) => update({ activity: e.target.value })}>
@@ -331,24 +336,10 @@ export default function PlannerPage() {
                   <option value="true">Empty plans</option>
                 </select>
               </label>
-              {anyFilter && (
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    className="btn-secondary w-full py-2"
-                    onClick={() => {
-                      setSearch("");
-                      setParams(new URLSearchParams(), { replace: true });
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              )}
-            </div>
+            </DirectoryTools>
 
-            <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-              <table className="w-full text-sm">
+            <div ref={results} role="region" aria-label="Planner results" tabIndex={0} className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+              <table className="w-full text-sm" aria-label="Plans">
                 <thead>
                   <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
                     {columns.map((c) => {

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { APP_KIND } from "../../../../api/teamsApps";
 import { Link } from "react-router-dom";
 import type { Column } from "../../../../components/DataTable";
 import ChartCard from "../../../../components/ChartCard";
@@ -177,12 +178,12 @@ export default function GroupDetails() {
             )}
           </ChartCard>
           <ClassicTable title="SharePoint lists" columns={LIST_COLS} rows={d.lists} getRowKey={(l) => l.id} className="col-span-12 lg:col-span-6" emptyMessage="No lists read for this group's site." />
-          <ChartCard title="Installed Teams apps" subtitle={d.installed_apps.total == null ? "Count not collected" : `${d.installed_apps.total.toLocaleString()} installed`} className="col-span-12 lg:col-span-6">
+          <ChartCard title="Teams installs" subtitle={d.installed_apps.total == null ? "Count not collected" : `${d.installed_apps.total.toLocaleString()} raw entries including features · Install origin unknown`} className="col-span-12 lg:col-span-6">
             {d.installed_apps.listed.length ? (
               <ul className="list-inside list-disc text-sm text-slate-700 dark:text-slate-200">
                 {d.installed_apps.listed.map((a, i) => (
                   <li key={i}>
-                    {a.name ?? "Unnamed app"} {a.publisher ? <span className="muted">({a.publisher})</span> : null}
+                    {a.name ?? "Unnamed app"} <span className="muted">({APP_KIND[a.kind]}{a.publisher && ` · ${a.publisher}`})</span>
                   </li>
                 ))}
               </ul>

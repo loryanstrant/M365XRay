@@ -1,4 +1,6 @@
 const paths: Record<string, string> = {
+  "/me": "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21q0-7 8-7t8 7",
+  "/my-team": "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20v-1q0-5 7-5t7 5v1M17 4q6 4 0 8M19 15q3 1 3 5",
   "/overview": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   "/concerns": "M12 3 1 21h22zM12 10v4m0 3v.5",
   "/trends": "M3 3v18h18M7 15l5-6 4 3 5-7m-5 0h5v5",

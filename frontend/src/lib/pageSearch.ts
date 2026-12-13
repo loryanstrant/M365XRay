@@ -55,6 +55,7 @@ export function searchablePages(sections: NavSection[], user: RoleFlags | null |
       add({ label: item.label, to: item.to, area: section.label, keywords: item.keywords ?? [] });
     }
   }
+  if (!user?.is_adoption) return out;
   for (const page of CLASSIC_PAGES) {
     if (!page.menu || !canSee(user, { label: page.title, to: "", audience: page.audience })) continue;
     add({ label: page.title, to: `/classic/${page.slug}`, area: "Classic reports",

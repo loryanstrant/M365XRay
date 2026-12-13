@@ -12,7 +12,7 @@ export default function ClassicIndexPage() {
     pages: a.pages
       .filter((p) => p.menu && canSee(user, { label: p.title, to: `/classic/${p.slug}`, audience: p.audience }))
       .sort((x, y) => x.title.localeCompare(y.title)),
-  })).filter((a) => a.pages.length > 0);
+  })).filter((a) => a.pages.length > 0).sort((a, b) => a.label.localeCompare(b.label, "en-AU"));
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">

@@ -60,11 +60,10 @@ function Panel({ kind, param, title, noun, detailHeader, missing, why, ownerLabe
 export default function WhoOwns() {
   return (
     <ClassicPage title="Who owns" subtitle="Pick a group, app, flow, model or calendar to see who owns it.">
-      {/* Teams records no owner for an app: the people who installed each app that is not built in stand in. */}
       <Panel
-        kind="teams_app" param="teamsapp" title="Teams app" noun="an app" detailHeader="Type" ownerLabel="Installed by"
-        ownersTitle="Installed by people:" missing="Who has installed each Teams app"
-        why="The Teams apps per person collector (teams.user_apps) has not run. Teams records who published an app, not who owns it, so X-Ray lists who installed each app that is not built in."
+        kind="teams_app" param="teamsapp" title="Non-store Teams app (install origin and owner unknown)" noun="an app" detailHeader="Type" ownerLabel="Installed for"
+        ownersTitle="People with this install:" missing="Who has each non-store Teams app"
+        why="The Teams apps per person collector (teams.user_apps) has not run. It lists non-store installs, not who installed or owns the app."
       />
       <Panel kind="group" param="group" title="Group" noun="a group" detailHeader="Owner type" missing="Groups and owners" why="The Entra ID groups collector has not run." />
       <Panel kind="power_app" param="app" title="Power App" noun="an app" detailHeader="Environment" missing="Power Apps and owners" why="The Power Platform collectors have not run." />

@@ -21,12 +21,13 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import Select, case, distinct, exists, func, literal, or_, select
+from sqlalchemy import Select, case, distinct, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.auth import require_admin
 from api.routers.apps import _like, _sorted, _status
 from api.routers.concerns import concern_filter
+from api.teams_app_inventory import AppScope, app_inventory, in_scope, named_installs
 from shared.app_models import Application, ServicePrincipal
 from shared.concerns_store import object_ids as concern_ids
 from shared.db import get_session
@@ -41,47 +42,13 @@ MAX_PAGE_SIZE = 500
 router = APIRouter(prefix="/inventory/teams-apps", tags=["admin"], dependencies=[Depends(require_admin)])
 
 Order = Literal["asc", "desc"]
-AppSort = Literal["display_name", "publisher", "installs", "requested", "granted", "version"]
+AppSort = Literal["display_name", "kind", "publisher", "installs", "requested", "granted", "version"]
 GrantSort = Literal["permission", "app", "teams", "type"]
 
 
 # ---------------------------------------------------------------------------
 # The app list: catalogue rows plus sideloaded apps found in teams
 # ---------------------------------------------------------------------------
-def _apps_union():
-    catalogue = (
-        select(
-            TeamsApp.id.label("id"),
-            TeamsApp.display_name.label("display_name"),
-            TeamsApp.distribution_method.label("publisher"),
-            TeamsApp.version.label("version"),
-            TeamsApp.publishing_state.label("publishing_state"),
-            TeamsApp.azure_ad_app_id.label("azure_ad_app_id"),
-            TeamsApp.requested_rsc_count.label("requested_rsc_count"),
-            TeamsApp.install_count.label("install_count"),
-            literal("catalogue").label("source"),
-        ).where(TeamsApp.deleted_at.is_(None))
-    )
-    in_catalogue = select(TeamsApp.id).where(TeamsApp.deleted_at.is_(None))
-    found = (
-        select(
-            TeamInstalledApp.teams_app_id.label("id"),
-            func.max(TeamInstalledApp.display_name).label("display_name"),
-            func.max(TeamInstalledApp.distribution_method).label("publisher"),
-            func.max(TeamInstalledApp.version).label("version"),
-            literal(None).label("publishing_state"),
-            func.max(TeamInstalledApp.azure_ad_app_id).label("azure_ad_app_id"),
-            func.max(TeamInstalledApp.requested_rsc_count).label("requested_rsc_count"),
-            func.count().label("install_count"),
-            literal("installed").label("source"),
-        ).where(
-            TeamInstalledApp.deleted_at.is_(None), TeamInstalledApp.teams_app_id.is_not(None),
-            TeamInstalledApp.teams_app_id.not_in(in_catalogue),
-        ).group_by(TeamInstalledApp.teams_app_id)
-    )
-    return catalogue.union_all(found).subquery("u")
-
-
 def _grants_by_app():
     G = TeamPermissionGrant
     return (
@@ -104,13 +71,14 @@ def _linked_app(client):
 
 
 def _base(columns: list[Any]):
-    u, g = _apps_union(), _grants_by_app()
+    u, g = app_inventory(), _grants_by_app()
     q = select(*[c(u, g) if callable(c) else c for c in columns]).select_from(
         u.outerjoin(g, g.c.client_app_id == u.c.azure_ad_app_id))
     return q, u, g
 
 
-def _filters(query: Select, u, g, *, q, publisher, rsc, installed, linked, concern) -> Select:
+def _filters(query: Select, u, g, *, scope, q, publisher, rsc, installed, linked, concern) -> Select:
+    query = query.where(in_scope(u.c.kind, scope))
     if concern:
         query = query.where(u.c.id.in_(concern_ids(concern)))
     if q:
@@ -132,7 +100,9 @@ def _filters(query: Select, u, g, *, q, publisher, rsc, installed, linked, conce
     if installed == "yes":
         query = query.where(u.c.install_count > 0)
     elif installed == "no":
-        query = query.where(or_(u.c.install_count == 0, u.c.install_count.is_(None)))
+        query = query.where(u.c.install_count == 0)
+    elif installed == "unknown":
+        query = query.where(u.c.install_count.is_(None))
     entra = or_(_linked_sp(u.c.azure_ad_app_id), _linked_app(u.c.azure_ad_app_id))
     if linked == "yes":
         query = query.where(u.c.azure_ad_app_id.is_not(None), entra)
@@ -144,6 +114,7 @@ def _filters(query: Select, u, g, *, q, publisher, rsc, installed, linked, conce
 def _sort_cols(u, g) -> dict[str, Any]:
     return {
         "display_name": func.lower(u.c.display_name),
+        "kind": u.c.kind,
         "publisher": u.c.publisher,
         "installs": func.coalesce(u.c.install_count, -1),
         "requested": u.c.requested_rsc_count,
@@ -175,9 +146,10 @@ async def _grant_names(session: AsyncSession, client_ids: list[str], catalogue) 
 @router.get("")
 async def list_apps(
     q: str | None = Query(None, description="Search name, app ID and Entra client ID"),
-    publisher: Literal["store", "organization", "sideloaded"] | None = None,
+    scope: AppScope | None = None,
+    publisher: Literal["store", "organization", "sideloaded", "unknown"] | None = None,
     rsc: Literal["requested", "granted", "write", "none"] | None = None,
-    installed: Literal["yes", "no"] | None = None,
+    installed: Literal["yes", "no", "unknown"] | None = None,
     linked: Literal["yes", "no"] | None = Query(None, description="Matches an Entra app in this tenant"),
     concern: str | None = Depends(concern_filter),
     sort: AppSort = "display_name",
@@ -186,17 +158,17 @@ async def list_apps(
     page_size: int = Query(50, ge=1, le=MAX_PAGE_SIZE),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    f = dict(q=q, publisher=publisher, rsc=rsc, installed=installed, linked=linked, concern=concern)
+    scope = scope or ("all" if concern else "apps")
+    f = dict(scope=scope, q=q, publisher=publisher, rsc=rsc, installed=installed, linked=linked, concern=concern)
     count_q, u, g = _base([func.count()])
     total = await session.scalar(_filters(count_q, u, g, **f)) or 0
-    sorts = _sort_cols(u, g)
     rows_q, u, g = _base([
         lambda u, g: u, lambda u, g: func.coalesce(g.c.granted_teams, 0).label("granted_teams"),
         lambda u, g: func.coalesce(g.c.granted_write, 0).label("granted_write"),
         lambda u, g: _linked_sp(u.c.azure_ad_app_id).label("has_service_principal"),
         lambda u, g: _linked_app(u.c.azure_ad_app_id).label("has_registration"),
     ])
-    rows_q = _filters(rows_q, u, g, **f).order_by(_sorted(sorts[sort], order), u.c.id)
+    rows_q = _filters(rows_q, u, g, **f).order_by(_sorted(_sort_cols(u, g)[sort], order), u.c.id)
     rows = (await session.execute(rows_q.offset((page - 1) * page_size).limit(page_size))).mappings().all()
 
     ids = [r["id"] for r in rows if r["source"] == "catalogue"]
@@ -215,9 +187,10 @@ async def list_apps(
                  for p in (requested.get(r["id"]) or [])]
         matched = bool(r["has_service_principal"] or r["has_registration"])
         items.append({
-            "id": r["id"], "display_name": r["display_name"], "publisher": r["publisher"] if r["publisher"] in PUBLISHERS else "sideloaded",
+            "id": r["id"], "display_name": r["display_name"], "publisher": r["publisher"],
             "version": r["version"], "publishing_state": r["publishing_state"],
             "in_catalogue": r["source"] == "catalogue",
+            "kind": r["kind"], "install_origin": "unknown",
             "azure_ad_app_id": client, "entra_app_id": client if matched else None,
             "has_service_principal": bool(r["has_service_principal"]),
             "has_registration": bool(r["has_registration"]),
@@ -233,31 +206,43 @@ async def list_apps(
 
 
 @router.get("/summary")
-async def summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
-    q, u, g = _base([func.count()])
-
-    async def count(**kw) -> int:
-        base = {"q": None, "publisher": None, "rsc": None, "installed": None, "linked": None,
-                "concern": None, **kw}
-        return await session.scalar(_filters(q, u, g, **base)) or 0
-
-    by_pub = {p: await count(publisher=p) for p in PUBLISHERS}
+async def summary(
+    scope: AppScope | None = None, concern: str | None = Depends(concern_filter),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    scope = scope or ("all" if concern else "apps")
+    u, g = app_inventory(), _grants_by_app()
+    selected = in_scope(u.c.kind, scope)
+    linked = or_(_linked_sp(u.c.azure_ad_app_id), _linked_app(u.c.azure_ad_app_id))
+    counts = {
+        "apps": selected, "installed": selected & (u.c.install_count > 0),
+        "requesting_rsc": selected & (u.c.requested_rsc_count > 0),
+        "granted_rsc": selected & (g.c.granted_count > 0),
+        "granted_write": selected & (g.c.granted_write > 0), "linked": selected & linked,
+        "features_with_rsc": (u.c.kind == "feature") & ((u.c.requested_rsc_count > 0) | (g.c.granted_count > 0)),
+        "collected": u.c.install_count.is_not(None),
+        **{p: selected & (u.c.publisher == p) for p in (*PUBLISHERS, "unknown")},
+        **{k: u.c.kind == k for k in ("feature", "likely_default", "other")},
+    }
+    query = select(*(func.count().filter(test).label(key) for key, test in counts.items())).select_from(
+        u.outerjoin(g, g.c.client_app_id == u.c.azure_ad_app_id))
+    if concern:
+        query = query.where(u.c.id.in_(concern_ids(concern)))
+    totals = dict((await session.execute(query)).mappings().one())
     G = TeamPermissionGrant
-    grants = await session.scalar(select(func.count()).select_from(G).where(G.deleted_at.is_(None))) or 0
-    write = await session.scalar(select(func.count()).select_from(G).where(
-        G.deleted_at.is_(None), G.is_write.is_(True))) or 0
-    teams = await session.scalar(select(func.count(distinct(G.team_id))).where(G.deleted_at.is_(None))) or 0
-    collected = await session.scalar(
-        select(func.count()).select_from(TeamsApp).where(TeamsApp.install_count.is_not(None))) or 0
+    # Always include every grant, even those with no matching Teams app.
+    grants, write, teams = (await session.execute(select(
+        func.count(), func.count().filter(G.is_write.is_(True)), func.count(distinct(G.team_id))
+    ).where(G.deleted_at.is_(None)))).one()
+    kinds = {k: totals.pop(k) for k in ("feature", "likely_default", "other")}
+    publishers = [{"kind": p, "label": PUBLISHER_LABELS[p], "count": totals.pop(p)} for p in PUBLISHERS]
+    if unknown := totals.pop("unknown"):
+        publishers.append({"kind": "unknown", "label": "Unknown distribution", "count": unknown})
+    collected = totals.pop("collected")
     return {
-        "totals": {
-            "apps": await count(), "installed": await count(installed="yes"),
-            "requesting_rsc": await count(rsc="requested"), "granted_rsc": await count(rsc="granted"),
-            "granted_write": await count(rsc="write"), "linked": await count(linked="yes"),
-            "teams_with_grants": int(teams), "grants": int(grants), "write_grants": int(write),
-        },
-        "publishers": [{"kind": p, "label": PUBLISHER_LABELS[p], "count": by_pub[p]} for p in PUBLISHERS],
-        "installs_collected": collected > 0,
+        "scope": scope, "kinds": kinds, "publishers": publishers,
+        "totals": {**totals, "teams_with_grants": teams, "grants": grants, "write_grants": write},
+        "installs_collected": collected > 0 or grants > 0,
         "freshness": {"catalogue": await _status(session, CATALOGUE_ID),
                       "installed": await _status(session, INSTALLED_ID)},
     }
@@ -314,7 +299,7 @@ async def list_grants(
     sorts = {"permission": func.lower(sub.c.permission), "app": func.lower(sub.c.app_name),
              "teams": sub.c.teams, "type": sub.c.type}
     rows = (await session.execute(
-        select(sub).where(*flt).order_by(_sorted(sorts[sort], order), sub.c.client_app_id, sub.c.permission)
+        select(sub).where(*flt).order_by(_sorted(sorts[sort], order), sub.c.client_app_id, sub.c.permission, sub.c.type)
         .offset((page - 1) * page_size).limit(page_size))).mappings().all()
     catalogue = await load_catalogue(session)
     clients = [r["client_app_id"] for r in rows if r["client_app_id"]]
@@ -341,14 +326,14 @@ async def list_grants(
 async def team_apps(team_id: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """The installs worth a row and the RSC grants of one team (for the Team 360)."""
     I, G = TeamInstalledApp, TeamPermissionGrant
-    installs = (await session.scalars(
-        select(I).where(I.team_id == team_id, I.deleted_at.is_(None))
+    installs = (await session.execute(
+        named_installs().where(I.team_id == team_id)
         .order_by(func.lower(I.display_name), I.installation_id))).all()
     grants = (await session.scalars(
         select(G).where(G.team_id == team_id, G.deleted_at.is_(None))
         .order_by(func.lower(G.permission), G.id))).all()
     catalogue = await load_catalogue(session)
-    clients = {c for c in [i.azure_ad_app_id for i in installs] + [x.client_app_id for x in grants] if c}
+    clients = {c for c in [i.azure_ad_app_id for i, _ in installs] + [x.client_app_id for x in grants] if c}
     linked = set((await session.scalars(select(ServicePrincipal.app_id).where(
         ServicePrincipal.app_id.in_(clients or [""]), ServicePrincipal.deleted_at.is_(None)))).all())
     linked |= set((await session.scalars(select(Application.app_id).where(
@@ -361,7 +346,8 @@ async def team_apps(team_id: str, session: AsyncSession = Depends(get_session)) 
             "version": i.version, "azure_ad_app_id": i.azure_ad_app_id,
             "entra_app_id": i.azure_ad_app_id if i.azure_ad_app_id in linked else None,
             "requested_rsc_count": i.requested_rsc_count, "consented_rsc": i.consented_rsc or [],
-        } for i in installs],
+            "kind": kind, "install_origin": "unknown",
+        } for i, kind in installs],
         "grants": [{
             "client_app_id": x.client_app_id, "permission": x.permission,
             "entra_app_id": x.client_app_id if x.client_app_id in linked else None,
@@ -369,6 +355,6 @@ async def team_apps(team_id: str, session: AsyncSession = Depends(get_session)) 
             "is_write": x.is_write or describe_rsc(catalogue, x.permission, x.permission_type)["is_write"],
             "description": describe_rsc(catalogue, x.permission, x.permission_type)["description"],
         } for x in grants],
-        "note": "Apps the Teams store provides to every team, with no resource-specific consent, "
-                "are counted but not listed per team.",
+        "note": "Store entries without requested or consented RSC are counted but not listed per team. "
+                "Install origin is unknown. All recorded grants are shown.",
     }

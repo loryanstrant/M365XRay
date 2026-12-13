@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { ManagerList, SignInState, TeamView } from "../api/types";
+import type { ManagerList, SignInState, TeamMember, TeamView } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import EmptyState from "../components/EmptyState";
 import type { FootprintColumn } from "../api/footprint";
 import { FootprintCell, FootprintNotice, GapCards, drillTarget, formatValue } from "../components/Footprint";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 
 // Users by manager (issue #21). Managers see their own reporting line (and the
 // lines below them); adoption users can pick any manager. The server enforces
@@ -81,7 +82,43 @@ function SortTh({
   );
 }
 
-const SELECT = "input w-auto max-w-[14rem]";
+const MANAGER_COLUMNS = [
+  { key: "display_name", header: "Name" },
+  { key: "job_title", header: "Job title" },
+  { key: "department", header: "Department" },
+  { key: "direct_reports", header: "Direct reports" },
+];
+const TEAM_COLUMNS = [
+  { key: "display_name", header: "Name" },
+  { key: "department", header: "Department" },
+  { key: "level", header: "Level" },
+  { key: "sign_in", header: "Last sign-in" },
+  { key: "team", header: "Team" },
+];
+
+/** The team response includes a bounded device sample even without inventory access. */
+function TeamDevices({ member, count }: { member: TeamMember; count: number }) {
+  const devices = member.devices ?? [];
+  return (
+    <details>
+      <summary className="cursor-pointer whitespace-nowrap tabular-nums text-brand-700 hover:underline dark:text-brand-300">
+        {count.toLocaleString()}
+        <span className="sr-only"> devices for {member.display_name || member.user_principal_name || member.id}</span>
+      </summary>
+      <ul className="mt-2 min-w-40 space-y-1 text-xs">
+        {devices.map((d) => (
+          <li key={d.id} className="[overflow-wrap:anywhere]">
+            {d.display_name || "Unnamed device"}{d.operating_system && ` · ${d.operating_system}`}
+          </li>
+        ))}
+      </ul>
+      {devices.length < member.device_count && (
+        <p className="muted mt-1 text-xs">Showing {devices.length} of {member.device_count} devices in this view.</p>
+      )}
+      {!devices.length && <p className="muted mt-1 text-xs">Device details aren’t available in this view.</p>}
+    </details>
+  );
+}
 
 /** Footprint filter choices, as the server's `fp=column:op` values. The photo is a three-state value. */
 function footprintOps(c: FootprintColumn): [string, string][] {
@@ -121,6 +158,8 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
   const [department, setDepartment] = useState("");
   const [page, setPage] = useState(1);
   const [departments, setDepartments] = useState<string[]>([]);
+  const { columns, chooser, shown, hiddenSort } = useDirectoryColumns(MANAGER_COLUMNS, sort);
+  const results = useResultStart(page);
   const onSort = (col: string) => {
     if (col === sort) setDir(dir === "asc" ? "desc" : "asc");
     else {
@@ -155,17 +194,28 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
   useEffect(() => setPage(1), [q]);
 
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
-        <div>
-          <h2 className="text-lg font-semibold">Choose a manager</h2>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Everyone with at least one direct report in the collected data, A to Z by name.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <section className="card min-w-0">
+      <div className="p-4 sm:px-5">
+        <h2 className="text-lg font-semibold">Choose a manager</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+          Everyone with at least one direct report in the collected data, A to Z by name.
+        </p>
+      </div>
+      <DirectoryTools
+        id="manager"
+        search={search}
+        setSearch={setSearch}
+        placeholder="Search managers"
+        filterCount={department ? 1 : 0}
+        clear={department || search ? () => { setSearch(""); setDepartment(""); setPage(1); } : undefined}
+        chooser={chooser}
+        hiddenSort={hiddenSort}
+        dir={dir}
+      >
+        <label className="muted text-xs font-medium">
+          Department
           <select
-            className={SELECT}
+            className="input mt-1"
             aria-label="Filter by department"
             value={department}
             onChange={(e) => {
@@ -180,16 +230,8 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
               </option>
             ))}
           </select>
-          <input
-            className="input w-full max-w-xs"
-            type="search"
-            placeholder="Search managers"
-            aria-label="Search managers"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
+        </label>
+      </DirectoryTools>
       {error && (
         <div className="m-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
           {error}
@@ -205,14 +247,14 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
         </div>
       )}
       {data && data.items.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <>
+        <div ref={results} className="overflow-x-auto" role="region" aria-label="Manager results" tabIndex={0}>
+          <table className="w-full text-left text-sm" aria-label="Managers">
             <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
               <tr>
-                <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
-                <SortTh label="Job title" col="job_title" sort={sort} dir={dir} onSort={onSort} />
-                <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
-                <SortTh label="Direct reports" col="direct_reports" sort={sort} dir={dir} onSort={onSort} right />
+                {columns.map((c) => (
+                  <SortTh key={c.key} label={c.header} col={c.key} sort={sort} dir={dir} onSort={onSort} right={c.key === "direct_reports"} />
+                ))}
                 <th className={TH}>
                   <span className="sr-only">Action</span>
                 </th>
@@ -234,9 +276,9 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
                       </div>
                     )}
                   </td>
-                  <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.job_title || "—"}</td>
-                  <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.department || "—"}</td>
-                  <td className={`${TD} text-right tabular-nums`}>{m.direct_report_count}</td>
+                  {shown("job_title") && <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.job_title || "—"}</td>}
+                  {shown("department") && <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.department || "—"}</td>}
+                  {shown("direct_reports") && <td className={`${TD} text-right tabular-nums`}>{m.direct_report_count}</td>}
                   <td className={`${TD} text-right`}>
                     <button type="button" className="btn-secondary" onClick={() => onPick(m.id)}>
                       View team
@@ -246,6 +288,7 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
               ))}
             </tbody>
           </table>
+        </div>
           <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm text-slate-600 dark:text-slate-300">
             <span>
               Showing {(data.page - 1) * data.page_size + 1}–
@@ -270,7 +313,7 @@ function ManagerPicker({ onPick, demoLoaded }: { onPick: (id: string) => void; d
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
     </section>
   );
@@ -379,7 +422,7 @@ export function TeamLine({
   useEffect(() => {
     setSearch(qParam);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manager]);
+  }, [manager, qParam]);
 
   useEffect(() => {
     if (!manager) {
@@ -420,9 +463,17 @@ export function TeamLine({
   const name = team?.manager.display_name || team?.manager.user_principal_name || "this manager";
   const first = team ? (team.page - 1) * team.page_size + 1 : 0;
   const last = team ? Math.min(team.total, team.page * team.page_size) : 0;
+  const footprint = team?.footprint_columns ?? [];
+  const { chooser, shown, hiddenSort } = useDirectoryColumns([
+    ...TEAM_COLUMNS,
+    ...footprint.map((c) => ({ key: `fp_${c.key}`, header: c.label })),
+  ], sort, { action: "team" });
+  const visibleFootprint = footprint.filter((c) => shown(`fp_${c.key}`));
+  const filterCount = [deptParam, levelParam, signInParam, ...fpParams].filter(Boolean).length;
+  const results = useResultStart(page);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{title}</h1>
@@ -507,6 +558,7 @@ export function TeamLine({
 
           </section>
 
+          <DirectorySummary title="Team totals and adoption gaps">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label={directOnly ? "Direct reports" : "People in line"}
@@ -538,17 +590,33 @@ export function TeamLine({
             />
           </div>
 
-          <FootprintNotice state={team.footprint_state} />
           <GapCards summary={team.footprint_summary} />
+          </DirectorySummary>
+          <FootprintNotice state={team.footprint_state} />
 
-          <section className="card overflow-hidden">
-            <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-5">
-              <h2 className="text-lg font-semibold">
-                {directOnly ? "Direct reports" : "Reporting line"}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
+          <section className="card min-w-0 pt-4">
+            <DirectoryTools
+              id="team"
+              search={search}
+              setSearch={setSearch}
+              placeholder="Search names"
+              searchLabel="Search names in this line"
+              filterCount={filterCount}
+              clear={filterCount || qParam ? () => {
+                setSearch("");
+                update({ page: null, q: null, department: null, level: null, sign_in: null, fp: null });
+              } : undefined}
+              status={<h2 className="text-lg font-semibold">
+                {directOnly ? "Direct reports" : "Reporting line"} ({team.total.toLocaleString()})
+              </h2>}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={dir}
+            >
+              <label className="muted text-xs font-medium">
+                Department
                 <select
-                  className={SELECT}
+                  className="input mt-1"
                   aria-label="Filter by department"
                   value={deptParam}
                   onChange={(e) => update({ department: e.target.value || null, page: null })}
@@ -560,9 +628,12 @@ export function TeamLine({
                     </option>
                   ))}
                 </select>
-                {!directOnly && team.facets.levels.length > 1 && (
+              </label>
+              {!directOnly && (team.facets.levels.length > 1 || levelParam) && (
+                <label className="muted text-xs font-medium">
+                  Level
                   <select
-                    className={SELECT}
+                    className="input mt-1"
                     aria-label="Filter by level"
                     value={levelParam}
                     onChange={(e) => update({ level: e.target.value || null, page: null })}
@@ -574,9 +645,12 @@ export function TeamLine({
                       </option>
                     ))}
                   </select>
-                )}
+                </label>
+              )}
+              <label className="muted text-xs font-medium">
+                Last sign-in
                 <select
-                  className={SELECT}
+                  className="input mt-1"
                   aria-label="Filter by last sign-in"
                   value={signInParam}
                   onChange={(e) => update({ sign_in: e.target.value || null, page: null })}
@@ -588,16 +662,23 @@ export function TeamLine({
                     </option>
                   ))}
                 </select>
-                <input
-                  className="input w-full max-w-xs"
-                  type="search"
-                  placeholder="Search names"
-                  aria-label="Search names in this line"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-            </div>
+              </label>
+              {footprint.map((c) => (
+                <label key={c.key} className="muted text-xs font-medium">
+                  {c.label}
+                  <select
+                    className="input mt-1"
+                    aria-label={`Filter by ${c.label}`}
+                    disabled={!c.available && !fpOp(c.key)}
+                    value={fpOp(c.key)}
+                    onChange={(e) => setFp(c.key, e.target.value)}
+                  >
+                    <option value="">{c.available ? "Any" : "Not collected"}</option>
+                    {footprintOps(c).map(([v, l]) => <option key={v} value={v} disabled={!c.available}>{l}</option>)}
+                  </select>
+                </label>
+              ))}
+            </DirectoryTools>
 
             {team.items.length === 0 ? (
               <div className="p-5">
@@ -612,45 +693,17 @@ export function TeamLine({
               </div>
             ) : (
               <>
-                <div className={`mt-4 overflow-x-auto ${loading ? "opacity-60" : ""}`}>
-                  <table className="w-full text-left text-sm">
+                <div ref={results} tabIndex={0} role="region" aria-label="Team results" aria-busy={loading} className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}>
+                  <table className="w-full text-left text-sm" aria-label="Team members">
                     <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
                       <tr>
                         <SortTh label="Name" col="display_name" sort={sort} dir={dir} onSort={onSort} />
-                        <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />
-                        <SortTh label="Level" col="level" sort={sort} dir={dir} onSort={onSort} />
-                        <th className={TH}>Last sign-in</th>
+                        {shown("department") && <SortTh label="Department" col="department" sort={sort} dir={dir} onSort={onSort} />}
+                        {shown("level") && <SortTh label="Level" col="level" sort={sort} dir={dir} onSort={onSort} />}
+                        {shown("sign_in") && <th className={TH}>Last sign-in</th>}
                         <th className={TH}>Team</th>
-                        {(team.footprint_columns ?? []).map((c) => (
+                        {visibleFootprint.map((c) => (
                           <SortTh key={c.key} label={c.label} col={`fp_${c.key}`} sort={sort} dir={dir} onSort={onSort} />
-                        ))}
-                      </tr>
-                      <tr className="normal-case">
-                        <td className="px-4 pb-2" colSpan={5}>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">
-                            Filter name, department, level and sign-in above; footprint columns here:
-                          </span>
-                        </td>
-                        {(team.footprint_columns ?? []).map((c) => (
-                          <td key={c.key} className="px-4 pb-2">
-                            {c.available ? (
-                              <select
-                                className="input w-auto max-w-[9rem] py-1 text-xs"
-                                aria-label={`Filter by ${c.label}`}
-                                value={fpOp(c.key)}
-                                onChange={(e) => setFp(c.key, e.target.value)}
-                              >
-                                <option value="">Any</option>
-                                {footprintOps(c).map(([v, l]) => (
-                                  <option key={v} value={v}>
-                                    {l}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className="text-xs text-slate-400 dark:text-slate-500">Not collected</span>
-                            )}
-                          </td>
                         ))}
                       </tr>
                     </thead>
@@ -676,17 +729,17 @@ export function TeamLine({
                               )}
                             </div>
                           </td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.department || "—"}</td>
-                          <td className={`${TD} text-slate-600 dark:text-slate-300`}>
+                          {shown("department") && <td className={`${TD} text-slate-600 dark:text-slate-300`}>{m.department || "—"}</td>}
+                          {shown("level") && <td className={`${TD} text-slate-600 dark:text-slate-300`}>
                             {m.level === 1 ? "Direct" : `Level ${m.level}`}
-                          </td>
-                          <td className={`${TD} whitespace-nowrap`}>
+                          </td>}
+                          {shown("sign_in") && <td className={`${TD} whitespace-nowrap`}>
                             <span className={SIGN_IN[m.sign_in_state].tone}>
                               <span aria-hidden>{SIGN_IN[m.sign_in_state].mark}</span> {SIGN_IN[m.sign_in_state].word}
                             </span>
-                          </td>
+                          </td>}
                           <td className={`${TD} whitespace-nowrap`}>
-                            {m.direct_report_count > 0 && fixed ? (
+                            {m.direct_report_count > 0 && fixed && isAdoption ? (
                               <Link
                                 to={`/managers?manager=${encodeURIComponent(m.id)}&direct=1`}
                                 className="text-brand-700 hover:underline dark:text-brand-300"
@@ -705,28 +758,31 @@ export function TeamLine({
                               <span className="text-slate-400 dark:text-slate-500">—</span>
                             )}
                           </td>
-                          {(team.footprint_columns ?? []).map((c) => (
-                            <td key={c.key} className={`${TD} text-slate-600 dark:text-slate-300`}>
-                              <FootprintCell
-                                column={c}
-                                value={m.footprint?.[c.key]}
-                                to={drillTarget(c.key, m.id, { isAdoption, isAdmin })}
-                              />
-                            </td>
-                          ))}
+                          {visibleFootprint.map((c) => {
+                            const value = m.footprint?.[c.key];
+                            return (
+                              <td key={c.key} className={`${TD} text-slate-600 dark:text-slate-300`}>
+                                {!isAdmin && c.key === "devices" && c.available && typeof value === "number" && value > 0 ? (
+                                  <TeamDevices member={m} count={value} />
+                                ) : (
+                                  <FootprintCell column={c} value={value} to={drillTarget(c.key, m.id, { isAdoption, isAdmin })} />
+                                )}
+                              </td>
+                            );
+                          })}
                         </tr>
                       ))}
                     </tbody>
-                    {team.footprint_summary?.totals && (
+                    {team.footprint_summary?.totals && visibleFootprint.length > 0 && (
                       <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-medium dark:border-slate-700 dark:bg-slate-900/40">
                         <tr>
-                          <td className={TD} colSpan={5}>
+                          <td className={TD} colSpan={TEAM_COLUMNS.filter((c) => shown(c.key)).length}>
                             Team total
                             <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
                               Whole line, not just this page
                             </div>
                           </td>
-                          {(team.footprint_columns ?? []).map((c) => {
+                          {visibleFootprint.map((c) => {
                             const v = team.footprint_summary?.totals?.[c.key];
                             return (
                               <td key={c.key} className={`${TD} text-slate-700 dark:text-slate-200`}>

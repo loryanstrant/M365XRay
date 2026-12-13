@@ -82,6 +82,10 @@ async def test_user_apps_summarises_people_and_the_apps_that_are_not_built_in(cl
     assert body["collected"] is True and body["people"] > 0
     assert 55 <= body["average_total"] <= 80
     assert [t["value"] for t in body["top"]] == sorted((t["value"] for t in body["top"]), reverse=True)
+    by_user = {u["id"]: u for u in body["users"]}
+    assert body["top"] and all(t["value"] == by_user[t["id"]]["other"] for t in body["top"])
+    raw = (await client.get(USER_APPS, headers=ADMIN, params={"include_store": True})).json()
+    assert raw["top"] and all(t["value"] == by_user[t["id"]]["total"] for t in raw["top"])
     names = [u["name"].lower() for u in body["users"]]
     assert names == sorted(names)
     assert body["installs_total"] >= len(body["installs"]) > 0

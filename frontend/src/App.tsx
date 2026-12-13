@@ -36,6 +36,7 @@ import MyTeamPage from "./pages/MyTeamPage";
 import UsersPage from "./pages/UsersPage";
 import LoginPage from "./pages/LoginPage";
 import OverviewPage from "./pages/OverviewPage";
+import SectionOverviewPage from "./pages/SectionOverviewPage";
 import TrendsPage from "./pages/TrendsPage";
 import DataFreshnessPage from "./pages/DataFreshnessPage";
 import RunHistoryPage from "./pages/RunHistoryPage";
@@ -90,7 +91,13 @@ export default function App() {
       <DemoBanner />
       <SetupGate>
       <Routes>
-        <Route path="/" element={user.is_adoption ? <OverviewPage /> : <WelcomePage />} />
+        <Route path="/" element={user.is_adoption ? <Navigate to="/overview" replace /> :
+          user.has_person_view ? <Navigate to="/me" replace /> : <WelcomePage />} />
+        <Route path="/people-overview" element={adoption(<SectionOverviewPage area="people" />)} />
+        <Route path="/devices-licences-overview" element={adoption(<SectionOverviewPage area="devices-licences" />)} />
+        <Route path="/apps-access-overview" element={admin(<SectionOverviewPage area="apps-access" />)} />
+        <Route path="/calendars-bookings-overview" element={adoption(<SectionOverviewPage area="calendars-bookings" />)} />
+        <Route path="/power-platform-bi-overview" element={adoption(<SectionOverviewPage area="power-platform-bi" />)} />
         <Route path="/overview" element={adoption(<OverviewPage />)} />
         <Route path="/trends" element={adoption(<TrendsPage />)} />
         <Route path="/data-freshness" element={adoption(<DataFreshnessPage />)} />
@@ -98,8 +105,8 @@ export default function App() {
         <Route path="/help" element={admin(<SetupGuidePage />)} />
         {/* Alias used by collector skip reasons (worker/collectors/prereq.py), with anchors. */}
         <Route path="/setup-guide" element={admin(<SetupGuidePage />)} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/about/data" element={<AboutDataPage />} />
+        <Route path="/about" element={adoption(<AboutPage />)} />
+        <Route path="/about/data" element={adoption(<AboutDataPage />)} />
         <Route path="/concerns" element={admin(<ConcernsPage />)} />
         <Route path="/admin-overview" element={admin(<AdminOverviewPage />)} />
         <Route path="/settings" element={admin(<SettingsPage />)} />
@@ -132,10 +139,10 @@ export default function App() {
         {/* Calendar sharing (issue #46); its API is /inventory/calendar-sharing. Admin only. */}
         <Route path="/calendar-sharing" element={admin(<CalendarSharingPage />)} />
         <Route path="/bookings" element={adoption(<BookingsPage />)} />
-        {/* Users by manager (issue #21): managers see their own line, adoption any. */}
+        {/* The organisation picker and the personal reporting line are distinct. */}
         <Route
           path="/managers"
-          element={only(user.is_manager || user.is_adoption, <UsersByManagerPage />)}
+          element={user.is_adoption ? <UsersByManagerPage /> : <Navigate to="/my-team" replace />}
         />
         {/* Guests (issue #16); its API is /inventory/guests. */}
         <Route path="/guests" element={adoption(<GuestsPage />)} />
@@ -147,14 +154,11 @@ export default function App() {
         <Route path="/users" element={adoption(<UsersPage />)} />
         <Route
           path="/users/:id"
-          element={only(
-            user.is_adoption || user.is_manager || !!(user as { has_person_view?: boolean }).has_person_view,
-            <UserPage />,
-          )}
+          element={only(user.is_adoption || user.is_manager, <UserPage />)}
         />
         {/* Classic report pages (issue #167): driven by pages/classic/registry.ts; audience is checked in ClassicRoute. */}
         <Route path="/classic" element={adoption(<ClassicIndexPage />)} />
-        <Route path="/classic/:slug" element={<ClassicRoute />} />
+        <Route path="/classic/:slug" element={adoption(<ClassicRoute />)} />
         {/* Pages in the menu plan that are not built yet (ready: false in navSections.ts). */}
         <Route path="/sharepoint" element={adoption(<SharePointOverviewPage />)} />
         <Route path="/sharepoint-sites/:id" element={adoption(<SharePointSite360Page />)} />
@@ -168,14 +172,13 @@ export default function App() {
         <Route path="/power-bi/workspaces/:id" element={adoption(<PowerBiWorkspacePage />)} />
         <Route
           path="/me"
-          element={only(!!(user as { has_person_view?: boolean }).has_person_view, <MyFootprintPage />)}
+          element={only(user.has_person_view, <MyFootprintPage />)}
         />
         <Route
           path="/my-team"
-          element={only(user.is_manager || user.is_adoption, <MyTeamPage />)}
+          element={only(user.has_person_view && user.is_manager, <MyTeamPage />)}
         />
-        {/* Ask (issue #67): every signed-in role; the page explains when it isn't available. */}
-        <Route path="/ask" element={<AskPage />} />
+        <Route path="/ask" element={adoption(<AskPage />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </SetupGate>

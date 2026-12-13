@@ -67,7 +67,7 @@ export default function InventoryPreview({
           close();
         }
       }}
-      className="card order-first min-w-0 scroll-mt-4 text-sm [overflow-wrap:anywhere] xl:sticky xl:top-4 xl:order-last xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto"
+      className="card order-first min-w-0 scroll-mt-4 text-sm [overflow-wrap:anywhere] xl:sticky xl:top-4 xl:order-last"
     >
       <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-6 dark:border-slate-700">
         <h2 ref={heading} id={`${id}-title`} tabIndex={-1} className="muted rounded font-semibold focus-visible:outline-offset-4">

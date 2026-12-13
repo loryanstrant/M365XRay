@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.teams_app_inventory import AppScope, app_inventory, in_scope, named_installs
 from shared.db import get_session
 from shared.group_activity_models import GroupReportActivity
 from shared.group_activity_state_models import GroupActivity
@@ -31,7 +32,7 @@ from shared.planner_models import PlannerPlan
 from shared.site_models import Site, SiteList, SiteUsage
 from shared.team_models import Channel, ExternalUserProfile, Team
 from shared.tenant_names import load_tenant_names, tenant_label_map
-from shared.teams_app_models import TeamInstalledApp, TeamsApp
+from shared.teams_app_models import TeamInstalledApp
 
 router = APIRouter(prefix="/groups-teams", tags=["classic"])
 
@@ -119,8 +120,8 @@ async def group_surfaces(group_id: str, session: AsyncSession = Depends(get_sess
                               Channel.membership_type == "shared")
         .order_by(func.lower(Channel.display_name).nulls_last(), Channel.id))).scalars().all()
     apps = (await session.execute(
-        select(TeamInstalledApp).where(TeamInstalledApp.team_id == gid, TeamInstalledApp.deleted_at.is_(None))
-        .order_by(func.lower(TeamInstalledApp.display_name), TeamInstalledApp.installation_id))).scalars().all()
+        named_installs().where(TeamInstalledApp.team_id == gid)
+        .order_by(func.lower(TeamInstalledApp.display_name), TeamInstalledApp.installation_id))).all()
     return {
         "group": {
             "id": g.id, "display_name": g.display_name, "description": g.description, "mail": g.mail,
@@ -151,7 +152,7 @@ async def group_surfaces(group_id: str, session: AsyncSession = Depends(get_sess
                              "url": c.web_url, "incoming": bool(c.is_incoming)} for c in channels],
         "installed_apps": {
             "total": team.installed_app_count if team else None,
-            "listed": [{"name": a.display_name, "publisher": a.distribution_method} for a in apps],
+            "listed": [{"name": a.display_name, "publisher": a.distribution_method, "kind": k} for a, k in apps],
         },
         "surfaces": (state.surfaces or []) if state else [],
         "last_activity_at": _iso(state.last_activity_at) if state else None,
@@ -193,31 +194,43 @@ async def team_storage(session: AsyncSession = Depends(get_session)) -> dict[str
 
 
 @router.get("/apps")
-async def apps(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
+async def apps(scope: AppScope = "apps", session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """Teams apps with install counts, and per team the app count and the apps listed by name."""
+    a = app_inventory().c
     app_rows = (await session.execute(
-        select(TeamsApp.id, TeamsApp.display_name, TeamsApp.distribution_method, TeamsApp.install_count,
-               TeamsApp.requested_rsc_count)
-        .where(TeamsApp.deleted_at.is_(None))
-        .order_by(func.lower(TeamsApp.display_name), TeamsApp.id).limit(MAX_ROWS))).all()
+        select(a.id, a.display_name, a.publisher, a.install_count, a.requested_rsc_count, a.kind)
+        .where(in_scope(a.kind, scope))
+        .order_by(func.lower(a.display_name), a.id).limit(MAX_ROWS))).all()
+    # Compute the ranking and totals before the Classic display cap.
+    app_total, collected = (await session.execute(select(
+        func.count().filter(in_scope(a.kind, scope)), func.count(a.install_count)))).one()
+    top = (await session.execute(select(a.id, a.display_name, a.install_count, a.kind)
+        .where(in_scope(a.kind, scope), a.install_count > 0)
+        .order_by(a.install_count.desc(), func.lower(a.display_name), a.id).limit(20))).all()
+    i = named_installs().subquery().c
+    named = select(i.team_id, func.count().label("n")).where(in_scope(i.kind, scope)).group_by(i.team_id).subquery()
     team_rows = (await session.execute(
-        select(Team.id, Team.display_name, Team.installed_app_count)
+        select(Team.id, Team.display_name, Team.installed_app_count, named.c.n)
+        .outerjoin(named, named.c.team_id == Team.id)
         .where(Team.deleted_at.is_(None))
         .order_by(func.lower(Team.display_name).nulls_last(), Team.id).limit(MAX_ROWS))).all()
     listed: dict[str, list[str]] = {}
-    for tid, name in (await session.execute(
-            select(TeamInstalledApp.team_id, TeamInstalledApp.display_name)
-            .where(TeamInstalledApp.deleted_at.is_(None))
-            .order_by(func.lower(TeamInstalledApp.display_name)).limit(MAX_ROWS * 10))).all():
+    details = (await session.execute(
+        select(i.team_id, i.display_name).where(in_scope(i.kind, scope), i.team_id.in_([t[0] for t in team_rows]))
+        .order_by(func.lower(i.display_name), i.team_id, i.installation_id).limit(MAX_ROWS * 10))).all()
+    for tid, name in details:
         if name:
             listed.setdefault(tid, []).append(name)
     return {
-        "apps": [{"id": i, "name": n, "publisher": p, "installs": c, "requested_rsc": r}
-                 for i, n, p, c, r in app_rows],
-        "teams": [{"id": i, "name": n, "installed_apps": c, "listed_apps": listed.get(i, [])}
-                  for i, n, c in team_rows],
-        "installs_collected": any(r[3] is not None for r in app_rows),
-        "truncated": len(app_rows) >= MAX_ROWS or len(team_rows) >= MAX_ROWS,
+        "apps": [{"id": i, "name": n, "publisher": p, "installs": c, "requested_rsc": r, "kind": k}
+                 for i, n, p, c, r, k in app_rows],
+        "app_total": app_total,
+        "top": [{"id": i, "name": n, "installs": c, "kind": k} for i, n, c, k in top],
+        "teams": [{"id": i, "name": n, "installed_apps": c, "listed_apps": listed.get(i, []),
+                   "named_count": count if count is not None or c is None else 0}
+                  for i, n, c, count in team_rows],
+        "installs_collected": bool(collected) or any(r[2] is not None for r in team_rows),
+        "truncated": app_total > MAX_ROWS or len(team_rows) >= MAX_ROWS or len(details) >= MAX_ROWS * 10,
     }
 
 

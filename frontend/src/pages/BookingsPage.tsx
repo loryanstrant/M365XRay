@@ -242,6 +242,12 @@ export default function BookingsPage() {
     };
   }, [selected]);
 
+  useEffect(() => {
+    if (!selected) return;
+    document.getElementById("booking-details")?.scrollIntoView({ block: "start" });
+    document.getElementById("back-to-calendars")?.focus({ preventScroll: true });
+  }, [selected]);
+
   const columns = useMemo<Column<BookingBusinessRow>[]>(
     () => [
       {
@@ -250,14 +256,22 @@ export default function BookingsPage() {
         accessor: (r) => r.display_name ?? r.id,
         fill: true,
         render: (r) => (
-          <span className="block min-w-0">
-            <span className="block truncate font-medium text-slate-900 dark:text-slate-100">
+          <button
+            type="button"
+            className="block w-full min-w-0 text-left"
+            aria-expanded={selected === r.id}
+            onClick={(event) => {
+              event.stopPropagation();
+              setSelected((cur) => (cur === r.id ? null : r.id));
+            }}
+          >
+            <span className="block truncate font-medium text-brand-700 hover:underline dark:text-brand-300">
               {r.display_name ?? r.id}
             </span>
             <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
               {r.email ?? r.id}
             </span>
-          </span>
+          </button>
         ),
       },
       {
@@ -335,7 +349,7 @@ export default function BookingsPage() {
           ),
       },
     ],
-    [],
+    [selected],
   );
 
   const topCalendars = useMemo(
@@ -465,7 +479,7 @@ export default function BookingsPage() {
             </ChartCard>
           </div>
 
-          <div className="card p-4">
+          <div id="booking-calendars" className="card scroll-mt-20 p-4">
             <DataTable
               columns={columns}
               rows={data.businesses}
@@ -477,7 +491,6 @@ export default function BookingsPage() {
               rowClassName={(r) =>
                 `cursor-pointer ${r.id === selected ? "bg-brand-50 dark:bg-brand-900/30" : ""}`
               }
-              maxBodyHeight="max(24rem, calc(100vh - 26rem))"
             />
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               Naming check: a name containing{" "}
@@ -507,7 +520,7 @@ export default function BookingsPage() {
           </div>
 
           {chosen && (
-            <div className="card p-6" data-testid="bookings-staff">
+            <div id="booking-details" className="card scroll-mt-20 p-4" data-testid="bookings-staff">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold">{chosen.display_name ?? chosen.id}</h2>
@@ -519,6 +532,9 @@ export default function BookingsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-3 text-sm">
+                  <a id="back-to-calendars" href="#booking-calendars" className="text-brand-700 hover:underline dark:text-brand-300">
+                    Back to calendars
+                  </a>
                   {chosen.mailbox_user_id && (
                     <Link
                       to={`/users/${chosen.mailbox_user_id}`}
@@ -552,7 +568,7 @@ export default function BookingsPage() {
                 </EmptyState>
               )}
               {staff && staff.business_id === chosen.id && staff.staff.length > 0 && (
-                <div className="-mx-6 mt-4">
+                <div className="-mx-4 mt-4">
                   <DataTable
                     columns={STAFF_COLUMNS}
                     rows={staff.staff}

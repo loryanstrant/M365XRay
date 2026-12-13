@@ -20,7 +20,7 @@ export interface User {
   is_adoption: boolean;
   /** Has at least one direct report in the collected manager chain. */
   is_manager: boolean;
-  /** Has an Entra identity for "My footprint". Never true for local accounts. */
+  /** Has an Entra identity for My M365. Never true for local accounts. */
   has_person_view: boolean;
 }
 

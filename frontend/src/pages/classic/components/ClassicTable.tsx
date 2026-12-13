@@ -16,7 +16,7 @@ export default function ClassicTable<Row>({
   getRowKey,
   initialSort,
   emptyMessage,
-  maxBodyHeight = "min(28rem, 60vh)",
+  pageSize,
   className = "col-span-12",
 }: {
   title: string;
@@ -27,18 +27,20 @@ export default function ClassicTable<Row>({
   getRowKey: (row: Row, index: number) => string | number;
   initialSort?: SortState;
   emptyMessage?: string;
+  /** @deprecated Accepted for compatibility. Use pageSize for long lists. */
   maxBodyHeight?: number | string;
+  pageSize?: number;
   className?: string;
 }) {
   return (
-    <ChartCard title={title} subtitle={subtitle} info={info} flush className={className}>
+    <ChartCard title={title} subtitle={subtitle} info={info} flush className={`min-w-0 ${className}`}>
       <DataTable
         columns={columns}
         rows={rows}
         getRowKey={getRowKey}
         initialSort={initialSort}
         emptyMessage={emptyMessage}
-        maxBodyHeight={maxBodyHeight}
+        pageSize={pageSize}
         searchPlaceholder={`Search ${title.toLowerCase()}`}
       />
     </ChartCard>

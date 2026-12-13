@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { APP_KIND, type TeamsAppKind } from "../../../../api/teamsApps";
+import { SCOPE_NOTE, useTeamsAppScope } from "../../../../components/TeamsAppScope";
 import type { Column } from "../../../../components/DataTable";
 import ClassicBar from "../../components/ClassicBar";
 import ClassicColumn from "../../components/ClassicColumn";
@@ -12,8 +14,9 @@ import { applySlicers, useSlicers } from "../../components/useSlicer";
 import { BASE, PageState, useLoad } from "./shared";
 
 interface View {
-  apps: { id: string; name: string | null; publisher: string | null; installs: number | null; requested_rsc: number }[];
-  teams: { id: string; name: string | null; installed_apps: number | null; listed_apps: string[] }[];
+  app_total: number;
+  top: { id: string; name: string | null; kind: TeamsAppKind; installs: number }[];
+  teams: { id: string; name: string | null; installed_apps: number | null; named_count: number | null; listed_apps: string[] }[];
   installs_collected: boolean;
   truncated: boolean;
 }
@@ -32,7 +35,8 @@ const COLUMNS: Column<Team>[] = [
       </DrillLink>
     ),
   },
-  { key: "count", header: "Apps installed", type: "number", align: "right", accessor: (t) => t.installed_apps },
+  { key: "count", header: "Named installs in scope", type: "number", align: "right", accessor: (t) => t.named_count },
+  { key: "raw", header: "Raw total incl. features", type: "number", align: "right", accessor: (t) => t.installed_apps },
   {
     key: "listed",
     header: "Organisation, sideloaded and permission-requesting apps",
@@ -43,7 +47,8 @@ const COLUMNS: Column<Team>[] = [
 ];
 
 export default function AppsInTeams() {
-  const { data, error } = useLoad<View>(`${BASE}/apps`);
+  const { scope, control } = useTeamsAppScope();
+  const { data, error } = useLoad<View>(`${BASE}/apps?scope=${scope}`);
   const slicers = useSlicers();
   const all = useMemo(() => data?.teams ?? [], [data]);
   const rows = useMemo(() => {
@@ -53,24 +58,21 @@ export default function AppsInTeams() {
   }, [all, slicers]);
   if (!data) return <PageState error={error} loading />;
 
-  const counted = rows.filter((t) => t.installed_apps != null);
-  const total = counted.reduce((s, t) => s + (t.installed_apps ?? 0), 0);
-  const topTeams = [...counted]
-    .sort((a, b) => (b.installed_apps ?? 0) - (a.installed_apps ?? 0) || teamName(a).localeCompare(teamName(b)))
+  const counted = rows.filter((t) => t.named_count != null);
+  const total = counted.reduce((s, t) => s + (t.named_count ?? 0), 0);
+  const topTeams = counted.filter((t) => t.named_count)
+    .sort((a, b) => (b.named_count ?? 0) - (a.named_count ?? 0) || teamName(a).localeCompare(teamName(b)))
     .slice(0, 12)
-    .map((t) => ({ name: teamName(t), value: t.installed_apps ?? 0 }));
-  const topApps = data.apps
-    .filter((a) => (a.installs ?? 0) > 0)
-    .sort((a, b) => (b.installs ?? 0) - (a.installs ?? 0) || (a.name ?? "").localeCompare(b.name ?? ""))
-    .slice(0, 20)
-    .map((a) => ({ name: a.name ?? a.id, value: a.installs ?? 0 }));
+    .map((t) => ({ name: teamName(t), value: t.named_count ?? 0 }));
+  const topApps = data.top.map((a) => ({ name: `${a.name ?? a.id} · ${APP_KIND[a.kind]}`, value: a.installs }));
 
   return (
     <ClassicPage
       title="Apps in Teams"
-      subtitle="Which apps are installed in which teams. Store apps are counted for every team; organisation, sideloaded and permission-requesting apps are also named."
+      subtitle={`${SCOPE_NOTE} Per-team comparisons cover named installs only. Store entries without RSC are only counted in raw totals and tenant-wide rankings.`}
       slicers={
         <>
+          {control}
           <Slicer param="team" label="Team" options={distinctOptions(all, teamName)} />
           <Slicer param="app" label="App (named apps)" options={[...new Set(all.flatMap((t) => t.listed_apps))]} />
         </>
@@ -82,11 +84,12 @@ export default function AppsInTeams() {
         </p>
       )}
       <KpiCard label="Teams" value={rows.length.toLocaleString()} />
-      <KpiCard label="Installed apps" value={total.toLocaleString()} hint="Across the teams shown" />
-      <KpiCard label="Average apps per team" value={counted.length ? (total / counted.length).toFixed(1) : "0"} />
-      <KpiCard label="Apps in the catalogue" value={data.apps.length.toLocaleString()} footer={<DrillLink slug="teams-overview">Teams overview →</DrillLink>} />
-      <ClassicColumn title="Teams with the most apps" data={topTeams} slicer="team" valueLabel="Apps" className="col-span-12 lg:col-span-6" />
-      <ClassicBar title="App instances" subtitle="Teams each app is installed in" data={topApps} valueLabel="Teams" className="col-span-12 lg:col-span-6" />
+      <KpiCard label="Named installs" value={counted.length ? total.toLocaleString() : "—"} hint="Across the teams shown" />
+      <KpiCard label="Average named installs per team" value={counted.length ? (total / counted.length).toFixed(1) : "—"} />
+      <KpiCard label="Tenant entries in scope" value={data.app_total.toLocaleString()} footer={<DrillLink slug="teams-overview">Teams overview →</DrillLink>} />
+      {data.truncated && <p className="muted col-span-12">Classic display limits apply. Team comparisons use the teams shown; some name lists may be incomplete.</p>}
+      <ClassicColumn title="Teams with the most named installs" data={topTeams} slicer="team" valueLabel="Installs" className="col-span-12 lg:col-span-6" />
+      <ClassicBar title="Tenant-wide installs" subtitle="Teams per entry in scope, independent of team and name filters" data={topApps} valueLabel="Teams" className="col-span-12 lg:col-span-6" />
       <ClassicTable title="Apps by team" columns={COLUMNS} rows={rows} getRowKey={(t) => t.id} maxBodyHeight="min(34rem, 60vh)" />
       <NotAvailable
         title="Every app by name in every team"

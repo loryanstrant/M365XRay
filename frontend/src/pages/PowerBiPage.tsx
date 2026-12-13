@@ -421,10 +421,14 @@ function ContentExplorer() {
 
   return (
     <ChartCard title="Content explorer" size="section" subtitle={`${total.toLocaleString()} workspace${total === 1 ? "" : "s"}, A to Z. Workspace, then semantic model, then the reports built on it; apps list the reports and dashboards they publish.`}>
-      <label className="mb-3 block text-xs text-slate-500 dark:text-slate-400">
-        Search
-        <input className="input mt-1 block w-72" value={query} placeholder="Workspace, model or report name" onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      <input
+        type="search"
+        aria-label="Search workspaces, models or reports"
+        className="input mb-3 w-full sm:max-w-xs"
+        value={query}
+        placeholder="Workspace, model or report name"
+        onChange={(e) => setQuery(e.target.value)}
+      />
       {error && <p className="text-sm text-red-700 dark:text-red-400">{error}</p>}
       {!loading && rows.length === 0 && !error && (
         <p className="text-sm text-slate-500 dark:text-slate-400">{req.q ? "Nothing matches this search." : "No content collected yet."}</p>
@@ -455,6 +459,7 @@ export default function PowerBiPage() {
   const isAdmin = !!user?.is_admin;
   const concern = useConcernParam();
   const [params, setParams] = useSearchParams();
+  const [showCharts, setShowCharts] = useState(() => !params.has("tab") && !concern);
   const [summary, setSummary] = useState<PbiSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [accessUnresolved, setAccessUnresolved] = useState<number | null>(null);
@@ -527,10 +532,16 @@ export default function PowerBiPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Power BI</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Power BI</h1>
+          {summary && (
+            <button type="button" className="btn-secondary" aria-expanded={showCharts} onClick={() => setShowCharts((show) => !show)}>
+              {showCharts ? "Hide charts" : "Show charts"}
+            </button>
+          )}
+        </div>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          What lives in your Power BI workspaces: reports, semantic models, dataflows and more, who owns them, which data sources they read, what is shared widely and which semantic
-          models exist in more than one copy. This is a small tenant in many cases, so some sections may be short.
+          Explore workspace content, owners, data sources, sharing and duplicate semantic models.
         </p>
       </div>
 
@@ -541,7 +552,7 @@ export default function PowerBiPage() {
 
       {summary && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <KpiCard label="Workspaces" value={summary.workspaces.toLocaleString()} hint={summary.workspaces_without_admin > 0 ? `▲ ${summary.workspaces_without_admin.toLocaleString()} without an admin` : undefined} info="Power BI workspaces found by the inventory scan." />
             <KpiCard label="Reports" value={(summary.items_by_type.report ?? 0).toLocaleString()} />
             <KpiCard label="Semantic models" value={(summary.items_by_type.semantic_model ?? 0).toLocaleString()} info="Formerly called datasets." />
@@ -572,7 +583,7 @@ export default function PowerBiPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {showCharts && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <BarChartCard title="Items by type" subtitle="All workspaces" rows={typeRows} series={["Items"]} emptyText="No items collected yet." />
             <DonutChartCard title="Workspace types" subtitle="Choose a type in the table view to list its workspaces" rows={wsTypeRows} valueLabel="Workspaces" emptyText="No workspaces collected yet." />
             <BarChartCard
@@ -589,7 +600,7 @@ export default function PowerBiPage() {
               valueLabel="Items"
               emptyText="Nothing is shared widely."
             />
-          </div>
+          </div>}
         </>
       )}
 

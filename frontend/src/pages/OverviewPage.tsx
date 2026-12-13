@@ -48,7 +48,7 @@ function Stat({
 }) {
   const missing = value === null;
   return (
-    <div className={`card relative min-w-0 ${icon ? "p-4 xl:p-5" : "p-3"} ${to ? "transition-shadow hover:shadow-md" : ""}`}>
+    <div className={`card relative min-w-0 p-3 ${to ? "transition-shadow hover:shadow-md" : ""}`}>
       <div className="flex items-center gap-2 text-sm font-medium">
         {icon && <IconTile name={icon} />}
         <div>
@@ -62,12 +62,12 @@ function Stat({
         {to && <Icon name="next" className="muted ml-auto h-4 w-4" />}
       </div>
       <div
-        className={`break-words font-bold tabular-nums ${icon ? "mt-3" : "mt-1"} ${
-          missing || value === "Loading…" || value === "Unavailable" ? "muted text-base" : icon ? "text-3xl" : "text-2xl"}`}
+        className={`mt-1 break-words font-bold tabular-nums ${
+          missing || value === "Loading…" || value === "Unavailable" ? "muted text-base" : "text-xl"}`}
       >
         {missing ? NOT_COLLECTED : typeof value === "number" ? n(value) : value}
       </div>
-      <div className={`muted text-xs leading-5 ${icon ? "mt-2" : "mt-1"}`}>
+      <div className="muted mt-1 text-xs leading-4">
         {missing ? "No collection data yet" : hint}
       </div>
     </div>
@@ -116,7 +116,7 @@ function TenantStats({ o, isAdmin, paid, licenceError, concerns }: {
           {expanded ? "Fewer figures ↑" : "All figures →"}
         </button>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Stat
         icon="user"
         label="Members"

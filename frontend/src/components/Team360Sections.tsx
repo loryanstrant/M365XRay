@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { GroupFreshness } from "../api/groups";
+import { APP_KIND, type TeamsAppKind } from "../api/teamsApps";
 import CollapsibleCard from "./CollapsibleCard";
 import DataTable, { type Column } from "./DataTable";
 import EmptyState from "./EmptyState";
@@ -69,6 +70,7 @@ interface SharedResponse {
   members: SharedMember[];
 }
 interface InstalledApp {
+  kind: TeamsAppKind;
   installation_id: string;
   teams_app_id: string | null;
   display_name: string | null;
@@ -222,6 +224,7 @@ const APP_COLUMNS: Column<InstalledApp>[] = [
     accessor: (a) => a.display_name,
     render: (a) => <AppLink entra={a.entra_app_id}>{a.display_name || "(No name)"}</AppLink>,
   },
+  { key: "kind", header: "Classification", filter: "select", accessor: (a) => APP_KIND[a.kind] },
   { key: "pub", header: "Source", filter: "select", accessor: (a) => PUBLISHER[a.publisher ?? ""] ?? a.publisher },
   { key: "ver", header: "Version", accessor: (a) => a.version },
   { key: "req", header: "RSC requested", type: "number", align: "right", accessor: (a) => a.requested_rsc_count },
@@ -386,12 +389,12 @@ export default function Team360Sections({ groupId }: { groupId: string }) {
         <CollapsibleCard
           id="team-apps"
           title="Installed apps and RSC grants"
-          summary={`${apps.installed_apps.length} app${apps.installed_apps.length === 1 ? "" : "s"}, ${apps.grants.length} grant${apps.grants.length === 1 ? "" : "s"}`}
+          summary={`${apps.installed_apps.length} named entries including features, ${apps.grants.length} grant${apps.grants.length === 1 ? "" : "s"}`}
         >
           {apps.installed_apps.length === 0 ? (
             <div className="mt-3">
-              <EmptyState title="No installed apps recorded">
-                Run <strong>Teams installed apps</strong> on the Collectors page.
+              <EmptyState title="No named installs recorded">
+                This does not rule out store installs.
               </EmptyState>
             </div>
           ) : (
@@ -405,7 +408,7 @@ export default function Team360Sections({ groupId }: { groupId: string }) {
             </Body>
           )}
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            {apps.note} <Link to="/teams-apps" className="underline">All Teams apps and permissions</Link>.
+            {apps.note} <Link to="/teams-apps?scope=all" className="underline">All Teams apps and permissions</Link>.
           </p>
         </CollapsibleCard>
       )}

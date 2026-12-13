@@ -246,6 +246,7 @@ function stateWord(s: string | null) {
 
 export default function PowerPlatformPage() {
   const [params, setParams] = useSearchParams();
+  const [showCharts, setShowCharts] = useState(() => !params.has("tab"));
   const [summary, setSummary] = useState<PpSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [topConnectors, setTopConnectors] = useState<PpConnector[]>([]);
@@ -458,10 +459,16 @@ export default function PowerPlatformPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Power Platform</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold">Power Platform</h1>
+          {summary && (
+            <button type="button" className="btn-secondary" aria-expanded={showCharts} onClick={() => setShowCharts((show) => !show)}>
+              {showCharts ? "Hide charts" : "Show charts"}
+            </button>
+          )}
+        </div>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          The environments, apps and flows people have built, who makes them, which connectors they rely on (premium ones carry a licence cost) and the data loss prevention policies that govern
-          them. This is a small tenant in many cases, so some sections may be short.
+          Explore environments, apps and flows, their makers, connectors and data loss prevention policies.
         </p>
       </div>
 
@@ -469,7 +476,7 @@ export default function PowerPlatformPage() {
 
       {summary && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <KpiCard label="Environments" value={summary.environments.toLocaleString()} footer={kpiLink("Show the list", () => go("environments"))} />
             <KpiCard label="Apps" value={summary.apps.toLocaleString()} footer={kpiLink("Show the list", () => go("items", { kind: "app" }))} />
             <KpiCard label="Flows" value={summary.flows.toLocaleString()} footer={kpiLink("Show the list", () => go("items", { kind: "flow" }))} />
@@ -491,13 +498,13 @@ export default function PowerPlatformPage() {
             <KpiCard label="DLP policies" value={summary.dlp_policies.toLocaleString()} info="Data loss prevention policies decide which connectors can be used together." footer={kpiLink("Show the list", () => go("dlp"))} />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {showCharts && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <DonutChartCard title="Environments by type" subtitle="Choose a type in the table view to list its environments" rows={envRows} valueLabel="Environments" emptyText="No environments collected yet." />
             <BarChartCard title="Top environments by apps and flows" subtitle="Choose a bar to open the environment" rows={topEnvRows} series={["Apps", "Flows"]} emptyText="No apps or flows in any environment yet." />
             <BarChartCard title="Top makers" subtitle="Apps and flows owned. Choose a bar to open the person." rows={makerRows} series={["Apps", "Flows"]} emptyText="No makers found yet." />
             <BarChartCard title="Flows by state" subtitle="Choose a bar to list those flows" rows={stateRows} series={["Flows"]} emptyText="No flows collected yet." />
             <BarChartCard title="Most used connectors" subtitle="By apps, top ten. Choose a bar to list what uses it." rows={connectorRows} series={["Apps", "Flows"]} emptyText="No connector use collected yet." className="lg:col-span-2" />
-          </div>
+          </div>}
         </>
       )}
 

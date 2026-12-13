@@ -15,7 +15,7 @@ import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
-import InventoryColumns from "../components/InventoryColumns";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 import InventoryPreview, { PreviewLayout } from "../components/InventoryPreview";
 import KpiCard from "../components/KpiCard";
 import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
@@ -276,10 +276,8 @@ export default function DevicesPage() {
   const [listError, setListError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<DeviceRow | null>(null);
-  const [showColumns, setShowColumns] = useState(false);
-  const [visible, setVisible] = useState<string[] | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const results = useRef<HTMLDivElement>(null);
+  const results = useResultStart(page);
 
   useEffect(() => {
     if (demoLoaded === null) return;
@@ -321,7 +319,6 @@ export default function DevicesPage() {
       .then((d) => {
         if (!live) return;
         setList(d);
-        if (results.current) results.current.scrollTop = 0;
         setListError(null);
       })
       .catch((e) => live && setListError(e instanceof Error ? e.message : "Couldn't load the list"))
@@ -413,8 +410,8 @@ export default function DevicesPage() {
     { key: "users", header: "Users", render: (d) => <DevicePeople people={d.users} limit={3} /> },
     { key: "registered", header: "Registered", render: (d) => fmtDate(d.registration_date_time) },
   ];
-  const columns = allColumns.filter((c) => c.key === "name" || (visible ? visible.includes(c.key) : c.key !== "registered"));
-  const hiddenSort = !columns.some((c) => c.key === sort.key) && allColumns.find((c) => c.key === sort.key);
+  const { columns, chooser, hiddenSort } = useDirectoryColumns(allColumns, sort.key, { defaultHidden: "registered" });
+  const filterCount = Object.entries(filters).filter(([k, v]) => k !== "q" && v).length;
 
   const header = (key: SortKey, label: string) => (
     <th
@@ -539,6 +536,7 @@ export default function DevicesPage() {
             </EmptyState>
           )}
 
+          <DirectorySummary title="Device totals, activity and breakdowns">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <KpiCard
               label="Devices per person"
@@ -639,6 +637,7 @@ export default function DevicesPage() {
             </ChartCard>
           </div>
 
+          </DirectorySummary>
           <PreviewLayout preview={devicePreview}>
           <ChartCard
             title="All devices"
@@ -646,36 +645,23 @@ export default function DevicesPage() {
             flush
             id="device-list"
             subtitle={list ? `${list.total.toLocaleString()} of ${total.toLocaleString()} devices` : undefined}
-            action={
-              <button
-                type="button"
-                className="btn-secondary"
-                aria-expanded={showColumns}
-                aria-controls="device-columns"
-                onClick={() => setShowColumns(!showColumns)}
-              >
-                Columns
-              </button>
-            }
           >
-            <div hidden={!showColumns} id="device-columns">
-              <InventoryColumns columns={allColumns} required="name" visible={columns.map((c) => c.key)} onChange={setVisible} />
-            </div>
             {personId && (
               <div className="px-5 pb-3">
                 <PersonFilterChip param="user_id" what="devices they own or use" />
               </div>
             )}
-            <div className="flex flex-wrap items-end gap-3 px-5 pb-4">
-              <label className="max-w-full text-xs text-slate-500 dark:text-slate-400">
-                Name
-                <input
-                  className="input mt-1 block w-56 max-w-full"
-                  value={query}
-                  placeholder="Search device names"
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
+            <DirectoryTools
+              id="device"
+              search={query}
+              setSearch={setQuery}
+              placeholder="Search device names"
+              filterCount={filterCount}
+              clear={filterCount || query ? () => { setQuery(""); setFilters(NO_FILTERS); } : undefined}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={sort.dir}
+            >
               {(
                 [
                   ["os", "Operating system", osOptions.map((o) => [o, osLabel(o)])],
@@ -691,7 +677,7 @@ export default function DevicesPage() {
                   <select
                     className="input mt-1 block"
                     value={filters[key]}
-                    onChange={(e) => setFilters((f) => ({ ...f, [key]: e.target.value }))}
+                    onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}
                   >
                     <option value="">All</option>
                     {options.map(([v, l]) => (
@@ -702,31 +688,18 @@ export default function DevicesPage() {
                   </select>
                 </label>
               ))}
-              {JSON.stringify(filters) !== JSON.stringify(NO_FILTERS) && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setQuery("");
-                    setFilters(NO_FILTERS);
-                  }}
-                >
-                  Clear filters
-                </button>
-              )}
-            </div>
+            </DirectoryTools>
             {listError && <p className="px-5 text-sm text-red-700 dark:text-red-400">{listError}</p>}
-            {hiddenSort && <p className="muted px-5 pb-3 text-xs">Sorted by {hiddenSort.header} {sort.dir === "asc" ? "↑" : "↓"}</p>}
             <div
               ref={results}
-              className={`max-h-[clamp(18rem,54dvh,38rem)] overflow-auto ${loading ? "opacity-60" : ""}`}
+              className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}
               aria-busy={loading}
               aria-label="Devices"
               role="region"
               tabIndex={0}
             >
               <table className="w-full text-sm" aria-label="Devices">
-                <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                <thead className="bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                   <tr>
                     {columns.map((c) => c.key === "owners" || c.key === "users" ? (
                       <th key={c.key} scope="col" className="px-3 py-3 text-left font-semibold">{c.header}</th>

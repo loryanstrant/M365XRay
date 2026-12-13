@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { AdminOverview } from "../api/types";
 import DataTable, { type Column } from "../components/DataTable";
 import KpiCard from "../components/KpiCard";
+import { Donut } from "../components/Charts";
 import { buildStamp } from "../lib/buildStamp";
 
 /** Shape plus word, never colour alone. */
@@ -94,11 +95,19 @@ export default function AdminOverviewPage() {
   const s = data?.setup;
   const collection = data?.jobs.find((j) => j.key === "collection") ?? data?.jobs[0];
   const lastState = collection?.status ? STATE[collection.status] : null;
+  const outcomes = new Map<string, number>();
+  for (const job of data?.jobs ?? []) {
+    const label = job.status ? STATE[job.status]?.word ?? job.status : "No recent run";
+    outcomes.set(label, (outcomes.get(label) ?? 0) + 1);
+  }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Admin overview</h1>
+        <Link to="/data-freshness" className="text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
+          Data freshness and changes →
+        </Link>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Whether M365 X-Ray is set up and running, and how the last collection went.
         </p>
@@ -175,6 +184,10 @@ export default function AdminOverviewPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="card p-6">
               <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">Latest runs</h3>
+              {outcomes.size > 0 && (
+                <Donut height={128} centre={String(data.jobs.length)} centreLabel="Jobs"
+                  slices={Array.from(outcomes, ([label, value]) => ({ name: `${label} · ${value}`, value }))} />
+              )}
               <div className="-mx-6 mt-3">
                 <DataTable
                   columns={RUN_COLUMNS}

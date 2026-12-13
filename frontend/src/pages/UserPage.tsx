@@ -39,9 +39,8 @@ function yesNo(v: boolean | null | undefined): string {
 }
 
 function BackLink() {
-  // Adoption and admin come from the Users list; a manager from their team; anyone else from My footprint.
   const { user } = useAuth();
-  const [to, label] = user?.is_adoption ? ["/users", "Users"] : user?.is_manager ? ["/my-team", "My team"] : ["/me", "My footprint"];
+  const [to, label] = user?.is_adoption ? ["/users", "Users"] : user?.is_manager ? ["/my-team", "My team"] : ["/me", "My M365"];
   return (
     <Link to={to} className="text-sm font-medium text-brand-700 hover:underline dark:text-brand-400">
       ‹ {label}
@@ -142,6 +141,15 @@ function licenceFailed(l: UserLicence): boolean {
   return !!l.assignment_error || (l.assignment_state ?? "").toLowerCase() === "error";
 }
 
+function GroupLink({ id, children }: { id: string; children: ReactNode }) {
+  const { user } = useAuth();
+  return user?.is_adoption ? (
+    <Link className="font-medium text-brand-700 hover:underline dark:text-brand-400" to={`/groups/${encodeURIComponent(id)}`}>
+      {children}
+    </Link>
+  ) : <span>{children}</span>;
+}
+
 const licenceColumns: Column<UserLicence>[] = [
   {
     key: "name",
@@ -163,13 +171,7 @@ const licenceColumns: Column<UserLicence>[] = [
       <div className="flex flex-col gap-1 text-slate-600 dark:text-slate-300">
         {l.assigned_directly && <span>Direct</span>}
         {l.assigned_by_groups.map((g) => (
-          <Link
-            key={g}
-            to={`/groups/${encodeURIComponent(g)}`}
-            className="text-brand-700 hover:underline dark:text-brand-400"
-          >
-            Through a group
-          </Link>
+          <GroupLink key={g} id={g}>Through a group</GroupLink>
         ))}
         {!l.assigned_directly && l.assigned_by_groups.length === 0 && <span>—</span>}
       </div>
@@ -202,12 +204,7 @@ const groupColumns: Column<OwnedGroup>[] = [
     accessor: (g) => g.display_name || "(No name)",
     render: (g) => (
       <div>
-        <Link
-          to={`/groups/${encodeURIComponent(g.id)}`}
-          className="font-medium text-brand-700 hover:underline dark:text-brand-400"
-        >
-          {g.display_name || "(No name)"}
-        </Link>
+        <GroupLink id={g.id}>{g.display_name || "(No name)"}</GroupLink>
         {g.mail && <div className="text-xs text-slate-500 dark:text-slate-400">{g.mail}</div>}
       </div>
     ),
@@ -436,11 +433,7 @@ export default function UserPage() {
         <BackLink />
         <h1 className="text-2xl font-bold">User not found</h1>
         <EmptyState title="We couldn't find this user">
-          They may have been removed before the first collection, or the link is wrong. Search for them on{" "}
-          <Link to="/users" className="font-semibold underline">
-            Users
-          </Link>
-          .
+          This account is no longer available in your reporting scope.
         </EmptyState>
       </div>
     );
@@ -478,7 +471,7 @@ export default function UserPage() {
       <div>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{u.display_name || "(No name)"}</h1>
-          <AskAboutButton type="user" id={u.id} />
+          {me?.is_adoption && <AskAboutButton type="user" id={u.id} />}
           {u.deleted_at && (
             <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700 dark:bg-red-900/30 dark:text-red-300">
               <span aria-hidden>✕</span> Deleted {fmtDate(u.deleted_at)}
@@ -549,7 +542,8 @@ export default function UserPage() {
           <CollapsibleCard title="Manager">
             <div className="p-5 text-sm">
               {data.manager ? (
-                <PersonLink person={data.manager} />
+                me?.is_adoption ? <PersonLink person={data.manager} /> :
+                  <span>{data.manager.display_name || data.manager.user_principal_name}</span>
               ) : u.manager_id ? (
                 <span className="text-slate-500 dark:text-slate-400">
                   Not in the collected users (<span className="font-mono text-xs">{u.manager_id}</span>)

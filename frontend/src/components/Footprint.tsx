@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import type {
   FootprintColumn,
   FootprintResponse,
@@ -363,6 +364,7 @@ export function FootprintSections({
   hideGroups?: boolean;
 }) {
   const s = data.sections;
+  const { user } = useAuth();
   const who = ownView ? "You" : "This person";
   const todo = s.todo_photo;
   const od = s.onedrive.account;
@@ -374,7 +376,7 @@ export function FootprintSections({
         section={s.groups_owned}
         empty={`${who} ${ownView ? "own" : "owns"} no groups.`}
         columns={[
-          nameColumn((r) => link(`/groups/${encodeURIComponent(r.id)}`, r.name)),
+          user?.is_adoption ? nameColumn((r) => link(`/groups/${encodeURIComponent(r.id)}`, r.name)) : nameColumn(),
           text("group_type", "Type", "select"),
         ]}
       />
@@ -385,7 +387,7 @@ export function FootprintSections({
         section={s.guests_sponsored}
         empty={`${who} ${ownView ? "sponsor" : "sponsors"} no guests.`}
         columns={[
-          nameColumn((r) => link(`/users/${encodeURIComponent(r.id)}`, r.name)),
+          user?.is_adoption ? nameColumn((r) => link(`/users/${encodeURIComponent(r.id)}`, r.name)) : nameColumn(),
           text("user_principal_name", "User principal name"),
           text("invitation_state", "Invitation", "select"),
           dateColumn("last_successful_sign_in", "Last sign-in"),
@@ -510,7 +512,7 @@ export function FootprintSections({
           {
             ...text("workspace", "Workspace", "select"),
             render: (r) =>
-              r.workspace_id ? (
+              user?.is_adoption && r.workspace_id ? (
                 <Link to={`/power-bi/workspaces/${r.workspace_id}`} className="text-brand-700 hover:underline dark:text-brand-300">
                   {(r.workspace as string | null) ?? String(r.workspace_id)}
                 </Link>
@@ -602,9 +604,9 @@ export function FootprintSections({
       </Section>
 
       <ListSection
-        title="Teams apps installed"
+        title="Teams apps outside the store"
         section={s.teams_apps}
-        empty={s.teams_apps.total_installs ? "Only built-in apps are installed." : "No apps installed."}
+        empty="No non-store apps listed. Store entries, including Teams features, are counted separately."
         columns={[nameColumn(), text("distribution", "Type", "select")]}
       />
     </div>

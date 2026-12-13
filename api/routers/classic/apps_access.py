@@ -38,6 +38,7 @@ APP_TYPES = {"organization": "Your organisation", "sideloaded": "Sideloaded"}
 @router.get("/user-apps", dependencies=[Depends(require_admin)])
 async def user_apps(
     user: str | None = Query(default=None),
+    include_store: bool = False,
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     """Teams apps installed per person (collector ``teams.user_apps``): the average, the people with the
@@ -60,10 +61,13 @@ async def user_apps(
         select(counts.user_id, name, counts.total_installs, counts.builtin_installs, counts.other_installs)
         .join(User, User.id == counts.user_id).where(live, User.deleted_at.is_(None))
         .order_by(func.lower(name), counts.user_id).limit(USER_APPS_LIMIT))).all()
+    # Store installs (including third parties and core features) cannot
+    # be disaggregated per person. Keep the raw totals separately.
+    ranking = counts.total_installs if include_store else counts.other_installs
     top = (await session.execute(
-        select(counts.user_id, name, counts.total_installs)
+        select(counts.user_id, name, ranking)
         .join(User, User.id == counts.user_id).where(live, User.deleted_at.is_(None))
-        .order_by(counts.total_installs.desc(), func.lower(name), counts.user_id).limit(TOP_USERS))).all()
+        .where(ranking > 0).order_by(ranking.desc(), func.lower(name), counts.user_id).limit(TOP_USERS))).all()
     app_name = func.coalesce(TeamsApp.display_name, UserTeamsApp.display_name, UserTeamsApp.teams_app_id)
     installs_where = [UserTeamsApp.deleted_at.is_(None)]
     if user:

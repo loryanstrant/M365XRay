@@ -2,6 +2,15 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-14: Separate personal navigation from organisation-wide reports
+
+Use the signed-in person's footprint for My M365 and require direct reports for My team.
+Organisation-wide access still grants Users by manager but does not establish a reporting line.
+Teams installation counts show prevalence, not who installed an app. Label inferred defaults
+as likely and keep the full inventory available.
+
+Lesson: distinguish what the inventory proves from what it only suggests.
+
 ## 2026-12-12: Pace Teams requests per limit family; one retry budget per batch; time limits and monotonic durations
 
 **Pacing.** Microsoft counts every request inside a `$batch` against the Teams service limits (about 30 requests a

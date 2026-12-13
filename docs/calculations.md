@@ -6,6 +6,13 @@ and the file that implements it. This describes what the code does. If it differ
 in one of the two. Per-collector behaviour (what is read, change detection, caps) is in
 [collectors/](collectors/).
 
+**Teams app scope** (`api/teams_app_inventory.py`, no Settings override). Store IDs in
+`CORE_FEATURES` are features. A store ID in `DEFAULT_CANDIDATES` is a likely default
+only if its install count equals the number of non-deleted teams with a known app
+count and that number is at least 10. Other entries, including unknown publishers,
+stay in Other. Apps excludes features but includes likely defaults. Unclassified
+per-person and per-team totals still include features. Installation policy is not collected.
+
 Conventions used below:
 
 * "Days" are elapsed time divided by 86,400 seconds. Where the code floors to whole days the text

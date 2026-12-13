@@ -28,6 +28,7 @@ export interface NavItem {
   label: string;
   to: string;
   audience?: NavAudience;
+  overview?: boolean;
   /** False until the page exists. Omitted means ready. */
   ready?: boolean;
   /** Other words people may type to find this page in the menu search (see lib/pageSearch.ts). */
@@ -57,25 +58,25 @@ export const NAV: NavSection[] = [
       { label: "Overview", to: "/overview", audience: "adoption", keywords: ["home", "dashboard", "summary", "tenant stats", "KPIs"] },
       { label: "Concerns", to: "/concerns", audience: "admin", keywords: ["risks", "findings", "security", "governance", "issues", "alerts"] },
       { label: "Trends", to: "/trends", audience: "adoption", keywords: ["history", "over time", "growth", "charts"] },
-      { label: "Data freshness", to: "/data-freshness", audience: "adoption", keywords: ["last run", "collectors", "stale data", "when updated"] },
       // Shown only when GET /ask/status says Ask is available (filtered in Layout).
-      { label: "Ask", to: "/ask", keywords: ["chat", "question", "assistant", "AI", "copilot"] },
+      { label: "Ask", to: "/ask", audience: "adoption", keywords: ["chat", "question", "assistant", "AI", "copilot"] },
     ],
   },
   {
     id: "people",
     label: "People",
     items: [
+      { label: "People overview", to: "/people-overview", audience: "adoption", overview: true },
       { label: "Users", to: "/users", audience: "adoption", keywords: ["people", "accounts", "members", "staff", "employees", "directory"] },
       { label: "Guests", to: "/guests", audience: "adoption", keywords: ["external users", "B2B", "sponsors", "invited"] },
-      { label: "Users by manager", to: "/managers", audience: "manager", keywords: ["reporting line", "org chart", "direct reports", "team"] },
+      { label: "Users by manager", to: "/managers", audience: "adoption", keywords: ["reporting line", "org chart", "direct reports", "team"] },
     ],
   },
   {
     id: "groups",
     label: "Groups",
     items: [
-      { label: "Groups overview", to: "/groups-overview", audience: "adoption", keywords: ["Microsoft 365 groups", "M365 groups"] },
+      { label: "Groups overview", to: "/groups-overview", audience: "adoption", overview: true, keywords: ["Microsoft 365 groups", "M365 groups"] },
       { label: "Groups & Teams", to: "/groups", audience: "adoption", keywords: ["Microsoft 365 groups", "distribution lists", "security groups", "owners", "members", "teams"] },
       { label: "Group activity", to: "/group-activity", audience: "adoption", keywords: ["stale groups", "inactive", "dormant", "unused"] },
       { label: "Planner", to: "/planner", audience: "adoption", keywords: ["plans", "tasks", "boards"] },
@@ -85,7 +86,7 @@ export const NAV: NavSection[] = [
     id: "teams",
     label: "Teams",
     items: [
-      { label: "Teams overview", to: "/teams-overview", audience: "adoption", keywords: ["Microsoft Teams", "channels"] },
+      { label: "Teams overview", to: "/teams-overview", audience: "adoption", overview: true, keywords: ["Microsoft Teams", "channels"] },
       { label: "Shared channels", to: "/shared-channels", audience: "adoption", keywords: ["external channels", "cross-tenant channels", "partners", "B2B direct connect"] },
       { label: "Teams apps and permissions", to: "/teams-apps", audience: "admin", keywords: ["Teams apps", "app permissions", "RSC", "resource-specific consent", "bots", "tabs"] },
     ],
@@ -94,7 +95,8 @@ export const NAV: NavSection[] = [
     id: "sharepoint-onedrive",
     label: "SharePoint & OneDrive",
     items: [
-      { label: "SharePoint & OneDrive", to: "/sharepoint", audience: "adoption", keywords: ["SharePoint overview", "OneDrive overview", "sites"] },
+      { label: "SharePoint & OneDrive overview", to: "/sharepoint", audience: "adoption", overview: true, keywords: ["SharePoint overview", "OneDrive overview", "sites"] },
+      { label: "SharePoint hubs", to: "/sharepoint-hubs", audience: "adoption", keywords: ["hubs", "associated sites"] },
       { label: "SharePoint sites", to: "/sharepoint-sites", audience: "adoption", keywords: ["sites", "site collections", "hubs", "sharing", "communication sites", "team sites"] },
       { label: "SharePoint storage", to: "/sharepoint-storage", audience: "adoption", keywords: ["storage", "quota", "GB", "capacity", "space"] },
       { label: "Team and channel storage", to: "/teams-storage", audience: "adoption", keywords: ["channel sites", "private channels", "storage"] },
@@ -108,6 +110,7 @@ export const NAV: NavSection[] = [
     id: "calendars-bookings",
     label: "Calendars & Bookings",
     items: [
+      { label: "Calendars & Bookings overview", to: "/calendars-bookings-overview", audience: "adoption", overview: true },
       { label: "Calendar sharing", to: "/calendar-sharing", audience: "admin", keywords: ["calendars", "delegates", "mailbox permissions", "shared calendars"] },
       { label: "Bookings", to: "/bookings", audience: "adoption", keywords: ["Bookings", "appointments", "booking pages", "staff"] },
     ],
@@ -116,6 +119,7 @@ export const NAV: NavSection[] = [
     id: "devices-licences",
     label: "Devices & licences",
     items: [
+      { label: "Devices & licences overview", to: "/devices-licences-overview", audience: "adoption", overview: true },
       { label: "Devices", to: "/devices", audience: "admin", keywords: ["Intune", "computers", "laptops", "phones", "mobile", "endpoints", "Windows", "compliance"] },
       { label: "Licences", to: "/licences", audience: "adoption", keywords: ["licenses", "SKUs", "subscriptions", "E5", "E3", "Copilot licences", "trial", "free", "seats"] },
     ],
@@ -124,6 +128,7 @@ export const NAV: NavSection[] = [
     id: "apps-access",
     label: "Apps & access",
     items: [
+      { label: "Apps & access overview", to: "/apps-access-overview", audience: "admin", overview: true },
       { label: "App registrations", to: "/apps", audience: "admin", keywords: ["app registrations", "applications", "secrets", "certificates", "credentials", "expiring"] },
       { label: "Service principals", to: "/service-principals", audience: "admin", keywords: ["enterprise apps", "enterprise applications", "consent", "permissions granted"] },
       { label: "Admin roles", to: "/admin-roles", audience: "admin", keywords: ["roles", "global admin", "privileged", "directory roles", "PIM"] },
@@ -135,6 +140,7 @@ export const NAV: NavSection[] = [
     id: "power-platform-bi",
     label: "Power Platform & BI",
     items: [
+      { label: "Power Platform & BI overview", to: "/power-platform-bi-overview", audience: "adoption", overview: true },
       { label: "Power Platform", to: "/power-platform", audience: "adoption", keywords: ["Power Apps", "Power Automate", "flows", "environments", "connectors", "DLP", "makers"] },
       { label: "Power BI", to: "/power-bi", audience: "adoption", keywords: ["reports", "dashboards", "semantic models", "datasets", "workspaces", "Fabric"] },
     ],
@@ -148,7 +154,7 @@ export const NAV: NavSection[] = [
     id: "you",
     label: "You",
     items: [
-      { label: "My footprint", to: "/me", audience: "person", keywords: ["my footprint", "me", "my stuff", "profile"] },
+      { label: "My M365", to: "/me", audience: "person", keywords: ["my footprint", "me", "my stuff", "profile", "assets"] },
       { label: "My team", to: "/my-team", audience: "manager", keywords: ["my team", "direct reports"] },
     ],
   },
@@ -161,7 +167,8 @@ export const NAV: NavSection[] = [
     id: "administration",
     label: "Administration",
     items: [
-      { label: "Admin overview", to: "/admin-overview", audience: "admin", keywords: ["admin", "administration"] },
+      { label: "Admin overview", to: "/admin-overview", audience: "admin", overview: true, keywords: ["admin", "administration"] },
+      { label: "Data freshness", to: "/data-freshness", audience: "adoption", keywords: ["last run", "collectors", "stale data", "when updated", "changes"] },
       { label: "Settings", to: "/settings", audience: "admin", keywords: ["configuration", "config", "setup", "credentials", "schedule", "thresholds", "Ask settings"] },
       { label: "Run history", to: "/run-history", audience: "admin", keywords: ["runs", "collector runs", "errors", "logs", "failures"] },
       { label: "Setup guide", to: "/help", audience: "admin", keywords: ["setup guide", "help", "permissions needed", "install"] },
@@ -171,8 +178,8 @@ export const NAV: NavSection[] = [
     id: "help",
     label: "Help",
     items: [
-      { label: "About", to: "/about", keywords: ["version", "about"] },
-      { label: "About the data", to: "/about/data", keywords: ["data sources", "not collected", "limitations", "what is collected"] },
+      { label: "About", to: "/about", audience: "adoption", keywords: ["version", "about"] },
+      { label: "About the data", to: "/about/data", audience: "adoption", keywords: ["data sources", "not collected", "limitations", "what is collected"] },
     ],
   },
 ];
@@ -190,7 +197,7 @@ export function canSee(user: RoleFlags | null | undefined, entry: NavItem): bool
     case "adoption":
       return !!user.is_adoption;
     case "manager":
-      return !!(user.is_manager || user.is_adoption);
+      return !!user.is_manager && !!user.has_person_view;
     case "person":
       return !!user.has_person_view;
     default:
@@ -212,10 +219,18 @@ export function navSections(
   user: RoleFlags | null | undefined,
   showUnbuilt = false,
 ): NavSection[] {
-  return NAV.map((s) => ({
-    ...s,
-    items: s.items.filter((i) => canSee(user, i) && (showUnbuilt || !isUnbuilt(i))),
-  })).filter((s) => s.items.length > 0);
+  // Keep home and personal shortcuts easy to reach, and utilities at the foot.
+  const order: Record<string, number> = { "at-a-glance": 0, you: 1, administration: 3, help: 4 };
+  return NAV.map((s) => {
+    const items = s.items.filter((i) => canSee(user, i) && (showUnbuilt || !isUnbuilt(i)));
+    if (s.id !== "at-a-glance") {
+      items.sort((a, b) => Number(!!b.overview) - Number(!!a.overview) || a.label.localeCompare(b.label, "en-AU"));
+    }
+    return { ...s, items };
+  }).filter((s) => s.items.length > 0).sort((a, b) =>
+    (order[a.id] ?? 2) - (order[b.id] ?? 2) ||
+    (a.items.length === 1 ? a.items[0].label : a.label).localeCompare(b.items.length === 1 ? b.items[0].label : b.label, "en-AU"),
+  );
 }
 
 /** Where the "Show pages that aren't built yet" preference is kept. */

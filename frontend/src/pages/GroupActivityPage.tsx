@@ -16,6 +16,7 @@ import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilte
 import EmptyState from "../components/EmptyState";
 import GroupActivityStateMark, { ACTIVITY_SOURCE_LABEL, ACTIVITY_STATE_LOOK } from "../components/GroupActivityState";
 import KpiCard from "../components/KpiCard";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
 import { FreshnessLine, LastRunWarning } from "./GroupsPage";
@@ -170,7 +171,7 @@ export default function GroupActivityPage() {
   const workloadData = (summary?.workloads ?? []).map((w) => ({ key: w.id, name: w.label, value: w.count, window: w.window }));
   const pct = (n: number) => (summary?.total ? `${Math.round((100 * n) / summary.total)}%` : "—");
 
-  const columns: Col[] = [
+  const allColumns: Col[] = [
     {
       key: "name",
       header: "Group",
@@ -230,11 +231,12 @@ export default function GroupActivityPage() {
     { key: "created", header: "Created", sort: "created", align: "right", render: (g) => <DateCell value={g.created_at} /> },
   ];
 
-  const selectCls =
-    "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200";
+  const { columns, chooser, hiddenSort } = useDirectoryColumns(allColumns, sort);
+  const results = useResultStart(page);
+  const selectCls = "input mt-1";
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Group activity</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -289,6 +291,7 @@ export default function GroupActivityPage() {
             </EmptyState>
           )}
 
+          <DirectorySummary title="Group totals, activity states and workloads">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
             <KpiCard label="Groups" value={summary.total.toLocaleString()} info="Microsoft 365 groups (including Teams and Viva Engage communities). Security and distribution groups aren't included: the activity report covers Microsoft 365 groups only." />
             <KpiCard
@@ -387,18 +390,20 @@ export default function GroupActivityPage() {
             </ChartCard>
           </div>
 
-          <section className="card">
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-700">
-              <label className="block text-xs font-medium text-slate-500 sm:col-span-2 dark:text-slate-400">
-                Search
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search groups"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
-                />
-              </label>
+          </DirectorySummary>
+          <section className="card min-w-0 pt-4">
+            <DirectoryTools
+              id="group-activity"
+              search={search}
+              setSearch={setSearch}
+              placeholder="Search groups"
+              filterCount={[get("state"), get("kind")].filter(Boolean).length}
+              clear={anyFilter ? () => { setSearch(""); update({ q: null, state: null, kind: null }); } : undefined}
+              status={<span className="muted tabular-nums" role="status">{total.toLocaleString()} groups</span>}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={dir}
+            >
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 State
                 <select className={selectCls} value={get("state")} onChange={(e) => update({ state: e.target.value })}>
@@ -421,24 +426,10 @@ export default function GroupActivityPage() {
                   ))}
                 </select>
               </label>
-              {anyFilter && (
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    className="btn-secondary w-full py-2"
-                    onClick={() => {
-                      setSearch("");
-                      setParams(concern ? new URLSearchParams({ concern }) : new URLSearchParams(), { replace: true });
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              )}
-            </div>
+            </DirectoryTools>
 
-            <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-              <table className="w-full text-sm">
+            <div ref={results} role="region" aria-label="Group activity results" tabIndex={0} className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+              <table className="w-full text-sm" aria-label="Group activity">
                 <thead>
                   <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
                     {columns.map((c) => {

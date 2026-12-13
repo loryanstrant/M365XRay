@@ -143,8 +143,8 @@ function Body({ d }: { d: Detail }) {
         <KpiCard className="" label="Mailbox size (GB)" value={value("mailbox_gb")} />
         <KpiCard className="" label="Open tasks in To Do" value={value("todo_tasks")} />
         <KpiCard
-          className="" label="Teams apps installed" value={value("teams_apps")}
-          hint={d.teams_apps ? `${num(d.teams_apps.other)} not built in` : undefined}
+          className="" label="Raw Teams installs (including features)" value={value("teams_apps")}
+          hint={d.teams_apps ? `${num(d.teams_apps.other)} non-store` : undefined}
         />
         <KpiCard className="" label="Groups owned" value={value("groups_owned")} />
         <KpiCard className="" label="Lists in OneDrive" value={value("onedrive_lists")} />
@@ -181,15 +181,15 @@ function Body({ d }: { d: Detail }) {
         emptyMessage={by.power_bi_reports?.available ? "This person owns no Power BI items." : "Power BI has not been collected."}
       />
       <ClassicTable
-        title="Teams apps that are not built in" className="col-span-12 lg:col-span-6"
-        subtitle={d.teams_apps ? `${num(d.teams_apps.builtin)} built-in apps are counted, not listed.` : undefined}
+        title="Non-store Teams apps" className="col-span-12 lg:col-span-6"
+        subtitle={d.teams_apps ? `${num(d.teams_apps.builtin)} store entries, including features, are counted, not listed. Install origin is unknown.` : undefined}
         columns={[
           { key: "name", header: "App", accessor: (r) => r.name },
           { key: "type", header: "Type", filter: "select", accessor: (r) => r.type },
           { key: "version", header: "Version", accessor: (r) => r.version },
         ]}
         rows={d.teams_apps?.apps ?? []} getRowKey={(r) => r.id}
-        emptyMessage={by.teams_apps?.available ? "No Teams apps other than built-in ones." : "Teams apps per person have not been collected."}
+        emptyMessage={by.teams_apps?.available ? "No non-store Teams installs recorded." : "Teams apps per person have not been collected."}
       />
       <ClassicTable
         title="Bookings calendars" className="col-span-12 lg:col-span-6"

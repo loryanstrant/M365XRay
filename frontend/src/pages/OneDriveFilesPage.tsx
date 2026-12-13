@@ -177,15 +177,18 @@ export default function OneDriveFilesPage() {
           )}
 
           <div className="card p-4">
-            <h2 className="mb-3 text-lg font-semibold">Per person</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Per person</h2>
+              <a href="#onedrive-files" className="text-sm text-brand-700 hover:underline dark:text-brand-300">Skip to files</a>
+            </div>
             <DataTable
               columns={PEOPLE_COLUMNS}
               rows={data.people}
               getRowKey={(p) => p.user_id}
               initialSort={{ key: "name", dir: "asc" }}
               filterable
+              searchPlaceholder="Search people"
               emptyMessage="No Loop, Whiteboard or list owners matched to people yet."
-              maxBodyHeight="max(16rem, calc(100vh - 30rem))"
             />
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               File counts are from the files listed below (a sample for a large tenant); list counts are complete and leave out
@@ -194,15 +197,15 @@ export default function OneDriveFilesPage() {
           </div>
 
           <div className="card p-4">
-            <h2 className="mb-3 text-lg font-semibold">Files</h2>
+            <h2 id="onedrive-files" tabIndex={-1} className="mb-3 scroll-mt-20 text-lg font-semibold">Files</h2>
             <DataTable
               columns={COLUMNS}
               rows={data.items}
               getRowKey={(r) => r.drive_item_id}
               initialSort={{ key: "name", dir: "asc" }}
               filterable
+              searchPlaceholder="Search files"
               emptyMessage="No files."
-              maxBodyHeight="max(20rem, calc(100vh - 26rem))"
             />
             {truncated && (
               <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">

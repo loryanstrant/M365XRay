@@ -25,7 +25,7 @@ import { fmtDate } from "../lib/format";
 
 const FILTER_KEYS = ["population", "department", "company", "country", "office", "sku_id"] as const;
 const SELECT_CLS =
-  "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200";
+  "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200";
 
 function useLoad<T>(path: string | null, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
@@ -364,32 +364,36 @@ function GapsView({
         collected is Not collected. Choose a card to list the people in it.
       </p>
 
-      <div className="card flex flex-wrap items-end gap-4 p-5">
-        <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-          Fewer than (files or posts)
-          <input
-            type="number"
-            min={1}
-            max={100000}
-            value={draft}
-            placeholder={String(data.default_threshold)}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => setN(draft.trim() && Number(draft) >= 1 ? String(Math.floor(Number(draft))) : null)}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            className="input mt-1 w-32"
-          />
-        </label>
-        <p className="max-w-xl text-xs text-slate-500 dark:text-slate-400">
-          One number for the three "fewer than" cards (SharePoint files viewed or edited, files synced, Viva Engage
-          posts read). Using {effectiveN.toLocaleString()}; the default {data.default_threshold.toLocaleString()} is set by
-          an administrator in Settings under Concern thresholds.
-        </p>
-        {n && (
-          <button type="button" className="btn-secondary" onClick={() => setN(null)}>
-            Use the default
-          </button>
-        )}
-      </div>
+      <details className="card px-4 py-2">
+        <summary className="cursor-pointer text-sm font-medium">
+          Gap threshold: fewer than {effectiveN.toLocaleString()} files or posts
+        </summary>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+            Fewer than (files or posts)
+            <input
+              type="number"
+              min={1}
+              max={100000}
+              value={draft}
+              placeholder={String(data.default_threshold)}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => setN(draft.trim() && Number(draft) >= 1 ? String(Math.floor(Number(draft))) : null)}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              className="input w-28"
+            />
+          </label>
+          <p className="max-w-xl text-xs text-slate-500 dark:text-slate-400">
+            Applies to SharePoint files viewed or edited, files synced and Viva Engage posts read.
+            An administrator sets the default ({data.default_threshold.toLocaleString()}) in Settings under Concern thresholds.
+          </p>
+          {n && (
+            <button type="button" className="btn-secondary" onClick={() => setN(null)}>
+              Use the default
+            </button>
+          )}
+        </div>
+      </details>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
         {data.cards.map((c) => (
@@ -487,7 +491,8 @@ export default function ActivityPage() {
     { id: "gaps", label: "Adoption gaps" },
   ];
   const pop = summary.data?.population;
-  const anyFilter = FILTER_KEYS.some((k) => params.get(k));
+  const filterCount = FILTER_KEYS.filter((k) => params.get(k)).length;
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   return (
     <div className="space-y-6">
@@ -511,9 +516,9 @@ export default function ActivityPage() {
       {pop && (
         <>
           <section className="card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 dark:border-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
               <div className="text-sm text-slate-600 dark:text-slate-300">
-                <span className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-100">{pop.count.toLocaleString()}</span>{" "}
+                <span className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100">{pop.count.toLocaleString()}</span>{" "}
                 <span>{pop.label.toLowerCase()}</span>
                 {pop.kind === "licensed_enabled" && (
                   <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">
@@ -521,7 +526,33 @@ export default function ActivityPage() {
                   </span>
                 )}
               </div>
-              <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  aria-controls="activity-filters"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                >
+                  Population filters{filterCount > 0 ? ` (${filterCount})` : ""}
+                  <span aria-hidden>{filtersOpen ? "▴" : "▾"}</span>
+                </button>
+                {filterCount > 0 && (
+                  <button
+                    type="button"
+                    className="text-sm text-brand-700 hover:underline dark:text-brand-300"
+                    onClick={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            </div>
+            <div
+              id="activity-filters"
+              className={filtersOpen ? "grid grid-cols-1 gap-3 border-t border-slate-100 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-700" : "hidden"}
+            >
+              <label className="col-span-full flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
                 <input
                   type="checkbox"
                   checked={get("population") === "all"}
@@ -529,8 +560,6 @@ export default function ActivityPage() {
                 />
                 Show all users (guests, disabled and unlicensed too)
               </label>
-            </div>
-            <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-5">
               {(
                 [
                   ["department", "Department", label(facets.data?.departments)],
@@ -564,17 +593,6 @@ export default function ActivityPage() {
                     ))}
                 </select>
               </label>
-              {anyFilter && (
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    className="btn-secondary w-full py-2"
-                    onClick={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              )}
             </div>
           </section>
 
@@ -589,7 +607,7 @@ export default function ActivityPage() {
           )}
           {pop.all_users > 0 && pop.count === 0 && (
             <EmptyState title="Nobody matches this population">
-              No one is a licensed, enabled member with these filters. Try Show all users, or clear the filters.
+              Try Show all users under Population filters, or clear the filters.
             </EmptyState>
           )}
 

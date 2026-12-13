@@ -56,6 +56,21 @@ body {
   @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-900 dark:text-slate-100;
 }
 
+/* Use the report width, not the window width. Mixed chart layouts keep their own tracks. */
+.grid:has(> .kpi-card):not(:has(> :not(.kpi-card))) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.625rem;
+}
+
+/* The page owns vertical scrolling. The menu only needs a thumb when in use. */
+#app-sidebar > nav {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+#app-sidebar > nav:is(:hover, :focus-within) {
+  scrollbar-color: currentColor transparent;
+}
+
 @layer components {
   .card {
     @apply rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800;

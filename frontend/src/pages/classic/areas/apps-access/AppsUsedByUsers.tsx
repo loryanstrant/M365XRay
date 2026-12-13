@@ -1,5 +1,7 @@
 import { useMemo } from "react";
 import { api } from "../../../../api/client";
+import { APP_KIND, type TeamsAppRow } from "../../../../api/teamsApps";
+import { SCOPE_NOTE, useTeamsAppScope } from "../../../../components/TeamsAppScope";
 import type { Column } from "../../../../components/DataTable";
 import ClassicBar from "../../components/ClassicBar";
 import ClassicPage from "../../components/ClassicPage";
@@ -10,17 +12,11 @@ import Slicer from "../../components/Slicer";
 import { applySlicers, useSlicer, useSlicers } from "../../components/useSlicer";
 import { PageError, TruncatedNote, fetchAll, useLoad } from "./shared";
 
-interface TeamsAppItem {
-  id: string;
-  display_name: string | null;
-  publisher: string;
-  install_count: number | null;
-}
-
 const PUBLISHER_LABEL: Record<string, string> = {
   store: "Microsoft store",
   organization: "Your organisation",
   sideloaded: "Sideloaded",
+  unknown: "Unknown",
 };
 
 interface UserApps {
@@ -47,10 +43,14 @@ export default function AppsUsedByUsers() {
   const slicers = useSlicers();
   const [pickedUser, setPickedUser] = useSlicer("user");
   const userId = pickedUser[0] ?? "";
-  const { data, error } = useLoad(() => fetchAll<TeamsAppItem>("/inventory/teams-apps"), "teams-apps");
+  const { scope, control } = useTeamsAppScope();
+  const [raw, setRaw] = useSlicer("raw");
+  const includeStore = raw.includes("yes");
+  const path = `/inventory/teams-apps?scope=${scope}`;
+  const { data, error } = useLoad(() => fetchAll<TeamsAppRow>(path, Infinity), path);
+  const personPath = `/api/classic/apps-access/user-apps?include_store=${includeStore}&user=${encodeURIComponent(userId)}`;
   const perUser = useLoad(
-    () => api<UserApps>(`/api/classic/apps-access/user-apps${userId ? `?user=${encodeURIComponent(userId)}` : ""}`),
-    `user-apps:${userId}`,
+    () => api<UserApps>(personPath), personPath,
   );
   const ua = perUser.data;
 
@@ -58,13 +58,14 @@ export default function AppsUsedByUsers() {
     () =>
       (data?.items ?? []).map((a) => ({
         ...a,
-        name: a.display_name || a.id,
+        name: `${a.display_name || a.id} · ${APP_KIND[a.kind]}`,
         type: PUBLISHER_LABEL[a.publisher] ?? a.publisher,
       })),
     [data],
   );
   const rows = useMemo(() => applySlicers(all, slicers, { type: (r) => r.type, app: (r) => r.name }), [all, slicers]);
   const installed = rows.filter((r) => (r.install_count ?? 0) > 0);
+  const counted = rows.length === 0 || rows.some((r) => r.install_count !== null);
   const totalInstalls = installed.reduce((sum, r) => sum + (r.install_count ?? 0), 0);
   const bars = useMemo(
     () =>
@@ -81,21 +82,25 @@ export default function AppsUsedByUsers() {
   return (
     <ClassicPage
       title="Apps used by users"
-      subtitle="Which Teams apps are installed, in teams and by each person."
-      slicers={<Slicer param="type" label="App type" options={Object.values(PUBLISHER_LABEL)} />}
+      subtitle={`${SCOPE_NOTE} App scope and distribution apply to team figures only. Store totals per person include features and third-party apps and cannot be separated.`}
+      slicers={<>
+        {control}
+        <Slicer param="type" label="Distribution" options={Object.values(PUBLISHER_LABEL)} />
+        <label className="text-sm"><input type="checkbox" checked={includeStore} onChange={(e) => setRaw(e.target.checked ? ["yes"] : [])} /> Include store entries and features in per-person totals</label>
+      </>}
     >
       <KpiCard
         label="Installs across teams"
-        value={totalInstalls.toLocaleString()}
+        value={counted ? totalInstalls.toLocaleString() : "—"}
         hint="Each app counted once per team"
       />
-      <KpiCard label="Apps installed somewhere" value={installed.length.toLocaleString()} hint={`of ${rows.length.toLocaleString()} apps`} />
+      <KpiCard label="Entries installed in teams" value={counted ? installed.length.toLocaleString() : "—"} hint={counted ? `of ${rows.length.toLocaleString()} entries` : "Installs not collected"} />
       {ua?.collected ? (
         <>
           <KpiCard
-            label="Average Teams apps per user"
-            value={(ua.average_total ?? 0).toLocaleString()}
-            hint={`${(ua.average_other ?? 0).toLocaleString()} not built in, across ${ua.people.toLocaleString()} people`}
+            label={includeStore ? "Average raw installs per person" : "Average non-store installs per person"}
+            value={(includeStore ? ua.average_total : ua.average_other)?.toLocaleString() ?? "—"}
+            hint={`Across ${ua.people.toLocaleString()} people`}
             className="col-span-12 sm:col-span-6 xl:col-span-3"
           />
           <section className="card col-span-12 p-4 text-sm sm:col-span-6 xl:col-span-3">
@@ -109,26 +114,26 @@ export default function AppsUsedByUsers() {
                 <option value="">Everyone</option>
                 {ua.users.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name} ({u.total})
+                    {u.name} ({includeStore ? u.total : u.other})
                   </option>
                 ))}
               </select>
             </label>
           </section>
           <ClassicBar
-            title="Top app users"
-            subtitle="The people with the most Teams apps installed (top 20), built-in apps included."
+            title="Most installs per person"
+            subtitle={includeStore ? "Raw totals including features (top 20)." : "Non-store entries only (top 20)."}
             data={ua.top.map((t) => ({ name: t.name, value: t.value }))}
             valueLabel="Apps"
             className="col-span-12 lg:col-span-6"
           />
           <ClassicTable
             title="User app installs"
-            subtitle={`Apps that are not built in, by person${userId ? " (one person)" : ""}. Built-in apps are counted, not listed.`}
+            subtitle={`Non-store installs${userId ? " (one person)" : ""}. Store entries are counted, not listed.`}
             columns={INSTALL_COLUMNS}
             rows={ua.installs}
             getRowKey={(r) => `${r.user_id}-${r.app_id}`}
-            emptyMessage="No installed apps other than built-in ones."
+            emptyMessage="No non-store installs recorded."
             className="col-span-12 lg:col-span-6"
           />
         </>
@@ -163,7 +168,7 @@ export default function AppsUsedByUsers() {
       <TruncatedNote shown={data.items.length} total={data.total} />
       <ClassicBar
         title="Apps installed"
-        subtitle="Teams each app is installed in (top 20). Click a bar to filter the page."
+        subtitle="Teams per entry (top 20). Click a bar to filter team figures."
         data={bars}
         slicer="app"
         valueLabel="Teams"

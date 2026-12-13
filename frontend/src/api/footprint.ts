@@ -107,6 +107,17 @@ export interface FootprintResponse {
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
 }
 
+/** Only /me/footprint, not User 360 or a reporting line. */
+export interface PersonalFootprint extends FootprintResponse {
+  sections: FootprintResponse["sections"] & {
+    devices: FootprintSection<NamedItem>;
+    group_sites: FootprintSection<NamedItem>;
+    licences: FootprintSection<NamedItem> & { assigned_count: number | null };
+    files: FootprintResponse["sections"]["files"] & { lists_read: boolean; kinds_read: string[] };
+    calendar_sharing: FootprintResponse["sections"]["calendar_sharing"] & { truncated: boolean };
+  };
+}
+
 export interface Gap {
   key: string;
   label: string;

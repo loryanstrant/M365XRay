@@ -137,7 +137,7 @@ function Resources({ data, plans, teamUrl }: {
                 <summary className={`cursor-pointer ${link}`}>
                   {plans.items.length.toLocaleString()} {plans.items.length === 1 ? "plan" : "plans"}
                 </summary>
-                <ul className="mt-2 max-h-36 overflow-y-auto text-left font-normal">
+                <ul className="mt-2 text-left font-normal">
                   {plans.items.map((plan) => <li key={plan.id}>{plan.title || "(No title)"}</li>)}
                 </ul>
               </details>

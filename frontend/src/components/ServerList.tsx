@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api/client";
+import ReportToolbar, { ReportPagination, useReportColumns } from "./ReportToolbar";
 
 // A server-paged list: text search, a drop-down per low-cardinality column, click-to-sort
 // headers, paging. Sorting and filtering happen on the server (AGENTS.md → "Every table").
@@ -72,6 +73,9 @@ export default function ServerList<T>({
   const [rows, setRows] = useState<T[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const table = useRef<HTMLTableElement>(null);
+  const { visible, picker } = useReportColumns(columns);
+  const hiddenSort = !visible.some((c) => c.sort === sort.key) && columns.find((c) => c.sort === sort.key);
   const onDataRef = useRef(onData);
   onDataRef.current = onData;
 
@@ -82,10 +86,12 @@ export default function ServerList<T>({
 
   // A KPI card sets filters from outside.
   useEffect(() => {
-    if (external) setValues((v) => ({ ...v, ...external }));
+    if (external) setValues((v) =>
+      Object.entries(external).some(([key, value]) => v[key] !== value) ? { ...v, ...external } : v,
+    );
   }, [external]);
 
-  useEffect(() => setPage(1), [q, values, sort, concern]);
+  useEffect(() => setPage(1), [endpoint, q, values, sort, concern, pageSize]);
 
   useEffect(() => {
     let live = true;
@@ -100,6 +106,11 @@ export default function ServerList<T>({
     api<{ items: T[]; total: number } & Record<string, unknown>>(`${endpoint}?${params}`)
       .then((d) => {
         if (!live) return;
+        const last = Math.max(1, Math.ceil(d.total / pageSize));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
         setRows(d.items);
         setTotal(d.total);
         setError(null);
@@ -112,54 +123,40 @@ export default function ServerList<T>({
   }, [endpoint, q, values, sort, page, pageSize, refreshKey, concern]);
 
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const active = q !== "" || Object.values(values).some(Boolean);
+  // URL filters can arrive before their optional facets. Keep them editable,
+  // but don't count or clear page-owned person/workspace scope as a filter.
+  const extra = Object.keys(values).filter((key) => values[key] && !filters.some((f) => f.key === key));
+  const fields = onValuesChange
+    ? [...filters, ...extra.map((key) => ({ key, label: key.replace(/_/g, " "), options: [] }))]
+    : filters;
+  const active = q !== "" || fields.some((f) => values[f.key]);
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end gap-3 px-5 pb-4">
-        <label className="text-xs text-slate-500 dark:text-slate-400">
-          Search
-          <input className="input mt-1 block w-56" value={query} placeholder={searchPlaceholder} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        {filters.map((f) => (
-          <label key={f.key} className="text-xs text-slate-500 dark:text-slate-400">
-            {f.label}
-            <select
-              className="input mt-1 block max-w-[14rem]"
-              value={values[f.key] ?? ""}
-              onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-            >
-              <option value="">All</option>
-              {f.options.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-        {active && (
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => {
-              setQuery("");
-              setQ("");
-              setValues({});
-              onClear?.();
-            }}
-          >
-            Clear filters
-          </button>
-        )}
-      </div>
+    <div className="min-w-0">
+      <ReportToolbar
+        search={query}
+        searchPlaceholder={searchPlaceholder}
+        onSearch={setQuery}
+        filters={fields}
+        values={values}
+        onFilter={(key, value) => setValues((v) => ({ ...v, [key]: value }))}
+        onClear={() => {
+          setQuery("");
+          setQ("");
+          setValues(onValuesChange ? {} : Object.fromEntries(extra.map((key) => [key, values[key]])));
+          onClear?.();
+        }}
+        picker={picker}
+        hiddenSort={hiddenSort ? `${hiddenSort.header} ${sort.dir === "asc" ? "ascending" : "descending"}` : undefined}
+      />
       {error && <p className="px-5 text-sm text-red-700 dark:text-red-400">{error}</p>}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table ref={table} tabIndex={-1} className="w-full scroll-mt-20 text-sm">
           <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
             <tr>
-              {columns.map((c) => (
-                <th key={c.key} scope="col" className="px-3 py-2 text-left">
+              {visible.map((c) => (
+                <th key={c.key} scope="col" className="px-3 py-2 text-left"
+                  aria-sort={c.sort === sort.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
                   {c.sort ? (
                     <button
                       type="button"
@@ -173,7 +170,7 @@ export default function ServerList<T>({
                       }
                     >
                       {c.header}
-                      <span aria-hidden className="text-slate-400">
+                      <span aria-hidden className="text-slate-500 dark:text-slate-400">
                         {sort.key === c.sort ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}
                       </span>
                       <span className="sr-only">
@@ -190,14 +187,14 @@ export default function ServerList<T>({
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {rows?.length === 0 && (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                <td colSpan={visible.length} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
                   {active ? "Nothing matches these filters." : emptyMessage}
                 </td>
               </tr>
             )}
             {rows?.map((r) => (
               <tr key={rowKey(r)} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                {columns.map((c) => (
+                {visible.map((c) => (
                   <td key={c.key} className="px-3 py-2">
                     {c.render(r)}
                   </td>
@@ -207,21 +204,7 @@ export default function ServerList<T>({
           </tbody>
         </table>
       </div>
-      {total > pageSize && (
-        <div className="flex items-center justify-between gap-3 px-5 pt-4 text-sm text-slate-500 dark:text-slate-400">
-          <span>
-            Page {page} of {pages} · {total.toLocaleString()} rows
-          </span>
-          <div className="flex gap-2">
-            <button type="button" className="btn-secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </button>
-            <button type="button" className="btn-secondary" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <ReportPagination table={table} page={page} pages={pages} total={total} onPage={setPage} />
     </div>
   );
 }

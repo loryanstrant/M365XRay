@@ -17,28 +17,16 @@ export default function KpiCard({
   footer?: ReactNode;
 }) {
   return (
-    // Only the glow is clipped: clipping the card itself would cut off the
-    // explanation bubble that opens below the label.
-    <div className="relative rounded-xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm transition-shadow hover:shadow-md dark:border-slate-700 dark:from-slate-800 dark:to-slate-900/60">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
-        <div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-brand-500/10 blur-2xl" />
+    <div className="card kpi-card relative min-w-0 px-3 py-2.5 [overflow-wrap:anywhere]">
+      <div className="text-xs font-medium leading-4 text-slate-600 dark:text-slate-300">
+        {label}
+        {info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}
       </div>
-      <div className="flex min-h-[2.5rem] items-start text-sm font-medium leading-tight text-slate-500 dark:text-slate-400">
-        <span>
-          {label}
-          {info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}
-        </span>
-      </div>
-      <div className="mt-2 bg-gradient-to-br from-slate-900 to-slate-500 bg-clip-text text-3xl font-bold tabular-nums text-transparent dark:from-white dark:to-slate-400">
+      <div className="mt-1 text-xl font-bold leading-6 tabular-nums text-slate-900 dark:text-slate-100">
         {value}
       </div>
-      {/* Always rendered, even when empty. A conditional hint made tiles in the
-          same grid row different heights, so a row with one subtitle looked
-          ragged rather than deliberate. */}
-      <div className="mt-1 min-h-[1rem] text-xs text-slate-400 dark:text-slate-500">
-        {hint}
-      </div>
-      {footer && <div className="mt-3">{footer}</div>}
+      {hint && <div className="muted mt-1 text-xs leading-4">{hint}</div>}
+      {footer && <div className="mt-1.5">{footer}</div>}
     </div>
   );
 }

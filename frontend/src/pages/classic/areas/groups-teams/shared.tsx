@@ -1,6 +1,7 @@
 // Shared types and helpers for the Groups and Teams classic pages (this area only).
 import { useEffect, useState } from "react";
 import { api } from "../../../../api/client";
+import type { TeamsAppKind } from "../../../../api/teamsApps";
 
 export const BASE = "/api/classic/groups-teams";
 
@@ -68,7 +69,7 @@ export interface GroupSurfaces {
   } | null;
   plans: { id: string; name: string | null; buckets: number | null; tasks: number | null; last_task_created: string | null }[];
   shared_channels: { id: string; name: string | null; type: string; url: string | null; incoming: boolean }[];
-  installed_apps: { total: number | null; listed: { name: string | null; publisher: string | null }[] };
+  installed_apps: { total: number | null; listed: { name: string | null; publisher: string | null; kind: TeamsAppKind }[] };
   surfaces: Surface[];
   last_activity_at: string | null;
   activity_state: string | null;

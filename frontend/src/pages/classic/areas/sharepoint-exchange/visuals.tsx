@@ -171,7 +171,7 @@ export function HubTree({
       {nodes.length === 0 ? (
         <EmptyState title="Nothing to show">No sites match the current slicers.</EmptyState>
       ) : (
-        <ul className="max-h-[32rem] space-y-1 overflow-auto text-sm">
+        <ul className="space-y-1 text-sm">
           {nodes.map((n) => (
             <li key={n.name}>
               <details>

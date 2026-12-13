@@ -167,7 +167,7 @@ export default function MediaFilesPage() {
 
       {data && s && !empty && (
         <>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-3" data-testid="media-file-stats">
             <KpiCard label="Video files" value={(s.all_files ?? s.total_hits)?.toLocaleString() ?? "—"} hint="In the search index" />
             <KpiCard
               label="Total storage"
@@ -175,10 +175,11 @@ export default function MediaFilesPage() {
               hint={s.totals_complete ? "Every video file" : "Not every file was counted"}
               info="From the per-run totals, which cover every video file the index returned, not just the large ones listed below."
             />
-            <KpiCard label="Over 100 MB" value={s.large_files ?? "—"} hint="Largest are listed below" />
-            {s.by_size_band.slice(2).map((b) => (
-              <KpiCard key={b.band} label={b.band} value={b.count} hint="Video files" />
-            ))}
+            <KpiCard
+              label="Over 100 MB"
+              value={s.large_files?.toLocaleString() ?? "—"}
+              hint={s.by_size_band.slice(2).map((b) => `${b.band}: ${b.count.toLocaleString()}`).join(" · ") || "Largest are listed below"}
+            />
           </div>
 
           {s.private_index_ready === false && (
@@ -235,8 +236,8 @@ export default function MediaFilesPage() {
               getRowKey={(r) => r.drive_item_id}
               initialSort={{ key: "name", dir: "asc" }}
               filterable
+              searchPlaceholder="Search video files"
               emptyMessage="No files over 100 MB."
-              maxBodyHeight="max(20rem, calc(100vh - 26rem))"
             />
             <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
               {s.truncated

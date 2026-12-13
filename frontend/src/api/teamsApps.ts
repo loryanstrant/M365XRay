@@ -1,7 +1,14 @@
 // Types for /inventory/teams-apps (api/routers/teams_apps.py).
 import type { RunFreshness } from "./apps";
 
-export type TeamsPublisher = "store" | "organization" | "sideloaded";
+export type TeamsPublisher = "store" | "organization" | "sideloaded" | "unknown";
+export type TeamsAppKind = "feature" | "likely_default" | "other";
+export type TeamsAppScope = "apps" | "all" | TeamsAppKind;
+export const APP_KIND: Record<TeamsAppKind, string> = {
+  feature: "Built-in feature",
+  likely_default: "Likely default app",
+  other: "Other app",
+};
 
 export interface RscPermission {
   name: string | null;
@@ -16,6 +23,8 @@ export interface GrantedRsc extends RscPermission {
 
 export interface TeamsAppRow {
   id: string;
+  kind: TeamsAppKind;
+  install_origin: "unknown";
   display_name: string | null;
   publisher: TeamsPublisher;
   version: string | null;
@@ -36,7 +45,10 @@ export interface TeamsAppRow {
 }
 
 export interface TeamsAppsSummary {
+  scope: TeamsAppScope;
+  kinds: Record<TeamsAppKind, number>;
   totals: {
+    features_with_rsc: number;
     apps: number;
     installed: number;
     requesting_rsc: number;

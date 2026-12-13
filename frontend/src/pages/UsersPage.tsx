@@ -12,7 +12,7 @@ import {
 } from "../api/users";
 import AskAboutButton from "../components/AskAboutButton";
 import EmptyState from "../components/EmptyState";
-import InventoryColumns from "../components/InventoryColumns";
+import { DirectorySummary, DirectoryTools, useDirectoryColumns, useResultStart } from "./DirectoryTools";
 import InventoryPreview, { PreviewLayout } from "../components/InventoryPreview";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -165,15 +165,13 @@ export default function UsersPage() {
   const [forbidden, setForbidden] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [selected, setSelected] = useState<UserSummary | null>(null);
-  const [showColumns, setShowColumns] = useState(false);
-  const [visible, setVisible] = useState<string[] | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const results = useRef<HTMLDivElement>(null);
 
   const get = (k: string) => params.get(k) ?? "";
   const sort = (get("sort") || "display_name") as UserSortKey;
   const dir = (get("dir") || DEFAULT_DIR[sort] || "asc") as "asc" | "desc";
   const page = Math.max(1, Number(get("page")) || 1);
+  const results = useResultStart(page);
 
   const [search, setSearch] = useState(get("q"));
   useEffect(() => {
@@ -243,7 +241,6 @@ export default function UsersPage() {
       .then((d) => {
         if (!live) return;
         setData(d);
-        if (results.current) results.current.scrollTop = 0;
         setError(null);
       })
       .catch((e) => {
@@ -291,6 +288,7 @@ export default function UsersPage() {
   const to = Math.min(total, page * PAGE_SIZE);
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const anyFilter = FILTER_KEYS.some((k) => params.get(k));
+  const filterCount = FILTER_KEYS.filter((k) => k !== "q" && get(k)).length;
   const noUsers = totals !== undefined && totals.users === 0;
 
   // One "Licence" select drives two API filters: licensed and sku_id.
@@ -389,8 +387,7 @@ export default function UsersPage() {
     },
     { key: "created", header: "Created", sort: "created_date_time", render: (u) => fmtDate(u.created_date_time) },
   ];
-  const columns = allColumns.filter((c) => c.key === "name" || (visible ? visible.includes(c.key) : c.key !== "created"));
-  const hiddenSort = !columns.some((c) => c.sort === sort) && allColumns.find((c) => c.sort === sort);
+  const { columns, chooser, hiddenSort } = useDirectoryColumns(allColumns, sort, { defaultHidden: "created" });
   const userPreview = selected && (
     <InventoryPreview
       key={selected.id}
@@ -460,6 +457,7 @@ export default function UsersPage() {
 
       {!forbidden && data && totals && totals.users > 0 && (
         <>
+          <DirectorySummary title="Tenant user totals">
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
             <KpiCard label="Users" value={totals.users.toLocaleString()} info="Every current user and guest in Entra ID." />
             <KpiCard label="Members" value={totals.members.toLocaleString()} info="Users who belong to your organisation." />
@@ -482,6 +480,7 @@ export default function UsersPage() {
               info="Users with at least one licence assigned, directly or through a group. The line below is the headcount many administrators track: members whose account is enabled and who hold at least one licence (guests, disabled accounts and unlicensed members are left out). The Activity page uses it as its default population."
             />
           </div>
+          </DirectorySummary>
 
           {signIn && !signIn.available && (
             <EmptyState title="Sign-in activity isn't available">
@@ -490,24 +489,40 @@ export default function UsersPage() {
             </EmptyState>
           )}
 
-          <section className="card">
-            <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
-              <label className="block text-xs font-medium text-slate-500 sm:col-span-2 dark:text-slate-400">
-                Search
-                <input
-                  type="search"
-                  className="input mt-1"
-                  placeholder="Name, user principal name or email address"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </label>
+          <PreviewLayout preview={userPreview}>
+          <section className="card min-w-0 pt-4" aria-label="User results">
+            <DirectoryTools
+              id="user"
+              search={search}
+              setSearch={setSearch}
+              placeholder="Search users"
+              searchLabel="Search by name, user principal name or email address"
+              filterCount={filterCount}
+              clear={anyFilter ? () => {
+                setSearch("");
+                update(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
+              } : undefined}
+              status={<span role="status" className="muted tabular-nums">
+                {anyFilter && `${total.toLocaleString()} of `}{totals.users.toLocaleString()} users
+              </span>}
+              chooser={chooser}
+              hiddenSort={hiddenSort}
+              dir={dir}
+            >
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 Type
                 <select className="input mt-1" value={get("user_type")} onChange={(e) => update({ user_type: e.target.value })}>
                   <option value="">Any</option>
                   <option value="member">Members</option>
                   <option value="guest">Guests</option>
+                </select>
+              </label>
+              <label className="muted block text-xs font-medium">
+                Account
+                <select className="input mt-1" value={get("account_enabled")} onChange={(e) => update({ account_enabled: e.target.value })}>
+                  <option value="">Any</option>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
                 </select>
               </label>
               <FacetSelect
@@ -556,18 +571,6 @@ export default function UsersPage() {
                 </select>
               </label>
               <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
-                Account
-                <select
-                  className="input mt-1"
-                  value={get("account_enabled")}
-                  onChange={(e) => update({ account_enabled: e.target.value })}
-                >
-                  <option value="">Any</option>
-                  <option value="true">Enabled</option>
-                  <option value="false">Disabled</option>
-                </select>
-              </label>
-              <label className="block text-xs font-medium text-slate-500 dark:text-slate-400">
                 Last sign-in
                 <select
                   className="input mt-1"
@@ -583,53 +586,17 @@ export default function UsersPage() {
                   ))}
                 </select>
               </label>
-              {anyFilter && (
-                <div className="flex items-end">
-                  <button
-                    type="button"
-                    className="btn-secondary w-full py-2"
-                    onClick={() => {
-                      setSearch("");
-                      setParams(new URLSearchParams(), { replace: true });
-                    }}
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              )}
-            </div>
-          </section>
-
-          <PreviewLayout preview={userPreview}>
-          <section className="card min-w-0" aria-label="User results">
-            <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
-              <div>
-                <h2 className="text-lg font-semibold">All users</h2>
-                {hiddenSort && <p className="muted text-xs">Sorted by {hiddenSort.header} {dir === "asc" ? "↑" : "↓"}</p>}
-              </div>
-              <button
-                type="button"
-                className="btn-secondary"
-                aria-expanded={showColumns}
-                aria-controls="user-columns"
-                onClick={() => setShowColumns(!showColumns)}
-              >
-                Columns
-              </button>
-            </div>
-            <div hidden={!showColumns} id="user-columns">
-              <InventoryColumns columns={allColumns} required="name" visible={columns.map((c) => c.key)} onChange={setVisible} />
-            </div>
+            </DirectoryTools>
             <div
               ref={results}
-              className={`max-h-[clamp(18rem,54dvh,38rem)] overflow-auto ${loading ? "opacity-60" : ""}`}
+              className={`overflow-x-auto ${loading ? "opacity-60" : ""}`}
               aria-busy={loading}
               aria-label="Users"
               role="region"
               tabIndex={0}
             >
               <table className="w-full text-sm" aria-label="Users">
-                <thead className="sticky top-0 z-10">
+                <thead>
                   <tr className="bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                     {columns.map((c) => {
                       const active = c.sort === sort;

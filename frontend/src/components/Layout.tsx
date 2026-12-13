@@ -136,7 +136,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
 
   const [showUnbuilt] = useShowUnbuilt();
-  const { available: askAvailable } = useAskStatus();
+  const reports = !!user?.is_adoption;
+  const { available: askAvailable } = useAskStatus(reports);
   const sections = useMemo(
     () =>
       navSections(user, showUnbuilt)
@@ -148,7 +149,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const activeSection = sectionForPath(sections, pathname);
   const searchEntries = useMemo(() => searchablePages(sections, user), [sections, user]);
   const pageSearch = usePageSearch(searchEntries, () => setMobileNavOpen(false));
-  const searching = pageSearch.query.trim().length > 0;
+  const searching = reports && pageSearch.query.trim().length > 0;
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);
   const arrivedFrom = useRef<string | null>(null);
 
@@ -204,7 +205,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [mobileNavOpen, closeNav]);
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
+    <div className="flex h-dvh min-h-0 flex-col overflow-hidden md:flex-row">
       <SvgDefs />
       <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700 md:hidden">
         <button
@@ -253,12 +254,12 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
-        <PageSearchBox
+        {reports && <PageSearchBox
           value={pageSearch.query}
           onChange={pageSearch.setQuery}
           results={pageSearch.results}
           onOpen={pageSearch.open}
-        />
+        />}
         <nav
           hidden={searching}
           className="min-h-0 flex-1 overflow-y-auto px-3 pb-2"
@@ -266,7 +267,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             if ((event.target as Element).closest("a")) closeNav();
           }}
         >
-          {user && (
+          {reports && user && (
             <div className="mb-1 border-b border-slate-200 pb-1 dark:border-slate-700">
               <NavSectionToggle
                 icon="shortcuts"
@@ -282,8 +283,8 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
           {sections.map((section) => {
-            const primary = section.id === "at-a-glance";
-            if (primary || section.items.length === 1) {
+            const primary = section.id === "at-a-glance" || section.id === "you";
+            if (primary || (section.items.length === 1 && section.id !== "administration")) {
               return (
                 <div key={section.id} className={primary ? "mb-2 border-b border-slate-200 pb-2 dark:border-slate-700" : ""}>
                   {section.items.map((item) =>
@@ -323,7 +324,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                         end={item.to === "/about"}
                         className={(state) => navClass(state, true)}
                       >
-                        {item.label}
+                        {item.overview ? "Overview" : item.label}
                       </NavLink>
                     ),
                   )}
@@ -369,7 +370,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main ref={mainRef} className="min-w-0 flex-1 overflow-auto">
+      <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-auto">
         <div className="mx-auto w-full max-w-[1600px] p-4 sm:p-5 xl:p-8">{children}</div>
       </main>
     </div>

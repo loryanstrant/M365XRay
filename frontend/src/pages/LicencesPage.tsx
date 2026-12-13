@@ -323,7 +323,7 @@ function SkuDetail({ sku }: { sku: LicenceSku }) {
           {sku.service_plans.length === 0 ? (
             <p className="muted mt-1 text-sm">No service plans listed.</p>
           ) : (
-            <ul className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm dark:divide-slate-700 dark:border-slate-700">
+            <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm dark:divide-slate-700 dark:border-slate-700">
               {sku.service_plans.map((p) => (
                 <li key={p.service_plan_id} className="flex items-center justify-between gap-3 px-3 py-1.5">
                   <span className="min-w-0 text-slate-800 dark:text-slate-100">

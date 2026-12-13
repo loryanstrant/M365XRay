@@ -29,8 +29,8 @@ export function Icon({ name, className = "h-4 w-4" }: { name: OverviewIconName; 
 
 export function IconTile({ name }: { name: OverviewIconName }) {
   return (
-    <span className="rounded-xl bg-brand-50 p-2 text-brand-600 dark:bg-brand-900/50 dark:text-brand-300">
-      <Icon name={name} className="h-5 w-5" />
+    <span className="rounded-lg bg-brand-50 p-1.5 text-brand-600 dark:bg-brand-900/50 dark:text-brand-300">
+      <Icon name={name} />
     </span>
   );
 }
@@ -219,7 +219,6 @@ export default function OverviewHighlights({ isAdmin, concerns, concernError, ch
           )}
           <MissingChecks checks={missing} />
           <div className="mt-auto flex flex-wrap justify-between gap-3 pt-4">
-            <Link to="/data-freshness" className={link}>Data freshness →</Link>
             <Link to="/data-freshness?tab=changes" className={link}>All changes →</Link>
           </div>
         </section>

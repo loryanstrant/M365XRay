@@ -166,3 +166,84 @@ async def test_concern_flags_apps_holding_write_consent_and_filters_the_list(cli
     assert {i["id"] for i in listed} == {r.object_id for r in rows}
     assert (await client.get(BASE, params={"concern": "nope"}, headers=ADMIN)).status_code == 422
     assert (await client.get(BASE, params={"concern": "teams_app_rsc_write"}, headers=ADOPTION)).status_code == 403
+
+
+async def test_teams_app_scope_uses_store_id_and_evidence_before_paging(client):
+    from shared.team_models import Team
+    from shared.teams_app_models import TeamInstalledApp, TeamsApp
+
+    calling = "20C3440D-C67E-4420-9F80-0E50C39693DF"
+    planner = "com.microsoft.teamspace.tab.planner"
+    async with SessionLocal() as s:
+        s.add(AppConfig(id=1, adoption_group_id=ORG_GROUP, admin_group_id=ADMIN_GROUP))
+        s.add_all(Team(id=f"team-{n}", installed_app_count=3) for n in range(10))
+        s.add_all([
+            Team(id="not-read"),
+            TeamsApp(id=calling, display_name="Appels", distribution_method="store", install_count=10),
+            TeamsApp(id=planner, display_name="Tasks", distribution_method="store", install_count=10),
+            TeamsApp(id="com.microsoft.teamspace.tab.wiki", display_name="Wiki", install_count=9),
+            TeamsApp(id="external", display_name="Calling", distribution_method="store", install_count=10),
+            TeamsApp(id="custom", display_name="Calling", distribution_method="organization", external_id=calling),
+            TeamsApp(id="86fcd49b-61a2-4701-b771-54728cd291fb", display_name="Chat",
+                     distribution_method="organization", install_count=0),
+            TeamInstalledApp(team_id="team-0", installation_id="i", teams_app_id="side",
+                             display_name="Calling", distribution_method="sideloaded"),
+        ])
+        await s.commit()
+
+    for scope, count in [(None, 6), ("all", 7), ("feature", 1), ("likely_default", 1), ("other", 5)]:
+        params = {"scope": scope} if scope else {}
+        summary = (await client.get(f"{BASE}/summary", params=params, headers=ADMIN)).json()
+        assert summary["kinds"] == {"feature": 1, "likely_default": 1, "other": 5}
+        assert summary["totals"]["apps"] == sum(p["count"] for p in summary["publishers"]) == count
+        rows = await _items(client, **params)
+        assert len(rows) == count and all(r["install_origin"] == "unknown" for r in rows)
+        if scope in ("feature", "likely_default", "other"):
+            assert {r["kind"] for r in rows} == {scope}
+    assert [r["id"] for r in await _items(client, scope="likely_default")] == [planner]
+    assert [r["id"] for r in await _items(client, scope="feature")] == [calling]
+    assert [r["id"] for r in await _items(client, installed="unknown")] == ["custom"]
+    assert len(await _items(client, installed="no")) == 1
+    assert (await client.get(BASE, params={"scope": "bad"}, headers=ADMIN)).status_code == 422
+    page = (await client.get(BASE, headers=ADMIN, params={
+        "q": "calling", "scope": "other", "page_size": 1, "page": 2, "sort": "kind",
+    })).json()
+    assert page["total"] == 3 and page["items"][0]["id"] == "external"
+
+    for scope, apps, installs in [("apps", 4, 30), ("all", 5, 40), ("feature", 1, 10)]:
+        overview = (await client.get("/inventory/teams/overview", headers=ADOPTION, params={"scope": scope})).json()
+        counts = overview["apps"]
+        assert counts["distinct_apps"] == apps and counts["installs"] == installs
+        assert sum(r["installs"] for r in counts["top"]) == installs
+        classic = (await client.get("/api/classic/groups-teams/apps", headers=ADOPTION, params={"scope": scope})).json()
+        assert classic["top"] == counts["top"]
+        per_team = {t["id"]: t["installed_apps"] for t in classic["teams"]}
+        assert per_team["team-0"] == 3
+        assert per_team["not-read"] is None
+
+
+async def test_feature_only_inventory_keeps_rsc_grants_and_concerns_visible(client):
+    from shared.teams_app_models import TeamInstalledApp, TeamPermissionGrant, TeamsApp
+
+    calling = "20c3440d-c67e-4420-9f80-0e50c39693df"
+    check = "teams_app_rsc_write"
+    async with SessionLocal() as s:
+        s.add_all([
+            AppConfig(id=1, admin_group_id=ADMIN_GROUP),
+            TeamsApp(id=calling, display_name="Calling", distribution_method="store", azure_ad_app_id="client",
+                     install_count=1, requested_rsc_count=1,
+                     requested_rsc=[{"name": "ChannelMessage.Send.Group", "type": "application"}]),
+            TeamInstalledApp(team_id="team", installation_id="i", teams_app_id=calling, distribution_method="store"),
+            TeamPermissionGrant(id="grant", client_app_id="client", team_id="team", is_write=True,
+                                permission="ChannelMessage.Send.Group", permission_type="Application"),
+            Concern(check_id=check, object_type="teams_app", object_id=calling, severity="medium"),
+        ])
+        await s.commit()
+    assert not await _items(client)
+    totals = (await client.get(f"{BASE}/summary", headers=ADMIN)).json()["totals"]
+    assert totals["apps"] == 0 and totals["features_with_rsc"] == totals["write_grants"] == 1
+    assert (await client.get(f"{BASE}/grants", headers=ADMIN)).json()["items"][0]["is_write"]
+    assert (await _items(client, concern=check))[0]["granted_write"]
+    assert (await _items(client, scope="all", rsc="write"))[0]["requested_rsc"][0]["is_write"]
+    detail = (await client.get(f"{BASE}/teams/team", headers=ADMIN)).json()
+    assert detail["installed_apps"][0]["kind"] == "feature" and detail["grants"][0]["is_write"]
