@@ -15,7 +15,7 @@ adoption users even though the Devices page itself is admin only.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -265,6 +265,56 @@ async def _sign_in_split(session: AsyncSession) -> dict[str, dict[str, int]]:
     return out
 
 
+async def _inventory(session: AsyncSession, roles: Roles, now: datetime) -> dict[str, Any]:
+    from shared import trends
+    from shared.models import CollectionRun, RunMetric
+    from shared.planner_models import PlannerPlan
+    from shared.powerbi_models import PowerBIItem
+
+    # Include the whole baseline day, independent of how many runs happen per day.
+    since = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=30)
+    specs = [ov.KpiSpec("users", ov.USERS)] + [
+        trends.TYPE_BY_KEY[key].spec for key in
+        ("teams", "bookings", "planner_plans", "onedrive_accounts", "pp_apps", "pp_flows")
+    ]
+    rows = (await session.execute(
+        select(RunMetric.run_id, RunMetric.metric, RunMetric.dimension, RunMetric.value,
+               CollectionRun.started_at)
+        .join(CollectionRun, CollectionRun.id == RunMetric.run_id)
+        .where(CollectionRun.started_at.between(since, now),
+               RunMetric.metric.in_({s.metric for s in specs}),
+               (RunMetric.metric != "objects.current") |
+               RunMetric.dimension.in_(("planner_plan", "pp_app", "pp_flow", "bookings_business")))
+    )).all()
+    # All sites include personal sites and all BI items include non-reports.
+    # Neither is comparable to the live tile, so don't substitute those series.
+    history = ov.build_series(rows, specs, limit=len(rows))
+    result: dict[str, Any] = {
+        "plans": await _live_count(session, PlannerPlan),
+        "reports": await _live_count(session, PowerBIItem, PowerBIItem.item_type == "report"),
+        "history": history,
+    }
+    if roles.is_admin:
+        from api.routers.devices import MDM_NAMES
+        from shared.device_models import Device
+        from shared.files_models import OneDriveFileCount as FileCount
+
+        result["intune"] = await _live_count(session, Device, Device.mdm_app_id.in_(list(MDM_NAMES)))
+        latest = select(func.max(FileCount.run_id)).scalar_subquery()
+        files = await session.execute(
+            select(FileCount.kind, FileCount.run_id, func.max(FileCount.collected_at),
+                   func.sum(FileCount.hit_count), FileCount.run_id == latest)
+            .where(FileCount.kind.in_(("loop", "whiteboard")),
+                   (FileCount.run_id == latest) | FileCount.collected_at.between(since, now))
+            .group_by(FileCount.kind, FileCount.run_id).order_by(FileCount.run_id)
+        )
+        for kind, run_id, at, count, current in files:
+            if current:
+                result[kind] = int(count)
+            history.setdefault(kind, []).append({"run_id": run_id, "at": _iso(at), "value": int(count)})
+    return result
+
+
 async def overview_view(
     session: AsyncSession, roles: Roles, *, now: datetime | None = None
 ) -> dict[str, Any]:
@@ -283,6 +333,7 @@ async def overview_view(
     return {
         "kpis": kpis,
         "extras": await overview_extras(session, roles),
+        "inventory": await _inventory(session, roles, now),
         "changes": changes,
         "freshness": await _freshness(session, roles, now),
         "generated_at": _iso(now),

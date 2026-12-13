@@ -285,6 +285,13 @@ async def test_extras_not_collected_are_null_and_concerns_admin_only(client) -> 
     assert x["concerns"] is None
     assert admin["extras"]["concerns"]["collected"] is False
     assert admin["extras"]["concerns"]["high"] is None
+    assert adoption["inventory"]["plans"] is None
+    assert adoption["inventory"]["reports"] is None
+    assert not any(adoption["inventory"]["history"].values())
+    for key in ("intune", "loop", "whiteboard"):
+        assert key not in adoption["inventory"]
+        assert key not in adoption["inventory"]["history"]
+    assert admin["inventory"]["intune"] is None
 
 
 async def test_failure_reason_is_for_admins_only(client) -> None:

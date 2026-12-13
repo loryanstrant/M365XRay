@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { getConcerns, type ConcernsView } from "../api/concerns";
 import type { AccountStateSplit, LicencesView, OverviewCount, OverviewView, TenantDomain, TenantOrganisationView } from "../api/types";
@@ -13,6 +13,7 @@ import { useSetupStatus } from "../hooks/useSetupStatus";
 import { fmtBytes } from "../lib/bytes";
 import { fmtDate, fmtDateTime, pct } from "../lib/format";
 import OverviewHighlights, { Icon, IconTile, type OverviewIconName } from "./OverviewHighlights";
+import ServiceInventory, { collectedCount } from "../components/ServiceInventory";
 
 /** Run outcome as shape plus word, never colour alone. */
 const RUN_STATE: Record<string, { mark: string; word: string; tone: string }> = {
@@ -95,12 +96,7 @@ function TenantStats({ o, isAdmin, paid, licenceError, concerns }: {
   const [expanded, setExpanded] = useState(false);
   const k = o.kpis;
   const x = o.extras;
-  // A run can record zeroes for sources that have never been collected.
-  const metric = (c: OverviewCount, id: string) => {
-    const source = o.freshness.find(f => f.collector_id === id);
-    if (c.value > 0) return c.value;
-    return (source ? source.collected_at : c.trend.length) ? 0 : null;
-  };
+  const metric = (c: OverviewCount, id: string) => collectedCount(o, c, id);
   const lic = paid?.totals;
   const licCollected = paid && Boolean(paid.freshness.collected_at || paid.freshness.last_success_at ||
     paid.totals.skus || paid.totals.ignored || paid.totals.hidden_free || paid.totals.hidden_trial);
@@ -329,6 +325,8 @@ export default function OverviewPage() {
 }
 
 function Overview({ isAdmin, demoLoaded }: { isAdmin: boolean; demoLoaded: boolean }) {
+  const [params] = useSearchParams();
+  const inventory = params.get("tab") === "inventory";
   const [data, setData] = useState<TenantOrganisationView | null>(null);
   const [overview, setOverview] = useState<OverviewView | null>(null);
   const [concerns, setConcerns] = useState<ConcernsView | null>(null);
@@ -385,8 +383,26 @@ function Overview({ isAdmin, demoLoaded }: { isAdmin: boolean; demoLoaded: boole
   );
   return (
     <div className="space-y-6">
-      <OverviewHighlights isAdmin={isAdmin} concerns={concerns} concernError={concernError}
-        changes={overview?.changes} overviewError={!!overviewError} />
+      {inventory && <header>
+        <h1 className="text-3xl font-semibold">Overview</h1>
+        <p className="muted mt-3">Explore your Microsoft 365 inventory by service.</p>
+      </header>}
+      <nav aria-label="Overview sections" className="flex flex-wrap gap-x-6 border-b border-slate-200 dark:border-slate-700">
+        {[
+          { label: "Highlights", to: "/overview", active: !inventory },
+          { label: "Inventory", to: "/overview?tab=inventory", active: inventory },
+          { label: "Trends", to: "/trends", active: false },
+        ].map(({ label, to, active }) => (
+          <Link key={label} to={to} aria-current={active ? "page" : undefined}
+            className={`border-b-[3px] py-3 font-medium hover:underline focus-visible:outline-2 ${
+              active ? "border-blue-600 text-blue-700 dark:border-blue-400 dark:text-blue-300" : "muted border-transparent"}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {!inventory && <OverviewHighlights isAdmin={isAdmin} concerns={concerns} concernError={concernError}
+        changes={overview?.changes} overviewError={!!overviewError} />}
+      {inventory && overview && <ServiceInventory overview={overview} isAdmin={isAdmin} />}
       {overview ? (
         <TenantStats o={overview} isAdmin={isAdmin} paid={paid} licenceError={licenceError} concerns={concerns} />
       ) : overviewError ? (

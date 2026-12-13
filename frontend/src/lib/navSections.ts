@@ -58,8 +58,7 @@ export const NAV: NavSection[] = [
       { label: "Overview", to: "/overview", audience: "adoption", keywords: ["home", "dashboard", "summary", "tenant stats", "KPIs"] },
       { label: "Concerns", to: "/concerns", audience: "admin", keywords: ["risks", "findings", "security", "governance", "issues", "alerts"] },
       { label: "Trends", to: "/trends", audience: "adoption", keywords: ["history", "over time", "growth", "charts"] },
-      // Shown only when GET /ask/status says Ask is available (filtered in Layout).
-      { label: "Ask", to: "/ask", audience: "adoption", keywords: ["chat", "question", "assistant", "AI", "copilot"] },
+      { label: "Ask", to: "/ask", audience: "adoption", keywords: ["find an item", "inventory search", "chat", "question", "assistant", "AI", "copilot"] },
     ],
   },
   {
@@ -219,8 +218,7 @@ export function navSections(
   user: RoleFlags | null | undefined,
   showUnbuilt = false,
 ): NavSection[] {
-  // Keep home and personal shortcuts easy to reach, and utilities at the foot.
-  const order: Record<string, number> = { "at-a-glance": 0, you: 1, administration: 3, help: 4 };
+  const order: Record<string, number> = { "at-a-glance": 0, classic: 3, administration: 4, help: 5 };
   return NAV.map((s) => {
     const items = s.items.filter((i) => canSee(user, i) && (showUnbuilt || !isUnbuilt(i)));
     if (s.id !== "at-a-glance") {
@@ -229,7 +227,7 @@ export function navSections(
     return { ...s, items };
   }).filter((s) => s.items.length > 0).sort((a, b) =>
     (order[a.id] ?? 2) - (order[b.id] ?? 2) ||
-    (a.items.length === 1 ? a.items[0].label : a.label).localeCompare(b.items.length === 1 ? b.items[0].label : b.label, "en-AU"),
+    a.label.localeCompare(b.label, "en-AU"),
   );
 }
 
@@ -244,24 +242,4 @@ export function sectionForPath(sections: NavSection[], pathname: string): string
     }
   }
   return null;
-}
-
-/** Where the open/closed state is kept, next to the theme. */
-export const NAV_OPEN_KEY = "mxr_nav_open";
-
-/** Turn whatever is in storage into section id -> open; anything odd means none open. */
-export function readOpenSections(raw: string | null | undefined): Record<string, boolean> {
-  if (!raw) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
-  const out: Record<string, boolean> = {};
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (typeof value === "boolean") out[key] = value;
-  }
-  return out;
 }

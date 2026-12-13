@@ -577,6 +577,14 @@ export interface CollectorFreshness {
 
 /** GET /metrics/overview (adoption). */
 export interface OverviewView {
+  inventory?: {
+    plans: number | null;
+    reports: number | null;
+    intune?: number | null;
+    loop?: number;
+    whiteboard?: number;
+    history: Record<string, TrendPoint[]>;
+  };
   kpis: {
     members: OverviewCount & AccountStateSplit;
     guests: OverviewCount & AccountStateSplit;

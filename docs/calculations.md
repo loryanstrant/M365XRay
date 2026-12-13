@@ -13,6 +13,14 @@ count and that number is at least 10. Other entries, including unknown publisher
 stay in Other. Apps excludes features but includes likely defaults. Unclassified
 per-person and per-team totals still include features. Installation policy is not collected.
 
+**My M365 activity** (`api/routers/footprint.py`). Each organisation median requires
+at least 10 distinct reporting members for the same metric, report date and period.
+Include reported zeros and exclude invalid or absent readings. No Settings override.
+
+**Service inventory** (`frontend/src/components/ServiceInventory.tsx`). Change is the
+current count minus the last comparable snapshot on the UTC day 30 days earlier.
+Missing baselines are unavailable, not zero. No Settings override.
+
 Conventions used below:
 
 * "Days" are elapsed time divided by 86,400 seconds. Where the code floors to whole days the text

@@ -39,10 +39,10 @@ export default function MyFootprintPage() {
     <div className="min-w-0 space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold">My M365</h1>
-          <p className="muted mt-1 break-words text-sm">
-            {data?.user && <strong>{data.user.display_name || data.user.user_principal_name} · </strong>}
-            What you own, share and use in Microsoft 365.
+          <h1 className="text-3xl font-semibold">My M365</h1>
+          <p className="muted mt-3 break-words">
+            {data?.user && <>{data.user.display_name || data.user.user_principal_name}　/　</>}
+            Your Microsoft 365 activity, assets and external guests.
           </p>
         </div>
         {data?.in_directory && (

@@ -1,4 +1,4 @@
-import { PageSearchBox, usePageSearch } from "./PageSearch";
+import { PageSearchBox } from "./PageSearch";
 import { searchablePages } from "../lib/pageSearch";
 import {
   type ReactNode,
@@ -12,12 +12,9 @@ import {
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth, type User } from "../auth/AuthContext";
 import { useShowUnbuilt } from "../hooks/useShowUnbuilt";
-import { useAskStatus } from "../hooks/useAskStatus";
 import {
-  NAV_OPEN_KEY,
   isUnbuilt,
   navSections,
-  readOpenSections,
   sectionForPath,
   type RoleFlags,
 } from "../lib/navSections";
@@ -61,34 +58,13 @@ function BrandMark() {
   );
 }
 
-// Storage being unavailable (a locked-down private window) must not take the
-// menu down: it just isn't remembered for next time.
-function rememberOpen(state: Record<string, boolean>): Record<string, boolean> {
-  try {
-    localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(state));
-  } catch {
-    /* not remembered */
-  }
-  return state;
-}
-
-function loadOpen(): Record<string, boolean> {
-  try {
-    return readOpenSections(localStorage.getItem(NAV_OPEN_KEY));
-  } catch {
-    return {};
-  }
-}
-
 function NavSectionToggle({
-  icon,
   label,
   open,
   here,
   controls,
   onToggle,
 }: {
-  icon: string;
   label: string;
   open: boolean;
   here: boolean;
@@ -106,14 +82,13 @@ function NavSectionToggle({
         e.stopPropagation();
         onToggle();
       }}
-      className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm font-medium transition-colors ${
-        here && !open ? "bg-brand-600 text-white" :
+      className={`mb-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${
+        here ? "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300" :
         "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
       }`}
     >
-      {icon === "shortcuts" ? <span aria-hidden className="w-4 text-base leading-none">☆</span> : <MenuIcon name={icon} />}
       <span className="min-w-0 flex-1">{label}</span>
-      {here && !open && <span title="Contains the current page">●<span className="sr-only"> Current section</span></span>}
+      {here && <span className="sr-only">Current section</span>}
       <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-3 w-3 shrink-0 ${open ? "rotate-90" : ""}`}>
         <path d="m5 2 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.6" />
       </svg>
@@ -137,39 +112,13 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   const [showUnbuilt] = useShowUnbuilt();
   const reports = !!user?.is_adoption;
-  const { available: askAvailable } = useAskStatus(reports);
-  const sections = useMemo(
-    () =>
-      navSections(user, showUnbuilt)
-        .map((s) => ({ ...s, items: s.items.filter((i) => i.to !== "/ask" || askAvailable) }))
-        .filter((s) => s.items.length > 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.is_admin, user?.is_adoption, user?.is_manager, user?.has_person_view, !!user, showUnbuilt, askAvailable],
-  );
+  const sections = useMemo(() => navSections(user, showUnbuilt), [user, showUnbuilt]);
   const activeSection = sectionForPath(sections, pathname);
   const searchEntries = useMemo(() => searchablePages(sections, user), [sections, user]);
-  const pageSearch = usePageSearch(searchEntries, () => setMobileNavOpen(false));
-  const searching = reports && pageSearch.query.trim().length > 0;
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpen);
-  const arrivedFrom = useRef<string | null>(null);
-
-  // Arriving in a section opens it, so the page you are on is visible. The one
-  // exception is a section you folded away while standing in it: reloading
-  // keeps the fold (the heading shows a dot instead). Walking away and coming
-  // back opens it again.
-  useEffect(() => {
-    if (!activeSection) return;
-    const movedHere = arrivedFrom.current !== null && arrivedFrom.current !== activeSection;
-    arrivedFrom.current = activeSection;
-    setOpenSections((prev) => {
-      if (prev[activeSection]) return prev;
-      if (!movedHere && prev[activeSection] === false) return prev;
-      return rememberOpen({ ...prev, [activeSection]: true });
-    });
-  }, [activeSection]);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   const toggleSection = useCallback((id: string) => {
-    setOpenSections((prev) => rememberOpen({ ...prev, [id]: !prev[id] }));
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
 
   // <main> scrolls, not the window, so every page opens at its own top.
@@ -254,14 +203,8 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </div>
-        {reports && <PageSearchBox
-          value={pageSearch.query}
-          onChange={pageSearch.setQuery}
-          results={pageSearch.results}
-          onOpen={pageSearch.open}
-        />}
+        {!!searchEntries.length && <PageSearchBox entries={searchEntries} onOpened={() => setMobileNavOpen(false)} />}
         <nav
-          hidden={searching}
           className="min-h-0 flex-1 overflow-y-auto px-3 pb-2"
           onClick={(event) => {
             if ((event.target as Element).closest("a")) closeNav();
@@ -270,7 +213,6 @@ export default function Layout({ children }: { children: ReactNode }) {
           {reports && user && (
             <div className="mb-1 border-b border-slate-200 pb-1 dark:border-slate-700">
               <NavSectionToggle
-                icon="shortcuts"
                 label="Shortcuts"
                 open={!!openSections.shortcuts}
                 here={false}
@@ -283,29 +225,11 @@ export default function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
           {sections.map((section) => {
-            const primary = section.id === "at-a-glance" || section.id === "you";
-            if (primary || (section.items.length === 1 && section.id !== "administration")) {
-              return (
-                <div key={section.id} className={primary ? "mb-2 border-b border-slate-200 pb-2 dark:border-slate-700" : ""}>
-                  {section.items.map((item) =>
-                    isUnbuilt(item) ? (
-                      <UnbuiltItem key={item.to} label={item.label} nested={false} />
-                    ) : (
-                      <NavLink key={item.to} to={item.to} className={navClass}>
-                        <MenuIcon name={primary ? item.to : section.id} />
-                        {item.label}
-                      </NavLink>
-                    ),
-                  )}
-                </div>
-              );
-            }
             const open = openSections[section.id] ?? false;
             const panelId = `nav-section-${section.id}`;
             return (
               <div key={section.id}>
                 <NavSectionToggle
-                  icon={section.id}
                   label={section.label}
                   open={open}
                   here={section.id === activeSection}

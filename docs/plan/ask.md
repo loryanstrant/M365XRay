@@ -15,7 +15,7 @@ own collected data, with links to the pages it used. The design is borrowed from
 |---|---|
 | Model | A **Responses API** endpoint: Azure OpenAI or OpenAI. Endpoint, model (deployment), API key and reasoning effort entered in Settings; the key is Fernet-encrypted like the client secret and is write-only. |
 | Who | **Every signed-in role.** Ask can only reach data through the same server-gated functions the pages use, so a person sees their own footprint, a manager their line, adoption and admin the organisation. |
-| Privacy | **Off until an admin enables it.** Ask is hidden until an admin configures a model and turns Ask on; turning it on is the agreement to what is sent to the provider (explained next to the switch), and who did it and when is recorded. Concealed usage-report names stay concealed. Every question and answer is stored per user. |
+| Privacy | **AI is off until an admin enables it.** Find an item uses inventory APIs without a model. Turning on AI is the agreement to what is sent to the provider (explained next to the switch), and who did it and when is recorded. Concealed usage-report names stay concealed. Every question and answer is stored per user. |
 | Retention | **90 days, editable** in Settings. Conversations are private to their owner and pruned by the existing retention step. |
 
 This changes the stack rule "No Azure OpenAI / LLM dependency" to: a language model is an **optional** dependency,

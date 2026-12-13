@@ -107,8 +107,17 @@ export interface FootprintResponse {
   freshness: { last_success_at: string | null; last_run_at: string | null; last_run_status: string | null };
 }
 
+export interface PersonalComparison {
+  report: "teams_user" | "onedrive_activity" | "sharepoint_activity";
+  you: number;
+  org_median: number | null;
+  period_days: number | null;
+  refresh_date: string | null;
+}
+
 /** Only /me/footprint, not User 360 or a reporting line. */
 export interface PersonalFootprint extends FootprintResponse {
+  comparisons: PersonalComparison[];
   sections: FootprintResponse["sections"] & {
     devices: FootprintSection<NamedItem>;
     group_sites: FootprintSection<NamedItem>;

@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import type { PersonalFootprint } from "../api/footprint";
 import { fmtDateTime } from "../lib/format";
 import DataTable from "./DataTable";
-import { personalGroups, type Topic } from "./PersonalFootprint";
+import { guestColumns, personalGroups, type Topic } from "./PersonalFootprint";
+import PersonalOverview from "./PersonalOverview";
 
 const topicId = (title: string) => `personal-${title.replace(/ /g, "-")}`;
 
@@ -16,9 +17,56 @@ function match(topic: Topic, needle: string): Topic[] {
 }
 
 export default function PersonalSections({ data }: { data: PersonalFootprint }) {
+  const [view, setView] = useState("My overview");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const groups = useMemo(() => personalGroups(data), [data]);
+  const guests = data.sections.guests_sponsored;
+  function open(next: string, title: string | null = null) {
+    setView(next);
+    setQuery("");
+    setSelected(title);
+    requestAnimationFrame(() => document.getElementById(title ? "personal-detail" : "personal-view")?.focus());
+  }
+  return <>
+    <nav aria-label="My M365" className="flex gap-4 border-b border-slate-200 text-sm font-medium sm:gap-10 sm:text-base dark:border-slate-700">
+      {["My overview", "All assets", "Sponsored guests"].map((label) => (
+        <button key={label} type="button" aria-current={view === label ? "page" : undefined}
+          className={`border-b-[3px] py-3 ${view === label
+            ? "border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+            : "muted border-transparent hover:underline"}`}
+          onClick={() => open(label)}>
+          {label}{label === "Sponsored guests" && guests.available && ` (${guests.total.toLocaleString()})`}
+        </button>
+      ))}
+    </nav>
+    <div id="personal-view" tabIndex={-1} className="min-w-0 space-y-4 outline-none">
+      {view === "My overview" ? (
+        <PersonalOverview data={data} topics={groups.flatMap((g) => g.topics)}
+          assets={(title) => open("All assets", title)} guests={() => open("Sponsored guests")} />
+      ) : view === "Sponsored guests" ? (
+        <section className="card min-w-0">
+          <h2 className="p-4 text-lg font-semibold">Guests you sponsor</h2>
+          {guests.items.length ? (
+            <DataTable compact columns={guestColumns} rows={guests.items} getRowKey={(r) => r.id}
+              searchPlaceholder="Filter sponsored guests" />
+          ) : <p className="muted px-4 pb-4 text-sm">{guests.reason || "No sponsored guests found."}</p>}
+        </section>
+      ) : (
+        <Assets {...{ data, groups, selected, setSelected, query, setQuery }} />
+      )}
+    </div>
+  </>;
+}
+
+function Assets({ data, groups, selected, setSelected, query, setQuery }: {
+  data: PersonalFootprint;
+  groups: ReturnType<typeof personalGroups>;
+  selected: string | null;
+  setSelected: (value: string | null) => void;
+  query: string;
+  setQuery: (value: string) => void;
+}) {
   const needle = query.trim().toLowerCase();
   const results = groups.map((group) => ({
     ...group,
@@ -37,7 +85,7 @@ export default function PersonalSections({ data }: { data: PersonalFootprint }) 
       <div className="space-y-3 p-4">
         <button type="button" id="personal-detail" onClick={() => goTo(null)}
           className="text-sm font-semibold text-brand-700 hover:underline dark:text-brand-300">
-          ← {needle ? "Back to results" : "Back to My M365"}
+          ← {needle ? "Back to results" : "All assets"}
         </button>
         <h2 className="text-lg font-semibold">{topic.title} <span className="muted ml-1">{topic.badge}</span></h2>
         {topic.facts && (
