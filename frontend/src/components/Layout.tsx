@@ -25,6 +25,7 @@ import { useTheme } from "../theme/ThemeContext";
 import CustomerLogo, { useHasCustomerBranding } from "./CustomerLogo";
 import SvgDefs from "./SvgDefs";
 import MenuIcon from "./MenuIcon";
+import ShortcutPanel from "./ShortcutPanel";
 
 function navClass({ isActive }: { isActive: boolean }, nested = false): string {
   return [
@@ -110,7 +111,7 @@ function NavSectionToggle({
         "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700"
       }`}
     >
-      <MenuIcon name={icon} />
+      {icon === "shortcuts" ? <span aria-hidden className="w-4 text-base leading-none">☆</span> : <MenuIcon name={icon} />}
       <span className="min-w-0 flex-1">{label}</span>
       {here && !open && <span title="Contains the current page">●<span className="sr-only"> Current section</span></span>}
       <svg aria-hidden="true" viewBox="0 0 16 16" className={`h-3 w-3 shrink-0 ${open ? "rotate-90" : ""}`}>
@@ -261,8 +262,25 @@ export default function Layout({ children }: { children: ReactNode }) {
         <nav
           hidden={searching}
           className="min-h-0 flex-1 overflow-y-auto px-3 pb-2"
-          onClick={closeNav}
+          onClick={(event) => {
+            if ((event.target as Element).closest("a")) closeNav();
+          }}
         >
+          {user && (
+            <div className="mb-1 border-b border-slate-200 pb-1 dark:border-slate-700">
+              <NavSectionToggle
+                icon="shortcuts"
+                label="Shortcuts"
+                open={!!openSections.shortcuts}
+                here={false}
+                controls="nav-section-shortcuts"
+                onToggle={() => toggleSection("shortcuts")}
+              />
+              <div id="nav-section-shortcuts" hidden={!openSections.shortcuts}>
+                <ShortcutPanel user={user} mainRef={mainRef} />
+              </div>
+            </div>
+          )}
           {sections.map((section) => {
             const primary = section.id === "at-a-glance";
             if (primary || section.items.length === 1) {

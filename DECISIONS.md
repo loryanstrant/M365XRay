@@ -183,6 +183,16 @@ Failure handling is unchanged: an unreadable admin list is a warning in the run 
 Lesson: a source that fails soft and needs no extra setup does not need an admin switch; a switch just adds a way to
 end up with empty pages.
 
+## 2026-12-13: Keep inventory search scoped and recent records temporary
+
+Page search stays local. Selecting an inventory queries only its server-paged list
+after a pause, not every workload on each keystroke. Shortcuts persist only report
+paths, user-supplied view names and recognised preset filters per account in the
+browser. Recent object names and links stay in memory. A view with unsupported
+filters cannot be saved because reopening a broader report would be misleading.
+
+**Lesson:** A shortcut to a report does not need to retain the records a person inspected.
+
 ## 2026-12-12: Keep the investigation in the report URL
 
 Overview links to a check by ID, not its position in the severity ranking. Concerns keeps

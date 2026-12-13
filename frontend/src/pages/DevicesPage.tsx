@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type {
@@ -15,10 +15,13 @@ import { LoadDemoDataButton } from "../components/DemoDataCard";
 import DataTable, { type Column } from "../components/DataTable";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
+import InventoryColumns from "../components/InventoryColumns";
+import InventoryPreview, { PreviewLayout } from "../components/InventoryPreview";
 import KpiCard from "../components/KpiCard";
 import PersonFilterChip, { usePersonParam } from "../components/PersonFilterChip";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
+import CollectionStatus from "../components/CollectionStatus";
 
 // Devices (issue #19): admin only (docs/plan/insights.md → Page access). The
 // server refuses everyone else; the route guard in App.tsx only hides the page.
@@ -117,6 +120,63 @@ function PersonLink({ p }: { p: DevicePerson }) {
   );
 }
 
+const deviceName = (d: DeviceRow) => d.display_name || d.device_id || d.id;
+const hardware = (d: DeviceRow) => [d.manufacturer, d.model].filter(Boolean).join(" ");
+
+function DevicePeople({ people, limit = people.length }: { people: DevicePerson[]; limit?: number }) {
+  if (!people.length) return <span className="muted">None</span>;
+  return (
+    <ul>
+      {people.slice(0, limit).map((p) => <li key={p.id}><PersonLink p={p} /></li>)}
+      {people.length > limit && <li className="muted text-xs">+{people.length - limit} more</li>}
+    </ul>
+  );
+}
+
+function DevicePreviewDetails({ device: d }: { device: DeviceRow }) {
+  const properties: [string, ReactNode][] = [
+    ["Operating system", [osLabel(d.operating_system), d.operating_system_version].filter(Boolean).join(" ")],
+    ["Join type", trustLabel(d.trust_type)],
+    ["Registered", fmtDateTime(d.registration_date_time)],
+    ["Account enabled", <YesNo value={d.account_enabled} />],
+    ["Managed", <YesNo value={d.is_managed} />],
+    ["Compliant", <YesNo value={d.is_compliant} />],
+    ["MDM", d.mdm ?? "None"],
+    ["Device ID", d.device_id || "—"],
+    ["Object ID", d.id],
+  ];
+  return (
+    <>
+      <div>
+        <h3 className="text-xl font-bold">{deviceName(d)}</h3>
+        {hardware(d) && <p className="muted mt-1">{hardware(d)}</p>}
+      </div>
+      <div className="space-y-1 rounded-lg bg-slate-50 p-4 dark:bg-slate-900/50">
+        <StateBadge state={d.state} />
+        <p className="muted">Approximate last sign-in: {fmtDateTime(d.approximate_last_sign_in_date_time)}</p>
+      </div>
+      <dl>
+        {properties.map(([label, value]) => (
+          <div key={label} className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b border-slate-200 py-2 dark:border-slate-700">
+            <dt className="muted">{label}</dt>
+            <dd className="min-w-0 font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid grid-cols-2 gap-3">
+        <section>
+          <h4 className="mb-1 font-semibold">Registered owners</h4>
+          <DevicePeople people={d.owners} />
+        </section>
+        <section>
+          <h4 className="mb-1 font-semibold">Registered users</h4>
+          <DevicePeople people={d.users} />
+        </section>
+      </div>
+    </>
+  );
+}
+
 /** A labelled bar per row, with the figure written out (no reliance on colour). */
 function BarList({
   rows,
@@ -189,6 +249,11 @@ interface Filters {
 
 const NO_FILTERS: Filters = { q: "", os: "", trust_type: "", managed: "", compliant: "", state: "", mdm: "" };
 type SortKey = "name" | "os" | "last_sign_in" | "registered" | "trust_type" | "managed" | "compliant" | "mdm";
+interface DeviceColumn {
+  key: SortKey | "owners" | "users";
+  header: string;
+  render: (device: DeviceRow) => ReactNode;
+}
 const PAGE_SIZE = 50;
 
 export default function DevicesPage() {
@@ -209,8 +274,15 @@ export default function DevicesPage() {
   const [page, setPage] = useState(1);
   const [list, setList] = useState<DevicePage | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<DeviceRow | null>(null);
+  const [showColumns, setShowColumns] = useState(false);
+  const [visible, setVisible] = useState<string[] | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const results = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (demoLoaded === null) return;
     let live = true;
     api<DeviceSummary>("/inventory/devices/summary")
       .then((d) => live && setSummary(d))
@@ -233,8 +305,10 @@ export default function DevicesPage() {
   useEffect(() => setPage(1), [filters, sort, concern, personId]);
 
   useEffect(() => {
+    setSelected(null);
     if (!summary || summary.total === 0) return;
     let live = true;
+    setLoading(true);
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => v && params.set(k, v));
     if (concern) params.set("concern", concern);
@@ -247,9 +321,11 @@ export default function DevicesPage() {
       .then((d) => {
         if (!live) return;
         setList(d);
+        if (results.current) results.current.scrollTop = 0;
         setListError(null);
       })
-      .catch((e) => live && setListError(e instanceof Error ? e.message : "Couldn't load the list"));
+      .catch((e) => live && setListError(e instanceof Error ? e.message : "Couldn't load the list"))
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
@@ -266,10 +342,85 @@ export default function DevicesPage() {
   const osOptions = useMemo(() => summary?.by_os.map((r) => r.name) ?? [], [summary]);
   const trustOptions = useMemo(() => summary?.by_trust_type.map((r) => r.name) ?? [], [summary]);
 
+  function preview(device: DeviceRow) {
+    if (!loading && !listError) setSelected(selected === device ? null : device);
+  }
+
+  const allColumns: DeviceColumn[] = [
+    {
+      key: "name",
+      header: "Device",
+      render: (d) => (
+        <div className="flex w-52 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <button
+              ref={selected === d ? trigger : undefined}
+              type="button"
+              aria-expanded={selected === d}
+              aria-controls={selected === d ? "device-preview" : undefined}
+              disabled={loading || !!listError}
+              onClick={() => preview(d)}
+              title={deviceName(d)}
+              className="block w-full scroll-mt-12 truncate rounded text-left font-semibold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              <span className="sr-only">Preview </span>{deviceName(d)}
+            </button>
+            <div className="muted text-xs">
+              {hardware(d) || "—"}
+              {d.account_enabled === false && " · disabled"}
+            </div>
+          </div>
+          <a
+            href={entraDeviceUrl(d)}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open in the Microsoft Entra admin centre"
+            aria-label={`Open ${deviceName(d)} in the Microsoft Entra admin centre`}
+            className="muted grid h-9 w-8 shrink-0 place-items-center rounded text-lg hover:bg-brand-50 dark:hover:bg-brand-800"
+          >
+            <span aria-hidden>↗</span>
+          </a>
+        </div>
+      ),
+    },
+    {
+      key: "os",
+      header: "Operating system",
+      render: (d) => (
+        <>
+          {osLabel(d.operating_system)}
+          <div className="muted text-xs">{d.operating_system_version || "—"}</div>
+        </>
+      ),
+    },
+    { key: "trust_type", header: "Join type", render: (d) => trustLabel(d.trust_type) },
+    { key: "managed", header: "Managed", render: (d) => <YesNo value={d.is_managed} /> },
+    { key: "compliant", header: "Compliant", render: (d) => <YesNo value={d.is_compliant} /> },
+    { key: "mdm", header: "MDM", render: (d) => d.mdm ?? <span className="muted">None</span> },
+    {
+      key: "last_sign_in",
+      header: "Last sign-in",
+      render: (d) => (
+        <>
+          <StateBadge state={d.state} />
+          <div className="muted text-xs" title={fmtDateTime(d.approximate_last_sign_in_date_time)}>
+            {fmtDate(d.approximate_last_sign_in_date_time)}
+          </div>
+        </>
+      ),
+    },
+    { key: "owners", header: "Owner", render: (d) => <DevicePeople people={d.owners} /> },
+    { key: "users", header: "Users", render: (d) => <DevicePeople people={d.users} limit={3} /> },
+    { key: "registered", header: "Registered", render: (d) => fmtDate(d.registration_date_time) },
+  ];
+  const columns = allColumns.filter((c) => c.key === "name" || (visible ? visible.includes(c.key) : c.key !== "registered"));
+  const hiddenSort = !columns.some((c) => c.key === sort.key) && allColumns.find((c) => c.key === sort.key);
+
   const header = (key: SortKey, label: string) => (
     <th
+      key={key}
       scope="col"
-      className="px-3 py-2 text-left"
+      className="whitespace-nowrap px-3 py-3 text-left"
       aria-sort={sort.key === key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
     >
       <button
@@ -284,7 +435,7 @@ export default function DevicesPage() {
         }
       >
         {label}
-        <span aria-hidden className="text-slate-400">
+        <span aria-hidden className="text-slate-500 dark:text-slate-300">
           {sort.key === key ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}
         </span>
         <span className="sr-only">
@@ -294,10 +445,29 @@ export default function DevicesPage() {
     </th>
   );
 
+  const devicePreview = selected && (
+    <InventoryPreview
+      key={selected.id}
+      id="device-preview"
+      title="Device preview"
+      selection={deviceName(selected)}
+      returnFocus={trigger}
+      onClose={() => setSelected(null)}
+      footer={
+        <a className="btn-primary block" href={entraDeviceUrl(selected)} target="_blank" rel="noopener noreferrer">
+          Open in the Microsoft Entra admin centre <span aria-hidden>↗</span>
+        </a>
+      }
+    >
+      <DevicePreviewDetails device={selected} />
+    </InventoryPreview>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Devices</h1>
+        <CollectionStatus freshness={fresh} what="Devices" demo={summary?.demo} />
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Every device in Microsoft Entra ID: what it runs, how it joins, whether it is managed
           and compliant, when it last signed in, and who owns it.
@@ -469,23 +639,38 @@ export default function DevicesPage() {
             </ChartCard>
           </div>
 
+          <PreviewLayout preview={devicePreview}>
           <ChartCard
             title="All devices"
             size="section"
             flush
             id="device-list"
             subtitle={list ? `${list.total.toLocaleString()} of ${total.toLocaleString()} devices` : undefined}
+            action={
+              <button
+                type="button"
+                className="btn-secondary"
+                aria-expanded={showColumns}
+                aria-controls="device-columns"
+                onClick={() => setShowColumns(!showColumns)}
+              >
+                Columns
+              </button>
+            }
           >
+            <div hidden={!showColumns} id="device-columns">
+              <InventoryColumns columns={allColumns} required="name" visible={columns.map((c) => c.key)} onChange={setVisible} />
+            </div>
             {personId && (
               <div className="px-5 pb-3">
                 <PersonFilterChip param="user_id" what="devices they own or use" />
               </div>
             )}
             <div className="flex flex-wrap items-end gap-3 px-5 pb-4">
-              <label className="text-xs text-slate-500 dark:text-slate-400">
+              <label className="max-w-full text-xs text-slate-500 dark:text-slate-400">
                 Name
                 <input
-                  className="input mt-1 block w-56"
+                  className="input mt-1 block w-56 max-w-full"
                   value={query}
                   placeholder="Search device names"
                   onChange={(e) => setQuery(e.target.value)}
@@ -501,7 +686,7 @@ export default function DevicesPage() {
                   ["mdm", "MDM", [["intune", "Microsoft Intune"], ["other", "Other"], ["none", "None"]]],
                 ] as [keyof Filters, string, string[][]][]
               ).map(([key, label, options]) => (
-                <label key={key} className="text-xs text-slate-500 dark:text-slate-400">
+                <label key={key} className="min-w-0 max-w-full text-xs text-slate-500 dark:text-slate-400">
                   {label}
                   <select
                     className="input mt-1 block"
@@ -531,83 +716,53 @@ export default function DevicesPage() {
               )}
             </div>
             {listError && <p className="px-5 text-sm text-red-700 dark:text-red-400">{listError}</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="border-y border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">
+            {hiddenSort && <p className="muted px-5 pb-3 text-xs">Sorted by {hiddenSort.header} {sort.dir === "asc" ? "↑" : "↓"}</p>}
+            <div
+              ref={results}
+              className={`max-h-[clamp(18rem,54dvh,38rem)] overflow-auto ${loading ? "opacity-60" : ""}`}
+              aria-busy={loading}
+              aria-label="Devices"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="w-full text-sm" aria-label="Devices">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                   <tr>
-                    {header("name", "Device")}
-                    {header("os", "Operating system")}
-                    {header("trust_type", "Join type")}
-                    {header("managed", "Managed")}
-                    {header("compliant", "Compliant")}
-                    {header("mdm", "MDM")}
-                    {header("last_sign_in", "Last sign-in")}
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Owner</th>
-                    <th scope="col" className="px-3 py-2 text-left font-semibold">Users</th>
+                    {columns.map((c) => c.key === "owners" || c.key === "users" ? (
+                      <th key={c.key} scope="col" className="px-3 py-3 text-left font-semibold">{c.header}</th>
+                    ) : header(c.key, c.header))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
                   {list?.items.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
+                      <td colSpan={columns.length} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400">
                         No devices match these filters.
                       </td>
                     </tr>
                   )}
-                  {list?.items.map((d: DeviceRow) => (
-                    <tr key={d.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                      <td className="px-3 py-2">
-                        <a
-                          href={entraDeviceUrl(d)}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Open in the Microsoft Entra admin centre"
-                          className="font-medium text-brand-700 hover:underline dark:text-brand-300"
-                        >
-                          {d.display_name || "—"}
-                          <span aria-hidden> ↗</span>
-                          <span className="sr-only"> (opens the Microsoft Entra admin centre)</span>
-                        </a>
-                        <div className="text-xs text-slate-400 dark:text-slate-500">
-                          {[d.manufacturer, d.model].filter(Boolean).join(" ") || "—"}
-                          {d.account_enabled === false && " · disabled"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        {osLabel(d.operating_system)}
-                        <div className="text-xs text-slate-400 dark:text-slate-500">{d.operating_system_version || "—"}</div>
-                      </td>
-                      <td className="px-3 py-2">{trustLabel(d.trust_type)}</td>
-                      <td className="px-3 py-2"><YesNo value={d.is_managed} /></td>
-                      <td className="px-3 py-2"><YesNo value={d.is_compliant} /></td>
-                      <td className="px-3 py-2">{d.mdm ?? <span className="text-slate-400 dark:text-slate-500">None</span>}</td>
-                      <td className="px-3 py-2">
-                        <StateBadge state={d.state} />
-                        <div className="text-xs text-slate-400 dark:text-slate-500" title={fmtDateTime(d.approximate_last_sign_in_date_time)}>
-                          {fmtDate(d.approximate_last_sign_in_date_time)}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        {d.owners.length ? (
-                          d.owners.map((p) => <div key={p.id}><PersonLink p={p} /></div>)
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-500">None</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">
-                        {d.users.length === 0 && <span className="text-slate-400 dark:text-slate-500">None</span>}
-                        {d.users.slice(0, 3).map((p) => <div key={p.id}><PersonLink p={p} /></div>)}
-                        {d.users.length > 3 && (
-                          <div className="text-xs text-slate-500 dark:text-slate-400">+{d.users.length - 3} more</div>
-                        )}
-                      </td>
+                  {list?.items.map((d) => (
+                    <tr
+                      key={d.id}
+                      onClick={(event) => {
+                        if (!(event.target as Element).closest("a, button")) preview(d);
+                      }}
+                      className={`cursor-pointer align-top ${
+                        selected === d
+                          ? "bg-brand-100 shadow-[inset_3px_0_0_currentColor] dark:bg-brand-900/70"
+                          : "hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                      }`}
+                    >
+                      {columns.map((c) => (
+                        <td key={c.key} className="px-3 py-2">{c.render(d)}</td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
             {list && list.total > PAGE_SIZE && (
-              <div className="flex items-center justify-between gap-3 px-5 pt-4 text-sm text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 text-sm text-slate-500 dark:text-slate-400">
                 <span>
                   Page {page} of {pages}
                 </span>
@@ -621,12 +776,8 @@ export default function DevicesPage() {
                 </div>
               </div>
             )}
-            <p className="px-5 pt-4 text-xs text-slate-400 dark:text-slate-500">
-              Data as of {fmtDateTime(fresh.collected_at)}
-              {summary.demo ? " · ◐ Demo data" : ""}
-              {lastRun ? ` · ${lastRun.mark} Last run ${lastRun.word.toLowerCase()} ${fmtDateTime(fresh.last_run_at)}` : ""}
-            </p>
           </ChartCard>
+          </PreviewLayout>
         </>
       )}
     </div>

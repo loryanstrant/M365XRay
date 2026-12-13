@@ -1,15 +1,18 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { SiteRow, SitesResponse } from "../api/sharepoint";
+import AskAboutButton from "../components/AskAboutButton";
 import ChartCard from "../components/ChartCard";
 import CollectorNoData from "../components/CollectorNoData";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
+import InventoryPreview, { PreviewLayout } from "../components/InventoryPreview";
 import KpiCard from "../components/KpiCard";
 import ServerList, { type ServerColumn } from "../components/ServerList";
+import { PreviewField, useSiteAppPreview } from "../components/SiteAppPreview";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate } from "../lib/format";
 import { FreshnessLine, LastRunWarning } from "./GroupsPage";
-import { StateMark } from "./sharepoint/parts";
+import { siteLink, StateMark } from "./sharepoint/parts";
 
 // SharePoint sites (issue #42). API: /inventory/sharepoint/sites. Server-paged.
 
@@ -41,7 +44,7 @@ function siteColumns(adminList: boolean, sharingActivity: boolean): ServerColumn
       sort: "name",
       render: (s) => (
         <>
-          <Link to={`/sharepoint-sites/${encodeURIComponent(s.id)}`} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
+          <Link to={siteLink(s.id)} className="font-medium text-brand-700 hover:underline dark:text-brand-400">
             {s.name ?? "(No name)"}
           </Link>
           <div className="max-w-xs truncate text-xs text-slate-400 dark:text-slate-500" title={s.web_url ?? undefined}>
@@ -155,7 +158,10 @@ export default function SharePointSitesPage() {
   const noSites = !!data && !!summary && summary.sites === 0;
   const adminList = !!data?.admin_list.has_data;
   const sharingActivity = !!data?.sharing_activity?.available;
-  const columns = useMemo(() => siteColumns(adminList, sharingActivity), [adminList, sharingActivity]);
+  const siteName = (s: SiteRow) => s.name || s.web_url || s.id;
+  const preview = useSiteAppPreview("site-preview", demoLoaded, siteName);
+  const site = preview.selected;
+  if (demoLoaded === null) return <p role="status" className="muted text-sm">Loading sites…</p>;
 
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
@@ -195,10 +201,46 @@ export default function SharePointSitesPage() {
         </div>
       )}
 
+      <PreviewLayout preview={site && (
+        <InventoryPreview
+          key={site.id}
+          {...preview.panelProps}
+          title="Site preview"
+          selection={siteName(site)}
+          detailPath={siteLink(site.id)}
+          detailLabel="Open full site details"
+          footer={<AskAboutButton type="site" id={site.id} />}
+        >
+          <div>
+            <h3 className="text-xl font-bold">{siteName(site)}</h3>
+            <p className="muted mt-1">{site.is_personal_site ? "OneDrive personal site" : "SharePoint site"}</p>
+            {site.name && site.web_url && <p className="muted mt-1 text-xs">{site.web_url}</p>}
+          </div>
+          <section className="space-y-1 rounded-lg bg-slate-50 p-4 dark:bg-slate-900/50">
+            <h4 className="font-semibold">Owner</h4>
+            <p>{site.owner_display_name || site.owner_principal_name || "Not reported"}</p>
+            {site.group_id && (
+              <Link className="inline-block text-brand-700 hover:underline dark:text-brand-300" to={`/groups/${encodeURIComponent(site.group_id)}`}>
+                Open group
+              </Link>
+            )}
+          </section>
+          <dl>
+            <PreviewField label="Activity"><StateMark state={site.activity_state} /></PreviewField>
+            <PreviewField label="Last activity">{fmtDate(site.usage?.last_activity_date)}</PreviewField>
+            <PreviewField label="Page views (30 days)">{site.usage?.page_view_count?.toLocaleString() ?? "—"}</PreviewField>
+            <PreviewField label="Files">{site.usage?.file_count?.toLocaleString() ?? "—"}</PreviewField>
+            <PreviewField label="Storage used">{fmtBytes(site.usage?.storage_used_bytes)}</PreviewField>
+            <PreviewField label="Quota">{fmtBytes(site.usage?.storage_allocated_bytes)}</PreviewField>
+            <PreviewField label="Sharing">{adminList ? site.sharing_capability ?? "—" : "Not collected"}</PreviewField>
+          </dl>
+        </InventoryPreview>
+      )}>
+      <div {...preview.listProps}>
       <ChartCard title="Sites" size="section" flush subtitle={summary ? `${summary.sites.toLocaleString()} sites` : undefined}>
         <ServerList<SiteRow>
           endpoint="/inventory/sharepoint/sites"
-          columns={columns}
+          columns={[preview.column, ...siteColumns(adminList, sharingActivity)]}
           rowKey={(s) => s.id}
           defaultSort="name"
           searchPlaceholder="Site, URL or owner"
@@ -238,7 +280,10 @@ export default function SharePointSitesPage() {
                 ]
               : []),
           ]}
-          onData={(d) => setData(d as unknown as SitesResponse)}
+          onData={(d) => {
+            preview.clear();
+            setData(d as unknown as SitesResponse);
+          }}
         />
         <p className="px-5 pb-4 pt-4 text-xs text-slate-400 dark:text-slate-500">
           {adminList
@@ -251,6 +296,8 @@ export default function SharePointSitesPage() {
           (some activity in the last 180 days), Stale or Never active (in the report with no activity date).
         </p>
       </ChartCard>
+      </div>
+      </PreviewLayout>
     </div>
   );
 }

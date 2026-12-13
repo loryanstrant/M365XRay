@@ -7,6 +7,7 @@ import type { GroupPlansResponse } from "../api/planner";
 import { fmtDateTime } from "../lib/format";
 import GroupActivityStateMark, { ACTIVITY_SOURCE_LABEL, ACTIVITY_STATE_LOOK } from "./GroupActivityState";
 import InventoryPreview from "./InventoryPreview";
+import AskAboutButton from "./AskAboutButton";
 
 // The inventory endpoint includes activity_fields in its paged response, even before a group is opened.
 export type PreviewGroup = GroupListItem & Partial<GroupActivityFields>;
@@ -196,7 +197,12 @@ export default function GroupPreview({ row, visibility, returnFocus, onClose }: 
       onClose={onClose}
       detailPath={groupPath(row.id)}
       detailLabel="Open full group details"
-      footer={data?.freshness.collected_at && <p className="muted text-xs">Collected {fmtDateTime(data.freshness.collected_at)}</p>}
+      footer={data && (
+        <>
+          <AskAboutButton type="group" id={row.id} />
+          {data.freshness.collected_at && <p className="muted text-xs">Collected {fmtDateTime(data.freshness.collected_at)}</p>}
+        </>
+      )}
     >
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-900/70 dark:text-brand-300">

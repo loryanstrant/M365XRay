@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, getToken } from "../api/client";
 import {
@@ -10,13 +10,19 @@ import {
   type UserSortKey,
   type UserSummary,
 } from "../api/users";
+import AskAboutButton from "../components/AskAboutButton";
 import EmptyState from "../components/EmptyState";
+import InventoryColumns from "../components/InventoryColumns";
+import InventoryPreview, { PreviewLayout } from "../components/InventoryPreview";
 import KpiCard from "../components/KpiCard";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 import { stateLook } from "../lib/runStatus";
+import CollectionStatus from "../components/CollectionStatus";
 
 const PAGE_SIZE = 50;
+const userName = (u: UserSummary) => u.display_name || u.user_principal_name || u.mail || u.id;
+const userPath = (u: UserSummary) => `/users/${encodeURIComponent(u.id)}`;
 
 // Filters live in the query string, named as the API names them, so a filtered
 // view is a shareable link and the export uses exactly the same filters.
@@ -74,23 +80,7 @@ export function UserTypeBadge({ type }: { type: string | null | undefined }) {
 
 /** "Last collected …" plus the last run's outcome as shape + word. */
 export function UsersFreshnessLine({ freshness }: { freshness: UserFreshness | undefined }) {
-  // Demo data and never-run tenants have no run to report.
-  if (!freshness || (!freshness.last_success_at && !freshness.last_run_status)) return null;
-  const last = freshness.last_run_status ? stateLook(freshness.last_run_status) : null;
-  return (
-    <p className="text-xs text-slate-500 dark:text-slate-400">
-      {freshness.last_success_at ? `Collected ${fmtDateTime(freshness.last_success_at)}` : "No successful Users run yet"}
-      {last && (
-        <>
-          {" · Last run "}
-          <span className={last.tone}>
-            <span aria-hidden>{last.mark}</span> {last.word.toLowerCase()}
-          </span>
-          {freshness.last_run_at && ` ${fmtDateTime(freshness.last_run_at)}`}
-        </>
-      )}
-    </p>
-  );
+  return <CollectionStatus freshness={freshness} what="Users" />;
 }
 
 function FacetSelect({
@@ -130,6 +120,41 @@ interface Col {
   render: (u: UserSummary) => ReactNode;
 }
 
+function UserPreviewDetails({ user, signInAvailable }: { user: UserSummary; signInAvailable: boolean }) {
+  const properties = [
+    ["Job title", user.job_title],
+    ["Department", user.department],
+    ["Company", user.company_name],
+    ["Office", user.office_location],
+    ["Country", user.country],
+    ["Created", fmtDate(user.created_date_time)],
+    ["Licences", user.licence_count.toLocaleString()],
+    ["Last sign-in", !signInAvailable ? "Not available" : user.last_sign_in ? fmtDateTime(user.last_sign_in) : "Never"],
+  ] as const;
+  return (
+    <>
+      <div>
+        <h3 className="text-xl font-bold">{userName(user)}</h3>
+        {user.display_name && user.user_principal_name && <p className="muted mt-1">{user.user_principal_name}</p>}
+        {user.mail && user.mail !== user.user_principal_name && user.mail !== userName(user) && <p className="muted">{user.mail}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <UserTypeBadge type={user.user_type} />
+          <AccountBadge enabled={user.account_enabled} />
+          {user.external_user_state && <span>Invitation: {user.external_user_state}</span>}
+        </div>
+      </div>
+      <dl>
+        {properties.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3 border-b border-slate-200 py-2 dark:border-slate-700">
+            <dt className="muted shrink-0">{label}</dt>
+            <dd className="min-w-0 text-right font-medium">{value || "—"}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
 export default function UsersPage() {
   const { demoLoaded } = useDemoStatus();
   const [params, setParams] = useSearchParams();
@@ -139,6 +164,11 @@ export default function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [selected, setSelected] = useState<UserSummary | null>(null);
+  const [showColumns, setShowColumns] = useState(false);
+  const [visible, setVisible] = useState<string[] | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const results = useRef<HTMLDivElement>(null);
 
   const get = (k: string) => params.get(k) ?? "";
   const sort = (get("sort") || "display_name") as UserSortKey;
@@ -192,6 +222,7 @@ export default function UsersPage() {
   }, [filterQuery, page]);
 
   useEffect(() => {
+    if (demoLoaded === null) return;
     let live = true;
     api<UserFacets>("/inventory/users/facets")
       .then((f) => live && setFacets(f))
@@ -204,12 +235,15 @@ export default function UsersPage() {
   }, [demoLoaded]);
 
   useEffect(() => {
+    if (demoLoaded === null) return;
     let live = true;
+    setSelected(null);
     setLoading(true);
     api<UserListResponse>(`/inventory/users?${listQuery}`)
       .then((d) => {
         if (!live) return;
         setData(d);
+        if (results.current) results.current.scrollTop = 0;
         setError(null);
       })
       .catch((e) => {
@@ -267,23 +301,42 @@ export default function UsersPage() {
     else update({ sort: key, dir: DEFAULT_DIR[key] ?? "asc" });
   }
 
-  const columns: Col[] = [
+  function preview(user: UserSummary) {
+    if (!loading) setSelected(selected === user ? null : user);
+  }
+
+  const allColumns: Col[] = [
     {
       key: "name",
       header: "Name",
       sort: "display_name",
       render: (u) => (
-        <div className="w-52 min-w-0 xl:w-64">
-          <Link
-            to={`/users/${encodeURIComponent(u.id)}`}
-            title={u.display_name || undefined}
-            className="block truncate font-medium text-brand-700 hover:underline dark:text-brand-400"
-          >
-            {u.display_name || "(No name)"}
-          </Link>
-          <div className="truncate text-xs text-slate-500 dark:text-slate-400" title={u.user_principal_name || undefined}>
-            {u.user_principal_name}
+        <div className="flex w-56 items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <button
+              ref={selected === u ? trigger : undefined}
+              type="button"
+              aria-expanded={selected === u}
+              aria-controls={selected === u ? "user-preview" : undefined}
+              disabled={loading}
+              onClick={() => preview(u)}
+              title={userName(u)}
+              className="block w-full scroll-mt-12 truncate rounded text-left font-semibold text-brand-700 hover:underline dark:text-brand-300"
+            >
+              <span className="sr-only">Preview </span>{userName(u)}
+            </button>
+            {u.display_name && u.user_principal_name && (
+              <div className="muted truncate text-xs" title={u.user_principal_name}>{u.user_principal_name}</div>
+            )}
           </div>
+          <Link
+            to={userPath(u)}
+            aria-label={`Open full details for ${userName(u)}`}
+            title="Open full user details"
+            className="muted grid h-9 w-8 shrink-0 place-items-center rounded text-xl hover:bg-brand-50 dark:hover:bg-brand-800"
+          >
+            <span aria-hidden>›</span>
+          </Link>
         </div>
       ),
     },
@@ -334,10 +387,28 @@ export default function UsersPage() {
         </span>
       ),
     },
+    { key: "created", header: "Created", sort: "created_date_time", render: (u) => fmtDate(u.created_date_time) },
   ];
+  const columns = allColumns.filter((c) => c.key === "name" || (visible ? visible.includes(c.key) : c.key !== "created"));
+  const hiddenSort = !columns.some((c) => c.sort === sort) && allColumns.find((c) => c.sort === sort);
+  const userPreview = selected && (
+    <InventoryPreview
+      key={selected.id}
+      id="user-preview"
+      title="User preview"
+      selection={userName(selected)}
+      returnFocus={trigger}
+      onClose={() => setSelected(null)}
+      detailPath={userPath(selected)}
+      detailLabel="Open full user details"
+      footer={<AskAboutButton type="user" id={selected.id} />}
+    >
+      <UserPreviewDetails user={selected} signInAvailable={!!signIn?.available} />
+    </InventoryPreview>
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Users</h1>
@@ -420,7 +491,7 @@ export default function UsersPage() {
           )}
 
           <section className="card">
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6 dark:border-slate-700">
+            <div className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
               <label className="block text-xs font-medium text-slate-500 sm:col-span-2 dark:text-slate-400">
                 Search
                 <input
@@ -527,26 +598,55 @@ export default function UsersPage() {
                 </div>
               )}
             </div>
+          </section>
 
-            <div className={`overflow-x-auto ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-white text-xs uppercase tracking-wide text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+          <PreviewLayout preview={userPreview}>
+          <section className="card min-w-0" aria-label="User results">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5">
+              <div>
+                <h2 className="text-lg font-semibold">All users</h2>
+                {hiddenSort && <p className="muted text-xs">Sorted by {hiddenSort.header} {dir === "asc" ? "↑" : "↓"}</p>}
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                aria-expanded={showColumns}
+                aria-controls="user-columns"
+                onClick={() => setShowColumns(!showColumns)}
+              >
+                Columns
+              </button>
+            </div>
+            <div hidden={!showColumns} id="user-columns">
+              <InventoryColumns columns={allColumns} required="name" visible={columns.map((c) => c.key)} onChange={setVisible} />
+            </div>
+            <div
+              ref={results}
+              className={`max-h-[clamp(18rem,54dvh,38rem)] overflow-auto ${loading ? "opacity-60" : ""}`}
+              aria-busy={loading}
+              aria-label="Users"
+              role="region"
+              tabIndex={0}
+            >
+              <table className="w-full text-sm" aria-label="Users">
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-slate-100 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-200">
                     {columns.map((c) => {
                       const active = c.sort === sort;
                       return (
                         <th
                           key={c.key}
+                          scope="col"
                           aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
-                          className={`px-3 py-3 font-medium first:pl-5 last:pr-5 ${c.align === "right" ? "text-right" : "text-left"}`}
+                          className={`whitespace-nowrap px-3 py-3 font-semibold first:pl-5 last:pr-5 ${c.align === "right" ? "text-right" : "text-left"}`}
                         >
                           {c.sort ? (
                             <button
                               type="button"
                               onClick={() => onSort(c.sort!)}
-                              className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-600 dark:hover:text-slate-300 ${
+                              className={`inline-flex items-center gap-1 hover:underline ${
                                 c.align === "right" ? "flex-row-reverse" : ""
-                              } ${active ? "text-slate-600 dark:text-slate-300" : ""}`}
+                              } ${active ? "text-brand-700 dark:text-brand-200" : ""}`}
                             >
                               <span>{c.header}</span>
                               <SortIcon state={active ? dir : "none"} />
@@ -568,7 +668,17 @@ export default function UsersPage() {
                     </tr>
                   ) : (
                     data.items.map((u) => (
-                      <tr key={u.id} className="border-t border-slate-100 dark:border-slate-700">
+                      <tr
+                        key={u.id}
+                        onClick={(event) => {
+                          if (!(event.target as Element).closest("a, button")) preview(u);
+                        }}
+                        className={`cursor-pointer border-t border-slate-100 dark:border-slate-700 ${
+                          selected === u
+                            ? "bg-brand-100 shadow-[inset_3px_0_0_currentColor] text-brand-600 dark:bg-brand-900/70 dark:text-brand-300"
+                            : "hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                        }`}
+                      >
                         {columns.map((c) => (
                           <td
                             key={c.key}
@@ -610,6 +720,7 @@ export default function UsersPage() {
               </div>
             </div>
           </section>
+          </PreviewLayout>
         </>
       )}
 

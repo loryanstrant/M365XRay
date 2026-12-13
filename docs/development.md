@@ -48,6 +48,13 @@ follow its full details link and go Back. The same group must be selected. Escap
 return focus to its name without clearing the filter. Repeat on a narrow screen and in dark
 mode. With an adoption-only account, confirm the admin links and requests are absent.
 
+For the sidebar regression pass, save `/users?licensed=false` as a named view, add
+Users to favourites, then reload. Only the named view should restore the filter.
+Choose Groups & Teams in Ctrl+K and search for `Project`. Open a result with Enter,
+check Recent objects, then reload Overview: recent links should be gone and the named
+view should remain. At 390 px, the device preview heading must be visible immediately
+after selecting a row. Confirm Escape restores focus and the search drawer works.
+
 ## Migrations
 
 Every schema change is an Alembic migration in `alembic/versions/`. The API applies pending

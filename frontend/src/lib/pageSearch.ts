@@ -13,6 +13,8 @@ export interface PageEntry {
   to: string;
   /** Where it lives, shown under the name: the menu area, "Classic reports" or "Settings". */
   area: string;
+  /** Disambiguates inventory matches with the same display name. */
+  detail?: string;
   keywords: string[];
 }
 
