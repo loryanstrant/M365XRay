@@ -18,6 +18,7 @@ explained rather than look broken.
 from __future__ import annotations
 
 from datetime import datetime
+from statistics import median
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -97,7 +98,22 @@ def _az(items: list[dict[str, Any]], key: str = "name") -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Sections
 # ---------------------------------------------------------------------------
-async def guests_sponsored(session: AsyncSession, uid: str) -> dict[str, Any]:
+async def guests_sponsored(session: AsyncSession, uid: str, *, personal: bool = False) -> dict[str, Any]:
+    if personal:
+        rows = (await session.execute(
+            select(User.display_name, User.mail, User.created_date_time, User.external_user_state)
+            .join(UserSponsor, UserSponsor.user_id == User.id)
+            .where(UserSponsor.sponsor_id == uid, UserSponsor.sponsor_type == "user",
+                   User.user_type == "Guest", _live(UserSponsor), _live(User))
+            .order_by(User.created_date_time.desc().nulls_last(), User.id)
+        )).all()
+        return _section(
+            bool(rows) or await _exists(session, UserSponsor, _live(UserSponsor)),
+            "Guest sponsorship data is unavailable.",
+            [{"id": str(index), "name": row.display_name, "email": row.mail,
+              "created_at": _iso(row.created_date_time), "invitation_state": row.external_user_state}
+             for index, row in enumerate(rows)],
+        )
     rows = (await session.execute(
         select(User.id, User.display_name, User.user_principal_name, User.account_enabled,
                User.last_successful_sign_in_date_time, User.external_user_state)
@@ -269,6 +285,52 @@ async def power_bi(session: AsyncSession, uid: str) -> dict[str, Any]:
                                         "share_kind": k, "access_right": a} for i, n, t, k, a in shared]))
 
 
+MIN_REPORTERS = 10
+COMPARISON_METRICS = {
+    "teams_user": "private_chat_messages",
+    "onedrive_activity": "viewed_or_edited_files",
+    "sharepoint_activity": "shared_internally_files",
+}
+
+
+async def personal_comparisons(session: AsyncSession, uid: str) -> list[dict[str, Any]]:
+    # Use the person's report window, not the collection date. Read JSON in
+    # Python so SQLite and Postgres agree on missing values, strings and bools.
+    report = UsageReportRow
+    mine = (await session.execute(
+        select(report.report_id, report.period_days, report.report_refresh_date, report.metrics)
+        .where(report.object_id == uid, _live(report), report.report_id.in_(COMPARISON_METRICS))
+        .order_by(report.report_refresh_date.desc().nulls_last(), report.object_key)
+    )).all()
+    comparisons = []
+    for key, metric in COMPARISON_METRICS.items():
+        row = next((r for r in mine if r.report_id == key), None)
+        if row is None:
+            continue
+        own = (row.metrics or {}).get(metric)
+        if type(own) is not int or own < 0:
+            continue
+        readings: dict[str, int] = {}
+        if row.report_refresh_date and row.period_days and row.period_days > 0:
+            stream = await session.stream(
+                select(report.object_id, report.metrics)
+                .join(User, User.id == report.object_id)
+                .where(_live(User), User.user_type == "Member", _live(report), report.report_id == key,
+                       report.period_days == row.period_days, report.report_refresh_date == row.report_refresh_date)
+                .order_by(report.object_key).execution_options(yield_per=500)
+            )
+            async for person, metrics in stream:
+                value = (metrics or {}).get(metric)
+                if type(value) is int and value >= 0:
+                    readings.setdefault(person, value)
+        comparisons.append({
+            "report": key, "you": own, "period_days": row.period_days,
+            "refresh_date": row.report_refresh_date,
+            "org_median": median(readings.values()) if len(readings) >= MIN_REPORTERS else None,
+        })
+    return comparisons
+
+
 async def activity(session: AsyncSession, uid: str) -> dict[str, Any]:
     rows = (await session.execute(
         select(UsageReportRow.report_id, UsageReportRow.last_activity_date, UsageReportRow.period_days,
@@ -374,7 +436,7 @@ async def build_footprint(
         "sections": {
             "groups_owned": _section(True, None, [{**g, "name": g["display_name"]}
                                                   for g in await owned_groups(session, uid)]),
-            "guests_sponsored": await guests_sponsored(session, uid),
+            "guests_sponsored": await guests_sponsored(session, uid, personal=personal_view and is_self),
             "apps_owned": await apps_owned(session, uid),
             "teams_external": await teams_external(session, uid),
             "onedrive": await onedrive(session, uid),
@@ -390,6 +452,7 @@ async def build_footprint(
         **await collection_status(session),
     }
     if personal_view and is_self:
+        out["comparisons"] = await personal_comparisons(session, uid) if out["in_directory"] else []
         await _personal_sections(session, uid, u if out["in_directory"] else None, out["sections"])
     elif roles.is_admin and u is not None:
         out["admin"] = await admin_detail(session, u)

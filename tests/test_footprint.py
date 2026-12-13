@@ -155,6 +155,74 @@ async def test_me_footprint_is_the_signed_in_person_only(client) -> None:
     assert admin["sections"]["licences"]["assigned_count"] is None
 
 
+async def test_personal_guests_require_a_live_direct_sponsorship(client) -> None:
+    from shared.guest_models import UserSponsor
+    from shared.user_models import User
+
+    await _seed()
+    async with SessionLocal() as session:
+        for key in ("mine", "other", "removed", "deleted", "converted", "group"):
+            session.add(User(
+                id=key, user_type="Member" if key == "converted" else "Guest",
+                display_name=key, mail=f"{key}@example.org", created_date_time=NOW,
+                external_user_state="PendingAcceptance", deleted_at=NOW if key == "deleted" else None,
+            ))
+            session.add(UserSponsor(
+                user_id=key, sponsor_id=OUTSIDER.object_id if key == "other" else REPORT.object_id,
+                sponsor_type="group" if key == "group" else "user", deleted_at=NOW if key == "removed" else None,
+            ))
+        await session.commit()
+    body = (await client.get("/me/footprint", headers=_as(REPORT.object_id),
+                             params={"sponsor_id": OUTSIDER.object_id})).json()
+    guests = body["sections"]["guests_sponsored"]["items"]
+    mine = next(g for g in guests if g["email"] == "mine@example.org")
+    assert set(mine) == {"id", "name", "email", "created_at", "invitation_state"}
+    assert mine["name"] == "mine" and mine["created_at"].startswith("2026-12-08")
+    assert mine["invitation_state"] == "PendingAcceptance"
+    for key in ("other", "removed", "deleted", "converted", "group"):
+        assert all(g["email"] != f"{key}@example.org" for g in guests)
+
+
+async def test_personal_comparison_counts_distinct_reporters_in_the_same_window(client) -> None:
+    from shared.usage_models import UsageReportRow
+    from shared.user_models import User
+
+    await _seed()
+    refresh = NOW.date().replace(year=2030)
+
+    def reading(key, uid, value, period=30):
+        return UsageReportRow(report_id="teams_user", object_key=key, object_id=uid,
+                              report_refresh_date=refresh, period_days=period,
+                              metrics={"private_chat_messages": value})
+
+    async with SessionLocal() as session:
+        session.add(reading("own", REPORT.object_id, 0))
+        for i in range(1, 13):
+            uid = f"private-peer-{i}"
+            session.add(User(id=uid, user_type="Guest" if i == 12 else "Member"))
+            if i <= 8:
+                session.add(reading(uid, uid, i))
+        session.add_all([
+            reading("repeat", "private-peer-1", 1), reading("boolean", "private-peer-10", True),
+            reading("different-period", "private-peer-11", 88, 90), reading("guest", "private-peer-12", 77),
+            reading("unresolved", None, 66),
+        ])
+        await session.commit()
+
+    async def comparison():
+        response = await client.get("/me/footprint", headers=_as(REPORT.object_id))
+        return next(r for r in response.json()["comparisons"] if r["report"] == "teams_user")
+
+    assert await comparison() == {"report": "teams_user", "you": 0, "period_days": 30,
+                                  "refresh_date": refresh.isoformat(), "org_median": None}
+    async with SessionLocal() as session:
+        session.add(reading("tenth", "private-peer-9", 9))
+        await session.commit()
+    assert (await comparison())["org_median"] == 4.5
+    inventory = await client.get(f"/inventory/users/{REPORT.object_id}/footprint", headers=_as(REPORT.object_id))
+    assert inventory.status_code == 200 and "comparisons" not in inventory.json()
+
+
 async def test_personal_licences_and_coverage_are_only_on_me(client) -> None:
     await _seed()
     async with SessionLocal() as session:

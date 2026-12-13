@@ -50,7 +50,7 @@ mode. With an adoption-only account, confirm the admin links and requests are ab
 
 For the sidebar regression pass, save `/users?licensed=false` as a named view, add
 Users to favourites, then reload. Only the named view should restore the filter.
-Choose Groups & Teams in Ctrl+K and search for `Project`. Open a result with Enter,
+Confirm the menus start collapsed. In Ctrl+K, choose Find an item in Ask and search for `Project`. Open a group result,
 check Recent objects, then reload Overview: recent links should be gone and the named
 view should remain. At 390 px, the device preview heading must be visible immediately
 after selecting a row. Confirm Escape restores focus and the search drawer works.

@@ -16,10 +16,10 @@ their collectors are enabled and the user's role allows them.
 
 ### Search and shortcuts
 
-Press **Ctrl+K** or **/** to search pages. Choose **Search in** to look up users,
+Press **Ctrl+K** or **/** to search all permitted pages. Use **Ask > Find an item** to look up users,
 groups, Teams, SharePoint sites, Power BI workspaces or Power Platform environments.
 Admins can also look up app registrations and service principals. Type at least two
-characters; use the arrow keys and Enter to open a result. Escape resets the search.
+characters and select a result to preview it. Direct search works without AI.
 
 Open **Shortcuts** to save a favourite report or name a supported filtered view.
 Favourites open the report without filters. Views use preset URL choices only, not
@@ -56,7 +56,9 @@ Opening a preview alone does not start a conversation.
 
 Admins see up to four high-severity checks, changes between recorded observations when
 available and a separate missing-data notice. The adoption view does not request admin
-findings. **All figures** expands the inventory; the paid seat percentage uses the same
+findings. **Inventory** shows service counts, trends and links to reports using locally
+bundled icons from [Microsoft Cloud Logos](https://www.mscloudlogos.com/).
+The paid seat percentage uses the same
 free and trial exclusions as Licences. Expand the organisation for verified domains.
 
 Tenant inventory KPIs with trend sparklines from `run_metrics`: users, guests, groups by type,

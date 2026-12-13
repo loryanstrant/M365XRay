@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Sidebar menus start collapsed. Ctrl+K searches pages only. Ask contains a separate inventory finder that works without AI.
+- Overview has a visual service inventory. My M365 adds activity comparisons, product links and sponsored guest email, creation date and invitation status when collected.
+
 - My M365 opens first for personal users. My team requires direct reports; Users by manager remains available to organisation-wide reporters. Data freshness moves to Administration.
 - Five new section overviews, compact summaries, collapsible filters and selectable columns reduce scrolling. Teams app reports distinguish features and likely defaults.
 

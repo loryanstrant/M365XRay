@@ -2,6 +2,13 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-14: Separate navigation, direct lookup and AI
+
+Page search stays local. Ask hosts a role-scoped finder that does not depend on a provider.
+Personal comparisons return aggregate medians rather than peer records.
+
+Lesson: putting two actions on one screen need not couple their data access or availability.
+
 ## 2026-12-14: Separate personal navigation from organisation-wide reports
 
 Use the signed-in person's footprint for My M365 and require direct reports for My team.

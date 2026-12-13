@@ -29,6 +29,11 @@ function date(key: string, header: string): Field {
 }
 
 const name = text("name", "Name");
+export const guestColumns: Field[] = [
+  text("name", "Guest"), text("email", "Email address"), date("created_at", "Account created"),
+  { ...text("invitation_state", "Invitation", true), accessor: (r) =>
+    r.invitation_state === "PendingAcceptance" ? "Pending" : String(r.invitation_state || "Unknown") },
+];
 const fileName: Field = {
   ...name,
   render: (r) => typeof r.web_url === "string" && /^https:\/\//i.test(r.web_url) ? (
@@ -160,10 +165,7 @@ export function personalGroups(data: PersonalFootprint): { title: string; topics
           facts: { "All entries including features": installs.total_installs, "Store entries": installs.builtin_installs },
           note: "Only non-store entries are listed by name. The store count can include Teams features and third-party apps.",
         }),
-        list("Guests sponsored", s.guests_sponsored, [
-          name, text("user_principal_name", "Account"), text("invitation_state", "Invitation", true),
-          date("last_successful_sign_in", "Last successful sign-in"),
-        ]),
+        list("Guests sponsored", s.guests_sponsored, guestColumns, { limit: Infinity }),
       ],
     },
     {

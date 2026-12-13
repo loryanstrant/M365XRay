@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import InventoryFinder from "../components/InventoryFinder";
 import {
   ASK_MAX_CHARS,
   askStarters,
@@ -112,17 +113,44 @@ function RenameBox({
 }
 
 export default function AskPage() {
+  const { available } = useAskStatus();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const question = params.has("session") || params.get("tab") === "question";
+  const tabClass = (active: boolean) => `border-b-[3px] pb-3 font-medium ${active
+    ? "border-brand-600 text-brand-700 dark:border-brand-400 dark:text-brand-300"
+    : "border-transparent text-slate-600 dark:text-slate-300"}`;
+  return (
+    <div className="space-y-7">
+      <header>
+        <h1 className="text-3xl font-semibold">Ask</h1>
+        <p className="muted mt-3">{available ? "Find a record directly or ask a question about your Microsoft 365 inventory." :
+          "Find a record directly in your Microsoft 365 inventory."}</p>
+        <nav aria-label="Ask modes" className="mt-6 flex gap-8 border-b border-slate-200 dark:border-slate-700">
+          <Link to="/ask?tab=find" aria-current={!question ? "page" : undefined} className={tabClass(!question)}>Find an item</Link>
+          {(available || question) && <Link to="/ask?tab=question" aria-current={question ? "page" : undefined}
+            className={tabClass(question)}>Ask a question</Link>}
+        </nav>
+      </header>
+      {question ? <Conversation /> : <InventoryFinder key={location.key} ask={available ?
+        (draft) => setParams({ tab: "question" }, { state: { draft } }) : undefined} />}
+    </div>
+  );
+}
+
+function Conversation() {
   const { user } = useAuth();
   const { status, available, loading: statusLoading } = useAskStatus();
   const [params, setParams0] = useSearchParams();
   const setSession = (id: number | null) =>
-    setParams0(id ? { session: String(id) } : {}, { replace: false });
+    setParams0(id ? { session: String(id) } : { tab: "question" }, { replace: false });
   const sessionId = params.get("session") ? Number(params.get("session")) : null;
 
   const [sessions, setSessions] = useState<AskSession[]>([]);
   const [filter, setFilter] = useState("");
   const [detail, setDetail] = useState<AskSessionDetail | null>(null);
-  const [input, setInput] = useState("");
+  const { state } = useLocation();
+  const [input, setInput] = useState<string>(() => typeof state?.draft === "string" ? state.draft : "");
   const [busy, setBusy] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [answered, setAnswered] = useState(false);
@@ -257,7 +285,6 @@ export default function AskPage() {
   if (!available) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold">Ask</h1>
         <EmptyState title="Ask isn't available">
           {status?.reason ?? "Ask isn't available right now."}
           {user?.is_admin && (
@@ -281,15 +308,14 @@ export default function AskPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold">Ask</h1>
         <p className="muted mt-1 text-sm">
           Ask about your tenant in plain language. Answers come only from the data M365 X-Ray has collected, with links
           to the pages used. Ask is read-only.
         </p>
       </div>
 
-      <div className="flex h-[calc(100vh-14rem)] min-h-[480px] gap-6">
-        <aside className="card flex w-72 shrink-0 flex-col overflow-hidden" aria-label="Ask conversations">
+      <div className="flex h-[calc(100dvh-17rem)] min-h-[640px] flex-col gap-4 lg:min-h-[480px] lg:flex-row">
+        <aside className="card flex h-48 shrink-0 flex-col overflow-hidden lg:h-auto lg:w-72" aria-label="Ask conversations">
           <div className="space-y-2 border-b border-slate-200 p-3 dark:border-slate-700">
             <button type="button" className="btn-primary w-full" onClick={() => select(null)} disabled={busy}>
               New conversation
