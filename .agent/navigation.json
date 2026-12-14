@@ -2,18 +2,18 @@
   "schema_version": "1.0",
   "repository": "M365XRay",
   "identity": {
-    "description": "M365 X-Ray shows everything in your Microsoft 365 tenant, connected: people, guests, groups,",
+    "description": "M365 X-Ray is a self-hosted reporting tool for organisations running Microsoft 365.",
     "default_branch": "main",
     "languages": {
-      "Python": 382,
-      "TypeScript": 217,
+      "Python": 383,
+      "TypeScript": 239,
       "JavaScript": 2,
       "PowerShell": 2,
       "Shell": 1
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 1007
+    "file_count": 1047
   },
   "start_here": {
     "readme": "README.md",
@@ -58,7 +58,7 @@
     {
       "path": "CHANGELOG.md",
       "title": "Changelog",
-      "lines": 613,
+      "lines": 625,
       "headings": [
         {
           "level": 2,
@@ -101,8 +101,18 @@
     {
       "path": "DECISIONS.md",
       "title": "Decisions",
-      "lines": 2069,
+      "lines": 2112,
       "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-14: Separate navigation, direct lookup and AI",
+          "anchor": "2026-12-14-separate-navigation-direct-lookup-and-ai"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-14: Separate personal navigation from organisation-wide reports",
+          "anchor": "2026-12-14-separate-personal-navigation-from-organisation-wide-reports"
+        },
         {
           "level": 2,
           "text": "2026-12-12: Pace Teams requests per limit family; one retry budget per batch; time limits and monotonic durations",
@@ -155,8 +165,23 @@
         },
         {
           "level": 2,
+          "text": "2026-12-12: Compact licence reporting preserves independent sorts",
+          "anchor": "2026-12-12-compact-licence-reporting-preserves-independent-sorts"
+        },
+        {
+          "level": 2,
           "text": "2026-12-12: SharePoint admin list and Forms usage report are always on; no Settings switches",
           "anchor": "2026-12-12-sharepoint-admin-list-and-forms-usage-report-are-always-on-no-settings-switches"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-13: Keep inventory search scoped and recent records temporary",
+          "anchor": "2026-12-13-keep-inventory-search-scoped-and-recent-records-temporary"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-12: Keep the investigation in the report URL",
+          "anchor": "2026-12-12-keep-the-investigation-in-the-report-url"
         },
         {
           "level": 2,
@@ -493,17 +518,57 @@
     {
       "path": "README.md",
       "title": "M365 X-Ray",
-      "lines": 82,
+      "lines": 172,
       "headings": [
+        {
+          "level": 2,
+          "text": "Screenshots",
+          "anchor": "screenshots"
+        },
+        {
+          "level": 3,
+          "text": "Overview",
+          "anchor": "overview"
+        },
+        {
+          "level": 3,
+          "text": "Groups and Teams",
+          "anchor": "groups-and-teams"
+        },
+        {
+          "level": 2,
+          "text": "What to try",
+          "anchor": "what-to-try"
+        },
+        {
+          "level": 2,
+          "text": "Prerequisites and permissions",
+          "anchor": "prerequisites-and-permissions"
+        },
         {
           "level": 2,
           "text": "Quick start (local)",
           "anchor": "quick-start-local"
         },
         {
-          "level": 3,
-          "text": "Development mode",
-          "anchor": "development-mode"
+          "level": 2,
+          "text": "First-run checklist",
+          "anchor": "first-run-checklist"
+        },
+        {
+          "level": 2,
+          "text": "Configuration",
+          "anchor": "configuration"
+        },
+        {
+          "level": 2,
+          "text": "Operations and troubleshooting",
+          "anchor": "operations-and-troubleshooting"
+        },
+        {
+          "level": 2,
+          "text": "Data and privacy",
+          "anchor": "data-and-privacy"
         },
         {
           "level": 2,
@@ -515,7 +580,7 @@
     {
       "path": "docs/calculations.md",
       "title": "Calculations and decisions",
-      "lines": 955,
+      "lines": 972,
       "headings": [
         {
           "level": 2,
@@ -2177,7 +2242,7 @@
     {
       "path": "docs/development.md",
       "title": "Development",
-      "lines": 233,
+      "lines": 251,
       "headings": [
         {
           "level": 2,
@@ -2553,12 +2618,22 @@
     {
       "path": "docs/plan/insights.md",
       "title": "Insights, pages and checks",
-      "lines": 136,
+      "lines": 174,
       "headings": [
         {
           "level": 2,
           "text": "Navigation (target)",
           "anchor": "navigation-target"
+        },
+        {
+          "level": 3,
+          "text": "Search and shortcuts",
+          "anchor": "search-and-shortcuts"
+        },
+        {
+          "level": 3,
+          "text": "Freshness and changes",
+          "anchor": "freshness-and-changes"
         },
         {
           "level": 2,
@@ -3176,6 +3251,7 @@
       "api/runs.py",
       "api/schemas.py",
       "api/scope.py",
+      "api/teams_app_inventory.py",
       "frontend/src/api/activity.ts",
       "frontend/src/api/apps.ts",
       "frontend/src/api/ask.ts",
@@ -3206,6 +3282,7 @@
       "frontend/src/pages/CrossTenantPage.tsx",
       "frontend/src/pages/DataFreshnessPage.tsx",
       "frontend/src/pages/DevicesPage.tsx",
+      "frontend/src/pages/DirectoryTools.tsx",
       "frontend/src/pages/GroupActivityPage.tsx",
       "frontend/src/pages/GroupPage.tsx",
       "frontend/src/pages/GroupsOverviewPage.tsx",
@@ -3219,6 +3296,7 @@
       "frontend/src/pages/NotBuiltPage.tsx",
       "frontend/src/pages/OneDriveAccountsPage.tsx",
       "frontend/src/pages/OneDriveFilesPage.tsx",
+      "frontend/src/pages/OverviewHighlights.tsx",
       "frontend/src/pages/OverviewPage.tsx",
       "frontend/src/pages/PermissionsPage.tsx",
       "frontend/src/pages/PlannerPage.tsx",
@@ -3227,6 +3305,7 @@
       "frontend/src/pages/PowerPlatformEnvironmentPage.tsx",
       "frontend/src/pages/PowerPlatformPage.tsx",
       "frontend/src/pages/RunHistoryPage.tsx",
+      "frontend/src/pages/SectionOverviewPage.tsx",
       "frontend/src/pages/ServicePrincipalsPage.tsx",
       "frontend/src/pages/SettingsPage.tsx",
       "frontend/src/pages/SetupGuidePage.tsx",
@@ -4445,7 +4524,7 @@
             "kind": "route",
             "name": "apps",
             "parent": "",
-            "signature": "@router.get(\"/apps\") -> apps(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+            "signature": "@router.get(\"/apps\") -> apps(scope: AppScope = \"apps\", session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
           },
           {
             "kind": "route",
@@ -4833,7 +4912,7 @@
             "kind": "function",
             "name": "guests_sponsored",
             "parent": "",
-            "signature": "guests_sponsored(session: AsyncSession, uid: str) -> dict[str, Any]"
+            "signature": "guests_sponsored(session: AsyncSession, uid: str, *, personal: bool = False) -> dict[str, Any]"
           },
           {
             "kind": "function",
@@ -4884,6 +4963,24 @@
             "signature": "power_bi(session: AsyncSession, uid: str) -> dict[str, Any]"
           },
           {
+            "kind": "const",
+            "name": "MIN_REPORTERS",
+            "parent": "",
+            "signature": "MIN_REPORTERS = 10"
+          },
+          {
+            "kind": "const",
+            "name": "COMPARISON_METRICS",
+            "parent": "",
+            "signature": "COMPARISON_METRICS ="
+          },
+          {
+            "kind": "function",
+            "name": "personal_comparisons",
+            "parent": "",
+            "signature": "personal_comparisons(session: AsyncSession, uid: str) -> list[dict[str, Any]]"
+          },
+          {
             "kind": "function",
             "name": "activity",
             "parent": "",
@@ -4906,12 +5003,6 @@
             "name": "admin_detail",
             "parent": "",
             "signature": "admin_detail(session: AsyncSession, u: User) -> dict[str, Any]"
-          },
-          {
-            "kind": "function",
-            "name": "build_footprint",
-            "parent": "",
-            "signature": "build_footprint(session: AsyncSession, uid: str, roles: Roles, *, is_self: bool) -> dict[str, Any]"
           }
         ]
       },
@@ -5722,7 +5813,7 @@
             "kind": "route",
             "name": "teams_overview",
             "parent": "",
-            "signature": "@router.get(\"/overview\") -> teams_overview(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
+            "signature": "@router.get(\"/overview\") -> teams_overview(scope: AppScope = \"apps\", session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
           },
           {
             "kind": "route",
@@ -5758,18 +5849,6 @@
             "name": "MAX_PAGE_SIZE",
             "parent": "",
             "signature": "MAX_PAGE_SIZE = 500"
-          },
-          {
-            "kind": "route",
-            "name": "summary",
-            "parent": "",
-            "signature": "@router.get(\"/summary\") -> summary(session: AsyncSession = Depends(get_session)) -> dict[str, Any]"
-          },
-          {
-            "kind": "function",
-            "name": "count",
-            "parent": "",
-            "signature": "count(**kw) -> int"
           },
           {
             "kind": "route",
@@ -6111,6 +6190,53 @@
             "name": "not_found",
             "parent": "",
             "signature": "not_found() -> HTTPException"
+          }
+        ]
+      },
+      {
+        "path": "api/teams_app_inventory.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "CORE_FEATURES",
+            "parent": "",
+            "signature": "CORE_FEATURES ="
+          },
+          {
+            "kind": "const",
+            "name": "DEFAULT_CANDIDATES",
+            "parent": "",
+            "signature": "DEFAULT_CANDIDATES = ("
+          },
+          {
+            "kind": "const",
+            "name": "MIN_TEAMS",
+            "parent": "",
+            "signature": "MIN_TEAMS = 10"
+          },
+          {
+            "kind": "function",
+            "name": "app_kind",
+            "parent": "",
+            "signature": "app_kind(app_id, distribution, installs)"
+          },
+          {
+            "kind": "function",
+            "name": "in_scope",
+            "parent": "",
+            "signature": "in_scope(kind, scope: AppScope)"
+          },
+          {
+            "kind": "function",
+            "name": "named_installs",
+            "parent": "",
+            "signature": "named_installs()"
+          },
+          {
+            "kind": "function",
+            "name": "app_inventory",
+            "parent": "",
+            "signature": "app_inventory()"
           }
         ]
       },
@@ -6643,6 +6769,18 @@
             "name": "FootprintResponse",
             "parent": "",
             "signature": "export interface FootprintResponse"
+          },
+          {
+            "kind": "interface",
+            "name": "PersonalComparison",
+            "parent": "",
+            "signature": "export interface PersonalComparison"
+          },
+          {
+            "kind": "interface",
+            "name": "PersonalFootprint",
+            "parent": "",
+            "signature": "export interface PersonalFootprint extends FootprintResponse"
           },
           {
             "kind": "interface",
@@ -7181,7 +7319,19 @@
             "kind": "type",
             "name": "TeamsPublisher",
             "parent": "",
-            "signature": "export type TeamsPublisher = \"store\" | \"organization\" | \"sideloaded\";"
+            "signature": "export type TeamsPublisher = \"store\" | \"organization\" | \"sideloaded\" | \"unknown\";"
+          },
+          {
+            "kind": "type",
+            "name": "TeamsAppKind",
+            "parent": "",
+            "signature": "export type TeamsAppKind = \"feature\" | \"likely_default\" | \"other\";"
+          },
+          {
+            "kind": "type",
+            "name": "TeamsAppScope",
+            "parent": "",
+            "signature": "export type TeamsAppScope = \"apps\" | \"all\" | TeamsAppKind;"
           },
           {
             "kind": "interface",
@@ -7989,6 +8139,23 @@
         ]
       },
       {
+        "path": "frontend/src/components/CollectionStatus.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Collection",
+            "parent": "",
+            "signature": "interface Collection"
+          },
+          {
+            "kind": "function",
+            "name": "CollectionStatus",
+            "parent": "",
+            "signature": "export default function CollectionStatus({ freshness, what, demo }"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/CollectorNoData.tsx",
         "symbols": [
           {
@@ -8031,6 +8198,35 @@
             "name": "clear",
             "parent": "",
             "signature": "const clear = ()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ConcernObjects.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "evidenceText",
+            "parent": "",
+            "signature": "function evidenceText(evidence: Record<string, unknown>): string"
+          },
+          {
+            "kind": "function",
+            "name": "singular",
+            "parent": "",
+            "signature": "export function singular(label: string)"
+          },
+          {
+            "kind": "function",
+            "name": "ConcernObjects",
+            "parent": "",
+            "signature": "export default function ConcernObjects("
+          },
+          {
+            "kind": "const",
+            "name": "changePage",
+            "parent": "",
+            "signature": "const changePage = (page: number) =>"
           }
         ]
       },
@@ -8253,6 +8449,29 @@
         ]
       },
       {
+        "path": "frontend/src/components/GroupPreview.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "PreviewGroup",
+            "parent": "",
+            "signature": "export type PreviewGroup = GroupListItem & Partial<GroupActivityFields>;"
+          },
+          {
+            "kind": "const",
+            "name": "groupPath",
+            "parent": "",
+            "signature": "export const groupPath = (id: string) => `/groups/$"
+          },
+          {
+            "kind": "function",
+            "name": "activityDate",
+            "parent": "",
+            "signature": "export function activityDate(value?: string | null, compact = false)"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/InfoTip.tsx",
         "symbols": [
           {
@@ -8305,6 +8524,69 @@
         ]
       },
       {
+        "path": "frontend/src/components/InventoryColumns.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Props",
+            "parent": "",
+            "signature": "interface Props"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/InventoryFinder.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "InventoryFinder",
+            "parent": "",
+            "signature": "export default function InventoryFinder("
+          },
+          {
+            "kind": "function",
+            "name": "SearchStatus",
+            "parent": "",
+            "signature": "function SearchStatus("
+          },
+          {
+            "kind": "function",
+            "name": "load",
+            "parent": "",
+            "signature": "async function load(scope: Scope, signal: AbortSignal, previous?: Batch)"
+          },
+          {
+            "kind": "const",
+            "name": "update",
+            "parent": "",
+            "signature": "const update = (batch: Batch) =>"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/InventoryPreview.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "PreviewProps",
+            "parent": "",
+            "signature": "interface PreviewProps"
+          },
+          {
+            "kind": "function",
+            "name": "PreviewLayout",
+            "parent": "",
+            "signature": "export function PreviewLayout("
+          },
+          {
+            "kind": "function",
+            "name": "close",
+            "parent": "",
+            "signature": "function close()"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/KpiCard.tsx",
         "symbols": [
           {
@@ -8338,15 +8620,9 @@
           },
           {
             "kind": "function",
-            "name": "rememberOpen",
+            "name": "NavSectionToggle",
             "parent": "",
-            "signature": "function rememberOpen(state: Record<string, boolean>): Record<string, boolean>"
-          },
-          {
-            "kind": "function",
-            "name": "loadOpen",
-            "parent": "",
-            "signature": "function loadOpen(): Record<string, boolean>"
+            "signature": "function NavSectionToggle("
           },
           {
             "kind": "const",
@@ -8382,6 +8658,17 @@
             "name": "unignore",
             "parent": "",
             "signature": "async function unignore(skuId: string, name: string)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/MenuIcon.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "MenuIcon",
+            "parent": "",
+            "signature": "export default function MenuIcon("
           }
         ]
       },
@@ -8448,21 +8735,21 @@
         "symbols": [
           {
             "kind": "const",
-            "name": "onKey",
+            "name": "show",
             "parent": "",
-            "signature": "const onKey = (e: globalThis.KeyboardEvent) =>"
-          },
-          {
-            "kind": "const",
-            "name": "onKeyDown",
-            "parent": "",
-            "signature": "const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) =>"
+            "signature": "const show = () =>"
           },
           {
             "kind": "const",
             "name": "open",
             "parent": "",
-            "signature": "const open = (entry: PageEntry) =>"
+            "signature": "const open = (to: string, find?: string) =>"
+          },
+          {
+            "kind": "const",
+            "name": "shortcut",
+            "parent": "",
+            "signature": "const shortcut = (e: KeyboardEvent) =>"
           }
         ]
       },
@@ -8505,10 +8792,185 @@
             "signature": "function usePersonName(id: string | null): string | null"
           },
           {
+            "kind": "function",
+            "name": "PersonFilterChip",
+            "parent": "",
+            "signature": "export default function PersonFilterChip("
+          },
+          {
             "kind": "const",
             "name": "remove",
             "parent": "",
             "signature": "const remove = ()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PersonalFootprint.tsx",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "Topic",
+            "parent": "",
+            "signature": "export interface Topic"
+          },
+          {
+            "kind": "function",
+            "name": "text",
+            "parent": "",
+            "signature": "function text(key: string, header: string, select = false): Field"
+          },
+          {
+            "kind": "function",
+            "name": "date",
+            "parent": "",
+            "signature": "function date(key: string, header: string): Field"
+          },
+          {
+            "kind": "function",
+            "name": "reading",
+            "parent": "",
+            "signature": "function reading(n: number | null | undefined, unit = \"\")"
+          },
+          {
+            "kind": "function",
+            "name": "list",
+            "parent": "",
+            "signature": "function list(title: string, source: Source, columns: Field[], options"
+          },
+          {
+            "kind": "function",
+            "name": "personalGroups",
+            "parent": "",
+            "signature": "export function personalGroups(data: PersonalFootprint)"
+          },
+          {
+            "kind": "const",
+            "name": "column",
+            "parent": "",
+            "signature": "const column = (key: string)"
+          },
+          {
+            "kind": "function",
+            "name": "figure",
+            "parent": "",
+            "signature": "function figure(key: string)"
+          },
+          {
+            "kind": "function",
+            "name": "usage",
+            "parent": "",
+            "signature": "function usage(key: string, report: string, metric: string)"
+          },
+          {
+            "kind": "const",
+            "name": "fileCount",
+            "parent": "",
+            "signature": "const fileCount = (kind: \"loop\" | \"whiteboard\")"
+          },
+          {
+            "kind": "const",
+            "name": "platform",
+            "parent": "",
+            "signature": "const platform = (title: string, kind: string, key?: string)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PersonalOverview.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "period",
+            "parent": "",
+            "signature": "function period(row: PersonalComparison)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PersonalSections.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "topicId",
+            "parent": "",
+            "signature": "const topicId = (title: string) => `personal-$"
+          },
+          {
+            "kind": "function",
+            "name": "match",
+            "parent": "",
+            "signature": "function match(topic: Topic, needle: string): Topic[]"
+          },
+          {
+            "kind": "const",
+            "name": "includes",
+            "parent": "",
+            "signature": "const includes = (value: unknown)"
+          },
+          {
+            "kind": "function",
+            "name": "PersonalSections",
+            "parent": "",
+            "signature": "export default function PersonalSections("
+          },
+          {
+            "kind": "function",
+            "name": "open",
+            "parent": "",
+            "signature": "function open(next: string, title: string | null = null)"
+          },
+          {
+            "kind": "function",
+            "name": "goTo",
+            "parent": "",
+            "signature": "function goTo(title: string | null)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ProductMark.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "ProductMark",
+            "parent": "",
+            "signature": "export default function ProductMark("
+          },
+          {
+            "kind": "const",
+            "name": "match",
+            "parent": "",
+            "signature": "const match = (text: string)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ReportToolbar.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useReportColumns",
+            "parent": "",
+            "signature": "export function useReportColumns<C extends ReportColumn>(columns: C[], config?: ColumnConfig)"
+          },
+          {
+            "kind": "interface",
+            "name": "ReportFilter",
+            "parent": "",
+            "signature": "export interface ReportFilter"
+          },
+          {
+            "kind": "interface",
+            "name": "Props",
+            "parent": "",
+            "signature": "interface Props"
+          },
+          {
+            "kind": "function",
+            "name": "go",
+            "parent": "",
+            "signature": "function go(next: number)"
           }
         ]
       },
@@ -8635,6 +9097,23 @@
         ]
       },
       {
+        "path": "frontend/src/components/ServiceInventory.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "collectedCount",
+            "parent": "",
+            "signature": "export function collectedCount(o: OverviewView, count: OverviewCount, id: string)"
+          },
+          {
+            "kind": "interface",
+            "name": "Service",
+            "parent": "",
+            "signature": "interface Service"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/SetupWizard.tsx",
         "symbols": [
           {
@@ -8683,6 +9162,76 @@
             "name": "SeverityMark",
             "parent": "",
             "signature": "export default function SeverityMark("
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/ShortcutPanel.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "detailTarget",
+            "parent": "",
+            "signature": "function detailTarget(path: string, user: User)"
+          },
+          {
+            "kind": "function",
+            "name": "useRecentObjects",
+            "parent": "",
+            "signature": "function useRecentObjects("
+          },
+          {
+            "kind": "function",
+            "name": "useShortcuts",
+            "parent": "",
+            "signature": "function useShortcuts(account: string)"
+          },
+          {
+            "kind": "function",
+            "name": "update",
+            "parent": "",
+            "signature": "function update(next: Shortcut[])"
+          },
+          {
+            "kind": "function",
+            "name": "SaveView",
+            "parent": "",
+            "signature": "function SaveView("
+          },
+          {
+            "kind": "const",
+            "name": "remove",
+            "parent": "",
+            "signature": "const remove = (item: Shortcut)"
+          },
+          {
+            "kind": "function",
+            "name": "list",
+            "parent": "",
+            "signature": "function list(heading: string, entries: Shortcut[])"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/SiteAppPreview.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useSiteAppPreview",
+            "parent": "",
+            "signature": "export function useSiteAppPreview<T extends { id: string }>("
+          },
+          {
+            "kind": "const",
+            "name": "clear",
+            "parent": "",
+            "signature": "const clear = ()"
+          },
+          {
+            "kind": "function",
+            "name": "PreviewField",
+            "parent": "",
+            "signature": "export function PreviewField("
           }
         ]
       },
@@ -8775,6 +9324,17 @@
         ]
       },
       {
+        "path": "frontend/src/components/TeamsAppScope.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "change",
+            "parent": "",
+            "signature": "function change(next: TeamsAppScope)"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/TenantName.tsx",
         "symbols": [
           {
@@ -8856,7 +9416,7 @@
             "kind": "function",
             "name": "useAskStatus",
             "parent": "",
-            "signature": "export function useAskStatus()"
+            "signature": "export function useAskStatus(enabled = true)"
           }
         ]
       },
@@ -9011,6 +9571,53 @@
         ]
       },
       {
+        "path": "frontend/src/lib/inventorySearch.ts",
+        "symbols": [
+          {
+            "kind": "interface",
+            "name": "InventoryMatch",
+            "parent": "",
+            "signature": "export interface InventoryMatch extends PageEntry"
+          },
+          {
+            "kind": "interface",
+            "name": "InventoryPage",
+            "parent": "",
+            "signature": "export interface InventoryPage"
+          },
+          {
+            "kind": "interface",
+            "name": "InventoryScope",
+            "parent": "",
+            "signature": "interface InventoryScope"
+          },
+          {
+            "kind": "function",
+            "name": "scope",
+            "parent": "",
+            "signature": "function scope<T>("
+          },
+          {
+            "kind": "function",
+            "name": "record",
+            "parent": "",
+            "signature": "function record(area: string, path: string, id: string, name: string | null, detail: string | null,"
+          },
+          {
+            "kind": "function",
+            "name": "groupEntry",
+            "parent": "",
+            "signature": "function groupEntry(group: GroupListItem)"
+          },
+          {
+            "kind": "function",
+            "name": "inventoryScopes",
+            "parent": "",
+            "signature": "export function inventoryScopes(user: User | null): InventoryScope[]"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/lib/navSections.ts",
         "symbols": [
           {
@@ -9060,12 +9667,6 @@
             "name": "sectionForPath",
             "parent": "",
             "signature": "export function sectionForPath(sections: NavSection[], pathname: string): string | null"
-          },
-          {
-            "kind": "function",
-            "name": "readOpenSections",
-            "parent": "",
-            "signature": "export function readOpenSections(raw: string | null | undefined): Record<string, boolean>"
           }
         ]
       },
@@ -9207,6 +9808,47 @@
             "name": "permissionsUpTo",
             "parent": "",
             "signature": "export function permissionsUpTo(catalogue: PermissionCatalogue, phase: number): CataloguePermission[]"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/lib/shortcuts.ts",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "viewQuery",
+            "parent": "",
+            "signature": "export function viewQuery(path: string, search: string): string | null"
+          },
+          {
+            "kind": "type",
+            "name": "Shortcut",
+            "parent": "",
+            "signature": "export type Shortcut = { path: string; query?: never; name?: never } | { path: string; query: string; name: string };"
+          },
+          {
+            "kind": "function",
+            "name": "reportFor",
+            "parent": "",
+            "signature": "export function reportFor(user: User,"
+          },
+          {
+            "kind": "function",
+            "name": "validViewName",
+            "parent": "",
+            "signature": "export function validViewName(name: string)"
+          },
+          {
+            "kind": "function",
+            "name": "shortcutKey",
+            "parent": "",
+            "signature": "export async function shortcutKey(account: string)"
+          },
+          {
+            "kind": "function",
+            "name": "readShortcuts",
+            "parent": "",
+            "signature": "export function readShortcuts(raw: string | null): Shortcut[]"
           }
         ]
       },
@@ -9402,6 +10044,17 @@
         ]
       },
       {
+        "path": "frontend/src/pages/AppRegistrationsPage.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "appPath",
+            "parent": "",
+            "signature": "const appPath = (clientId: string) => `/apps/$"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/pages/AskPage.tsx",
         "symbols": [
           {
@@ -9430,21 +10083,9 @@
           },
           {
             "kind": "const",
-            "name": "setSession",
+            "name": "tabClass",
             "parent": "",
-            "signature": "const setSession = (id: number | null)"
-          },
-          {
-            "kind": "function",
-            "name": "select",
-            "parent": "",
-            "signature": "function select(id: number | null)"
-          },
-          {
-            "kind": "function",
-            "name": "remove",
-            "parent": "",
-            "signature": "async function remove(s: AskSession)"
+            "signature": "const tabClass = (active: boolean) => `border-b-[3px] pb-3 font-medium $"
           },
           {
             "kind": "function",
@@ -9511,46 +10152,46 @@
         "path": "frontend/src/pages/ConcernsPage.tsx",
         "symbols": [
           {
-            "kind": "const",
+            "kind": "function",
             "name": "statusOf",
             "parent": "",
-            "signature": "const statusOf = (c: ConcernCheck): Status"
+            "signature": "function statusOf(c: ConcernCheck): Status"
           },
           {
             "kind": "function",
-            "name": "bySeverity",
+            "name": "byTitle",
             "parent": "",
-            "signature": "function bySeverity(a: ConcernCheck, b: ConcernCheck): number"
-          },
-          {
-            "kind": "const",
-            "name": "anchor",
-            "parent": "",
-            "signature": "const anchor = (id: string) => `concern-$"
+            "signature": "function byTitle(a: ConcernCheck, b: ConcernCheck)"
           },
           {
             "kind": "function",
-            "name": "tipText",
+            "name": "byPriority",
             "parent": "",
-            "signature": "function tipText(c: ConcernCheck): string"
+            "signature": "function byPriority(a: ConcernCheck, b: ConcernCheck)"
           },
           {
             "kind": "function",
-            "name": "evidenceText",
+            "name": "Summary",
             "parent": "",
-            "signature": "function evidenceText(e: Record<string, unknown>): string"
+            "signature": "function Summary("
+          },
+          {
+            "kind": "function",
+            "name": "CheckList",
+            "parent": "",
+            "signature": "function CheckList({ checks, status, selected }"
           },
           {
             "kind": "const",
-            "name": "toggle",
+            "name": "item",
             "parent": "",
-            "signature": "const toggle = (id: string)"
+            "signature": "const item = (c: ConcernCheck) =>"
           },
           {
             "kind": "const",
-            "name": "jumpTo",
+            "name": "resize",
             "parent": "",
-            "signature": "const jumpTo = (id: string) =>"
+            "signature": "const resize = ()"
           }
         ]
       },
@@ -9670,10 +10311,45 @@
             "signature": "const set = (k: keyof Filters, v: string) => setFilters((f) => ("
           },
           {
-            "kind": "const",
-            "name": "header",
+            "kind": "function",
+            "name": "preview",
             "parent": "",
-            "signature": "const header = (key: SortKey, label: string) => ("
+            "signature": "function preview(device: DeviceRow)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/DirectoryTools.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "useDirectoryColumns",
+            "parent": "",
+            "signature": "export function useDirectoryColumns<C extends { key: string; header: string; sort?: string }>("
+          },
+          {
+            "kind": "const",
+            "name": "shown",
+            "parent": "",
+            "signature": "const shown = (key: string)"
+          },
+          {
+            "kind": "function",
+            "name": "useResultStart",
+            "parent": "",
+            "signature": "export function useResultStart(page: number)"
+          },
+          {
+            "kind": "function",
+            "name": "DirectorySummary",
+            "parent": "",
+            "signature": "export function DirectorySummary("
+          },
+          {
+            "kind": "interface",
+            "name": "Props",
+            "parent": "",
+            "signature": "interface Props"
           }
         ]
       },
@@ -9786,22 +10462,10 @@
             "signature": "export function GroupTypeBadge("
           },
           {
-            "kind": "function",
-            "name": "YesCell",
+            "kind": "const",
+            "name": "get",
             "parent": "",
-            "signature": "function YesCell("
-          },
-          {
-            "kind": "function",
-            "name": "visibilityLabel",
-            "parent": "",
-            "signature": "export function visibilityLabel(v: string | null | undefined): string"
-          },
-          {
-            "kind": "function",
-            "name": "SortIcon",
-            "parent": "",
-            "signature": "function SortIcon("
+            "signature": "const get = (k: string)"
           }
         ]
       },
@@ -9866,12 +10530,6 @@
             "name": "HealthBadge",
             "parent": "",
             "signature": "export function HealthBadge("
-          },
-          {
-            "kind": "const",
-            "name": "setShow",
-            "parent": "",
-            "signature": "const setShow = (key: \"free\" | \"trial\", on: boolean) =>"
           }
         ]
       },
@@ -9912,6 +10570,17 @@
             "name": "topCreators",
             "parent": "",
             "signature": "const topCreators = (rows: MediaView[\"creators\"], by: \"file_count\" | \"total_bytes\")"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/MyFootprintPage.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "refresh",
+            "parent": "",
+            "signature": "const refresh = ()"
           }
         ]
       },
@@ -9984,6 +10653,35 @@
         ]
       },
       {
+        "path": "frontend/src/pages/OverviewHighlights.tsx",
+        "symbols": [
+          {
+            "kind": "type",
+            "name": "OverviewIconName",
+            "parent": "",
+            "signature": "export type OverviewIconName = keyof typeof paths;"
+          },
+          {
+            "kind": "function",
+            "name": "Icon",
+            "parent": "",
+            "signature": "export function Icon("
+          },
+          {
+            "kind": "const",
+            "name": "count",
+            "parent": "",
+            "signature": "const count = (value: number, word: string) => `$"
+          },
+          {
+            "kind": "const",
+            "name": "checkUrl",
+            "parent": "",
+            "signature": "const checkUrl = (check: ConcernCheck) => `/concerns?check=$"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/pages/OverviewPage.tsx",
         "symbols": [
           {
@@ -9991,6 +10689,24 @@
             "name": "n",
             "parent": "",
             "signature": "const n = (v: number)"
+          },
+          {
+            "kind": "function",
+            "name": "Stat",
+            "parent": "",
+            "signature": "function Stat("
+          },
+          {
+            "kind": "function",
+            "name": "AccountStates",
+            "parent": "",
+            "signature": "function AccountStates("
+          },
+          {
+            "kind": "const",
+            "name": "metric",
+            "parent": "",
+            "signature": "const metric = (c: OverviewCount, id: string)"
           }
         ]
       },
@@ -10180,6 +10896,23 @@
         ]
       },
       {
+        "path": "frontend/src/pages/SectionOverviewPage.tsx",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "n",
+            "parent": "",
+            "signature": "const n = (value: number)"
+          },
+          {
+            "kind": "const",
+            "name": "refresh",
+            "parent": "",
+            "signature": "const refresh = ()"
+          }
+        ]
+      },
+      {
         "path": "frontend/src/pages/SettingsPage.tsx",
         "symbols": [
           {
@@ -10263,6 +10996,12 @@
             "name": "syncUrl",
             "parent": "",
             "signature": "const syncUrl = (values: Record<string, string>) =>"
+          },
+          {
+            "kind": "const",
+            "name": "siteName",
+            "parent": "",
+            "signature": "const siteName = (s: SiteRow)"
           }
         ]
       },
@@ -10493,18 +11232,6 @@
             "signature": "function SortTh("
           },
           {
-            "kind": "function",
-            "name": "footprintOps",
-            "parent": "",
-            "signature": "function footprintOps(c: FootprintColumn): [string, string][]"
-          },
-          {
-            "kind": "function",
-            "name": "useDebounced",
-            "parent": "",
-            "signature": "function useDebounced<T>(value: T, ms = 250): T"
-          },
-          {
             "kind": "const",
             "name": "onSort",
             "parent": "",
@@ -10540,6 +11267,18 @@
         "path": "frontend/src/pages/UsersPage.tsx",
         "symbols": [
           {
+            "kind": "const",
+            "name": "userName",
+            "parent": "",
+            "signature": "const userName = (u: UserSummary)"
+          },
+          {
+            "kind": "const",
+            "name": "userPath",
+            "parent": "",
+            "signature": "const userPath = (u: UserSummary) => `/users/$"
+          },
+          {
             "kind": "function",
             "name": "AccountBadge",
             "parent": "",
@@ -10552,10 +11291,74 @@
             "signature": "export function UserTypeBadge("
           },
           {
+            "kind": "function",
+            "name": "UsersFreshnessLine",
+            "parent": "",
+            "signature": "export function UsersFreshnessLine("
+          },
+          {
+            "kind": "function",
+            "name": "FacetSelect",
+            "parent": "",
+            "signature": "function FacetSelect("
+          },
+          {
+            "kind": "interface",
+            "name": "Col",
+            "parent": "",
+            "signature": "interface Col"
+          },
+          {
             "kind": "const",
             "name": "get",
             "parent": "",
             "signature": "const get = (k: string)"
+          },
+          {
+            "kind": "function",
+            "name": "update",
+            "parent": "",
+            "signature": "function update(changes: Record<string, string | null>, resetPage = true)"
+          },
+          {
+            "kind": "function",
+            "name": "exportCsv",
+            "parent": "",
+            "signature": "async function exportCsv()"
+          },
+          {
+            "kind": "function",
+            "name": "onSort",
+            "parent": "",
+            "signature": "function onSort(key: UserSortKey)"
+          },
+          {
+            "kind": "function",
+            "name": "preview",
+            "parent": "",
+            "signature": "function preview(user: UserSummary)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/WelcomePage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "WelcomePage",
+            "parent": "",
+            "signature": "export default function WelcomePage()"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/pages/classic/ClassicIndexPage.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "ClassicIndexPage",
+            "parent": "",
+            "signature": "export default function ClassicIndexPage()"
           }
         ]
       },
@@ -10615,21 +11418,9 @@
         "symbols": [
           {
             "kind": "interface",
-            "name": "RscName",
-            "parent": "",
-            "signature": "interface RscName"
-          },
-          {
-            "kind": "interface",
-            "name": "TeamsAppItem",
-            "parent": "",
-            "signature": "interface TeamsAppItem"
-          },
-          {
-            "kind": "interface",
             "name": "Row",
             "parent": "",
-            "signature": "interface Row extends TeamsAppItem"
+            "signature": "interface Row extends TeamsAppRow"
           },
           {
             "kind": "function",
@@ -10642,12 +11433,6 @@
       {
         "path": "frontend/src/pages/classic/areas/apps-access/AppsUsedByUsers.tsx",
         "symbols": [
-          {
-            "kind": "interface",
-            "name": "TeamsAppItem",
-            "parent": "",
-            "signature": "interface TeamsAppItem"
-          },
           {
             "kind": "interface",
             "name": "UserApps",
@@ -12420,6 +13205,12 @@
             "name": "CellProps",
             "parent": "",
             "signature": "interface CellProps"
+          },
+          {
+            "kind": "interface",
+            "name": "TreeNode",
+            "parent": "",
+            "signature": "export interface TreeNode"
           }
         ]
       },
@@ -23813,8 +24604,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "eb63b822364b231c08afd5e87dd89273426c974c",
-    "content_hash": "b40382720956ea6b",
+    "source_commit": "327ed8b1b52a8eabc016339005f63ed1075dc026",
+    "content_hash": "48de21b8598dc355",
     "generator": "navgen"
   }
 }
