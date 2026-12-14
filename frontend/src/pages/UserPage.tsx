@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import AskAboutButton from "../components/AskAboutButton";
 import { api, ApiError } from "../api/client";
@@ -14,7 +14,8 @@ import type {
 } from "../api/users";
 import type { FootprintResponse } from "../api/footprint";
 import { useAuth } from "../auth/AuthContext";
-import { FootprintKpis, FootprintSections, Section } from "../components/Footprint";
+import { FootprintCell, FootprintKpis, FootprintSections, Section } from "../components/Footprint";
+import { AssetCard } from "../components/PersonalOverview";
 import DataTable, { type Column } from "../components/DataTable";
 import EmptyState from "../components/EmptyState";
 import { useDemoStatus } from "../hooks/useDemoStatus";
@@ -96,42 +97,54 @@ function changeText(c: UserChange): string {
 /** Sections with this many rows or more start collapsed. */
 const COLLAPSE_AT = 8;
 
-/** A card whose body folds away. Long lists start collapsed; the count stays visible. */
-function CollapsibleCard({
-  title,
-  count,
-  defaultOpen = true,
-  children,
-}: {
-  title: string;
-  count?: number;
-  defaultOpen?: boolean;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
+const inventory = [
+  ["onedrive_gb", "onedrive", "OneDrive"],
+  ["power_apps", "power-apps", "Power Platform"],
+  ["power_automate", "power-automate", "Power Platform"],
+  ["pbi_items", "power-bi", "Power BI"],
+];
+
+function UserInventory({ fp }: { fp: FootprintResponse | null }) {
+  const nav = useRef<HTMLElement>(null);
+  const [targets, setTargets] = useState(new Map<string, HTMLButtonElement>());
+
+  // Index the sections actually rendered, including optional and role-specific cards.
+  useLayoutEffect(() => {
+    const buttons = nav.current?.parentElement?.querySelectorAll<HTMLButtonElement>("button[data-detail-section]");
+    const next = new Map(Array.from(buttons ?? [], (button) => [button.dataset.detailSection!, button] as const));
+    if (next.size !== targets.size || Array.from(next).some(([title, button]) => targets.get(title) !== button)) {
+      setTargets(next);
+    }
+  });
+
+  function jump(title: string) {
+    const button = targets.get(title);
+    if (!button) return;
+    if (button.getAttribute("aria-expanded") === "false") button.click();
+    button.focus({ preventScroll: true });
+    requestAnimationFrame(() => button.scrollIntoView({ block: "start" }));
+  }
+
   return (
-    <section className="card">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl p-5 text-left"
-      >
-        <h2 className="text-lg font-semibold">
-          {title}
-          {count !== undefined && (
-            <span className="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">
-              ({count.toLocaleString()})
-            </span>
-          )}
-        </h2>
-        <span className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <span aria-hidden>{open ? "▾" : "▸"}</span>
-          {open ? "Collapse" : "Expand"}
-        </span>
-      </button>
-      {open && <div className="border-t border-slate-100 dark:border-slate-700">{children}</div>}
-    </section>
+    <nav ref={nav} aria-label="User inventory" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Inventory</h2>
+        <select className="input max-w-full sm:w-auto" aria-label="Jump to section" value=""
+          onChange={(e) => jump(e.target.value)}>
+          <option value="" disabled>Jump to section…</option>
+          {Array.from(targets.keys(), (title) => <option key={title}>{title}</option>)}
+        </select>
+      </div>
+      {fp && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {inventory.map(([key, slug, title]) => {
+            const column = fp.columns.find((c) => c.key === key);
+            return column && <AssetCard key={key} slug={slug} label={column.label}
+              value={<FootprintCell column={column} value={fp.footprint[key]} />} onClick={() => jump(title)} />;
+          })}
+        </div>
+      )}
+    </nav>
   );
 }
 
@@ -489,8 +502,10 @@ export default function UserPage() {
         </div>
       </div>
 
+      <UserInventory fp={fp} />
+
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <CollapsibleCard title="Identity">
+        <Section title="Identity">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
             <Detail label="Display name">{u.display_name || "—"}</Detail>
             <Detail label="User principal name">{u.user_principal_name || "—"}</Detail>
@@ -517,10 +532,10 @@ export default function UserPage() {
               <span className="font-mono text-xs">{u.id}</span>
             </Detail>
           </dl>
-        </CollapsibleCard>
+        </Section>
 
         <div className="space-y-6">
-          <CollapsibleCard title="Sign-in activity">
+          <Section title="Sign-in activity">
             <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
               {signIn.available ? (
                 <>
@@ -537,9 +552,9 @@ export default function UserPage() {
                 </div>
               )}
             </dl>
-          </CollapsibleCard>
+          </Section>
 
-          <CollapsibleCard title="Manager">
+          <Section title="Manager">
             <div className="p-5 text-sm">
               {data.manager ? (
                 me?.is_adoption ? <PersonLink person={data.manager} /> :
@@ -552,11 +567,11 @@ export default function UserPage() {
                 <span className="text-slate-500 dark:text-slate-400">No manager set</span>
               )}
             </div>
-          </CollapsibleCard>
+          </Section>
         </div>
       </div>
 
-      <CollapsibleCard
+      <Section
         title="Licences"
         count={data.licences.length}
         defaultOpen={data.licences.length < COLLAPSE_AT}
@@ -579,9 +594,9 @@ export default function UserPage() {
             )}
           </>
         )}
-      </CollapsibleCard>
+      </Section>
 
-      <CollapsibleCard
+      <Section
         title="Direct reports"
         count={data.direct_report_count}
         defaultOpen={data.direct_report_count < COLLAPSE_AT}
@@ -599,10 +614,10 @@ export default function UserPage() {
             filterable
           />
         )}
-      </CollapsibleCard>
+      </Section>
 
       {isAdmin && (
-        <CollapsibleCard
+        <Section
           key={devices ? "loaded" : "loading"}
           title="Devices"
           count={devices?.total}
@@ -627,12 +642,12 @@ export default function UserPage() {
               filterable
             />
           )}
-        </CollapsibleCard>
+        </Section>
       )}
 
       {/* Later sections render only once their data exists (sites, apps … follow). */}
       {owned.length > 0 && (
-        <CollapsibleCard title="Groups owned" count={owned.length} defaultOpen={owned.length < COLLAPSE_AT}>
+        <Section title="Groups owned" count={owned.length} defaultOpen={owned.length < COLLAPSE_AT}>
           <DataTable
             columns={groupColumns}
             rows={owned}
@@ -640,7 +655,7 @@ export default function UserPage() {
             initialSort={{ key: "name", dir: "asc" }}
             filterable
           />
-        </CollapsibleCard>
+        </Section>
       )}
 
       {fp && (
@@ -649,7 +664,7 @@ export default function UserPage() {
             columns={fp.columns}
             values={fp.footprint}
             state={fp.footprint_state}
-            keys={["groups_owned", "onedrive_gb", "mailbox_percent", "devices", "power_apps", "power_automate", "pbi_items", "photo"]}
+            keys={["groups_owned", "mailbox_percent", "devices", "photo"]}
           />
           <FootprintSections data={fp} ownView={fp.is_self} hideGroups />
           {fp.admin && <AdminDetailSection admin={fp.admin} />}
@@ -657,7 +672,7 @@ export default function UserPage() {
       )}
 
       {data.changes.length > 0 && (
-        <CollapsibleCard title="Recent changes" count={data.changes.length} defaultOpen={data.changes.length < COLLAPSE_AT}>
+        <Section title="Recent changes" count={data.changes.length} defaultOpen={data.changes.length < COLLAPSE_AT}>
           {/* A change log is read newest first, so it sorts by date rather than A to Z. */}
           <DataTable
             columns={changeColumns}
@@ -666,7 +681,7 @@ export default function UserPage() {
             initialSort={{ key: "when", dir: "desc" }}
             filterable
           />
-        </CollapsibleCard>
+        </Section>
       )}
     </div>
   );
