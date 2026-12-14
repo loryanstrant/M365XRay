@@ -1619,7 +1619,7 @@ problems.*
 direct-reports toggle; admins see everything. *Lesson: report filters are not security; enforce
 scope on the server.*
 
-**Copilot usage is out of scope** (the sibling Usage Reporter covers it). **Power BI and Power
+**Copilot usage is out of scope** (Microsoft Copilot Insights covers it). **Power BI and Power
 Platform stay in, as optional sources** with their own setup. *Lesson: optional sources must skip
 with a reason, never fail the run.*
 

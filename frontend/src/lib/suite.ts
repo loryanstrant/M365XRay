@@ -15,28 +15,12 @@ export const CURRENT_SOLUTION_ID = "m365-xray";
 
 export const SUITE: SuiteSolution[] = [
   {
-    id: "usage-reporter",
-    name: "Usage Reporter",
-    eyebrow: "M365 Copilot",
+    id: "insights",
+    name: "Insights",
+    eyebrow: "Microsoft Copilot",
     description:
-      "Adoption and usage reporting across Microsoft 365 Copilot — leaderboards, laggards, licences and coaching pairs.",
-    repo: "https://github.com/loryanstrant/M365Copilot-Usage-Reporter",
-  },
-  {
-    id: "prompt-analyser",
-    name: "Prompt Analyser",
-    eyebrow: "M365 Copilot",
-    description:
-      "Scores how well people prompt, using Azure OpenAI to rate quality, GCSE levers, sentiment and sensitivity.",
-    repo: "https://github.com/loryanstrant/M365Copilot-Prompt-Analyser",
-  },
-  {
-    id: "cowork-reporter",
-    name: "Cowork Reporter",
-    eyebrow: "M365 Copilot",
-    description:
-      "Consumption and usage for Copilot Cowork — Azure cost, Copilot credits, adoption and Purview audit in one view.",
-    repo: "https://github.com/loryanstrant/M365Copilot-Cowork-Reporter",
+      "Track Copilot adoption, assess prompt quality and see how Copilot Cowork usage translates into costs.",
+    repo: "https://github.com/loryanstrant/MicrosoftCopilot-Insights",
   },
   {
     id: "agent-quality-reporter",
