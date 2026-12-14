@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Open a user to see graphical inventory cards and jump directly to any visible detail section, even when collapsed.
 - Document local deployment, first-run collection, access configuration, security and ten reporting scenarios.
 
 - Sidebar menus start collapsed. Ctrl+K searches pages only. Ask contains a separate inventory finder that works without AI.

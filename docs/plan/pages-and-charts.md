@@ -95,6 +95,9 @@ photo status. Drill-through: row → User 360; manager → User 360.
 
 **Purpose.** Everything connected to one person.
 
+The inventory cards at the top open OneDrive, Power Platform or Power BI for the selected user.
+Use **Jump to section** to expand and focus any section shown for that person and your role.
+
 **Joins.** J01 to J05, J06, J12, J14, J26 to J30, J31, J35, J36, J38, J44, J45, J46, J47, J48.
 
 **Sections** (each collapsible, each table A to Z with sorting and filtering):
