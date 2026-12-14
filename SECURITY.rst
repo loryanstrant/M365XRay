@@ -82,4 +82,4 @@ Operational safeguards
   whether a registration is shared before removing it. Stopping containers
   alone does not delete the database.
 
-See the `operator guide <README.md>`_ for installation and recovery.
+See the `operator guide <docs/operator-guide.rst>`_ for installation and recovery.

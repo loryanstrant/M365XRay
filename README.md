@@ -7,6 +7,8 @@ why it matters and who can act. It replaces the Power Platform and Power BI solu
 
 > Community project, MIT-licensed. Not covered by a Microsoft support agreement.
 
+**[Operator guide](docs/operator-guide.rst)** — deploy X-Ray, connect a tenant and keep collection running.
+
 [Quick start](#quick-start-local) · [First run](#first-run-checklist) ·
 [Configuration](#configuration) · [Security and privacy](SECURITY.rst) ·
 [Operations](#operations-and-troubleshooting)
