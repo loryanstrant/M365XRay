@@ -26,6 +26,24 @@ Filter groups with no recorded owner and inspect the selected group's membership
 
 ![Groups without owners and the selected group's details](docs/screenshots/groups-filtered.png)
 
+**How fast is the tenant growing?** Compare six months of changes across services.
+
+![Six months of tenant growth in dark mode](docs/screenshots/admin-trends.png)
+
+Select a screenshot below to open it at full size.
+
+| Where are licences running low? | Ask about available seats |
+| --- | --- |
+| [![Licence utilisation by product](docs/screenshots/admin-licences.png)](docs/screenshots/admin-licences.png) | [![Illustrative Ask answer about licence capacity](docs/screenshots/ask-answer.png)](docs/screenshots/ask-answer.png) |
+| **Which concerns need attention?** | **Investigate groups without owners** |
+| [![Severity breakdown and credential expiry trend](docs/screenshots/concerns-overview.png)](docs/screenshots/concerns-overview.png) | [![Evidence and next steps for ownerless groups](docs/screenshots/admin-concerns.png)](docs/screenshots/admin-concerns.png) |
+| **Compare group types and privacy** | **My team: spot adoption gaps** |
+| [![Group types, ownership and privacy](docs/screenshots/admin-groups-overview.png)](docs/screenshots/admin-groups-overview.png) | [![Activity across direct reports](docs/screenshots/my-team.png)](docs/screenshots/my-team.png) |
+
+**My M365** brings your activity, assets and sponsored guests together.
+
+[![Personal inventory and activity in My M365](docs/screenshots/my-m365.png)](docs/screenshots/my-m365.png)
+
 ## What to try
 
 | Question | Start here | What to do next |
