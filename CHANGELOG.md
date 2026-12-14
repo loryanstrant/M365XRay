@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document local deployment, first-run collection, access configuration, security and ten reporting scenarios.
+
 - Sidebar menus start collapsed. Ctrl+K searches pages only. Ask contains a separate inventory finder that works without AI.
 - Overview has a visual service inventory. My M365 adds activity comparisons, product links and sponsored guest email, creation date and invitation status when collected.
 

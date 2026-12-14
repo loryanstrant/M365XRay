@@ -4,6 +4,11 @@ Notes for contributors. To run M365 X-Ray locally, start with the quick start in
 [README](../README.md#quick-start-local). The standing rules for code changes are in
 [AGENTS.md](../AGENTS.md).
 
+For hot reload on an isolated development host, use
+`docker compose -f docker-compose.yml -f docker-compose.dev.yml up` from the repository
+root. The frontend defaults to <http://localhost:5178> (`WEB_PORT`). The development
+override publishes a separate frontend port; do not use it for a shared deployment.
+
 ## Repository layout
 
 | Folder | What it holds |
