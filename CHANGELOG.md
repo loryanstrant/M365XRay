@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1 — 2026-12-14
+
 - About now links to Microsoft Copilot Insights instead of the three tools it replaces.
 - Open a user to see graphical inventory cards and jump directly to any visible detail section, even when collapsed.
 - Document local deployment, first-run collection, access configuration, security and ten reporting scenarios.
