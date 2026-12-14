@@ -42,7 +42,7 @@ managers see their reporting line; everyone can see their own footprint.
 
 ## Out of scope
 
-- Microsoft 365 Copilot usage reporting (covered by the sibling Usage Reporter).
+- Microsoft 365 Copilot usage reporting (covered by Microsoft Copilot Insights).
 - Central multi-tenant management. Each deployment serves one tenant.
 - Writing to the tenant. M365 X-Ray is read-only.
 
