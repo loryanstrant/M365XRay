@@ -4,7 +4,7 @@ M365 X-Ray rebuilds two earlier attempts at the same idea. Their full documentat
 Logic App catalogues, Dataverse schema, every Power BI page, measure and business rule) is in the
 maintainer's private archive repository; this page keeps what the build needs.
 
-## M365 Insights (2023–2024)
+## Power Platform and Power BI (2023–2024)
 
 - **Collection:** about 50 Power Automate cloud flows calling Microsoft Graph, the Power BI admin
   API and the Power Platform admin connector with an app registration (client credentials).

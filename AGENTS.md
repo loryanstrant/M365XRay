@@ -27,7 +27,7 @@ and what is risky. It goes beyond the Microsoft 365 admin centres by joining dom
 (user → devices, groups owned, sites, apps, flows, reports; group → team, site, channels, plans,
 notebooks, apps) and by flagging governance concerns.
 
-It is a ground-up rebuild of an older Power Platform / Power BI solution (M365 Insights) and an
+It is a ground-up rebuild of an older Power Platform / Power BI solution and an
 abandoned Azure Logic Apps rewrite (M365 Reporter). The plan, the insight catalogue and the
 lessons from those builds are in [`docs/plan/`](docs/plan/README.md). Read that first.
 

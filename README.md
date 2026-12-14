@@ -2,8 +2,7 @@
 
 M365 X-Ray is a self-hosted reporting tool for organisations running Microsoft 365.
 It connects people, groups, services and activity so you can see what needs attention,
-why it matters and who can act. It replaces the Power Platform and Power BI solution
-*M365 Insights* and runs in containers with PostgreSQL.
+why it matters and who can act. It runs in containers with PostgreSQL.
 
 > Community project, MIT-licensed. Not covered by a Microsoft support agreement.
 
