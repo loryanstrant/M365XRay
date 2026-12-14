@@ -46,6 +46,23 @@ function Comparison({ row, showPeriod }: { row: PersonalComparison; showPeriod: 
   );
 }
 
+export function AssetCard({ slug, label, value, onClick }: {
+  slug: string;
+  label: string;
+  value: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" onClick={onClick}
+      className="card flex min-w-0 items-center gap-4 p-4 text-left hover:ring-2 hover:ring-brand-500 dark:hover:ring-brand-400">
+      <img alt="" src={`/products/${slug}.png`} className="size-10 shrink-0 object-contain" />
+      <span><span className="muted block text-sm">{label}</span>
+        <span className="mt-1 block text-xl font-semibold">{value}</span>
+      </span>
+    </button>
+  );
+}
+
 export default function PersonalOverview({ data, topics, assets, guests }: {
   data: PersonalFootprint;
   topics: Topic[];
@@ -86,13 +103,8 @@ export default function PersonalOverview({ data, topics, assets, guests }: {
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(([slug, label, title, value]) => (
-          <button key={slug} type="button" onClick={() => assets(title)}
-            className="card flex items-center gap-4 p-4 text-left hover:ring-2 hover:ring-brand-500">
-            <img alt="" src={`/products/${slug}.png`} className="size-10 shrink-0 object-contain" />
-            <span><span className="muted block text-sm">{label}</span>
-              <span className="mt-1 block text-xl font-semibold">{value ?? topics.find((t) => t.title === title)?.badge}</span>
-            </span>
-          </button>
+          <AssetCard key={slug} slug={slug} label={label} onClick={() => assets(title)}
+            value={value ?? topics.find((t) => t.title === title)?.badge} />
         ))}
       </div>
     </section>

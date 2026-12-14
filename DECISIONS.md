@@ -2,6 +2,13 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-14: Share asset cards, not personal data
+
+User 360 uses the My M365 card layout with the selected person's footprint and indexes only
+rendered section headers for navigation. Personal comparisons stay on My M365.
+
+**Lesson:** Share presentation without crossing reporting scopes.
+
 ## 2026-12-14: Separate navigation, direct lookup and AI
 
 Page search stays local. Ask hosts a role-scoped finder that does not depend on a provider.

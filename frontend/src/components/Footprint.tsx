@@ -266,6 +266,7 @@ export function Section({
     <section className="card">
       <button
         type="button"
+        data-detail-section={title}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between gap-3 rounded-xl p-5 text-left"
