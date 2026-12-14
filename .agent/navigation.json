@@ -518,7 +518,7 @@
     {
       "path": "README.md",
       "title": "M365 X-Ray",
-      "lines": 172,
+      "lines": 171,
       "headings": [
         {
           "level": 2,
@@ -2674,8 +2674,8 @@
       "headings": [
         {
           "level": 2,
-          "text": "M365 Insights (2023–2024)",
-          "anchor": "m365-insights-20232024"
+          "text": "Power Platform and Power BI (2023–2024)",
+          "anchor": "power-platform-and-power-bi-20232024"
         },
         {
           "level": 2,
@@ -24604,8 +24604,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "327ed8b1b52a8eabc016339005f63ed1075dc026",
-    "content_hash": "48de21b8598dc355",
+    "source_commit": "4f3ce351668cad697568c618fdb842f8a68d55ce",
+    "content_hash": "de1c88bdf2c92f4e",
     "generator": "navgen"
   }
 }
