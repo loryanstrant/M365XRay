@@ -13,7 +13,7 @@
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 1047
+    "file_count": 1053
   },
   "start_here": {
     "readme": "README.md",
@@ -58,12 +58,17 @@
     {
       "path": "CHANGELOG.md",
       "title": "Changelog",
-      "lines": 625,
+      "lines": 629,
       "headings": [
         {
           "level": 2,
           "text": "Unreleased",
           "anchor": "unreleased"
+        },
+        {
+          "level": 2,
+          "text": "0.6.1 — 2026-12-14",
+          "anchor": "061--2026-12-14"
         },
         {
           "level": 2,
@@ -101,8 +106,13 @@
     {
       "path": "DECISIONS.md",
       "title": "Decisions",
-      "lines": 2112,
+      "lines": 2119,
       "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-14: Share asset cards, not personal data",
+          "anchor": "2026-12-14-share-asset-cards-not-personal-data"
+        },
         {
           "level": 2,
           "text": "2026-12-14: Separate navigation, direct lookup and AI",
@@ -518,7 +528,7 @@
     {
       "path": "README.md",
       "title": "M365 X-Ray",
-      "lines": 171,
+      "lines": 189,
       "headings": [
         {
           "level": 2,
@@ -2794,7 +2804,7 @@
     {
       "path": "docs/plan/pages-and-charts.md",
       "title": "Pages and charts",
-      "lines": 793,
+      "lines": 796,
       "headings": [
         {
           "level": 2,
@@ -8231,6 +8241,17 @@
         ]
       },
       {
+        "path": "frontend/src/components/ConcernSearch.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "ConcernSearch",
+            "parent": "",
+            "signature": "export default function ConcernSearch("
+          }
+        ]
+      },
+      {
         "path": "frontend/src/components/ConnectionReport.tsx",
         "symbols": [
           {
@@ -8790,12 +8811,6 @@
             "name": "usePersonName",
             "parent": "",
             "signature": "function usePersonName(id: string | null): string | null"
-          },
-          {
-            "kind": "function",
-            "name": "PersonFilterChip",
-            "parent": "",
-            "signature": "export default function PersonFilterChip("
           },
           {
             "kind": "const",
@@ -10092,18 +10107,6 @@
             "name": "rename",
             "parent": "",
             "signature": "async function rename(id: number, title: string)"
-          },
-          {
-            "kind": "function",
-            "name": "send",
-            "parent": "",
-            "signature": "async function send(text: string)"
-          },
-          {
-            "kind": "function",
-            "name": "onKey",
-            "parent": "",
-            "signature": "function onKey(e: KeyboardEvent<HTMLTextAreaElement>)"
           }
         ]
       },
@@ -10669,6 +10672,12 @@
           },
           {
             "kind": "const",
+            "name": "n",
+            "parent": "",
+            "signature": "const n = (value: number)"
+          },
+          {
+            "kind": "const",
             "name": "count",
             "parent": "",
             "signature": "const count = (value: number, word: string) => `$"
@@ -11207,6 +11216,12 @@
             "name": "changeText",
             "parent": "",
             "signature": "function changeText(c: UserChange): string"
+          },
+          {
+            "kind": "function",
+            "name": "jump",
+            "parent": "",
+            "signature": "function jump(title: string)"
           }
         ]
       },
@@ -11309,6 +11324,12 @@
             "signature": "interface Col"
           },
           {
+            "kind": "function",
+            "name": "UserPreviewDetails",
+            "parent": "",
+            "signature": "function UserPreviewDetails("
+          },
+          {
             "kind": "const",
             "name": "get",
             "parent": "",
@@ -11348,17 +11369,6 @@
             "name": "WelcomePage",
             "parent": "",
             "signature": "export default function WelcomePage()"
-          }
-        ]
-      },
-      {
-        "path": "frontend/src/pages/classic/ClassicIndexPage.tsx",
-        "symbols": [
-          {
-            "kind": "function",
-            "name": "ClassicIndexPage",
-            "parent": "",
-            "signature": "export default function ClassicIndexPage()"
           }
         ]
       },
@@ -13205,12 +13215,6 @@
             "name": "CellProps",
             "parent": "",
             "signature": "interface CellProps"
-          },
-          {
-            "kind": "interface",
-            "name": "TreeNode",
-            "parent": "",
-            "signature": "export interface TreeNode"
           }
         ]
       },
@@ -19788,7 +19792,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.6.0\""
+            "signature": "APP_VERSION = \"0.6.1\""
           },
           {
             "kind": "const",
@@ -24604,8 +24608,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "4f3ce351668cad697568c618fdb842f8a68d55ce",
-    "content_hash": "de1c88bdf2c92f4e",
+    "source_commit": "ff71b8ea2ea53f9f386cae4f34d1f5f45134cf4b",
+    "content_hash": "8562c1abe9042dc5",
     "generator": "navgen"
   }
 }
