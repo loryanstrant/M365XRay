@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
+  creates the matching GitHub release, with that version's changelog section as its notes. The steps
+  are in `docs/development.md` → Releasing a version.
+
 ## 0.6.1 — 2026-12-14
 
 - About now links to Microsoft Copilot Insights instead of the three tools it replaces.

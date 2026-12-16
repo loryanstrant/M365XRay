@@ -7,7 +7,14 @@ name: Publish container images
 #
 # Runs on the GitHub push mirror only (Gitea is the source of truth and has no
 # GHCR credentials), and only for version tags: an image is published when a
-# release is cut, never from a branch.
+# release is cut, never from a branch. A release is cut by creating it in Gitea
+# (docs/development.md -> Releasing a version); the push mirror carries the tag
+# here.
+#
+# Once both images are pushed, the release job creates (or, on a re-run,
+# updates) the matching GitHub release, with that version's changelog section
+# as its notes. A manual run on a branch builds images tagged with the short
+# commit only, and creates no release.
 #
 # Actions are pinned to a commit, not a tag: a tag can be moved to other code.
 
@@ -82,3 +89,35 @@ jobs:
             BUILD_TIME=${{ steps.stamp.outputs.time }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+  release:
+    name: GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Write release notes
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          sh release/release-notes.sh "${GITHUB_REF_NAME#v}" "ghcr.io/${owner}" > notes.md
+          cat notes.md
+
+      # gh is preinstalled on GitHub-hosted runners. Every release is marked as
+      # the latest normal release (the maintainer chose not to mark 0.x as
+      # pre-release). A re-run edits the existing release instead of failing.
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          title="M365 X-Ray ${tag#v}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes-file notes.md --latest
+          else
+            gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md --latest
+          fi

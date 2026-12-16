@@ -21,7 +21,7 @@ override publishes a separate frontend port; do not use it for a shared deployme
 | `scripts/` | Command-line helpers (`seed_admin.py`, `seed_demo.py`) and the demo-data generators (`scripts/demo/`) |
 | `infra/` | Bicep for Azure Container Apps and Azure Database for PostgreSQL, plus the Deploy to Azure template |
 | `install/` | Installer scripts and the compose file used by the release package |
-| `release/` | Builds the release package |
+| `release/` | Builds the release package, and writes the GitHub release notes (`release-notes.sh`) |
 | `tests/` | pytest suite |
 
 ## Running the tests
@@ -219,6 +219,41 @@ docker stop mxr-migtest-db && docker network rm mxr-migtest
 Your local `.env` does not affect the tests: `tests/conftest.py` pins the settings that matter
 and switches `.env` reading off before any app module is imported
 (`tests/test_env_isolation.py` proves it).
+
+## Releasing a version
+
+Container images and GitHub releases are built on the GitHub mirror by
+`.github/workflows/publish-images.yml`, from a version tag. Gitea creates the tag; you never
+publish from GitHub directly.
+
+1. On a branch, set the new version everywhere it is stated (`shared/version.py`, `pyproject.toml`,
+   `frontend/package.json`, `frontend/package-lock.json` (twice), `azure.yaml`) and in
+   `tests/test_version.py`. `tests/test_version.py` fails if they disagree.
+2. In `CHANGELOG.md`, move the items under **Unreleased** into a new `## x.y.z — YYYY-MM-DD`
+   section. That section becomes the GitHub release notes.
+3. Open the pull request and merge it to `main`.
+4. In Gitea, open the repository, then **Releases**, then **New release**.
+5. Type the tag `vx.y.z` (with the `v`), choose `main` as the target, use `M365 X-Ray x.y.z` as
+   the title, paste the changelog section as the notes, and select **Publish release**. This
+   creates the tag.
+6. Gitea's push mirror carries the tag to GitHub. If it has not arrived within a few minutes,
+   open **Settings**, then **Repository**, then **Mirror settings** in Gitea, and select
+   **Synchronize now**.
+7. On GitHub, the **Publish container images** workflow builds `m365-xray-api` and
+   `m365-xray-worker`, tags each `x.y.z`, `x.y` and `latest`, then creates the release
+   `vx.y.z` with the changelog section and the image names as its notes. It takes about 10
+   minutes.
+8. First release only: a new GHCR package can start private. On GitHub, open each package
+   (**Packages** on the repository page), then **Package settings**, then **Change
+   visibility**, and choose **Public**, so the Deploy to Azure button and anonymous `docker pull`
+   work.
+
+If the changelog has no section for the version, the release is still published, with a line
+pointing at the changelog. Every release is marked as the latest release, not as a pre-release.
+Running the workflow by hand (**Run workflow** on GitHub) on a branch builds images tagged with
+the short commit only and creates no release; run it on the tag to rebuild a release. A re-run
+updates the existing release instead of failing. The release zip
+(`release/build-package.ps1`) is still built by hand.
 
 ## Test fixtures
 
