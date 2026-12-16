@@ -21,7 +21,7 @@ override publishes a separate frontend port; do not use it for a shared deployme
 | `scripts/` | Command-line helpers (`seed_admin.py`, `seed_demo.py`) and the demo-data generators (`scripts/demo/`) |
 | `infra/` | Bicep for Azure Container Apps and Azure Database for PostgreSQL, plus the Deploy to Azure template |
 | `install/` | Installer scripts and the compose file used by the release package |
-| `release/` | Builds the release package, and writes the GitHub release notes (`release-notes.sh`) |
+| `release/` | Builds the release package; `release-notes.sh` and `tag-rank.sh` are used by the publish workflow |
 | `tests/` | pytest suite |
 
 ## Running the tests
@@ -249,11 +249,14 @@ publish from GitHub directly.
    work.
 
 If the changelog has no section for the version, the release is still published, with a line
-pointing at the changelog. A new release is marked as the latest release, not as a pre-release; re-running an older tag
-leaves the latest release as it is.
+pointing at the changelog. Releases are never marked as pre-release. Only the newest version is
+marked as GitHub's latest release and gets the `latest` image tag, and only the newest of each
+`x.y` series gets the `x.y` image tag (`release/tag-rank.sh`), so rebuilding an older version
+never moves them back to it.
+
 Running the workflow by hand (**Run workflow** on GitHub) on a branch builds images tagged with
-the short commit only and creates no release; run it on the tag to rebuild a release. A re-run
-updates the existing release instead of failing. The release zip
+the short commit only and creates no release. Run it on a tag to rebuild that version: its
+`x.y.z` images are pushed again and its release is updated instead of failing. The release zip
 (`release/build-package.ps1`) is still built by hand.
 
 ## Test fixtures
