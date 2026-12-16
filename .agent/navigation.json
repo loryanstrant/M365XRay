@@ -7,13 +7,13 @@
     "languages": {
       "Python": 383,
       "TypeScript": 239,
+      "Shell": 3,
       "JavaScript": 2,
-      "PowerShell": 2,
-      "Shell": 1
+      "PowerShell": 2
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 1053
+    "file_count": 1055
   },
   "start_here": {
     "readme": "README.md",
@@ -44,8 +44,8 @@
       "frontend",
       "shared",
       "worker",
-      "install",
-      "release"
+      "release",
+      "install"
     ]
   },
   "documentation": [
@@ -58,7 +58,7 @@
     {
       "path": "CHANGELOG.md",
       "title": "Changelog",
-      "lines": 629,
+      "lines": 634,
       "headings": [
         {
           "level": 2,
@@ -106,8 +106,13 @@
     {
       "path": "DECISIONS.md",
       "title": "Decisions",
-      "lines": 2119,
+      "lines": 2135,
       "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-16: A release created in Gitea publishes the images and the GitHub release (issue #218)",
+          "anchor": "2026-12-16-a-release-created-in-gitea-publishes-the-images-and-the-github-release-issue-218"
+        },
         {
           "level": 2,
           "text": "2026-12-14: Share asset cards, not personal data",
@@ -2252,7 +2257,7 @@
     {
       "path": "docs/development.md",
       "title": "Development",
-      "lines": 251,
+      "lines": 290,
       "headings": [
         {
           "level": 2,
@@ -2313,6 +2318,11 @@
           "level": 2,
           "text": "CI",
           "anchor": "ci"
+        },
+        {
+          "level": 2,
+          "text": "Releasing a version",
+          "anchor": "releasing-a-version"
         },
         {
           "level": 2,
@@ -2415,7 +2425,7 @@
     {
       "path": "docs/plan/architecture.md",
       "title": "Architecture",
-      "lines": 187,
+      "lines": 188,
       "headings": [
         {
           "level": 2,
@@ -3200,8 +3210,8 @@
       "frontend",
       "shared",
       "worker",
-      "install",
-      "release"
+      "release",
+      "install"
     ],
     "symbol_source": "repomix (tree-sitter signatures)",
     "routes": [
@@ -24608,8 +24618,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "ff71b8ea2ea53f9f386cae4f34d1f5f45134cf4b",
-    "content_hash": "8562c1abe9042dc5",
+    "source_commit": "db1cfe0ad378ee83005b51b959c2b9b20c603d7c",
+    "content_hash": "6925a36f4af65852",
     "generator": "navgen"
   }
 }
