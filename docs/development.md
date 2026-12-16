@@ -236,9 +236,9 @@ publish from GitHub directly.
 5. Type the tag `vx.y.z` (with the `v`), choose `main` as the target, use `M365 X-Ray x.y.z` as
    the title, paste the changelog section as the notes, and select **Publish release**. This
    creates the tag.
-6. Gitea's push mirror carries the tag to GitHub. If it has not arrived within a few minutes,
-   open **Settings**, then **Repository**, then **Mirror settings** in Gitea, and select
-   **Synchronize now**.
+6. Push the tag to GitHub straight away: the push mirror is not set to sync on every change and
+   otherwise waits for its next scheduled sync (hours). In Gitea, open the repository's
+   **Settings**, find **Mirror settings**, and select **Synchronize now** on the GitHub mirror.
 7. On GitHub, the **Publish container images** workflow builds `m365-xray-api` and
    `m365-xray-worker`, tags each `x.y.z`, `x.y` and `latest`, then creates the release
    `vx.y.z` with the changelog section and the image names as its notes. It takes about 10
