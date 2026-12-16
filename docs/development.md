@@ -249,7 +249,8 @@ publish from GitHub directly.
    work.
 
 If the changelog has no section for the version, the release is still published, with a line
-pointing at the changelog. Every release is marked as the latest release, not as a pre-release.
+pointing at the changelog. A new release is marked as the latest release, not as a pre-release; re-running an older tag
+leaves the latest release as it is.
 Running the workflow by hand (**Run workflow** on GitHub) on a branch builds images tagged with
 the short commit only and creates no release; run it on the tag to rebuild a release. A re-run
 updates the existing release instead of failing. The release zip

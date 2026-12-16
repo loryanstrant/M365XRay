@@ -22,7 +22,8 @@ section="$(awk -v v="$version" '
 ' "$changelog" | sed -e '/./,$!d')"
 
 if [ -n "$(printf '%s' "$section" | tr -d '[:space:]')" ]; then
-  printf '%s\n' "$section" | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'
+  # $(...) has already dropped the trailing blank lines.
+  printf '%s\n' "$section"
 else
   printf 'See CHANGELOG.md for what changed in %s.\n' "$version"
 fi

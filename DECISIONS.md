@@ -5,8 +5,8 @@ Dated entries, newest first. Each records the decision, why, and a one-line reus
 ## 2026-12-16: A release created in Gitea publishes the images and the GitHub release (issue #218)
 
 The GitHub mirror had no packages and no releases. The publish workflow only runs on a `v*` tag, only
-`v0.2.0` had ever been tagged, and GitHub never ran the workflow for it (the tag arrived in the
-mirror's first push, as the workflows were first registered). Nothing created a GitHub release.
+`v0.2.0` had ever been tagged, and GitHub's run history shows the workflow never ran for it (likely because the tag arrived in
+the mirror's first push, as the workflows were first registered; not confirmed). Nothing created a GitHub release.
 
 A version now goes out by creating a release in Gitea (`docs/development.md` → Releasing a version).
 The push mirror carries the tag to GitHub, where `publish-images.yml` builds both images and then
