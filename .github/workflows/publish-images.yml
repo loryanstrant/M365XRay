@@ -7,7 +7,14 @@ name: Publish container images
 #
 # Runs on the GitHub push mirror only (Gitea is the source of truth and has no
 # GHCR credentials), and only for version tags: an image is published when a
-# release is cut, never from a branch.
+# release is cut, never from a branch. A release is cut by creating it in Gitea
+# (docs/development.md -> Releasing a version); the push mirror carries the tag
+# here.
+#
+# Once both images are pushed, the release job creates (or, on a re-run,
+# updates) the matching GitHub release, with that version's changelog section
+# as its notes. A manual run on a branch builds images tagged with the short
+# commit only, and creates no release.
 #
 # Actions are pinned to a commit, not a tag: a tag can be moved to other code.
 
@@ -48,16 +55,34 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # v1.2.3 tags give 1.2.3, 1.2 and latest; a manual run gets the short SHA.
+      # Only the newest version may take "latest", and only the newest of its
+      # x.y series may take "x.y", so rebuilding an older tag never moves them
+      # back. A run that is not on a tag gets neither.
+      - name: Rank this tag
+        id: rank
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' \
+              | sh release/tag-rank.sh "${GITHUB_REF_NAME}" | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'latest=false\nseries=false\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
+      # v1.2.3 gives 1.2.3 always, 1.2 and latest when it is the newest (see
+      # above); every run also gets the short SHA.
       - name: Compute image tags
         id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ steps.img.outputs.name }}
+          # The action adds "latest" to every semver tag by default; switch
+          # that off so only the ranked rule below decides it.
+          flavor: |
+            latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ steps.rank.outputs.series == 'true' }}
+            type=raw,value=latest,enable=${{ steps.rank.outputs.latest == 'true' }}
             type=sha,format=short
 
       # The image carries no build date of its own; whatever is injected here is
@@ -82,3 +107,43 @@ jobs:
             BUILD_TIME=${{ steps.stamp.outputs.time }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+  release:
+    name: GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Write release notes
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          sh release/release-notes.sh "${GITHUB_REF_NAME#v}" "ghcr.io/${owner}" > notes.md
+          cat notes.md
+
+      - name: Rank this tag
+        id: rank
+        run: |
+          git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' \
+            | sh release/tag-rank.sh "${GITHUB_REF_NAME}" | tee -a "$GITHUB_OUTPUT"
+
+      # gh is preinstalled on GitHub-hosted runners. Releases are normal, not
+      # pre-release (the maintainer chose not to mark 0.x as pre-release), and
+      # only the newest version is marked Latest. A re-run edits the existing
+      # release instead of failing, and leaves "Latest" where it is.
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          IS_LATEST: ${{ steps.rank.outputs.latest }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          title="M365 X-Ray ${tag#v}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes-file notes.md
+          else
+            gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md --latest="${IS_LATEST}"
+          fi

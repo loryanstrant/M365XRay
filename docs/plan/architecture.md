@@ -184,4 +184,5 @@ concealed, empty, a sample of unresolved values) a collector puts in
   with a Fernet key, first-run admin bootstrap, setup wizard.
 - **Azure:** Bicep → Container Apps (api, worker) + Azure Database for PostgreSQL Flexible
   Server + Key Vault for the Fernet key; Deploy to Azure button; GHCR images from the GitHub
-  mirror. Parameters `adminUsername`, `adminPassword`, `postgresAdminPassword` as in the siblings.
+  mirror, built when a release is created in Gitea (the mirror carries the tag; the workflow
+  also creates the GitHub release — `docs/development.md` → Releasing a version). Parameters `adminUsername`, `adminPassword`, `postgresAdminPassword` as in the siblings.

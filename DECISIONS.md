@@ -2,6 +2,22 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-16: A release created in Gitea publishes the images and the GitHub release (issue #218)
+
+The GitHub mirror had no packages and no releases. The publish workflow only runs on a `v*` tag, only
+`v0.2.0` had ever been tagged, and GitHub's run history shows the workflow never ran for it (likely because the tag arrived in
+the mirror's first push, as the workflows were first registered; not confirmed). Nothing created a GitHub release.
+
+A version now goes out by creating a release in Gitea (`docs/development.md` → Releasing a version).
+The push mirror carries the tag to GitHub, where `publish-images.yml` builds both images and then
+creates the GitHub release, with that version's changelog section as its notes
+(`release/release-notes.sh`). Decided by the maintainer: every release is a normal, latest release,
+not marked pre-release below 1.0; a version with no changelog section is still published, with a
+one-line pointer to the changelog; publishing starts at 0.6.1 and earlier versions are not
+back-filled; the release zip stays a manual build.
+
+**Lesson:** a tag-only publish job does nothing until someone tags; write the release step down where the next release will be cut.
+
 ## 2026-12-14: Share asset cards, not personal data
 
 User 360 uses the My M365 card layout with the selected person's footprint and indexes only
