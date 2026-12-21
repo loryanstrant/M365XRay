@@ -74,11 +74,6 @@ class AppConfig(Base):
     # ramps are derived from it on read (shared.branding) and never stored, so
     # there is one place a colour decision lives.
     brand_primary_hex: Mapped[str | None] = mapped_column(Text)
-    # Optional source (issue #50): Power Platform inventory. Off until the
-    # maintainer has given the app its Power Platform access (Setup guide).
-    powerplatform_enabled: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=false()
-    )
     # --- Ask (issue #67, shared.ask_config): an optional language model. Off until an
     # admin configures it and records consent. The API key is Fernet-encrypted, write-only.
     ask_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())

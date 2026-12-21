@@ -132,7 +132,7 @@ export default function AboutPage() {
           <li>
             It signs in as an <strong>app-only</strong> Microsoft Graph application (client
             credentials), with the application permissions listed in the Setup guide. Power BI
-            and Power Platform are optional sources with their own setup.
+            and Power Platform need their own setup.
           </li>
           <li>
             Each run keeps aggregate figures and a change log, so trends and &ldquo;what

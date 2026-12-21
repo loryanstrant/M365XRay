@@ -58,11 +58,11 @@ class FakePowerPlatform:
         return json_response(404, {"error": {"code": "NotFound"}})
 
 
-async def _seed(*, enabled: bool = True) -> None:
+async def _seed() -> None:
     async with SessionLocal() as s:
         s.add(AppConfig(id=1, tenant_id="11111111-2222-3333-4444-555555555555",
                         client_id="00000000-0000-0000-0000-00000000c11e",
-                        client_secret_encrypted="encrypted", powerplatform_enabled=enabled))
+                        client_secret_encrypted="encrypted"))
         s.add(CollectorState(collector_id="entra.users", enabled=True, last_success_at=datetime.now(timezone.utc)))
         s.add(Principal(identifier=U1, kind="object_id", object_id=U1, principal_type="user"))
         s.add(Principal(identifier="user-001@contoso-demo.example", kind="upn", object_id=U1, principal_type="user"))
@@ -137,12 +137,13 @@ async def test_a_refusal_skips_with_a_reason_and_the_setup_link():
     assert row.detail["setup_anchor"] == "power-platform"
 
 
-async def test_not_switched_on_is_skipped_without_calling_anything():
-    await _seed(enabled=False)
+async def test_without_the_connection_it_is_skipped_without_calling_anything():
     fake = FakePowerPlatform()
     runs = await _run(fake, ["powerplatform.environments"])
-    assert runs["powerplatform.environments"].status == "skipped"
-    assert "optional source" in runs["powerplatform.environments"].skip_reason
+    row = runs["powerplatform.environments"]
+    assert row.status == "skipped"
+    assert "connection isn't set up yet" in row.skip_reason
+    assert row.detail["setup_anchor"] == "connection"
     assert fake.requests == []
 
 

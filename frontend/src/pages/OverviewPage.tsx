@@ -225,7 +225,7 @@ function TenantStats({ o, isAdmin, paid, licenceError, concerns }: {
           [x.power_platform.apps !== null && `${n(x.power_platform.apps)} apps`,
            x.power_platform.flows !== null && `${n(x.power_platform.flows)} flows`].filter(Boolean).join(" · ")
         }
-        info="Power Platform environments, with the canvas and model-driven apps and flows found in them. Needs the optional Power Platform source."
+        info="Power Platform environments, with the canvas and model-driven apps and flows found in them. Needs the Power Platform setup in the Setup guide."
         to="/power-platform"
       />
       <Stat
