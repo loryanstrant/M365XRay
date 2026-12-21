@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Admin roles opens on All assignments. Use the tabs to switch views without losing filters,
+  or select a summary card to see the corresponding records. Inactive admins' role labels now
+  wrap within the table.
+
 - Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
   creates the matching GitHub release, with that version's changelog section as its notes. The steps
   are in `docs/development.md` → Releasing a version. Only the newest version takes the `latest`
