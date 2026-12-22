@@ -103,7 +103,7 @@ Each surface keeps its own last-activity date, so the Group / Team 360 page can 
 
 | Source (`last_activity_source`) | Surface | Value | Where from |
 |---|---|---|---|
-| `teams_usage` | Teams | `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) | `usage_report_rows`, `report_id = teams_team` ([page](collectors/usage-teams-team.md)) |
+| `teams_usage` | Teams | The later of `Last Activity Date` of the team's row in the Teams team activity report (the team ID is the group ID) and the newest message in the team's own channels (`channels.last_message_at`, [page](collectors/teams-channel-messages.md)) | `usage_report_rows`, `report_id = teams_team` ([page](collectors/usage-teams-team.md)) |
 | `files` | SharePoint site files and pages | `last_activity_date` of the group's site in the site usage report (newest if several) | `sites.group_id` joined to `site_usage` (`sharepoint.sites`, [page](collectors/sharepoint-sites.md)) |
 | `lists` | SharePoint lists | Newest `last_item_modified_at` across the group's site's lists. Libraries, hidden and system lists are excluded (libraries are files, already in the site report) | `site_lists` (`sharepoint.lists`, [page](collectors/sharepoint-lists.md)) |
 | `mailbox` | Group mailbox and calendar | The newest delivered conversation (`last_delivered_at`, asked of every group in the report, [page](collectors/groups-mailbox-activity.md)) when it was read; otherwise the groups activity report's date, **only when mail is the one active workload** in that report (mail received above 0, SharePoint and Viva Engage not active). The report gives one date across mail, files and Engage, so otherwise it cannot be credited to the mailbox | `group_report_activity` ([page](collectors/groups-mailbox-activity.md)) |
@@ -114,7 +114,7 @@ Each surface keeps its own last-activity date, so the Group / Team 360 page can 
 | `renewed` | | `renewed_date_time` of the group, **ignored if it is in the future** | `groups` |
 | `created` | | `created_date_time` of the group | `groups` |
 
-OneNote is not a source. Channel messages count through the Teams report; private and group chats belong to
+OneNote is not a source. Channel messages count through both Teams sources; private and group chats belong to
 people, not teams, so they don't. `group_activity.teams_message_count` is the report's `channel_messages`
 (posts and replies over its 30 days), `NULL` when the team has no row. It is shown, not used by the rule.
 

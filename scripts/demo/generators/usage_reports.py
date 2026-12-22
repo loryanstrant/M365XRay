@@ -17,6 +17,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement
 
+from scripts.demo.generators.group_report_activity import group_kinds
 from scripts.demo.generators.groups import _all_rows, _seen_at
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from scripts.demo.tenant import DEMO_GUID_PREFIX
@@ -65,17 +66,22 @@ def _spec_rows(spec: ReportSpec, ctx: DemoContext) -> list[dict[str, Any]]:
     r = random.Random(f"{ctx.seed}:usage:{spec.report_id}")
     today = ctx.now.date()
     refresh = today - timedelta(days=2)
+    # A quiet group's team is quiet in Teams too, so the group activity states still spread.
+    kinds = group_kinds(ctx) if spec.key_kind == TEAM_ID else {}
     rows = []
     for o in _objects(spec, ctx):
         roll = r.random()
-        level = 0.0 if roll < 0.1 else 2.5 if roll > 0.9 else r.random()
+        level = 0.0 if roll < 0.1 or kinds.get(o["id"]) in ("quiet", "silent") else 2.5 if roll > 0.9 else r.random()
         last = None if level == 0.0 else refresh - timedelta(days=r.randint(0, 28))
+        metrics = _metrics(spec, r, level, o["key"], refresh)
+        if spec.key_kind == TEAM_ID:
+            metrics["channel_messages"] = metrics["post_messages"] + metrics["reply_messages"]
         rows.append({
             "report_id": spec.report_id, "object_key": o["key"], "object_id": o["id"],
             "resolved_by": "object_id" if spec.id_header else "name" if spec.key_kind == NAME else "principal",
             "upn": o["upn"], "display_name": o["name"] if spec.name_header else None,
             "report_refresh_date": refresh, "last_activity_date": last, "period_days": 30,
-            "metrics": _metrics(spec, r, level, o["key"], refresh),
+            "metrics": metrics,
             "raw_json": {"demo": True}, "updated_at": _seen_at(ctx),
         })
     return rows

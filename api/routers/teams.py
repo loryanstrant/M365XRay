@@ -128,6 +128,8 @@ def channel_view(c: Channel) -> dict[str, Any]:
         "files_site_url": c.files_site_url,
         "files_site_id": c.files_site_id,  # the collected Site's id when known, for the Site 360 link (issue #47)
         "files_status": c.files_status,
+        "last_message_at": _iso(c.last_message_at),
+        "messages_checked_at": _iso(c.messages_checked_at),
     }
 
 

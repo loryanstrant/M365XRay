@@ -92,6 +92,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("groups.details", "Group details", 3),
     PlannedCollector("teams.teams", "Teams", 3),
     PlannedCollector("teams.channels", "Channels", 3),
+    PlannedCollector("teams.channel_messages", "Channel message dates", 3),
     PlannedCollector("teams.shared_channels", "Shared channels", 3),
     PlannedCollector("teams.external_tenants", "External tenants", 3),
     PlannedCollector("teams.apps_catalogue", "Teams app catalogue", 3),
@@ -269,6 +270,14 @@ PERMISSIONS: list[Permission] = [
         ["teams.channels", "sharepoint.media_files", "onedrive.files", "sharepoint.sharing"],
         "Finds channel file folders and searches for Loop, Whiteboard and media files.",
         notes="Search with application permissions needs the Microsoft Search region.",
+    ),
+    Permission(
+        "ChannelMessage.Read.All", 3, ["teams.channel_messages"],
+        "Reads the date of the newest message in each channel. The permission also allows message "
+        "text to be read; M365 X-Ray looks only at the dates and never stores the text.",
+        notes="Learn also lists Group.Read.All for channel messages, but Graph refused it app-only "
+        "(checked live 22 Dec 2026). ChannelMessage.Read.Group is resource-specific consent, so it "
+        "can't be used tenant-wide.",
     ),
     Permission(
         "ChannelMember.Read.All", 3, ["teams.shared_channels"],

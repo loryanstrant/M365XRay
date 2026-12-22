@@ -374,7 +374,7 @@ export default function GroupActivityPage() {
             <ChartCard
               title="Groups with recent activity, by workload"
               subtitle="Mail, files and Viva Engage cover the report period; Teams, Planner and new channels the Active window"
-              info="SharePoint files and Viva Engage come from the groups activity report (180 days). Mail also counts a group whose newest conversation is that recent. Teams activity comes from the Teams usage report, which includes channel messages. Planner counts groups whose newest task was created, and Teams channels groups whose newest channel was created, within the Active window."
+              info="SharePoint files and Viva Engage come from the groups activity report (180 days). Mail also counts a group whose newest conversation is that recent. Teams activity is the later of the Teams usage report and the newest channel message. Planner counts groups whose newest task was created, and Teams channels groups whose newest channel was created, within the Active window."
             >
               <div style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">

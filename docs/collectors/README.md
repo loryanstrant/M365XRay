@@ -36,6 +36,7 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [sharepoint-sharing-activity.md](sharepoint-sharing-activity.md) | `sharepoint.sharing_activity` (SharePoint sharing activity, beta) |
 | [sharepoint-sites.md](sharepoint-sites.md) | `sharepoint.sites` (SharePoint sites) |
 | [teams-apps-catalogue.md](teams-apps-catalogue.md) | `teams.apps_catalogue` (Teams app catalogue) |
+| [teams-channel-messages.md](teams-channel-messages.md) | `teams.channel_messages` (Channel message dates) |
 | [teams-channels.md](teams-channels.md) | `teams.channels` (Channels) |
 | [teams-external-tenants.md](teams-external-tenants.md) | `teams.external_tenants` (External tenants) |
 | [teams-installed-apps.md](teams-installed-apps.md) | `teams.installed_apps` (Teams installed apps) |

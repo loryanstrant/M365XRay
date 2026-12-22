@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import delete, func, insert, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.group_activity import STATES, group_activity_row, mailbox_attributed
+from shared.group_activity import STATES, aware, group_activity_row, mailbox_attributed
 from shared.group_activity_models import GroupReportActivity
 from shared.group_activity_state_models import GroupActivity
 from shared.group_models import Group
@@ -114,17 +114,18 @@ async def rebuild(
         # report resolved one, else on the name, only if the community is connected to Microsoft 365.
         engage = await _engage_for(session, ids)
         # A team's id is its group's id. Channel creation and the team's own creation both count.
-        chans = dict((await session.execute(
-            select(Channel.team_id, func.max(Channel.created_date_time))
+        chans = {tid: (made, said) for tid, made, said in (await session.execute(
+            select(Channel.team_id, func.max(Channel.created_date_time), func.max(Channel.last_message_at))
             .where(Channel.deleted_at.is_(None), Channel.team_id.in_(ids),
                    Channel.is_incoming.is_(False))
-            .group_by(Channel.team_id))).all())
+            .group_by(Channel.team_id))).all()}
         teams = dict((await session.execute(
             select(Team.id, Team.created_date_time)
             .where(Team.deleted_at.is_(None), Team.id.in_(ids)))).all())
         rows = []
         for gid, created, renewed, is_team, is_engage in groups:
-            team_dates = [d for d in (chans.get(gid), teams.get(gid)) if d is not None]
+            channel_at, message_at = chans.get(gid, (None, None))
+            team_dates = [d for d in (channel_at, teams.get(gid)) if d is not None]
             rep = report.get(gid)
             files_dates = [usage_by_col[c] for c in site_cols.get(gid, []) if usage_by_col.get(c)]
             files_rows = any(c in usage_by_col for c in site_cols.get(gid, []))
@@ -134,6 +135,8 @@ async def rebuild(
             eng = engage.get(gid)
             plan_n, plan_at = plans.get(gid, (0, None))
             teams_at, teams_metrics, teams_days = teams_usage.get(gid, (None, {}, None))
+            # The report lags by a few days; a channel's newest message is exact.
+            teams_at = max((d for d in (aware(teams_at), aware(message_at)) if d), default=None)
             mailbox_at = mailbox_attributed(
                 rep.last_activity_date if rep else None, report_row=rep is not None,
                 mailbox_active=bool(rep and rep.mailbox_active),
@@ -144,6 +147,7 @@ async def rebuild(
                 "mailbox_last_delivered": bool(rep and rep.last_delivered_at),
                 "collected": sources, "is_team": bool(is_team) or gid in teams,
                 "teams_row": gid in teams_usage,
+                "teams_last_message_at": message_at,
                 "teams_message_count": teams_metrics.get("channel_messages"),
                 "teams_post_count": teams_metrics.get("post_messages"),
                 "teams_reply_count": teams_metrics.get("reply_messages"),
