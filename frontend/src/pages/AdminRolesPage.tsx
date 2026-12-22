@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import ChartCard from "../components/ChartCard";
 import DataTable, { type Column } from "../components/DataTable";
@@ -7,6 +7,7 @@ import { LoadDemoDataButton } from "../components/DemoDataCard";
 import ConcernFilterBanner, { useConcernParam } from "../components/ConcernFilterBanner";
 import EmptyState from "../components/EmptyState";
 import KpiCard from "../components/KpiCard";
+import { TabBar } from "../components/InventoryBits";
 import { useDemoStatus } from "../hooks/useDemoStatus";
 import { fmtDate, fmtDateTime } from "../lib/format";
 
@@ -162,10 +163,13 @@ interface Filters {
 const NO_FILTERS: Filters = { q: "", role_id: "", kind: "", permanence: "", principal_type: "", privileged: "", inactive: "" };
 type SortKey = "principal" | "role" | "kind" | "principal_type" | "permanence" | "end_at" | "last_sign_in" | "privileged";
 const PAGE_SIZE = 50;
+type AdminTab = "assignments" | "roles" | "inactive";
 
 export default function AdminRolesPage() {
   const { demoLoaded } = useDemoStatus();
   const concern = useConcernParam();
+  const [, setParams] = useSearchParams();
+  const [tab, setTab] = useState<AdminTab>("assignments");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -230,9 +234,17 @@ export default function AdminRolesPage() {
   const anyDemo = list?.items.some((g) => g.demo) ?? false;
   const t = summary?.totals;
 
-  const showRole = (id: string) => {
-    setFilters((f) => ({ ...f, role_id: id }));
-    document.getElementById("assignment-list")?.scrollIntoView({ behavior: "smooth" });
+  const showAssignments = (preset: Partial<Filters>) => {
+    if (concern) {
+      setParams((params) => {
+        params.delete("concern");
+        return params;
+      });
+    }
+    setQuery("");
+    setFilters({ ...NO_FILTERS, ...preset });
+    setPage(1);
+    setTab("assignments");
   };
 
   const header = (key: SortKey, label: string) => (
@@ -259,7 +271,10 @@ export default function AdminRolesPage() {
 
   const roleColumns: Column<RoleRow>[] = [
     { key: "role", header: "Role", accessor: (r) => r.role_name ?? r.role_id, render: (r) => (
-      <button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => showRole(r.role_id)}>
+      <button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => {
+        showAssignments({ role_id: r.role_id });
+        requestAnimationFrame(() => document.getElementById("assignment-list")?.scrollIntoView({ block: "start" }));
+      }}>
         {r.role_name ?? r.role_id}
       </button>
     ) },
@@ -274,7 +289,7 @@ export default function AdminRolesPage() {
   ];
 
   const inactiveColumns: Column<InactiveAdmin>[] = [
-    { key: "name", header: "Admin", accessor: (u) => u.display_name ?? u.user_principal_name, render: (u) => (
+    { key: "name", header: "Admin", className: "[overflow-wrap:anywhere]", accessor: (u) => u.display_name ?? u.user_principal_name, render: (u) => (
       <>
         <Link to={`/users/${u.id}`} className="font-medium text-brand-700 hover:underline dark:text-brand-300">
           {u.display_name || u.user_principal_name || u.id}
@@ -285,12 +300,12 @@ export default function AdminRolesPage() {
         </div>
       </>
     ) },
-    { key: "roles", header: "Roles", accessor: (u) => u.roles.map((r) => r.role_name).join(", "), render: (u) => (
-      <span>
+    { key: "roles", header: "Roles", fill: true, fillShare: "w-1/2", accessor: (u) => u.roles.map((r) => r.role_name).join(", "), render: (u) => (
+      <span className="flex flex-wrap gap-1.5">
         {u.roles.map((r, i) => (
-          <span key={i} className="mr-2 whitespace-nowrap">
+          <span key={i} className="max-w-full whitespace-normal rounded-md border border-slate-200 bg-slate-50 px-2 py-1 [overflow-wrap:anywhere] dark:border-slate-600 dark:bg-slate-900/60">
             {r.role_name}
-            <span className="text-xs text-slate-400 dark:text-slate-500"> ({r.kind}, {r.permanent ? "permanent" : "time-bound"})</span>
+            <span className="text-xs text-slate-600 dark:text-slate-300"> ({r.kind}, {r.permanent ? "permanent" : "time-bound"})</span>
           </span>
         ))}
       </span>
@@ -310,7 +325,7 @@ export default function AdminRolesPage() {
         </p>
       </div>
 
-      <ConcernFilterBanner />
+      {tab === "assignments" && <ConcernFilterBanner />}
 
       {error && (
         <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</div>
@@ -363,37 +378,54 @@ export default function AdminRolesPage() {
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
             <KpiCard
               label="Role assignments"
+              onClick={() => showAssignments({})}
               value={t.assignments.toLocaleString()}
               hint={`${t.principals.toLocaleString()} principals in ${t.roles_in_use.toLocaleString()} roles`}
               info="Every active and eligible directory role assignment, for users, groups and service principals."
             />
             <KpiCard
               label="Active"
+              onClick={() => showAssignments({ kind: "active" })}
               value={t.active.toLocaleString()}
               hint={`${t.eligible.toLocaleString()} eligible`}
               info="Active: the role is held now. Eligible: the person can activate it through Privileged Identity Management."
             />
             <KpiCard
               label="Permanent"
+              onClick={() => showAssignments({ permanence: "permanent" })}
               value={t.permanent.toLocaleString()}
               hint={`${t.time_bound.toLocaleString()} time-bound`}
               info="Permanent assignments have no end date. Time-bound ones expire."
             />
             <KpiCard
               label="Permanent privileged"
+              onClick={() => showAssignments({ kind: "active", permanence: "permanent", privileged: "true" })}
               value={t.privileged_permanent.toLocaleString()}
               hint="Active, no end date"
               info="Standing access to a privileged role. Making these eligible (just in time) reduces risk."
             />
             <KpiCard
               label={`Admins inactive > ${summary.inactive_days} days`}
+              onClick={() => setTab("inactive")}
               value={t.inactive_admins.toLocaleString()}
               hint="Includes never signed in"
               info={`Users who hold a role (active or eligible) and have not signed in for more than ${summary.inactive_days} days, or never have.`}
             />
           </div>
 
-          <ChartCard title="Roles" size="section" flush subtitle="Choose a role to list its assignments">
+          <TabBar<AdminTab>
+            label="Admin roles"
+            active={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "assignments", label: "All assignments", count: total },
+              { id: "roles", label: "Roles", count: t.roles_in_use },
+              { id: "inactive", label: `Inactive admins > ${summary.inactive_days} days`, count: t.inactive_admins },
+            ]}
+          />
+
+          {/* Keep each table mounted so switching tabs preserves its search, filters and sort. */}
+          <ChartCard className={tab === "roles" ? "" : "hidden"} title="Roles" size="section" flush subtitle="Choose a role to list its assignments">
             <div className="px-5 pb-4">
               <DataTable
                 filterable
@@ -408,6 +440,7 @@ export default function AdminRolesPage() {
 
           <ChartCard
             title={`Admins inactive for more than ${summary.inactive_days} days`}
+            className={tab === "inactive" ? "" : "hidden"}
             size="section"
             flush
             subtitle={`${inactive.length.toLocaleString()} ${inactive.length === 1 ? "admin" : "admins"}`}
@@ -426,6 +459,7 @@ export default function AdminRolesPage() {
 
           <ChartCard
             title="All assignments"
+            className={tab === "assignments" ? "" : "hidden"}
             size="section"
             flush
             id="assignment-list"
