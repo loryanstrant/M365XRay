@@ -96,8 +96,8 @@ def test_optional_permissions_do_not_block_the_start_gate():
     assert missing_permissions(usage, ["Reports.Read.All"]) == []
     assert missing_permissions(usage, []) == ["Reports.Read.All"]
     gd = spec("groups.details", "Group.Read.All", "Sites.Read.All")
-    assert missing_permissions(gd, ["Group.Read.All"]) == []
-    assert missing_optional_permissions(gd, ["Group.Read.All"]) == ["Sites.Read.All"]
+    assert missing_permissions(gd, ["Group.Read.All"]) == ["Sites.Read.All"]
+    assert missing_optional_permissions(gd, ["Group.Read.All"]) == []
     extras = spec("users.profile_extras", "User.Read.All", "Tasks.Read.All")
     assert missing_permissions(extras, ["User.Read.All"]) == []
     assert missing_optional_permissions(extras, ["User.Read.All"]) == ["Tasks.Read.All"]

@@ -16,6 +16,9 @@
   not files), and the catalogue lists `Sites.Read.All` for it: that is what searching lists needs,
   not `Files.Read.All`. Both are required: lists need `Sites.Read.All` in OneDrive as in
   SharePoint, so without it the collector is skipped with the missing permission named.
+- Changed: `groups.details` (Group details) now requires `Sites.Read.All` too. It used to run
+  without it and leave out each group's SharePoint site, while Test connection showed it as
+  missing permissions; now both agree, and the run is skipped with the permission named.
 
 - Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
   creates the matching GitHub release, with that version's changelog section as its notes. The steps
