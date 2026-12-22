@@ -254,8 +254,8 @@ export default function SetupWizard({
                     <Link to="/help" className="underline">
                       Setup guide
                     </Link>{" "}
-                    explains what each permission is for, and covers the optional Power BI and
-                    Power Platform sources.
+                    explains what each permission is for, and covers the Power BI and Power
+                    Platform setup.
                   </p>
                   <button
                     type="button"

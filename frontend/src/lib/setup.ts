@@ -32,7 +32,7 @@ export function fetchPermissionCatalogue(): Promise<PermissionCatalogue> {
 }
 
 /** GET /admin/setup-script — plain text, so not through `api()` (which parses JSON).
- *  `powerPlatform` adds the optional Power Platform section. */
+ *  `powerPlatform` adds the Power Platform section. */
 export async function fetchSetupScript(powerPlatform = false): Promise<string> {
   const headers = new Headers();
   const token = getToken();

@@ -136,7 +136,7 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 
 ### Power Platform collectors as built (#50)
 
-`powerplatform.environments`, `.apps`, `.flows` and `.connections` (optional source, weekly, phase 5), reading
+`powerplatform.environments`, `.apps`, `.flows` and `.connections` (always collected, weekly, phase 5), reading
 the admin endpoints (`DECISIONS.md`, "Power Platform access"). Tables `pp_environments` (with capacity),
 `pp_apps`, `pp_flows`, `pp_connections` and the join table `pp_resource_connectors` (resource type, resource ID,
 connector). Owners and creators carry the original value and `owner_object_id` / `created_by_object_id`

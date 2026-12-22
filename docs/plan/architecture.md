@@ -12,7 +12,7 @@ flowchart LR
   end
   W -->|app-only| G[Microsoft Graph]
   W -->|optional| PBI[Power BI / Fabric admin API]
-  W -->|optional| PP[Power Platform API]
+  W --> PP[Power Platform API]
   W --> DB
   API --> DB
   FE --> API

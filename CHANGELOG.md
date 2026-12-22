@@ -36,6 +36,9 @@
   image tag and GitHub's Latest mark, so rebuilding an older version never moves them back.
 - Fixed (#231): first-time setup in Settings no longer disappears when its details are saved, which
   hid its Test connection step. Saving now runs the test straight away and shows the result.
+- Power Platform is no longer called optional in setup: the Setup guide's checkbox is "Include the Power
+  Platform setup", and the script says the Power Platform collectors are skipped without it (#230 made
+  Power Platform always collected).
 
 ## 0.6.1 — 2026-12-14
 
