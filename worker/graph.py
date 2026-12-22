@@ -66,6 +66,12 @@ _MAX_RETRY_AFTER_SECONDS = 300.0
 #: Graph's documented limit on requests in one JSON batch.
 BATCH_LIMIT = 20
 _RETRY_STATUSES = frozenset({429, 503, 504})
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+#: Retries of a usage report's pre-authenticated download URL (#226). Only the
+#: download is retried, never the report call, which has a small limit of its own.
+#: The URL lasts "a few minutes", so a wait before a retry is capped well inside that.
+REPORT_DOWNLOAD_RETRIES = 2
+_REPORT_DOWNLOAD_MAX_WAIT_SECONDS = 30.0
 #: Hard stop for one token request to Entra ID, so a hung sign-in can't block a
 #: collector for ever. MSAL's own HTTP calls time out sooner.
 TOKEN_TIMEOUT_SECONDS = 90.0
@@ -92,8 +98,11 @@ class RateFamily:
 #: about 30 requests a second per app per tenant for team, channel, installed-app
 #: and permission-grant reads (throttling-limits, Microsoft Teams service limits);
 #: 25 leaves headroom. One shared family is the conservative reading; split a row
-#: into several when a limit is known to be separate. Other Graph paths are not
-#: paced.
+#: into several when a limit is known to be separate. Reports: usage reports are
+#: throttled apart from the rest of Graph, per tenant across every app (#224), so
+#: a report 429 pauses report calls only. Its pacing is set so it never binds (a
+#: run makes a few dozen report calls; sharing activity paces itself far slower);
+#: the family exists for the pause. Other Graph paths are not paced.
 RATE_FAMILIES: tuple[RateFamily, ...] = (
     RateFamily(
         name="teams",
@@ -106,6 +115,7 @@ RATE_FAMILIES: tuple[RateFamily, ...] = (
             r"/appcatalogs/teamsapps(/|$)",
         ),
     ),
+    RateFamily(name="reports", rate=5.0, burst=20, paths=(r"/reports(/|$)",)),
 )
 
 #: Concurrent requests per API host. Graph's identity limits are resource units
@@ -280,6 +290,24 @@ def parse_retry_after(value: str | None, *, now: datetime | None = None) -> floa
 def backoff_delay(attempt: int) -> float:
     """Exponential backoff with jitter, for responses without ``Retry-After``."""
     return min(2.0**attempt, _MAX_BACKOFF_SECONDS) + random.random()
+
+
+def report_download_delay(
+    attempt: int, status: int | None, retry_after: str | None = None
+) -> float | None:
+    """Seconds to wait before downloading a report again, or ``None`` to give up.
+
+    ``status`` is ``None`` for a network error. Network errors, ``429`` and ``5xx``
+    are retried, at most :data:`REPORT_DOWNLOAD_RETRIES` times; anything else is final.
+    """
+    if attempt >= REPORT_DOWNLOAD_RETRIES:
+        return None
+    if status is not None and status != 429 and status < 500:
+        return None
+    delay = parse_retry_after(retry_after)
+    if delay is None:
+        delay = backoff_delay(attempt)
+    return min(delay, _REPORT_DOWNLOAD_MAX_WAIT_SECONDS)
 
 
 def _error_parts(body: Any) -> tuple[str | None, str]:
@@ -800,28 +828,30 @@ class GraphClient:
             return resp.json()
         raise GraphError("exhausted retries")  # pragma: no cover
 
-    async def download_report(self, url: str, *, params: dict[str, Any] | None = None) -> str:
-        """Fetch a Graph usage report (CSV) and return its text.
+    async def report_call(self, url: str, *, params: dict[str, Any] | None = None) -> httpx.Response:
+        """Call a Graph usage report function, with the usual retry on 429/503/504.
 
-        Report functions answer ``302 Found`` with a pre-authenticated download
-        URL in ``Location`` (valid for a few minutes, no ``Authorization``
-        header wanted). This sends the call with the usual retry on 429/503/504,
-        then follows the redirect once, without credentials. A ``200`` body is
-        returned as it is. The byte-order mark Microsoft puts on the file is
-        removed.
+        Returns the response: a redirect to the pre-authenticated download URL in
+        ``Location``, or a ``200`` carrying the report itself. A throttle pauses the
+        ``reports`` limit family, not the rest of Graph (#224); retries are counted
+        and logged as :meth:`request` does them (#226).
         """
         if not url.startswith("http"):
             url = f"{GRAPH_BASE}{url if url.startswith('/') else '/' + url}"
-        gate = self._gate(url)
+        pause_gates = self._pause_gates(url)
+        waited = False
         for attempt in range(self._max_retries + 1):
             try:
                 resp = await self._send(
                     "GET", url, params=params, json_body=None,
                     headers={"Accept": "text/csv, application/octet-stream, */*"},
+                    honour_pause=not waited,
                 )
+                waited = False
             except httpx.TransportError as exc:
                 if attempt >= self._max_retries:
                     raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
+                self._count_retry()
                 await self._sleep(backoff_delay(attempt))
                 continue
             if resp.status_code in _RETRY_STATUSES:
@@ -829,23 +859,82 @@ class GraphClient:
                     err = classify_error(resp.status_code, _json_or_text(resp), url=url)
                     raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
                 delay = parse_retry_after(resp.headers.get("Retry-After"))
-                await self._wait(backoff_delay(attempt) if delay is None else delay, gates=[gate])
+                if delay is None:
+                    delay = backoff_delay(attempt)
+                logger.warning(
+                    "Graph %s on %s (attempt %d); waiting %.1fs",
+                    resp.status_code, _short(url), attempt + 1, delay,
+                )
+                self._count_retry()
+                await self._wait(delay, gates=pause_gates)
+                waited = True
                 continue
-            if resp.status_code in (301, 302, 303, 307, 308):
-                location = resp.headers.get("Location")
-                if not location:
+            if resp.status_code in _REDIRECT_STATUSES:
+                if not resp.headers.get("Location"):
                     raise GraphError(f"report redirect without a Location from {_short(url)}")
-                self._count_call()
-                try:
-                    dl = await self._client.get(location)
-                except httpx.TransportError as exc:
-                    raise GraphError(f"network error downloading report: {exc}") from exc
-                if dl.status_code >= 400:
-                    raise classify_error(dl.status_code, _json_or_text(dl), url=location)
-                return dl.content.decode("utf-8-sig")
+                return resp
             if resp.status_code >= 400:
                 raise classify_error(resp.status_code, _json_or_text(resp), url=url)
+            return resp
+        raise GraphError("exhausted retries")  # pragma: no cover
+
+    async def retry_report_download(
+        self,
+        attempt: int,
+        *,
+        status: int | None = None,
+        retry_after: str | None = None,
+        error: Exception | None = None,
+    ) -> bool:
+        """Wait before another try at a report's download URL; ``False`` to give up.
+
+        The URL is never logged: it carries its own credentials.
+        """
+        delay = report_download_delay(attempt, status, retry_after)
+        if delay is None:
+            return False
+        logger.warning(
+            "Report download %s (attempt %d); trying again in %.1fs",
+            f"answered {status}" if status is not None else f"network error: {error}",
+            attempt + 1, delay,
+        )
+        self._count_retry()
+        if status is None:
+            await self._sleep(delay)
+        else:
+            await self._wait(delay)
+        return True
+
+    async def download_report(self, url: str, *, params: dict[str, Any] | None = None) -> str:
+        """Fetch a Graph usage report (CSV) and return its text.
+
+        Report functions answer ``302 Found`` with a pre-authenticated download
+        URL in ``Location`` (valid for a few minutes, no ``Authorization``
+        header wanted). This sends the call through :meth:`report_call`, then
+        follows the redirect without credentials, trying the download (not the
+        report call) again up to :data:`REPORT_DOWNLOAD_RETRIES` times after a
+        network error, ``429`` or ``5xx``. A ``200`` body is returned as it is.
+        The byte-order mark Microsoft puts on the file is removed.
+        """
+        resp = await self.report_call(url, params=params)
+        if resp.status_code not in _REDIRECT_STATUSES:
             return resp.content.decode("utf-8-sig")
+        location = resp.headers["Location"]
+        for attempt in range(REPORT_DOWNLOAD_RETRIES + 1):
+            self._count_call()
+            try:
+                dl = await self._client.get(location)
+            except httpx.TransportError as exc:
+                if await self.retry_report_download(attempt, error=exc):
+                    continue
+                raise GraphError(f"network error downloading report: {exc}") from exc
+            if dl.status_code >= 400:
+                if await self.retry_report_download(
+                    attempt, status=dl.status_code, retry_after=dl.headers.get("Retry-After")
+                ):
+                    continue
+                raise classify_error(dl.status_code, _json_or_text(dl), url=location)
+            return dl.content.decode("utf-8-sig")
         raise GraphError("exhausted retries")  # pragma: no cover
 
     # Back-compat name used by the scaffold.

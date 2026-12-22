@@ -25,7 +25,8 @@ Checked against Microsoft Learn on 9 December 2026, and the report columns again
 1. `names_concealed` reads `displayConcealedNames` (`True`, `False`, or `None` when the read fails
    for any Graph error).
 2. `graph.download_report` makes **one** call (reports are throttled to 14 requests per 10
-   minutes), follows the redirect once without credentials, and returns the CSV text.
+   minutes), follows the redirect without credentials (the download, not the call, is tried again
+   up to twice after a network error, 429 or 5xx), and returns the CSV text.
 3. `parse_csv` reads the rows. An empty file, or a file with no `Group Display Name` column, raises
    a `ReportError`, which ends the run **failed**.
 4. `resolve_rows` joins the rows to current `groups` (below). Resolved rows are upserted in chunks

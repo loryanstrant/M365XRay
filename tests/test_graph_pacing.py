@@ -13,7 +13,7 @@ import threading
 import httpx
 import pytest
 
-from tests.payloads.framework.fakes import FakeAuth, Sleeps, json_response, load
+from tests.payloads.framework.fakes import FakeAuth, Sleeps, json_response, load, make_client
 from worker import graph as g
 
 
@@ -254,6 +254,145 @@ async def test_batch_network_errors_share_the_budget():
         with pytest.raises(g.GraphError):
             await client.batch([g.BatchRequest(id="a", url="/users/a")])
     assert len(posts) == 3
+
+
+# -- usage reports (#224, #226) ----------------------------------------------------
+REPORT = "/reports/getMailboxUsageDetail(period='D30')"
+DOWNLOAD = "https://download.test/report.csv"
+CSV = b"\xef\xbb\xbfUser Principal Name,Storage Used (Byte)\nadele@contoso.test,1\n"
+
+
+@pytest.mark.parametrize("url", [
+    REPORT,
+    "/reports/authenticationMethods/userRegistrationDetails",
+    f"{g.GRAPH_BASE}{REPORT}",
+    f"{g.GRAPH_BETA}/reports/getSharePointSiteUsageDetail(period='D30')?$format=application/json",
+    f"{g.GRAPH_BETA}/reports/servicePrincipalSignInActivities",
+])
+def test_report_paths_are_in_the_reports_family(url):
+    family = g.limit_family(url)
+    assert family is not None and family.name == "reports"
+
+
+async def test_a_report_429_pauses_report_calls_only():
+    clock = Clock()
+    sleeps = ClockSleeps(clock)
+    report_calls: list[int] = []
+
+    def handler(request):
+        if request.url.host == "download.test":
+            return httpx.Response(200, content=CSV)
+        if "/reports/" in request.url.path:
+            report_calls.append(1)
+            if len(report_calls) == 1:
+                return json_response(429, load("throttled"), {"Retry-After": "120"})
+            return httpx.Response(302, headers={"Location": DOWNLOAD})
+        return _ok(request)
+
+    async with _client(handler, clock=clock, sleeps=sleeps) as client:
+        text = await client.download_report(REPORT)
+        assert text.startswith("User Principal Name") and sleeps.calls[0] == 120.0
+        assert client._family_gate("reports").resume_at == pytest.approx(1120.0)
+        assert client._gate(g.GRAPH_BASE).resume_at == 0.0  # the rest of Graph was never paused
+        assert client.totals.retries == 1 and client.totals.throttle_waits == 1
+
+        # While report calls are paused, other Graph traffic goes straight through.
+        client._family_gate("reports").pause(120.0)
+        before = len(sleeps.calls)
+        await client.request("/users/u1")
+        assert len(sleeps.calls) == before
+        await client.request(f"{g.GRAPH_BETA}/reports/getSharePointSiteUsageDetail(period='D30')")
+        assert sleeps.calls[before] == pytest.approx(120.0)  # another report call waits it out
+
+
+def _report_server(download: list):
+    """The report call answers 302; the download answers ``download`` in turn, then 200.
+
+    An entry is a status code, or ``"reset"`` for a network error."""
+    seen: list = []
+
+    def handler(request):
+        if request.url.host == "download.test":
+            answer = download.pop(0) if download else 200
+            seen.append(answer)
+            if answer == "reset":
+                raise httpx.ReadError("connection reset", request=request)
+            if answer != 200:
+                return json_response(answer, {"error": {"code": "x", "message": "busy"}})
+            return httpx.Response(200, content=CSV)
+        if "/reports/" in request.url.path:
+            seen.append("report")
+            return httpx.Response(302, headers={"Location": DOWNLOAD})
+        return _ok(request)
+
+    return handler, seen
+
+
+async def _read(client, how):
+    if how == "download":
+        return await client.download_report(REPORT)
+    from worker.collectors.report_stream import stream_report
+
+    return "".join([c async for c in stream_report(client, REPORT)])
+
+
+@pytest.mark.parametrize("how", ["download", "stream"])
+@pytest.mark.parametrize("first", [503, 500, 429, "reset"])
+async def test_a_failed_report_download_is_tried_again_without_a_new_report_call(how, first):
+    handler, seen = _report_server([first])
+    sleeps = Sleeps()
+    async with make_client(handler, sleeps=sleeps) as client:
+        text = await _read(client, how)
+        assert text == CSV.decode("utf-8-sig")
+        assert seen == ["report", first, 200]
+        assert client.totals.retries == 1 and len(sleeps.calls) == 1
+
+
+@pytest.mark.parametrize("how", ["download", "stream"])
+async def test_a_report_download_gives_up_after_two_retries(how):
+    handler, seen = _report_server([503, 503, 503, 200])
+    async with make_client(handler) as client:
+        with pytest.raises(g.GraphError):
+            await _read(client, how)
+        assert seen == ["report", 503, 503, 503]
+        assert client.totals.retries == g.REPORT_DOWNLOAD_RETRIES == 2
+
+
+@pytest.mark.parametrize("how", ["download", "stream"])
+async def test_a_refused_report_download_is_not_tried_again(how):
+    handler, seen = _report_server([403])
+    async with make_client(handler) as client:
+        with pytest.raises(g.GraphPermissionError):
+            await _read(client, how)
+        assert seen == ["report", 403] and client.totals.retries == 0
+
+
+def test_a_report_download_wait_stays_inside_the_url_lifetime():
+    assert g.report_download_delay(0, 503, "120") == 30.0
+    assert g.report_download_delay(0, 429, "4") == 4.0
+    assert g.report_download_delay(0, 404) is None
+    assert g.report_download_delay(g.REPORT_DOWNLOAD_RETRIES, 503) is None
+
+
+@pytest.mark.parametrize("how", ["download", "stream"])
+async def test_report_call_retries_are_counted_and_logged(how, caplog):
+    answers: list = ["reset", 429]
+
+    def handler(request):
+        if request.url.host == "download.test":
+            return httpx.Response(200, content=CSV)
+        answer = answers.pop(0) if answers else 302
+        if answer == "reset":
+            raise httpx.ConnectError("refused", request=request)
+        if answer == 429:
+            return json_response(429, load("throttled"), {"Retry-After": "3"})
+        return httpx.Response(302, headers={"Location": DOWNLOAD})
+
+    async with make_client(handler) as client:
+        with caplog.at_level("WARNING", logger="worker.graph"):
+            assert (await _read(client, how)).startswith("User Principal Name")
+        assert client.totals.retries == 2
+        assert any("Graph 429 on /v1.0/reports/" in r.getMessage() for r in caplog.records)
 
 
 # -- token timeout -----------------------------------------------------------------
