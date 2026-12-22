@@ -2,6 +2,38 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-22: Calendar sharing asks for Calendars.ReadBasic.All (#221)
+
+The catalogue asked for `Calendars.ReadBasic`, which Microsoft Graph offers as a delegated permission
+only, so the setup script couldn't grant it (Graph's application roles, read from the test tenant on
+22 Dec 2026, have `Calendars.ReadBasic.All`, `Calendars.Read`, `Calendars.Read.All` and the ReadWrite
+pair). Tested live the same day with a token holding only `Calendars.ReadBasic.All`:
+`GET /users/{id}/calendar/calendarPermissions` answered 200 directly and through `$batch` for every
+mailbox tried, including a calendar shared with named people: it returned all four entries (an
+internal `limitedRead` and `read`, an external `read`, and the default entry) with their
+`isInsideOrganization`, `isRemovable` and `allowedRoles`. So `Calendars.ReadBasic.All` is the one
+catalogued permission, with the broader calendar roles accepted in its place. It still
+reads every event's subject, time, location and attendees (not bodies or attachments), and RBAC for
+Applications has no ReadBasic role, so a tenant scoping the app grants `Calendars.Read`.
+
+`tests/fixtures/graph_application_roles.json` is Graph's application roles captured from the test
+tenant's Microsoft Graph service principal (public role names and IDs, no tenant data); a test checks
+every catalogued Graph permission is in it.
+
+**Lesson:** a permission name in the catalogue is a claim about Graph; check it against Graph's own role list, not the docs.
+
+## 2026-12-22: Report throttles pause reports only, and report downloads are retried (#224, #226)
+
+Usage reports are throttled apart from the rest of Graph and per tenant across all apps, yet a report
+`429` paused every Graph request. Reports are now a limit family whose pacing never binds; it exists so
+a throttle pauses report calls only. The pre-authenticated download is tried again up to twice (never
+the report call, which has its own small limit), waiting at most 30 seconds because the URL lasts only
+minutes. A streamed download that breaks part-way isn't retried, because starting over would repeat
+rows. `report_stream.py` had copied the client's report loop and drifted (its throttle path passed an
+argument `_wait` doesn't take); it now calls the client's `report_call`.
+
+**Lesson:** don't copy a retry loop into a second module; expose the one that exists.
+
 ## 2026-12-22: Every permission a collector declares is required
 
 The maintainer's position: anyone running X-Ray grants every permission it needs. A missing

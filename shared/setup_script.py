@@ -8,9 +8,13 @@ Microsoft Graph PowerShell only (``Microsoft.Graph`` module). The ``AzureAD``
 module is deprecated and ``MSOnline`` was retired on 30 May 2025.
 
 The script is meant to be pasted into a console, so it has no ``param()`` block:
-the two values an admin might change sit in variables at the top. It is safe to
+the values an admin might change sit in variables at the top. It is safe to
 re-run: an app registration with the same display name is reused, permissions
-and consent are added only where missing, and a new secret is created each time.
+and consent are added only where missing, and a client secret is created only
+when the app was created in this run, has no unexpired X-Ray secret, or the
+admin sets ``$RotateSecret`` (#222). A rotation deletes nothing: it prints the
+command to remove each older X-Ray secret, because the new one isn't in
+M365 X-Ray yet.
 """
 from __future__ import annotations
 
@@ -91,6 +95,9 @@ $DisplayName = {_ps_single_quoted(APP_DISPLAY_NAME)}
 # Optional: the Entra sign-in redirect URI from Settings, so colleagues can sign in
 # with their work account. Leave empty to skip.
 $RedirectUri = {redirect}
+# Set to $true to create a new client secret even though the app has a current one
+# (for example if it was lost). Older secrets are listed for you to remove, not removed.
+$RotateSecret = $false
 $GraphAppId  = '{GRAPH_APP_ID}'
 
 # Microsoft Graph application permissions (least privilege, read only) and what uses them.
@@ -109,6 +116,7 @@ $roles = foreach ($name in $Needed) {{
 
 # Reuse an app registration with the same name, so the script is safe to re-run.
 $app = Get-MgApplication -Filter "displayName eq '$DisplayName'" -All | Select-Object -First 1
+$created = -not $app
 if ($app) {{
   Write-Host "Updating the existing app registration $($app.AppId)."
   $others  = @($app.RequiredResourceAccess | Where-Object {{ $_.ResourceAppId -ne $GraphAppId }})
@@ -144,12 +152,30 @@ foreach ($r in $roles) {{
 }}
 
 {power_platform_section}
-$secret = Add-MgApplicationPassword -ApplicationId $app.Id `
-  -PasswordCredential @{{ DisplayName = "M365 X-Ray $(Get-Date -Format 'yyyy-MM-dd')"; EndDateTime = (Get-Date).AddMonths(12) }}
+# A client secret only when there is no current one, so re-running the script doesn't
+# leave another valid 12-month secret on the app each time.
+$oldSecrets = @($app.PasswordCredentials | Where-Object {{ $_.DisplayName -like 'M365 X-Ray *' -or $_.DisplayName -like 'm365-xray *' }})
+$liveSecrets = @($oldSecrets | Where-Object {{ $_.EndDateTime -gt [DateTime]::UtcNow }} | Sort-Object EndDateTime -Descending)
 
 Write-Host ""
-Write-Host "Paste these into M365 X-Ray (Settings > Microsoft 365 connection). The secret is shown only once and expires $($secret.EndDateTime.ToString('d MMM yyyy'))."
-Write-Host "Tenant ID:     $((Get-MgContext).TenantId)"
-Write-Host "Client ID:     $($app.AppId)"
-Write-Host "Client secret: $($secret.SecretText)"
+if ($created -or $RotateSecret -or $liveSecrets.Count -eq 0) {{
+  $secret = Add-MgApplicationPassword -ApplicationId $app.Id `
+    -PasswordCredential @{{ DisplayName = "M365 X-Ray $(Get-Date -Format 'yyyy-MM-dd')"; EndDateTime = (Get-Date).AddMonths(12) }}
+  Write-Host "Paste these into M365 X-Ray (Settings > Microsoft 365 connection). The secret is shown only once and expires $($secret.EndDateTime.ToString('d MMM yyyy'))."
+  Write-Host "Tenant ID:     $((Get-MgContext).TenantId)"
+  Write-Host "Client ID:     $($app.AppId)"
+  Write-Host "Client secret: $($secret.SecretText)"
+  if ($oldSecrets.Count -gt 0) {{
+    Write-Host ""
+    Write-Host "Once M365 X-Ray works with the new secret, remove the older ones (nothing was removed):"
+    foreach ($old in $oldSecrets) {{
+      Write-Host "  Remove-MgApplicationPassword -ApplicationId '$($app.Id)' -KeyId '$($old.KeyId)'  # $($old.DisplayName)"
+    }}
+  }}
+}} else {{
+  Write-Host "No new client secret was created: the existing one ($($liveSecrets[0].DisplayName)) expires $($liveSecrets[0].EndDateTime.ToString('d MMM yyyy'))."
+  Write-Host "To replace it, including if it was lost, set `$RotateSecret = `$true at the top and run the script again."
+  Write-Host "Tenant ID:     $((Get-MgContext).TenantId)"
+  Write-Host "Client ID:     $($app.AppId)"
+}}
 """

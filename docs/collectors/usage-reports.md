@@ -28,7 +28,7 @@ Reports another collector already reads are not repeated: `getOneDriveUsageAccou
 
 | | |
 |---|---|
-| Endpoint | `GET /v1.0/reports/<function>(period='D30')`, answered with a 302 to a pre-authenticated CSV download (followed once without credentials), plus `GET /v1.0/admin/reportSettings` |
+| Endpoint | `GET /v1.0/reports/<function>(period='D30')`, answered with a 302 to a pre-authenticated CSV download (followed without credentials, tried again up to twice if it fails), plus `GET /v1.0/admin/reportSettings` |
 | Version | v1.0, period **D30** (checked live on 10 December 2026) |
 | Application permissions | **`Reports.Read.All`** and **`ReportSettings.Read.All`**. Both are declared on every usage collector, so the start gate requires both, although the module text calls the second optional |
 | Licence | None |
@@ -58,9 +58,10 @@ record at a time (a record with a quoted newline is kept together across chunk b
 removed even when it is split between chunks). The file's text and a list of dicts per row are never held, which
 at 330,000 users saved hundreds of megabytes for the largest reports. What is still held is one small typed row
 per report row, because UPN resolution needs every UPN before rows are built, and the stored rows themselves. The
-key column is checked as soon as the header record arrives. The request, retries on 429/503/504 and the single
-credential-free redirect are the same as `download_report`. (The client in `worker/graph.py` is untouched: the
-streaming helper uses its request path, so a later `download_report` stream method can replace it.)
+key column is checked as soon as the header record arrives. The report call (`GraphClient.report_call`, retried on
+429/503/504 in the `reports` limit family) and the credential-free download, tried again up to twice after a network
+error, 429 or 5xx before any of the file is read, are the same as `download_report` (see
+[Shared plumbing](README.md#shared-plumbing-pacing-retries-and-time-limits)).
 
 ## What is stored
 

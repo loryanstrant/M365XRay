@@ -3,12 +3,13 @@
 ``GraphClient.download_report`` returns the whole file as one string, which at 330,000 users is
 100 to 300 MB for the biggest reports, and the parsers then hold it again as a list of dicts. This
 module does the same request (the report function answers ``302`` to a pre-authenticated download
-URL, retried on 429/503/504 and followed once without credentials) but hands the body over in
+URL, retried on 429/503/504 and followed without credentials) but hands the body over in
 chunks, and :func:`csv_records` turns the chunks into CSV records without ever holding the file.
 
-``worker/graph.py`` isn't changed (it belongs to the plumbing work), so this uses the client's
-own request path (``_send``, the host gate, the retry counters). If ``GraphClient`` later grows a
-streaming download, this module is the one place to switch over.
+It uses the client's report call (:meth:`GraphClient.report_call`: retries, the ``reports``
+limit family, the retry counters) and its download retry policy, so it behaves as
+``download_report`` does. A download that fails before any of the file has been handed on is tried
+again; one that breaks part-way is not, because starting again would repeat what was already read.
 """
 from __future__ import annotations
 
@@ -21,64 +22,50 @@ from typing import Any
 import httpx
 
 from worker.graph import (
-    GRAPH_BASE,
+    REPORT_DOWNLOAD_RETRIES,
     GraphError,
-    GraphThrottledError,
-    _RETRY_STATUSES,
+    _REDIRECT_STATUSES,
     _json_or_text,
-    _short,
-    backoff_delay,
     classify_error,
-    parse_retry_after,
 )
 
 
 async def stream_report(graph: Any, url: str, *, params: dict[str, Any] | None = None) -> AsyncIterator[str]:
     """Yield a report's text in chunks (BOM removed). Errors are those of ``download_report``."""
-    if not url.startswith("http"):
-        url = f"{GRAPH_BASE}{url if url.startswith('/') else '/' + url}"
-    gate = graph._gate(url)
     decoder = codecs.getincrementaldecoder("utf-8-sig")()
-    for attempt in range(graph._max_retries + 1):
+    resp = await graph.report_call(url, params=params)
+    if resp.status_code not in _REDIRECT_STATUSES:
+        yield decoder.decode(resp.content, final=True)  # a direct 200: already read by the client
+        return
+    location = resp.headers["Location"]
+    for attempt in range(REPORT_DOWNLOAD_RETRIES + 1):
+        started = False
+        failed: httpx.Response | None = None
+        graph._count_call()
         try:
-            resp = await graph._send(
-                "GET", url, params=params, json_body=None,
-                headers={"Accept": "text/csv, application/octet-stream, */*"})
-        except httpx.TransportError as exc:
-            if attempt >= graph._max_retries:
-                raise GraphError(f"network error calling {_short(url)}: {exc}") from exc
-            await graph._sleep(backoff_delay(attempt))
-            continue
-        if resp.status_code in _RETRY_STATUSES:
-            if attempt >= graph._max_retries:
-                err = classify_error(resp.status_code, _json_or_text(resp), url=url)
-                raise GraphThrottledError(str(err), status=resp.status_code, code=err.code)
-            delay = parse_retry_after(resp.headers.get("Retry-After"))
-            await graph._wait(backoff_delay(attempt) if delay is None else delay, gate=gate)
-            continue
-        if resp.status_code in (301, 302, 303, 307, 308):
-            location = resp.headers.get("Location")
-            if not location:
-                raise GraphError(f"report redirect without a Location from {_short(url)}")
-            graph._count_call()
-            try:
-                async with graph._client.stream("GET", location) as dl:
-                    if dl.status_code >= 400:
-                        await dl.aread()
-                        raise classify_error(dl.status_code, _json_or_text(dl), url=location)
+            async with graph._client.stream("GET", location) as dl:
+                if dl.status_code >= 400:
+                    await dl.aread()
+                    failed = dl
+                else:
                     async for chunk in dl.aiter_bytes():
+                        started = True
                         text = decoder.decode(chunk)
                         if text:
                             yield text
-            except httpx.TransportError as exc:
-                raise GraphError(f"network error downloading report: {exc}") from exc
-            tail = decoder.decode(b"", final=True)
-            if tail:
-                yield tail
-            return
-        if resp.status_code >= 400:
-            raise classify_error(resp.status_code, _json_or_text(resp), url=url)
-        yield decoder.decode(resp.content, final=True)  # a direct 200: already read by the client
+        except httpx.TransportError as exc:
+            if not started and await graph.retry_report_download(attempt, error=exc):
+                continue
+            raise GraphError(f"network error downloading report: {exc}") from exc
+        if failed is not None:
+            if await graph.retry_report_download(
+                attempt, status=failed.status_code, retry_after=failed.headers.get("Retry-After")
+            ):
+                continue
+            raise classify_error(failed.status_code, _json_or_text(failed), url=location)
+        tail = decoder.decode(b"", final=True)
+        if tail:
+            yield tail
         return
     raise GraphError("exhausted retries")  # pragma: no cover
 

@@ -284,6 +284,7 @@ _GRAPH_SEED: tuple[tuple[str, str, str, bool], ...] = (
     ("Role", "b0afded3-3588-46d8-8b3d-9842eff778da", "AuditLog.Read.All", True),
     ("Role", "6e98f277-b046-4193-a4f2-6bf6a78cd491", "Bookings.Read.All", True),
     ("Role", "798ee544-9d2d-430c-a058-570e29e34338", "Calendars.Read", True),
+    ("Role", "8ba4a692-bc31-4128-9094-475872af8a53", "Calendars.ReadBasic.All", True),
     ("Role", "ef54d2bf-783f-4e0f-bca1-3210c0444d99", "Calendars.ReadWrite", True),
     ("Role", "6b7d71aa-70aa-4810-a8d9-5d9fb2830017", "Chat.Read.All", True),
     ("Role", "7438b122-aefc-4978-80ed-43db9fcc7715", "Device.Read.All", True),

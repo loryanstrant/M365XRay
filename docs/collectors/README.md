@@ -70,8 +70,13 @@ These rules live in `worker/graph.py` (the Graph client) and `worker/collectors/
 | Family | Paths | Rate | Burst |
 |---|---|---|---|
 | `teams` | `/teams…`, `/chats…`, `/users/{id}/teamwork…`, `/appCatalogs/teamsApps…` | 25 requests a second | 25 |
+| `reports` | `/reports…` (v1.0 and beta: usage reports, the JSON sharing report, the sign-in activity reports) | 5 requests a second | 20 |
 
 Microsoft's Teams limits are about 30 requests a second per app per tenant for team, installed-app and permission-grant reads (60 for channels); 25 for the whole family leaves headroom. A batch of 20 Teams items takes 20 slots, so Teams collectors send about one full batch a second however many batches they start at once. Other Graph paths are not paced (the per-host concurrency limit still applies). To add a family, add a row; to split Teams into separate limits, give each its own row.
+
+The `reports` family is there for its pause, not its pacing (#224). Microsoft throttles report calls apart from the rest of Graph, per tenant across every app, so another app's report calls can earn X-Ray a `429` on its one call; that must not stall every other collector for up to five minutes. Its rate never binds in practice: a run makes a few dozen report calls, and the sharing activity collector paces its own pages far slower.
+
+**Usage report downloads.** A report function answers `302` with a pre-authenticated download URL that lasts a few minutes. The report call is retried like any request (above), in the `reports` family. The download itself is tried again up to twice (`REPORT_DOWNLOAD_RETRIES`) after a network error, `429` or `5xx`, waiting the `Retry-After` or a backoff but never more than 30 seconds, so the URL is still valid; the report call isn't repeated, because it has a small limit of its own. A streamed download (`report_stream.py`) that breaks after part of the file has been read isn't tried again, because starting over would repeat rows. Every retry is counted in the run's `retries` and logged, without the URL (it carries its own credentials) (#226).
 
 **Throttling.** A `429`, `503` or `504` is retried after `Retry-After` (or exponential backoff). A throttled request in a limit family pauses that family only; any other throttled Graph request pauses every request to the host, as before. Inside a `$batch`, throttled items pause the families they belong to, and the host only if a throttled item is in no family. Pacing waits are recorded as `paced_waits` / `paced_seconds` in the run detail, apart from throttle waits.
 

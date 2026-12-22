@@ -298,13 +298,16 @@ PERMISSIONS: list[Permission] = [
         "member), as do the ReadWrite...ForUser.All permissions.",
     ),
     Permission(
-        "Calendars.ReadBasic", 4, ["exchange.calendar_permissions"],
+        "Calendars.ReadBasic.All", 4, ["exchange.calendar_permissions"],
         "Reads who each person's calendar is shared with, and at what level.",
-        notes="Least privileged for GET /users/{id}/calendar/calendarPermissions (Learn, checked "
-        "10 Dec 2026). Calendars.Read and Calendars.ReadWrite also work and are accepted; the "
-        "test tenant's token holds Calendars.Read. Group calendars can't be read with app-only "
-        "access and published calendar links aren't in Graph, so neither is covered. RBAC for "
-        "Applications has no ReadBasic role: scope with Application Calendars.Read instead.",
+        notes="Least privileged for GET /users/{id}/calendar/calendarPermissions. Checked live "
+        "22 Dec 2026 (#221): a token holding only this role read calendarPermissions directly and "
+        "through $batch. (Calendars.ReadBasic, without .All, is delegated only.) It reads no "
+        "bodies or attachments, but still every event's subject, time, location and attendees. "
+        "Calendars.Read and broader roles are accepted in its place. RBAC for Applications has no "
+        "ReadBasic role: a tenant scoping the app grants Application Calendars.Read instead. Group "
+        "calendars can't be read with app-only access and published calendar links aren't in "
+        "Graph, so neither is covered.",
     ),
     Permission(
         "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
@@ -333,12 +336,6 @@ PERMISSIONS: list[Permission] = [
         "Checked 10 Dec 2026.",
     ),
     # --- Phase 4 ------------------------------------------------------------
-    Permission(
-        "Calendars.Read", 4, ["exchange.calendar_permissions"],
-        "Reads who each mailbox calendar is shared with.",
-        notes="Broad: it can read every calendar's events. Consider an Exchange "
-        "application access policy to limit it.",
-    ),
     Permission(
         "Sites.FullControl.All", 4, ["sharepoint.sites"],
         "SharePoint admin API, only if hub and sharing settings per site are needed.",
@@ -499,9 +496,11 @@ _ROLE_BROADER = (
     "RoleManagement.Read.Directory", "RoleManagement.Read.All", "RoleManagement.ReadWrite.Directory",
 )
 ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
-    # calendarPermissions lists Calendars.Read / ReadWrite as higher-privileged (Learn,
-    # checked 10 Dec 2026); a live token holding Calendars.Read read every mailbox.
-    "Calendars.ReadBasic": ("Calendars.ReadBasic.All", "Calendars.Read", "Calendars.ReadWrite"),
+    # calendarPermissions accepts the broader calendar roles too; Calendars.Read read every
+    # mailbox on the test tenant before ReadBasic.All replaced it (#221).
+    "Calendars.ReadBasic.All": (
+        "Calendars.Read", "Calendars.Read.All", "Calendars.ReadWrite", "Calendars.ReadWrite.All",
+    ),
     "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
     "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
     # installedApps lists these as higher-privileged application permissions (Learn,

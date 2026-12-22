@@ -191,7 +191,8 @@ export default function SetupWizard({
                     Run this in PowerShell 7 as a Global Administrator (or Privileged Role
                     Administrator). It creates <span className="font-medium">{APP_DISPLAY_NAME}</span>{" "}
                     with the read-only application permissions its collectors need, grants admin consent, creates a
-                    client secret and prints the three values for step 2. It is safe to re-run.
+                    client secret and prints the three values for step 2. It is safe to re-run: it only makes a
+                    new secret when the app has no current one (set <code>$RotateSecret = $true</code> to replace it).
                   </p>
                   {contentError && (
                     <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-400">
