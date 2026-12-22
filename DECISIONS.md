@@ -2,6 +2,25 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-22: Setup grants everything and lists it alphabetically, not by build phase
+
+First-time setup was built when only phases 0–1 existed: the wizard's script granted phase 0–1
+permissions, and Test connection grouped collectors under "Phase 0 · Scaffold" … "Phase 7 · Later",
+with everything after phase 1 marked "(planned)". Every Graph collector except
+`sharepoint.sharing` is now built, so a fresh install came up with collectors it could run but
+hadn't been granted, under headings that meant nothing to an admin.
+
+The maintainer asked for setup without phases, sorted alphabetically. So the script grants every catalogued Graph
+permission (all read only) in alphabetical order; the Setup guide shows one alphabetical
+permission table with "Used by" for anyone granting by hand; Test connection lists built
+collectors A–Z by title. Power Platform stays opt-in (a checkbox) because it needs a second
+sign-in with the Az module. `phase` stays on the catalogue entries as build-plan metadata only,
+checked against `docs/plan/collectors.md`. The script now warns and skips a name Graph doesn't
+offer as an application permission instead of throwing, so one bad catalogue entry (#221) can't
+stop every other grant. The duplicate `exchange.calendar_permissions` catalogue entry is removed.
+
+**Lesson:** staging labels belong in the plan, not the product; remove them from the UI when the stage ends.
+
 ## 2026-12-16: A release created in Gitea publishes the images and the GitHub release (issue #218)
 
 The GitHub mirror had no packages and no releases. The publish workflow only runs on a `v*` tag, only

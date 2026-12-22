@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed: first-time setup no longer talks in build phases. Test connection lists every built
+  collector in one alphabetical list (permissions alphabetical within each), with a summary of
+  what is missing and an "only show collectors missing permissions" switch; it no longer shows
+  collectors that are only planned, and "Present (via Directory.Read.All)" now reaches the page.
+  The setup script grants every permission the collectors need, alphabetically, instead of only
+  the phase 0–1 set, and skips (with a warning) any name Microsoft Graph doesn't offer as an
+  application permission rather than stopping (see #221). The Setup guide lists all permissions
+  in one alphabetical table, and its phase picker is replaced by "Include the optional Power
+  Platform setup". `GET /admin/setup-script` takes `power_platform=true` instead of `phase`;
+  `GET /admin/permissions` returns `permissions` and `collectors` instead of `phases`.
+
 - Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
   creates the matching GitHub release, with that version's changelog section as its notes. The steps
   are in `docs/development.md` → Releasing a version. Only the newest version takes the `latest`

@@ -45,7 +45,6 @@ export interface AppConfig {
 export interface CollectorReadiness {
   collector_id: string;
   title: string;
-  phase: number;
   /** `granted_by` is the held permission that grants it, e.g. Directory.Read.All. */
   permissions: { name: string; present: boolean; granted_by?: string | null }[];
   ready: boolean;

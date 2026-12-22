@@ -43,9 +43,13 @@ def test_exact_and_readwrite_matches_win():
     assert granted_by("User.Read.All", set()) is None
 
 
+def _phase_0_and_1() -> set[str]:
+    return {c.id for c in COLLECTORS if c.phase <= 1}
+
+
 def test_report_with_directory_read_all_instead_of_the_narrow_permissions():
     roles = ["Directory.Read.All", "AuditLog.Read.All", "Bookings.Read.All"]
-    report = {c["collector_id"]: c for c in collector_report(roles, max_phase=1)}
+    report = {c["collector_id"]: c for c in collector_report(roles, only=_phase_0_and_1())}
     assert report, "phase 0-1 collectors expected in the report"
     for c in report.values():
         assert c["ready"], c
@@ -58,7 +62,7 @@ def test_report_with_directory_read_all_instead_of_the_narrow_permissions():
 
 
 def test_report_still_flags_sign_in_activity_without_auditlog():
-    report = collector_report(["Directory.Read.All"], max_phase=1)
+    report = collector_report(["Directory.Read.All"], only=_phase_0_and_1())
     missing = {p["name"] for c in report for p in c["permissions"] if not p["present"]}
     assert "AuditLog.Read.All" in missing
     assert not missing & DIRECTORY_READ_COVERS

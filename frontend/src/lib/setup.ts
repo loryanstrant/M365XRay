@@ -9,9 +9,6 @@ import { api, ApiError, getToken } from "../api/client";
 
 export const APP_DISPLAY_NAME = "M365 X-Ray";
 
-/** The phase whose permissions the wizard grants by default. */
-export const DEFAULT_SETUP_PHASE = 1;
-
 export interface CataloguePermission {
   name: string;
   reason: string;
@@ -22,18 +19,11 @@ export interface CataloguePermission {
   notes: string | null;
 }
 
-export interface CataloguePhase {
-  phase: number;
-  title: string;
-  /** Permissions first needed in this phase. */
-  permissions: CataloguePermission[];
-  collectors: { id: string; title: string; source: string }[];
-}
-
-/** GET /admin/permissions. */
+/** GET /admin/permissions. Permissions A-Z by name, collectors A-Z by title. */
 export interface PermissionCatalogue {
   graph_app_id: string;
-  phases: CataloguePhase[];
+  permissions: CataloguePermission[];
+  collectors: { id: string; title: string; source: string }[];
   search_regions: { code: string; label: string }[];
 }
 
@@ -41,12 +31,14 @@ export function fetchPermissionCatalogue(): Promise<PermissionCatalogue> {
   return api<PermissionCatalogue>("/admin/permissions");
 }
 
-/** GET /admin/setup-script — plain text, so not through `api()` (which parses JSON). */
-export async function fetchSetupScript(phase = DEFAULT_SETUP_PHASE): Promise<string> {
+/** GET /admin/setup-script — plain text, so not through `api()` (which parses JSON).
+ *  `powerPlatform` adds the optional Power Platform section. */
+export async function fetchSetupScript(powerPlatform = false): Promise<string> {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const resp = await fetch(`/admin/setup-script?phase=${phase}`, { headers });
+  const query = powerPlatform ? "?power_platform=true" : "";
+  const resp = await fetch(`/admin/setup-script${query}`, { headers });
   if (!resp.ok) throw new ApiError(resp.status, resp.statusText || "Couldn't load the script");
   return resp.text();
 }
@@ -57,12 +49,12 @@ interface SetupContent {
   error: string | null;
 }
 
-/** Loads the catalogue and the script for `phase` together. */
-export function useSetupContent(phase = DEFAULT_SETUP_PHASE): SetupContent {
+/** Loads the catalogue and the script together. */
+export function useSetupContent(powerPlatform = false): SetupContent {
   const [state, setState] = useState<SetupContent>({ catalogue: null, script: null, error: null });
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchPermissionCatalogue(), fetchSetupScript(phase)])
+    Promise.all([fetchPermissionCatalogue(), fetchSetupScript(powerPlatform)])
       .then(([catalogue, script]) => {
         if (!cancelled) setState({ catalogue, script, error: null });
       })
@@ -77,14 +69,11 @@ export function useSetupContent(phase = DEFAULT_SETUP_PHASE): SetupContent {
     return () => {
       cancelled = true;
     };
-  }, [phase]);
+  }, [powerPlatform]);
   return state;
 }
 
-/** Every Graph permission needed up to and including `phase`. */
-export function permissionsUpTo(catalogue: PermissionCatalogue, phase: number): CataloguePermission[] {
-  return catalogue.phases
-    .filter((p) => p.phase <= phase)
-    .flatMap((p) => p.permissions)
-    .filter((p) => p.resource === "graph");
+/** Every Microsoft Graph application permission the collectors need, A-Z. */
+export function graphPermissions(catalogue: PermissionCatalogue): CataloguePermission[] {
+  return catalogue.permissions.filter((p) => p.resource === "graph");
 }
