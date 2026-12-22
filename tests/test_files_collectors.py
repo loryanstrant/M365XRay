@@ -32,7 +32,7 @@ S2 = "aaaaaaaa-0000-0000-0000-000000000002"
 DOWNLOAD = "https://reports.example.test/data/onedrive"
 HOST = "contoso-my.sharepoint.com"
 ACCOUNTS_ROLES = ["Reports.Read.All", "ReportSettings.Read.All"]
-FILES_ROLES = ["Files.Read.All"]
+FILES_ROLES = ["Files.Read.All", "Sites.Read.All"]
 REPORT = (
     "Report Refresh Date,Site Id,Site URL,Owner Display Name,Is Deleted,Last Activity Date,File Count,"
     "Active File Count,Storage Used (Byte),Storage Allocated (Byte),Owner Principal Name,Report Period\n"
@@ -433,15 +433,13 @@ async def test_onedrive_lists_failure_only_means_not_counted():
     assert await _all(OneDriveUserList) == []
 
 
-async def test_onedrive_lists_need_sites_read_all_but_files_are_still_collected():
-    """Searching lists needs Sites.Read.All, not Files.Read.All; it is optional here."""
+async def test_onedrive_files_needs_sites_read_all_for_lists():
+    """Lists need Sites.Read.All (OneDrive as SharePoint); without it the collector is skipped."""
     await _seed()
-    row = await _row(await _run("onedrive.files", FakeSearch(lists_status=403), FILES_ROLES))
-    assert row.status == "succeeded", row.error
-    assert row.detail["lists"].startswith("not counted: searching lists needs Sites.Read.All")
-    assert row.detail["skipped_optional_permissions"] == ["Sites.Read.All"]
-    assert row.detail["counts"]["loop"] >= 0 and "list" not in row.detail["counts"]
-    assert await _all(OneDriveUserList) == []
+    row = await _row(await _run("onedrive.files", FakeSearch(), ["Files.Read.All"]))
+    assert row.status == "skipped"
+    assert "Sites.Read.All" in (row.skip_reason or "")
+    assert await _all(OneDriveFileCount) == []
 
 
 # --- efficiency B8: weekly incremental reads, monthly full enumeration ---------------------

@@ -248,7 +248,7 @@ PERMISSIONS: list[Permission] = [
         ["groups.details", "sharepoint.sites", "sharepoint.lists", "onedrive.files", "sharepoint.sharing"],
         "Reads SharePoint sites and lists, links groups to their sites, and finds the lists "
         "people keep in OneDrive.",
-        optional_for=("groups.details", "onedrive.files"),
+        optional_for=("groups.details",),
     ),
     Permission(
         "Team.ReadBasic.All", 3, ["teams.teams"],

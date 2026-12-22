@@ -13,8 +13,8 @@
     ``POST /v1.0/search/query`` (region from ``app_config``): how many ``.loop``, ``.fluid``
     and ``.whiteboard`` files the index holds, with ``Files.Read.All``, every hit enumerated by
     keyset paging on the index document ID (issue #134; ``from``/``size`` capped at 1,000 is
-    the fallback); and the lists in each OneDrive (issue #138), with ``Sites.Read.All``
-    (optional: without it lists aren't counted). Lists hold items, not files: list hits whose URL has
+    the fallback); and the lists in each OneDrive (issue #138), with ``Sites.Read.All`` (lists
+    need it, in OneDrive as in SharePoint). Lists hold items, not files: list hits whose URL has
     ``/Lists/``, minus lists created by ``app@sharepoint``, grouped by personal site and
     resolved to the user through the OneDrive accounts data. The personal-site host is built
     from ``sites/root`` (issue #148). Counts are approximate.
@@ -269,9 +269,8 @@ async def collect_files(ctx: CollectorContext) -> CollectorResult:
                 "lists_resolved_to_user": sum(1 for r in rows if r["user_id"]),
                 "lists_unresolved_sites": sum(1 for r in rows if not r["user_id"]),
             }
-        except GraphPermissionError as exc:
-            # Searching lists needs Sites.Read.All, which is optional for this collector.
-            lists_note = f"not counted: searching lists needs Sites.Read.All ({exc})"
+        except GraphPermissionError:
+            raise
         except GraphError as exc:
             lists_note = f"not counted: {exc}"
     else:

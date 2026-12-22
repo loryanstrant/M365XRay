@@ -8,7 +8,7 @@ the number of lists in each personal OneDrive (system-created lists excluded). C
 |---|---|
 | Endpoint | `POST /v1.0/search/query`: entity `driveItem` for `filetype:loop`, `filetype:fluid`, `filetype:whiteboard`; entity `list` for the OneDrive Lists; `GET /v1.0/sites/root` for the SharePoint host (optional: a fallback is used when it fails) |
 | Version | v1.0 |
-| Application permissions | **`Files.Read.All`** for the Loop, Fluid and Whiteboard files; `Sites.Read.All` for the lists (optional: without it the run still succeeds and `lists` says "not counted"). Lists hold items, not files, so `Files.Read.All` doesn't cover them |
+| Application permissions | **`Files.Read.All`** for the Loop, Fluid and Whiteboard files and **`Sites.Read.All`** for the lists; both required. Lists hold items, not files, so `Files.Read.All` doesn't cover them; `Sites.Read.All` is needed for lists in OneDrive as in SharePoint |
 | Setting | `app_config.search_region`; not set: **skipped** with the region message |
 | Licence | None |
 | Depends on | `entra.users` |
