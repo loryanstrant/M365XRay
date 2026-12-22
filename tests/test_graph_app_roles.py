@@ -3,10 +3,10 @@
 The setup script looks each catalogued name up in Microsoft Graph's application app roles. A name
 that is delegated only (``Calendars.ReadBasic`` was one) is skipped with a warning, so the app ends
 up without it and its collector is skipped. This test catches that before it ships, against a
-snapshot of Graph's application roles **captured from a live tenant, not typed by hand**. Until the
-snapshot exists the test skips.
+snapshot of Graph's application roles **captured from a live tenant, not typed by hand** (the test
+tenant, 22 Dec 2026). Without the snapshot the test skips.
 
-To capture or refresh it (read only, Microsoft Graph PowerShell, any tenant), from the repo root::
+To refresh it (read only, Microsoft Graph PowerShell, any tenant), from the repo root::
 
     Connect-MgGraph -Scopes Application.Read.All
     (Get-MgServicePrincipal -Filter "appId eq '00000003-0000-0000-c000-000000000000'").AppRoles |

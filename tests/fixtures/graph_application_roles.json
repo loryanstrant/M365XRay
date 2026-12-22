@@ -1,0 +1,3242 @@
+[
+  {
+    "Value": "APIConnectors.Read.All",
+    "Id": "b86848a7-d5b1-41eb-a9b4-54a4e6306e97"
+  },
+  {
+    "Value": "APIConnectors.ReadWrite.All",
+    "Id": "1dfe531a-24a6-4f1b-80f4-7a0dc5a0a171"
+  },
+  {
+    "Value": "AccessReview.Read.All",
+    "Id": "d07a8cc0-3d51-4b77-b3b0-32704d1f69fa"
+  },
+  {
+    "Value": "AccessReview.ReadWrite.All",
+    "Id": "ef5f7d5c-338f-44b0-86c3-351f46c8bb5f"
+  },
+  {
+    "Value": "AccessReview.ReadWrite.Membership",
+    "Id": "18228521-a591-40f1-b215-5fad4488c117"
+  },
+  {
+    "Value": "Acronym.Read.All",
+    "Id": "8c0aed2c-0c61-433d-b63c-6370ddc73248"
+  },
+  {
+    "Value": "AdministrativeUnit.Read.All",
+    "Id": "134fd756-38ce-4afd-ba33-e9623dbe66c2"
+  },
+  {
+    "Value": "AdministrativeUnit.ReadBasic.All",
+    "Id": "d2ac92ed-5cdc-4342-8f63-eba03efc5d86"
+  },
+  {
+    "Value": "AdministrativeUnit.ReadWrite.All",
+    "Id": "5eb59dd3-1da2-4329-8733-9dabdc435916"
+  },
+  {
+    "Value": "AdministrativeUnit.ReadWriteBasic.All",
+    "Id": "bfe74bc6-06ed-4349-9ba5-6596149bf69a"
+  },
+  {
+    "Value": "AdministrativeUnitMember.ReadWrite.All",
+    "Id": "9205f977-63a7-4c23-9d0c-8051235b0e4c"
+  },
+  {
+    "Value": "AgentCard.Read.All",
+    "Id": "aec9e0a0-6f46-4150-a9f7-05e9e3e87399"
+  },
+  {
+    "Value": "AgentCard.ReadWrite.All",
+    "Id": "ef566853-42d6-45a5-bed9-5ccb82c98b4f"
+  },
+  {
+    "Value": "AgentCard.ReadWrite.ManagedBy",
+    "Id": "9c4a07db-e0c1-4fb0-8e85-dfd8ae3b8201"
+  },
+  {
+    "Value": "AgentCardManifest.Read.All",
+    "Id": "3ee18438-e6e5-4858-8f1c-d7b723b45213"
+  },
+  {
+    "Value": "AgentCardManifest.ReadWrite.All",
+    "Id": "228b1a03-f7ca-4348-b50d-e8a547ab61af"
+  },
+  {
+    "Value": "AgentCardManifest.ReadWrite.ManagedBy",
+    "Id": "77f6034c-52f5-4526-9fa1-d55a67e72cc4"
+  },
+  {
+    "Value": "AgentCollection.Read.All",
+    "Id": "e65ee1da-d1d5-467b-bdd0-3e9bb94e6e0c"
+  },
+  {
+    "Value": "AgentCollection.ReadWrite.All",
+    "Id": "feb31d7d-a227-4487-898c-e014840d07b3"
+  },
+  {
+    "Value": "AgentCollection.ReadWrite.ManagedBy",
+    "Id": "2e0fb698-9996-479f-926b-ce63f4397829"
+  },
+  {
+    "Value": "AgentCommunicationConfiguration.Read.All",
+    "Id": "eccf3f2d-f81a-4718-95d7-ef4a0c42ac43"
+  },
+  {
+    "Value": "AgentCommunicationConfiguration.ReadWrite.All",
+    "Id": "9c72696d-c77b-4d8d-b59e-dfca4792c9ec"
+  },
+  {
+    "Value": "AgentIdUser.ReadWrite.All",
+    "Id": "b782c9ad-6f2b-4894-a21b-72bf22417f0a"
+  },
+  {
+    "Value": "AgentIdUser.ReadWrite.IdentityParentedBy",
+    "Id": "4aa6e624-eee0-40ab-bdd8-f9639038a614"
+  },
+  {
+    "Value": "AgentIdentity.Create.All",
+    "Id": "ad25cc1d-84d8-47df-a08e-b34c2e800819"
+  },
+  {
+    "Value": "AgentIdentity.CreateAsManager",
+    "Id": "4c390976-b2b7-42e0-9187-c6be3bead001"
+  },
+  {
+    "Value": "AgentIdentity.DeleteRestore.All",
+    "Id": "5b016f9b-18eb-41d4-869a-66931914d1c8"
+  },
+  {
+    "Value": "AgentIdentity.EnableDisable.All",
+    "Id": "69ee0943-4fa4-4ec8-8e52-d12e4ea661a3"
+  },
+  {
+    "Value": "AgentIdentity.Read.All",
+    "Id": "b2b8f011-2898-4234-9092-5059f6c1ebfa"
+  },
+  {
+    "Value": "AgentIdentity.ReadWrite.All",
+    "Id": "dcf7150a-88d4-4fe6-9be1-c2744c455397"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.AddRemoveCreds.All",
+    "Id": "0510736e-bdfb-4b37-9a1f-89b4a074763a"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.Create",
+    "Id": "ea4b2453-ad2d-4d94-9155-10d5d9493ce9"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.DeleteRestore.All",
+    "Id": "3f80b699-6405-4e36-a4df-4f19950ff91e"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.Read.All",
+    "Id": "7547a7d1-36fa-4479-9c31-559a600eaa4f"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.ReadWrite.All",
+    "Id": "7fddd33b-d884-4ec0-8696-72cff90ff825"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.UpdateAuthProperties.All",
+    "Id": "19202363-278e-49c2-bf00-391e2ba00881"
+  },
+  {
+    "Value": "AgentIdentityBlueprint.UpdateBranding.All",
+    "Id": "76232daa-a1e4-4544-b664-495a006513bf"
+  },
+  {
+    "Value": "AgentIdentityBlueprintPrincipal.Create",
+    "Id": "8959696d-d07e-4916-9b1e-3ba9ce459161"
+  },
+  {
+    "Value": "AgentIdentityBlueprintPrincipal.DeleteRestore.All",
+    "Id": "f86a2dd8-9298-4675-bd78-f5a3572da2d7"
+  },
+  {
+    "Value": "AgentIdentityBlueprintPrincipal.EnableDisable.All",
+    "Id": "a0bdd23d-8b19-4682-b428-574d96527c6f"
+  },
+  {
+    "Value": "AgentIdentityBlueprintPrincipal.Read.All",
+    "Id": "9361dea9-4524-493d-941d-f1b65aaf6c7c"
+  },
+  {
+    "Value": "AgentIdentityBlueprintPrincipal.ReadWrite.All",
+    "Id": "3bc933bc-8b4d-4cb6-ac49-b73774299250"
+  },
+  {
+    "Value": "AgentInstance.Read.All",
+    "Id": "799a4732-85b8-4c67-b048-75f0e88a232b"
+  },
+  {
+    "Value": "AgentInstance.ReadWrite.All",
+    "Id": "07abdd95-78dc-4353-bd32-09f880ea43d0"
+  },
+  {
+    "Value": "AgentInstance.ReadWrite.ManagedBy",
+    "Id": "782ab1bf-24f1-4c27-8bbc-2006d42792a6"
+  },
+  {
+    "Value": "AgentRegistration.Read.All",
+    "Id": "d3acceb6-4673-47c0-aeac-582f2c7cf72c"
+  },
+  {
+    "Value": "AgentRegistration.ReadWrite.All",
+    "Id": "39fb8c64-7bd3-4107-8515-14d6e55ddda4"
+  },
+  {
+    "Value": "Agreement.Read.All",
+    "Id": "2f3e6f8c-093b-4c57-a58b-ba5ce494a169"
+  },
+  {
+    "Value": "Agreement.ReadWrite.All",
+    "Id": "c9090d00-6101-42f0-a729-c41074260d47"
+  },
+  {
+    "Value": "AgreementAcceptance.Read.All",
+    "Id": "d8e4ec18-f6c0-4620-8122-c8b1f2bf400e"
+  },
+  {
+    "Value": "AiEnterpriseInteraction.Read.All",
+    "Id": "839c90ab-5771-41ee-aef8-a562e8487c1e"
+  },
+  {
+    "Value": "AppCatalog.Read.All",
+    "Id": "e12dae10-5a57-4817-b79d-dfbec5348930"
+  },
+  {
+    "Value": "AppCatalog.ReadWrite.All",
+    "Id": "dc149144-f292-421e-b185-5953f2e98d7f"
+  },
+  {
+    "Value": "AppCertTrustConfiguration.Read.All",
+    "Id": "f0d7f93b-6fce-4221-a197-ace5848da396"
+  },
+  {
+    "Value": "AppCertTrustConfiguration.ReadWrite.All",
+    "Id": "e508b0bc-7b1a-4b59-8646-d12066f4a72f"
+  },
+  {
+    "Value": "AppFederatedCredentialIssuers.Read.All",
+    "Id": "231187a1-75b7-4554-a255-682d4d4971e8"
+  },
+  {
+    "Value": "AppFederatedCredentialIssuers.ReadWrite.All",
+    "Id": "aa595073-8ce6-409a-8b9e-258e9faab0f3"
+  },
+  {
+    "Value": "AppRegistration.Create",
+    "Id": "080b5a9f-6dee-4e28-963e-5f258cc23d1d"
+  },
+  {
+    "Value": "AppRegistration.DeleteRestore.All",
+    "Id": "b8eb98ef-e333-4e3a-8fca-011c4648cea6"
+  },
+  {
+    "Value": "AppRegistration.EnableDisable.All",
+    "Id": "0618d785-fdf6-4c3d-b6ab-6023546d8a44"
+  },
+  {
+    "Value": "AppRoleAssignment.ReadWrite.All",
+    "Id": "06b708a9-e830-4db3-a914-8e69da51d44f"
+  },
+  {
+    "Value": "Application-RemoteDesktopConfig.ReadWrite.All",
+    "Id": "3be0012a-cc4e-426b-895b-f9c836bf6381"
+  },
+  {
+    "Value": "Application.Read.All",
+    "Id": "9a5d68dd-52b0-4cc2-bd40-abcf44ac3a30"
+  },
+  {
+    "Value": "Application.ReadUpdate.All",
+    "Id": "fc023787-fd04-4e44-9bc7-d454f00c0f0a"
+  },
+  {
+    "Value": "Application.ReadWrite.All",
+    "Id": "1bfefb4e-e0b5-418b-a88f-73c46d2cc8e9"
+  },
+  {
+    "Value": "Application.ReadWrite.OwnedBy",
+    "Id": "18a4783c-866b-4cc7-a460-3d5e5662c884"
+  },
+  {
+    "Value": "ApprovalSolution.Read.All",
+    "Id": "9f265de7-8d5e-4e9a-a805-5e8bbc49656f"
+  },
+  {
+    "Value": "ApprovalSolution.ReadWrite.All",
+    "Id": "45583558-1113-4d06-8969-e79a28edc9ad"
+  },
+  {
+    "Value": "AttackSimulation.Read.All",
+    "Id": "93283d0a-6322-4fa8-966b-8c121624760d"
+  },
+  {
+    "Value": "AttackSimulation.ReadWrite.All",
+    "Id": "e125258e-8c8a-42a8-8f55-ab502afa52f3"
+  },
+  {
+    "Value": "AuditActivity.Read",
+    "Id": "99bc85fb-e857-4220-9f8c-3a1c83148d2e"
+  },
+  {
+    "Value": "AuditActivity.Write",
+    "Id": "f6318678-2713-4bb6-b123-233e7336c1bd"
+  },
+  {
+    "Value": "AuditLog.Read.All",
+    "Id": "b0afded3-3588-46d8-8b3d-9842eff778da"
+  },
+  {
+    "Value": "AuditLogsQuery-CRM.Read.All",
+    "Id": "20e6f8e4-ffac-4cf7-82f7-70ddb7564318"
+  },
+  {
+    "Value": "AuditLogsQuery-Endpoint.Read.All",
+    "Id": "0bc85aed-7b0b-437a-bac8-3b29a1b84c99"
+  },
+  {
+    "Value": "AuditLogsQuery-Entra.Read.All",
+    "Id": "7276d950-48fc-4269-8348-f22f2bb296d0"
+  },
+  {
+    "Value": "AuditLogsQuery-Exchange.Read.All",
+    "Id": "6b0d2622-d34e-4470-935b-b96550e5ca8d"
+  },
+  {
+    "Value": "AuditLogsQuery-OneDrive.Read.All",
+    "Id": "8a169a81-841c-45fd-ad43-96aede8801a0"
+  },
+  {
+    "Value": "AuditLogsQuery-SharePoint.Read.All",
+    "Id": "91c64a47-a524-4fce-9bf3-3d569a344ecf"
+  },
+  {
+    "Value": "AuditLogsQuery.Read.All",
+    "Id": "5e1e9171-754d-478c-812c-f1755a9a4c2d"
+  },
+  {
+    "Value": "AuthenticationContext.Read.All",
+    "Id": "381f742f-e1f8-4309-b4ab-e3d91ae4c5c1"
+  },
+  {
+    "Value": "AuthenticationContext.ReadWrite.All",
+    "Id": "a88eef72-fed0-4bf7-a2a9-f19df33f8b83"
+  },
+  {
+    "Value": "AutomationIntegrations.Read.All",
+    "Id": "5f1239d7-9be2-4dcb-ac48-74f076c9dd93"
+  },
+  {
+    "Value": "AutomationIntegrations.ReadWrite.All",
+    "Id": "5ed0170d-8ae2-43f6-a16e-fbc0fd016d17"
+  },
+  {
+    "Value": "AutomationPlaybooks.Read.All",
+    "Id": "8012c0bf-6eef-49e9-b0a1-1b81d5c9e4af"
+  },
+  {
+    "Value": "AutomationPlaybooks.ReadExecutions.All",
+    "Id": "87d89551-9fa8-4d45-a8b3-14fbea15e92b"
+  },
+  {
+    "Value": "AutomationPlaybooks.ReadWrite.All",
+    "Id": "4aef8a20-4652-4d8d-8e04-7b24a298ad65"
+  },
+  {
+    "Value": "AutomationPlaybooks.ReadWriteExecutions.All",
+    "Id": "e5b6e2ad-52f5-4c7b-8adf-44cc872ef2e1"
+  },
+  {
+    "Value": "AutomationRules.Read.All",
+    "Id": "d80433ba-c09b-4b88-a6bf-1082396453c1"
+  },
+  {
+    "Value": "AutomationRules.ReadWrite.All",
+    "Id": "7204d4f0-1c22-42ce-adf2-a9f29db01c68"
+  },
+  {
+    "Value": "BackupRestore-Configuration.Read.All",
+    "Id": "5fbb5982-3230-4882-93c0-2167523ce0c2"
+  },
+  {
+    "Value": "BackupRestore-Configuration.ReadWrite.All",
+    "Id": "18133149-5489-40ac-80f0-4b6fa85f6cdc"
+  },
+  {
+    "Value": "BackupRestore-Control.Read.All",
+    "Id": "6fe20a79-0e15-45a1-b019-834c125993a0"
+  },
+  {
+    "Value": "BackupRestore-Control.ReadWrite.All",
+    "Id": "fb240865-88f8-4a1d-923f-98dbc7920860"
+  },
+  {
+    "Value": "BackupRestore-Monitor.Read.All",
+    "Id": "ecae8511-f2d7-4be4-bdbf-91f244d45986"
+  },
+  {
+    "Value": "BackupRestore-Restore.Read.All",
+    "Id": "87853aa5-0372-4710-b34b-cef27bb7156e"
+  },
+  {
+    "Value": "BackupRestore-Restore.ReadWrite.All",
+    "Id": "bebd0841-a3d8-4313-a51d-731112c8ee41"
+  },
+  {
+    "Value": "BackupRestore-Search.Read.All",
+    "Id": "f6135c51-c766-4be1-9638-ed90c2ed2443"
+  },
+  {
+    "Value": "BillingConfiguration.ReadWrite.All",
+    "Id": "9e8be751-7eee-4c09-bcfd-d64f6b087fd8"
+  },
+  {
+    "Value": "BitlockerKey.Read.All",
+    "Id": "57f1cf28-c0c4-4ec3-9a30-19a2eaaf2f6e"
+  },
+  {
+    "Value": "BitlockerKey.ReadBasic.All",
+    "Id": "f690d423-6b29-4d04-98c6-694c42282419"
+  },
+  {
+    "Value": "Bookings.Manage.All",
+    "Id": "6b22000a-1228-42ec-88db-b8c00399aecb"
+  },
+  {
+    "Value": "Bookings.Read.All",
+    "Id": "6e98f277-b046-4193-a4f2-6bf6a78cd491"
+  },
+  {
+    "Value": "Bookings.ReadWrite.All",
+    "Id": "0c4b2d20-7919-468d-8668-c54b09d4dee8"
+  },
+  {
+    "Value": "BookingsAppointment.ReadWrite.All",
+    "Id": "9769393e-5a9f-4302-9e3d-7e018ecb64a7"
+  },
+  {
+    "Value": "Bookmark.Read.All",
+    "Id": "be95e614-8ef3-49eb-8464-1c9503433b86"
+  },
+  {
+    "Value": "BrowserSiteLists.Read.All",
+    "Id": "c5ee1f21-fc7f-4937-9af0-c91648ff9597"
+  },
+  {
+    "Value": "BrowserSiteLists.ReadWrite.All",
+    "Id": "8349ca94-3061-44d5-9bfb-33774ea5e4f9"
+  },
+  {
+    "Value": "BusinessScenarioConfig.Read.OwnedBy",
+    "Id": "acc0fc4d-2cd6-4194-8700-1768d8423d86"
+  },
+  {
+    "Value": "BusinessScenarioConfig.ReadWrite.OwnedBy",
+    "Id": "bbea195a-4c47-4a4f-bff2-cba399e11698"
+  },
+  {
+    "Value": "BusinessScenarioData.Read.OwnedBy",
+    "Id": "6c0257fd-cffe-415b-8239-2d0d70fdaa9c"
+  },
+  {
+    "Value": "BusinessScenarioData.ReadWrite.OwnedBy",
+    "Id": "f2d21f22-5d80-499e-91cc-0a8a4ce16f54"
+  },
+  {
+    "Value": "Calendars.Read",
+    "Id": "798ee544-9d2d-430c-a058-570e29e34338"
+  },
+  {
+    "Value": "Calendars.Read.All",
+    "Id": "470229df-a15a-4b08-9d95-8c534862b362"
+  },
+  {
+    "Value": "Calendars.ReadBasic.All",
+    "Id": "8ba4a692-bc31-4128-9094-475872af8a53"
+  },
+  {
+    "Value": "Calendars.ReadWrite",
+    "Id": "ef54d2bf-783f-4e0f-bca1-3210c0444d99"
+  },
+  {
+    "Value": "Calendars.ReadWrite.All",
+    "Id": "d91697b0-a708-4c11-a712-8fb2dc081aa2"
+  },
+  {
+    "Value": "CallAiInsights.Read.All",
+    "Id": "792b782b-7822-4b92-8103-77e44f2f706c"
+  },
+  {
+    "Value": "CallDelegation.Read.All",
+    "Id": "5aa33e77-b893-495e-bdc5-4bf6f27d42a0"
+  },
+  {
+    "Value": "CallDelegation.ReadWrite.All",
+    "Id": "8d06abce-e69b-4122-ba60-4f901bb1db2f"
+  },
+  {
+    "Value": "CallEvents-Emergency.Read.All",
+    "Id": "f0a35f91-2aa6-4a99-9d5a-5b6bcb66204e"
+  },
+  {
+    "Value": "CallEvents.Read.All",
+    "Id": "1abb026f-7572-49f6-9ddd-ad61cbba181e"
+  },
+  {
+    "Value": "CallRecord-PstnCalls.Read.All",
+    "Id": "a2611786-80b3-417e-adaa-707d4261a5f0"
+  },
+  {
+    "Value": "CallRecordings.Read.All",
+    "Id": "ce8fb1f1-5e1f-44a0-b102-4ec28454d0dc"
+  },
+  {
+    "Value": "CallRecords.Read.All",
+    "Id": "45bbb07e-7321-4fd7-a8f6-3ff27e6a81c8"
+  },
+  {
+    "Value": "CallTranscripts.Read.All",
+    "Id": "4cd61b6d-8692-40bf-9d90-7f38db5e5fce"
+  },
+  {
+    "Value": "Calls.AccessMedia.All",
+    "Id": "a7a681dc-756e-4909-b988-f160edc6655f"
+  },
+  {
+    "Value": "Calls.Initiate.All",
+    "Id": "284383ee-7f6e-4e40-a2a8-e85dcb029101"
+  },
+  {
+    "Value": "Calls.InitiateGroupCall.All",
+    "Id": "4c277553-8a09-487b-8023-29ee378d8324"
+  },
+  {
+    "Value": "Calls.JoinGroupCall.All",
+    "Id": "f6b49018-60ab-4f81-83bd-22caeabfed2d"
+  },
+  {
+    "Value": "Calls.JoinGroupCallAsGuest.All",
+    "Id": "fd7ccf6b-3d28-418b-9701-cd10f5cd2fd4"
+  },
+  {
+    "Value": "Calls.ReportSyntheticMedia.All",
+    "Id": "050b0d28-840a-4ff6-bdf9-cc6221acbc1f"
+  },
+  {
+    "Value": "CaseManagement.ConfigManage.All",
+    "Id": "010650d3-1605-49e9-b242-230afecb9dc5"
+  },
+  {
+    "Value": "CaseManagement.Read.All",
+    "Id": "b328f35f-712c-40d6-b6b4-95449d77b352"
+  },
+  {
+    "Value": "CaseManagement.ReadWrite.All",
+    "Id": "57ac77a0-bb98-4ba8-bf9a-7af06dcdcc1f"
+  },
+  {
+    "Value": "ChangeManagement.Read.All",
+    "Id": "418dae40-2b65-4819-900c-519a04e4d278"
+  },
+  {
+    "Value": "Channel.Create",
+    "Id": "f3a65bd4-b703-46df-8f7e-0174fea562aa"
+  },
+  {
+    "Value": "Channel.Delete.All",
+    "Id": "6a118a39-1227-45d4-af0c-ea7b40d210bc"
+  },
+  {
+    "Value": "Channel.ReadBasic.All",
+    "Id": "59a6b24b-4225-4393-8165-ebaec5f55d7a"
+  },
+  {
+    "Value": "ChannelMember.Read.All",
+    "Id": "3b55498e-47ec-484f-8136-9013221c06a9"
+  },
+  {
+    "Value": "ChannelMember.ReadWrite.All",
+    "Id": "35930dcf-aceb-4bd1-b99a-8ffed403c974"
+  },
+  {
+    "Value": "ChannelMessage.Read.All",
+    "Id": "7b2449af-6ccd-4f4d-9f78-e550c193f0d1"
+  },
+  {
+    "Value": "ChannelMessage.UpdatePolicyViolation.All",
+    "Id": "4d02b0cc-d90b-441f-8d82-4fb55c34d6bb"
+  },
+  {
+    "Value": "ChannelSettings.Read.All",
+    "Id": "c97b873f-f59f-49aa-8a0e-52b32d762124"
+  },
+  {
+    "Value": "ChannelSettings.ReadWrite.All",
+    "Id": "243cded2-bd16-4fd6-a953-ff8177894c3d"
+  },
+  {
+    "Value": "Chat.Create",
+    "Id": "d9c48af6-9ad9-47ad-82c3-63757137b9af"
+  },
+  {
+    "Value": "Chat.ManageDeletion.All",
+    "Id": "9c7abde0-eacd-4319-bf9e-35994b1a1717"
+  },
+  {
+    "Value": "Chat.Read.All",
+    "Id": "6b7d71aa-70aa-4810-a8d9-5d9fb2830017"
+  },
+  {
+    "Value": "Chat.Read.WhereInstalled",
+    "Id": "1c1b4c8e-3cc7-4c58-8470-9b92c9d5848b"
+  },
+  {
+    "Value": "Chat.ReadBasic.All",
+    "Id": "b2e060da-3baf-4687-9611-f4ebc0f0cbde"
+  },
+  {
+    "Value": "Chat.ReadBasic.WhereInstalled",
+    "Id": "818ba5bd-5b3e-4fe0-bbe6-aa4686669073"
+  },
+  {
+    "Value": "Chat.ReadWrite.All",
+    "Id": "294ce7c9-31ba-490a-ad7d-97a7d075e4ed"
+  },
+  {
+    "Value": "Chat.ReadWrite.WhereInstalled",
+    "Id": "ad73ce80-f3cd-40ce-b325-df12c33df713"
+  },
+  {
+    "Value": "Chat.UpdatePolicyViolation.All",
+    "Id": "7e847308-e030-4183-9899-5235d7270f58"
+  },
+  {
+    "Value": "ChatMember.Read.All",
+    "Id": "a3410be2-8e48-4f32-8454-c29a7465209d"
+  },
+  {
+    "Value": "ChatMember.Read.WhereInstalled",
+    "Id": "93e7c9e4-54c5-4a41-b796-f2a5adaacda7"
+  },
+  {
+    "Value": "ChatMember.ReadWrite.All",
+    "Id": "57257249-34ce-4810-a8a2-a03adf0c5693"
+  },
+  {
+    "Value": "ChatMember.ReadWrite.WhereInstalled",
+    "Id": "e32c2cd9-0124-4e44-88fc-772cd98afbdb"
+  },
+  {
+    "Value": "ChatMessage.Read.All",
+    "Id": "b9bb2381-47a4-46cd-aafb-00cb12f68504"
+  },
+  {
+    "Value": "CloudApp-Discovery.Read.All",
+    "Id": "64a59178-dad3-4673-89db-84fdcd622fec"
+  },
+  {
+    "Value": "CloudLicensing.ClaimLicenses.All",
+    "Id": "4c0843c0-d623-4e87-b4c1-93777f7be9e8"
+  },
+  {
+    "Value": "CloudPC.Read.All",
+    "Id": "a9e09520-8ed4-4cde-838e-4fdea192c227"
+  },
+  {
+    "Value": "CloudPC.ReadWrite.All",
+    "Id": "3b4349e1-8cf5-45a3-95b7-69d1751d3e6a"
+  },
+  {
+    "Value": "Community.Read.All",
+    "Id": "407f0cce-3212-441f-9f55-3bc91342cf86"
+  },
+  {
+    "Value": "Community.ReadWrite.All",
+    "Id": "35d59e32-eab5-4553-9345-abb62b4c703c"
+  },
+  {
+    "Value": "ConfigurationMonitoring.Read.All",
+    "Id": "aca929ec-9830-44dc-bda1-85cf938aaa95"
+  },
+  {
+    "Value": "ConfigurationMonitoring.ReadWrite.All",
+    "Id": "cfa85bfb-2ee8-4e13-8e7f-489e57a015a1"
+  },
+  {
+    "Value": "ConsentRequest.Read.All",
+    "Id": "1260ad83-98fb-4785-abbb-d6cc1806fd41"
+  },
+  {
+    "Value": "ConsentRequest.ReadWrite.All",
+    "Id": "9f1b81a7-0223-4428-bfa4-0bcb5535f27d"
+  },
+  {
+    "Value": "Contacts-OnPremisesSyncBehavior.ReadWrite.All",
+    "Id": "c8948c23-e66b-42db-83fd-770b71ab78d2"
+  },
+  {
+    "Value": "Contacts.Read",
+    "Id": "089fe4d0-434a-44c5-8827-41ba8a0b17f5"
+  },
+  {
+    "Value": "Contacts.ReadWrite",
+    "Id": "6918b873-d17a-4dc1-b314-35f528134491"
+  },
+  {
+    "Value": "Content.Process.All",
+    "Id": "5ad511bf-571c-4ef6-8c3c-85b94b85df98"
+  },
+  {
+    "Value": "Content.Process.User",
+    "Id": "24ceb246-ad29-4680-90b4-3e91ffad15eb"
+  },
+  {
+    "Value": "ContentActivity.Read",
+    "Id": "368425e7-6954-4f5a-9d92-90b75bd580c9"
+  },
+  {
+    "Value": "ContentActivity.Write",
+    "Id": "2932e07a-3c29-44e4-bb36-6d0fc176387f"
+  },
+  {
+    "Value": "ContentHub-Catalog.Read.All",
+    "Id": "73fac914-e726-4af5-9a46-62f65f7b0a8b"
+  },
+  {
+    "Value": "ContentHub-Installed.Read.All",
+    "Id": "cc44d51e-040e-4631-a93a-1982ea54b428"
+  },
+  {
+    "Value": "ContentHub-Installed.ReadWrite.All",
+    "Id": "0c6404f6-8e7a-413b-adc0-e9b750d959c8"
+  },
+  {
+    "Value": "Contracts.Read.All",
+    "Id": "f9af4646-98b0-4e9d-a53e-40d4f6452fc4"
+  },
+  {
+    "Value": "CopilotCostManagement-Assignment.Read.All",
+    "Id": "8e41e0e4-d03a-475a-8ece-129d8cde33f2"
+  },
+  {
+    "Value": "CopilotCostManagement-Assignment.ReadWrite.All",
+    "Id": "e8d341e1-ddd7-422e-83ee-b3cd34f21d0a"
+  },
+  {
+    "Value": "CopilotCostManagement-Policy.Read.All",
+    "Id": "7f06c49d-bf28-43b5-bad0-0805f51d0bf7"
+  },
+  {
+    "Value": "CopilotCostManagement-Policy.ReadWrite.All",
+    "Id": "14b35599-28a4-4a40-bc65-7cdca3d4e141"
+  },
+  {
+    "Value": "CopilotCostManagement-Reports.Read.All",
+    "Id": "ec42fb68-397f-40ab-baa1-c8d0b745a680"
+  },
+  {
+    "Value": "CopilotCostManagement-UserData.Read.All",
+    "Id": "1e10acef-60ab-47bf-bf88-7fd8d39f7faa"
+  },
+  {
+    "Value": "CopilotCostManagement.Read.All",
+    "Id": "f033faa1-6d51-46ba-824a-ad86f514eed1"
+  },
+  {
+    "Value": "CopilotPackages.Read.All",
+    "Id": "72f0655d-6228-4ddc-8e1b-164973b9213b"
+  },
+  {
+    "Value": "CopilotPackages.ReadWrite.All",
+    "Id": "ed31732f-9495-47ed-ba3b-4ed0948c1c64"
+  },
+  {
+    "Value": "CopilotPolicySettings.Read",
+    "Id": "556d5e2e-1081-4452-8147-26c3a1b06f58"
+  },
+  {
+    "Value": "CopilotPolicySettings.ReadWrite",
+    "Id": "cc147c17-b8e8-4d3f-9f94-aa9e279a079a"
+  },
+  {
+    "Value": "CrossTenantContentMigration.Read.All",
+    "Id": "0ef71a66-690d-439b-96ef-41705a240606"
+  },
+  {
+    "Value": "CrossTenantContentMigration.ReadWrite.All",
+    "Id": "c5a29fd1-4629-4f52-8316-4d639ffa95d0"
+  },
+  {
+    "Value": "CrossTenantIdentityMapping.Read.All",
+    "Id": "cb05e9e0-87aa-465c-858a-0c85916c8499"
+  },
+  {
+    "Value": "CrossTenantIdentityMapping.ReadWrite.All",
+    "Id": "2a3968e7-2e35-4996-92e6-8a44a0e7d56c"
+  },
+  {
+    "Value": "CrossTenantInformation.ReadBasic.All",
+    "Id": "cac88765-0581-4025-9725-5ebc13f729ee"
+  },
+  {
+    "Value": "CrossTenantUserProfileSharing.Read.All",
+    "Id": "8b919d44-6192-4f3d-8a3b-f86f8069ae3c"
+  },
+  {
+    "Value": "CrossTenantUserProfileSharing.ReadWrite.All",
+    "Id": "306785c5-c09b-4ba0-a4ee-023f3da165cb"
+  },
+  {
+    "Value": "CustomAuthenticationExtension.Read.All",
+    "Id": "88bb2658-5d9e-454f-aacd-a3933e079526"
+  },
+  {
+    "Value": "CustomAuthenticationExtension.ReadWrite.All",
+    "Id": "c2667967-7050-4e7e-b059-4cbbb3811d03"
+  },
+  {
+    "Value": "CustomAuthenticationExtension.Receive.Payload",
+    "Id": "214e810f-fda8-4fd7-a475-29461495eb00"
+  },
+  {
+    "Value": "CustomDetection.Read.All",
+    "Id": "673a007a-9e0f-4c97-b066-3c0164486909"
+  },
+  {
+    "Value": "CustomDetection.ReadWrite.All",
+    "Id": "e0fd9c8d-a12e-4cc9-9827-20c8c3cd6fb8"
+  },
+  {
+    "Value": "CustomObject.Read.All",
+    "Id": "7eb97e53-a7bc-4492-9113-1cd84a1ef8d8"
+  },
+  {
+    "Value": "CustomObject.ReadWrite.All",
+    "Id": "2ebdaf81-319a-4058-9cb1-7c2c20cda877"
+  },
+  {
+    "Value": "CustomObjectDefinition.Read.All",
+    "Id": "3bb529ad-d59a-499c-abe2-736f636068a5"
+  },
+  {
+    "Value": "CustomObjectDefinition.ReadBasic.All",
+    "Id": "4d482dd7-21ae-4e2d-97f9-58cd926f5c5e"
+  },
+  {
+    "Value": "CustomObjectDefinition.ReadWrite.All",
+    "Id": "19f10513-d519-42cf-b01a-b3b662f46b8f"
+  },
+  {
+    "Value": "CustomSecAttributeAssignment.Read.All",
+    "Id": "3b37c5a4-1226-493d-bec3-5d6c6b866f3f"
+  },
+  {
+    "Value": "CustomSecAttributeAssignment.ReadWrite.All",
+    "Id": "de89b5e4-5b8f-48eb-8925-29c2b33bd8bd"
+  },
+  {
+    "Value": "CustomSecAttributeAuditLogs.Read.All",
+    "Id": "2a4f026d-e829-4e84-bdbf-d981a2703059"
+  },
+  {
+    "Value": "CustomSecAttributeDefinition.Read.All",
+    "Id": "b185aa14-d8d2-42c1-a685-0f5596613624"
+  },
+  {
+    "Value": "CustomSecAttributeDefinition.ReadWrite.All",
+    "Id": "12338004-21f4-4896-bf5e-b75dfaf1016d"
+  },
+  {
+    "Value": "CustomSecAttributeProvisioning.Read.All",
+    "Id": "9fd1f8bf-a443-4df6-bc2a-5d00c5ec7828"
+  },
+  {
+    "Value": "CustomSecAttributeProvisioning.ReadWrite.All",
+    "Id": "1db69e9c-8d0a-498d-a5df-11fd0b68ceab"
+  },
+  {
+    "Value": "CustomTags.Read.All",
+    "Id": "ab8a5872-7c88-47a6-8141-7becce939190"
+  },
+  {
+    "Value": "CustomTags.ReadWrite.All",
+    "Id": "2f503208-e509-4e39-974c-8cc16e5785c9"
+  },
+  {
+    "Value": "DelegatedAdminRelationship.Read.All",
+    "Id": "f6e9e124-4586-492f-adc0-c6f96e4823fd"
+  },
+  {
+    "Value": "DelegatedAdminRelationship.ReadWrite.All",
+    "Id": "cc13eba4-8cd8-44c6-b4d4-f93237adce58"
+  },
+  {
+    "Value": "DelegatedPermissionGrant.Read.All",
+    "Id": "81b4724a-58aa-41c1-8a55-84ef97466587"
+  },
+  {
+    "Value": "DelegatedPermissionGrant.ReadWrite.All",
+    "Id": "8e8e4742-1d95-4f68-9d56-6ee75648c72a"
+  },
+  {
+    "Value": "Device.Read.All",
+    "Id": "7438b122-aefc-4978-80ed-43db9fcc7715"
+  },
+  {
+    "Value": "Device.ReadWrite.All",
+    "Id": "1138cb37-bd11-4084-a2b7-9f71582aeddb"
+  },
+  {
+    "Value": "DeviceLocalCredential.Read.All",
+    "Id": "884b599e-4d48-43a5-ba94-15c414d00588"
+  },
+  {
+    "Value": "DeviceLocalCredential.ReadBasic.All",
+    "Id": "db51be59-e728-414b-b800-e0f010df1a79"
+  },
+  {
+    "Value": "DeviceManagementApps.Read.All",
+    "Id": "7a6ee1e7-141e-4cec-ae74-d9db155731ff"
+  },
+  {
+    "Value": "DeviceManagementApps.ReadWrite.All",
+    "Id": "78145de6-330d-4800-a6ce-494ff2d33d07"
+  },
+  {
+    "Value": "DeviceManagementCloudCA.Read.All",
+    "Id": "315b6e8c-d92a-4691-919d-00ce76d1344a"
+  },
+  {
+    "Value": "DeviceManagementCloudCA.ReadWrite.All",
+    "Id": "f15eb2ba-ef8a-4f70-991d-da5d045154e2"
+  },
+  {
+    "Value": "DeviceManagementConfiguration.Read.All",
+    "Id": "dc377aa6-52d8-4e23-b271-2a7ae04cedf3"
+  },
+  {
+    "Value": "DeviceManagementConfiguration.ReadWrite.All",
+    "Id": "9241abd9-d0e6-425a-bd4f-47ba86e767a4"
+  },
+  {
+    "Value": "DeviceManagementDeploymentPlans.Read.All",
+    "Id": "c5825671-0390-4bf2-b99b-80496fd4b673"
+  },
+  {
+    "Value": "DeviceManagementDeploymentPlans.ReadWrite.All",
+    "Id": "68356fd1-028d-4ce3-b724-241dec11127a"
+  },
+  {
+    "Value": "DeviceManagementManagedDevices.PrivilegedOperations.All",
+    "Id": "5b07b0dd-2377-4e44-a38d-703f09a0dc3c"
+  },
+  {
+    "Value": "DeviceManagementManagedDevices.Read.All",
+    "Id": "2f51be20-0bb4-4fed-bf7b-db946066c75e"
+  },
+  {
+    "Value": "DeviceManagementManagedDevices.ReadWrite.All",
+    "Id": "243333ab-4d21-40cb-a475-36241daa0842"
+  },
+  {
+    "Value": "DeviceManagementRBAC.Read.All",
+    "Id": "58ca0d9a-1575-47e1-a3cb-007ef2e4583b"
+  },
+  {
+    "Value": "DeviceManagementRBAC.ReadWrite.All",
+    "Id": "e330c4f0-4170-414e-a55a-2f022ec2b57b"
+  },
+  {
+    "Value": "DeviceManagementScripts.Read.All",
+    "Id": "c7a5be92-2b3d-4540-8a67-c96dcaae8b43"
+  },
+  {
+    "Value": "DeviceManagementScripts.ReadWrite.All",
+    "Id": "9255e99d-faf5-445e-bbf7-cb71482737c4"
+  },
+  {
+    "Value": "DeviceManagementServiceConfig.Read.All",
+    "Id": "06a5fe6d-c49d-46a7-b082-56b1b14103c7"
+  },
+  {
+    "Value": "DeviceManagementServiceConfig.ReadWrite.All",
+    "Id": "5ac13192-7ace-4fcf-b828-1a26f28068ee"
+  },
+  {
+    "Value": "DeviceTemplate.Create",
+    "Id": "abf6441f-0772-4932-96e7-0191478dd73a"
+  },
+  {
+    "Value": "DeviceTemplate.Read.All",
+    "Id": "dd9febb5-0c6d-419f-b256-3afe12c6adeb"
+  },
+  {
+    "Value": "DeviceTemplate.ReadWrite.All",
+    "Id": "9fadb66e-6421-4744-aede-4ab6fb98a884"
+  },
+  {
+    "Value": "Directory.Read.All",
+    "Id": "7ab1d382-f21e-4acd-a863-ba3e13f7da61"
+  },
+  {
+    "Value": "Directory.ReadWrite.All",
+    "Id": "19dbc75e-c2e2-444c-a770-ec69d8559fc7"
+  },
+  {
+    "Value": "DirectoryRecommendations.Read.All",
+    "Id": "ae73097b-cb2a-4447-b064-5d80f6093921"
+  },
+  {
+    "Value": "DirectoryRecommendations.ReadWrite.All",
+    "Id": "0e9eea12-4f01-45f6-9b8d-3ea4c8144158"
+  },
+  {
+    "Value": "Domain-InternalFederation.Read.All",
+    "Id": "c0e5a7b0-e8b7-40a7-b8e0-8249e6ea81d5"
+  },
+  {
+    "Value": "Domain-InternalFederation.ReadWrite.All",
+    "Id": "64d40371-8d58-4270-bc8a-b4a66de36b9a"
+  },
+  {
+    "Value": "Domain.Read.All",
+    "Id": "dbb9058a-0e50-45d7-ae91-66909b5d4664"
+  },
+  {
+    "Value": "Domain.ReadWrite.All",
+    "Id": "7e05723c-0bb0-42da-be95-ae9f08a6e53c"
+  },
+  {
+    "Value": "DynamicPermissionAssignments.Read.All",
+    "Id": "009809bc-2167-41d8-8c9d-17c0823c363f"
+  },
+  {
+    "Value": "DynamicPermissionRequests.Read.All",
+    "Id": "f6553d0b-5d3e-4772-a288-45682f5c59d4"
+  },
+  {
+    "Value": "DynamicPermissionSessions.Read.All",
+    "Id": "174b773e-ed63-4e09-b048-b5699d78b84b"
+  },
+  {
+    "Value": "DynamicPermissionSettings.Read.All",
+    "Id": "aaf8720f-b808-448b-bc0a-741b5034aa08"
+  },
+  {
+    "Value": "DynamicPermissionSettings.ReadWrite.All",
+    "Id": "02ad201a-95a5-4296-86c7-2320d8356785"
+  },
+  {
+    "Value": "DynamicPermissions.Read.DetectionAndRemediation",
+    "Id": "3d67268e-b577-45f4-8feb-347a5ca24a37"
+  },
+  {
+    "Value": "EduAdministration.Read.All",
+    "Id": "7c9db06a-ec2d-4e7b-a592-5a1e30992566"
+  },
+  {
+    "Value": "EduAdministration.ReadWrite.All",
+    "Id": "9bc431c3-b8bc-4a8d-a219-40f10f92eff6"
+  },
+  {
+    "Value": "EduAssignments.Read.All",
+    "Id": "4c37e1b6-35a1-43bf-926a-6f30f2cdf585"
+  },
+  {
+    "Value": "EduAssignments.ReadBasic.All",
+    "Id": "6e0a958b-b7fc-4348-b7c4-a6ab9fd3dd0e"
+  },
+  {
+    "Value": "EduAssignments.ReadWrite.All",
+    "Id": "0d22204b-6cad-4dd0-8362-3e3f2ae699d9"
+  },
+  {
+    "Value": "EduAssignments.ReadWriteBasic.All",
+    "Id": "f431cc63-a2de-48c4-8054-a34bc093af84"
+  },
+  {
+    "Value": "EduCurricula.Read.All",
+    "Id": "6cdb464c-3a03-40f8-900b-4cb7ea1da9c0"
+  },
+  {
+    "Value": "EduCurricula.ReadWrite.All",
+    "Id": "6a0c2318-d59d-4c7d-bf2e-5f3902dc2593"
+  },
+  {
+    "Value": "EduReports-Reading.Read.All",
+    "Id": "ad248c30-1919-40c8-b3d2-304481894e88"
+  },
+  {
+    "Value": "EduReports-Reading.ReadAnonymous.All",
+    "Id": "040330d7-be7e-4130-b349-a6eb3a56e2f8"
+  },
+  {
+    "Value": "EduReports-Reflect.Read.All",
+    "Id": "c5debf73-bdc8-473d-bf07-f4074ad05f71"
+  },
+  {
+    "Value": "EduReports-Reflect.ReadAnonymous.All",
+    "Id": "f5d05dba-7ef0-46fc-b62c-a7282555f428"
+  },
+  {
+    "Value": "EduRoster.Read.All",
+    "Id": "e0ac9e1b-cb65-4fc5-87c5-1a8bc181f648"
+  },
+  {
+    "Value": "EduRoster.ReadBasic.All",
+    "Id": "0d412a8c-a06c-439f-b3ec-8abcf54d2f96"
+  },
+  {
+    "Value": "EduRoster.ReadWrite.All",
+    "Id": "d1808e82-ce13-47af-ae0d-f9b254e6d58a"
+  },
+  {
+    "Value": "EngagementConversation.Migration.All",
+    "Id": "e1d2136d-eaaf-427a-a7db-f97dbe847c27"
+  },
+  {
+    "Value": "EngagementConversation.Read.All",
+    "Id": "2c495153-cd0e-41b4-9980-3bcecf1ca22f"
+  },
+  {
+    "Value": "EngagementConversation.ReadWrite.All",
+    "Id": "bfbd4840-fba0-43a7-93a9-465b687e47d0"
+  },
+  {
+    "Value": "EngagementExport.Read.All",
+    "Id": "eda8c187-a7d5-42cb-b2e1-c9142f63899f"
+  },
+  {
+    "Value": "EngagementMeetingConversation.Read.All",
+    "Id": "d746beae-b46e-446e-924a-5b805a5c4467"
+  },
+  {
+    "Value": "EngagementRole.Read.All",
+    "Id": "30614864-4114-45ef-bdd9-0dd7894a1cc4"
+  },
+  {
+    "Value": "EngagementRole.ReadWrite.All",
+    "Id": "3ede5358-7366-4da8-a2f7-472bf9c7cc34"
+  },
+  {
+    "Value": "EntitlementManagement.Read.All",
+    "Id": "c74fd47d-ed3c-45c3-9a9e-b8676de685d2"
+  },
+  {
+    "Value": "EntitlementManagement.ReadWrite.All",
+    "Id": "9acd699f-1e81-4958-b001-93b1d2506e19"
+  },
+  {
+    "Value": "EntraBackup.Read.All",
+    "Id": "56eda3c5-3834-4815-bd41-6f8fa1295247"
+  },
+  {
+    "Value": "EventListener.Read.All",
+    "Id": "b7f6385c-6ce6-4639-a480-e23c42ed9784"
+  },
+  {
+    "Value": "EventListener.ReadWrite.All",
+    "Id": "0edf5e9e-4ce8-468a-8432-d08631d18c43"
+  },
+  {
+    "Value": "ExchangeMessageTrace.Read.All",
+    "Id": "89b20d8a-76e2-4057-867b-9961f800b9a4"
+  },
+  {
+    "Value": "ExternalConnection.Read.All",
+    "Id": "1914711b-a1cb-4793-b019-c2ce0ed21b8c"
+  },
+  {
+    "Value": "ExternalConnection.ReadWrite.All",
+    "Id": "34c37bc0-2b40-4d5e-85e1-2365cd256d79"
+  },
+  {
+    "Value": "ExternalConnection.ReadWrite.OwnedBy",
+    "Id": "f431331c-49a6-499f-be1c-62af19c34a9d"
+  },
+  {
+    "Value": "ExternalItem.Read.All",
+    "Id": "7a7cffad-37d2-4f48-afa4-c6ab129adcc2"
+  },
+  {
+    "Value": "ExternalItem.ReadWrite.All",
+    "Id": "38c3d6ee-69ee-422f-b954-e17819665354"
+  },
+  {
+    "Value": "ExternalItem.ReadWrite.OwnedBy",
+    "Id": "8116ae0f-55c2-452d-9944-d18420f5b2c8"
+  },
+  {
+    "Value": "ExternalUserProfile.Read.All",
+    "Id": "1987d7a0-d602-4262-ab90-cfdd43b37545"
+  },
+  {
+    "Value": "ExternalUserProfile.ReadWrite.All",
+    "Id": "761327c9-d819-4c08-9a5f-874cd2826608"
+  },
+  {
+    "Value": "FileIngestion.Ingest",
+    "Id": "65891b00-2fd9-4e33-be27-04a53132e3df"
+  },
+  {
+    "Value": "FileIngestionHybridOnboarding.Manage",
+    "Id": "766c601b-c009-4438-8290-c8b05fa00c4b"
+  },
+  {
+    "Value": "FileStorageContainer.Selected",
+    "Id": "40dc41bc-0f7e-42ff-89bd-d9516947e474"
+  },
+  {
+    "Value": "FileStorageContainerTypeReg.Selected",
+    "Id": "2dcc6599-bd30-442b-8f11-90f88ad441dc"
+  },
+  {
+    "Value": "Files.Read.All",
+    "Id": "01d4889c-1287-42c6-ac1f-5d1e02578ef6"
+  },
+  {
+    "Value": "Files.ReadWrite.All",
+    "Id": "75359482-378d-4052-8f01-80520e7db3cd"
+  },
+  {
+    "Value": "Files.ReadWrite.AppFolder",
+    "Id": "b47b160b-1054-4efd-9ca0-e2f614696086"
+  },
+  {
+    "Value": "Files.SelectedOperations.Selected",
+    "Id": "bd61925e-3bf4-4d62-bc0b-06b06c96d95c"
+  },
+  {
+    "Value": "Group-Conversation.Read.All",
+    "Id": "4f0a8235-6f6f-4ec7-9500-34b452a4a0c3"
+  },
+  {
+    "Value": "Group-Conversation.ReadWrite.All",
+    "Id": "6679c91b-820a-4900-ab47-e97b197a89c4"
+  },
+  {
+    "Value": "Group-NestingSupport.ReadWrite.All",
+    "Id": "2d53948b-d2c5-4008-9c4e-6361bf192555"
+  },
+  {
+    "Value": "Group-OnPremisesSyncBehavior.ReadWrite.All",
+    "Id": "2d9bd318-b883-40be-9df7-63ec4fcdc424"
+  },
+  {
+    "Value": "Group-PreferredDataLocation.ReadWrite.All",
+    "Id": "603ce4e3-fb05-4b63-91ba-729bb1dca667"
+  },
+  {
+    "Value": "Group-XTenantIdentitySync.Read.All",
+    "Id": "35b96aac-d839-4362-abd4-7381f2b27ccd"
+  },
+  {
+    "Value": "Group.Create",
+    "Id": "bf7b1a76-6e77-406b-b258-bf5c7720e98f"
+  },
+  {
+    "Value": "Group.ManageProtection.All",
+    "Id": "60f8cea0-2476-45c9-ab18-70e79e60ad14"
+  },
+  {
+    "Value": "Group.Read.All",
+    "Id": "5b567255-7703-4780-807c-7be8301ae99b"
+  },
+  {
+    "Value": "Group.ReadBasic.All",
+    "Id": "07d67222-3a10-4d3b-9ddc-b8aa43198a00"
+  },
+  {
+    "Value": "Group.ReadWrite.All",
+    "Id": "62a82d76-70ea-41e2-9197-370581804d09"
+  },
+  {
+    "Value": "GroupMember.Read.All",
+    "Id": "98830695-27a2-44f7-8c18-0c3ebc9698f6"
+  },
+  {
+    "Value": "GroupMember.ReadBasic.All",
+    "Id": "8222c640-cae5-4860-8d11-b32cfad95e03"
+  },
+  {
+    "Value": "GroupMember.ReadWrite.All",
+    "Id": "dbaae8cf-10b5-4b86-a4a1-f871c94c6695"
+  },
+  {
+    "Value": "GroupSettings.Read.All",
+    "Id": "f3c4f514-c65a-43f5-bfce-1735872258dd"
+  },
+  {
+    "Value": "GroupSettings.ReadWrite.All",
+    "Id": "546168c3-1183-4281-9491-fafb24dea37e"
+  },
+  {
+    "Value": "HardDeletionSetting.ReadWrite.Enable",
+    "Id": "87f25f46-ce1e-47ed-935c-9d70b296f060"
+  },
+  {
+    "Value": "HealthMonitoringAlert.Read.All",
+    "Id": "5183ed5d-b7f8-4e9a-915e-dafb46b9cb62"
+  },
+  {
+    "Value": "HealthMonitoringAlert.ReadWrite.All",
+    "Id": "ac29eb50-f2f9-4518-a117-4bef18e84c7d"
+  },
+  {
+    "Value": "HealthMonitoringAlertConfig.Read.All",
+    "Id": "bb424d73-e898-4c97-9d42-688c32810003"
+  },
+  {
+    "Value": "HealthMonitoringAlertConfig.ReadWrite.All",
+    "Id": "432e76f0-8af6-4315-a853-66ab9538f480"
+  },
+  {
+    "Value": "IdentityDiagnostic.Read.All",
+    "Id": "bb1e8ab4-fe40-4b26-82ec-65dfaf4d367b"
+  },
+  {
+    "Value": "IdentityDiagnostic.StartDiagnosis.All",
+    "Id": "2607bb8b-0a9b-4f53-9d2f-6f81b99ac145"
+  },
+  {
+    "Value": "IdentityNotifications.Read.All",
+    "Id": "52ced3dd-dbb6-41a0-9ce5-61a056be97b8"
+  },
+  {
+    "Value": "IdentityNotifications.ReadWrite.All",
+    "Id": "d9fe7b9f-cb27-4289-9cb4-54debd9d3c25"
+  },
+  {
+    "Value": "IdentityProvider.Read.All",
+    "Id": "e321f0bb-e7f7-481e-bb28-e3b0b32d4bd0"
+  },
+  {
+    "Value": "IdentityProvider.ReadWrite.All",
+    "Id": "90db2b9a-d928-4d33-a4dd-8442ae3d41e4"
+  },
+  {
+    "Value": "IdentityRiskEvent.Read.All",
+    "Id": "6e472fd1-ad78-48da-a0f0-97ab2c6b769e"
+  },
+  {
+    "Value": "IdentityRiskEvent.ReadWrite.All",
+    "Id": "db06fb33-1953-4b7b-a2ac-f1e2c854f7ae"
+  },
+  {
+    "Value": "IdentityRiskyAgent.Read.All",
+    "Id": "4aadfb66-d49a-414a-a883-d8c240b6fa33"
+  },
+  {
+    "Value": "IdentityRiskyAgent.ReadWrite.All",
+    "Id": "dca4e4fd-a7cf-4e6f-86d1-d1ec094d766e"
+  },
+  {
+    "Value": "IdentityRiskyServicePrincipal.Read.All",
+    "Id": "607c7344-0eed-41e5-823a-9695ebe1b7b0"
+  },
+  {
+    "Value": "IdentityRiskyServicePrincipal.ReadWrite.All",
+    "Id": "cb8d6980-6bcb-4507-afec-ed6de3a2d798"
+  },
+  {
+    "Value": "IdentityRiskyUser.Read.All",
+    "Id": "dc5007c0-2d7d-4c42-879c-2dab87571379"
+  },
+  {
+    "Value": "IdentityRiskyUser.ReadWrite.All",
+    "Id": "656f6061-f9fe-4807-9708-6a2e0934df76"
+  },
+  {
+    "Value": "IdentityUserFlow.Read.All",
+    "Id": "1b0c317f-dd31-4305-9932-259a8b6e8099"
+  },
+  {
+    "Value": "IdentityUserFlow.ReadWrite.All",
+    "Id": "65319a09-a2be-469d-8782-f6b07debf789"
+  },
+  {
+    "Value": "IndustryData-DataConnector.Read.All",
+    "Id": "7ab52c2f-a2ee-4d98-9ebc-725e3934aae2"
+  },
+  {
+    "Value": "IndustryData-DataConnector.ReadWrite.All",
+    "Id": "eda0971c-482e-4345-b28f-69c309cb8a34"
+  },
+  {
+    "Value": "IndustryData-DataConnector.Upload",
+    "Id": "9334c44b-a7c6-4350-8036-6bf8e02b4c1f"
+  },
+  {
+    "Value": "IndustryData-InboundFlow.Read.All",
+    "Id": "305f6ba2-049a-4b1b-88bb-fe7e08758a00"
+  },
+  {
+    "Value": "IndustryData-InboundFlow.ReadWrite.All",
+    "Id": "e688c61f-d4c6-4d64-a197-3bcf6ba1d6ad"
+  },
+  {
+    "Value": "IndustryData-OutboundFlow.Read.All",
+    "Id": "61d0354c-5d88-483c-b974-a37ec3395a2c"
+  },
+  {
+    "Value": "IndustryData-OutboundFlow.ReadWrite.All",
+    "Id": "24a65b4a-e501-47e2-8849-d679517887f0"
+  },
+  {
+    "Value": "IndustryData-ReferenceDefinition.Read.All",
+    "Id": "6ee891c3-74a4-4148-8463-0c834375dfaf"
+  },
+  {
+    "Value": "IndustryData-ReferenceDefinition.ReadWrite.All",
+    "Id": "bda16293-63d3-45b7-b16b-833841d27d56"
+  },
+  {
+    "Value": "IndustryData-Run.Read.All",
+    "Id": "f6f5d10b-3024-4d1d-b674-aae4df4a1a73"
+  },
+  {
+    "Value": "IndustryData-Run.Start",
+    "Id": "7e429772-5b5e-47c0-8fd6-7279294c8033"
+  },
+  {
+    "Value": "IndustryData-SourceSystem.Read.All",
+    "Id": "bc167a60-39fe-4865-8b44-78400fc6ed03"
+  },
+  {
+    "Value": "IndustryData-SourceSystem.ReadWrite.All",
+    "Id": "7d866958-e06e-4dd6-91c6-a086b3f5cfeb"
+  },
+  {
+    "Value": "IndustryData-TimePeriod.Read.All",
+    "Id": "7c55c952-b095-4c23-a522-022bce4cc1e3"
+  },
+  {
+    "Value": "IndustryData-TimePeriod.ReadWrite.All",
+    "Id": "7afa7744-a782-4a32-b8c2-e3db637e8de7"
+  },
+  {
+    "Value": "IndustryData.ReadBasic.All",
+    "Id": "4f5ac95f-62fd-472c-b60f-125d24ca0bc5"
+  },
+  {
+    "Value": "InfoProtectABACPolicy.Read.All",
+    "Id": "66905074-ba83-4bb3-b5a1-1bb769025947"
+  },
+  {
+    "Value": "InfoProtectABACPolicy.ReadWrite.All",
+    "Id": "4bfc1735-3a0c-4602-a159-9cfa07213339"
+  },
+  {
+    "Value": "InfoProtectAttributeAssignment.Read.All",
+    "Id": "64e5621c-1c93-43aa-ac76-c58f9fd136c7"
+  },
+  {
+    "Value": "InfoProtectAttributeAssignment.ReadWrite.All",
+    "Id": "bc81c4f9-5b1f-4107-b330-4665a9cebecf"
+  },
+  {
+    "Value": "InfoProtectAttributeDefinition.Read.All",
+    "Id": "1a8b595b-d654-4a0c-9b37-caf656a24853"
+  },
+  {
+    "Value": "InfoProtectAttributeDefinition.ReadWrite.All",
+    "Id": "7ec4dbde-910f-4bbb-9717-d1cde4470763"
+  },
+  {
+    "Value": "InformationProtectionConfig.Read.All",
+    "Id": "14f49b9f-4bf2-4d24-b80e-b27ec58409bd"
+  },
+  {
+    "Value": "InformationProtectionContent.Sign.All",
+    "Id": "cbe6c7e4-09aa-4b8d-b3c3-2dbb59af4b54"
+  },
+  {
+    "Value": "InformationProtectionContent.Write.All",
+    "Id": "287bd98c-e865-4e8c-bade-1a85523195b9"
+  },
+  {
+    "Value": "InformationProtectionPolicy.Read.All",
+    "Id": "19da66cb-0fb0-4390-b071-ebc76a349482"
+  },
+  {
+    "Value": "Insights-UserMetric.Read.All",
+    "Id": "34cbd96c-d824-4755-90d3-1008ef47efc1"
+  },
+  {
+    "Value": "LearningAssignedCourse.Read.All",
+    "Id": "535e6066-2894-49ef-ab33-e2c6d064bb81"
+  },
+  {
+    "Value": "LearningAssignedCourse.ReadWrite.All",
+    "Id": "236c1cbd-1187-427f-b0f5-b1852454973b"
+  },
+  {
+    "Value": "LearningContent.Read.All",
+    "Id": "8740813e-d8aa-4204-860e-2a0f8f84dbc8"
+  },
+  {
+    "Value": "LearningContent.ReadWrite.All",
+    "Id": "444d6fcb-b738-41e5-b103-ac4f2a2628a3"
+  },
+  {
+    "Value": "LearningSelfInitiatedCourse.Read.All",
+    "Id": "467524fc-ed22-4356-a910-af61191e3503"
+  },
+  {
+    "Value": "LearningSelfInitiatedCourse.ReadWrite.All",
+    "Id": "7654ed61-8965-4025-846a-0856ec02b5b0"
+  },
+  {
+    "Value": "LicenseAssignment.Read.All",
+    "Id": "e2f98668-2877-4f38-a2f4-8202e0717aa1"
+  },
+  {
+    "Value": "LicenseAssignment.ReadWrite.All",
+    "Id": "5facf0c1-8979-4e95-abcf-ff3d079771c0"
+  },
+  {
+    "Value": "LifecyclePolicies-AgentId.Read.All",
+    "Id": "6343d63f-034f-45b5-832d-9f9d7632e182"
+  },
+  {
+    "Value": "LifecyclePolicies-AgentId.ReadWrite.All",
+    "Id": "00d1c504-8dc7-461b-8a0b-dc15c8f1bd5a"
+  },
+  {
+    "Value": "LifecyclePolicies-Guests.Read.All",
+    "Id": "b5847c52-61b1-4d49-af78-317c35c0312b"
+  },
+  {
+    "Value": "LifecyclePolicies-Guests.ReadWrite.All",
+    "Id": "c1f593ee-95ab-4ff0-9112-476cc8105f6d"
+  },
+  {
+    "Value": "LifecycleWorkflows-CustomExt.Read.All",
+    "Id": "2cb19e7d-9012-40bf-9a22-69fc776af8b0"
+  },
+  {
+    "Value": "LifecycleWorkflows-CustomExt.ReadWrite.All",
+    "Id": "3351c766-bacc-4d93-94fa-f2c8b1986ee7"
+  },
+  {
+    "Value": "LifecycleWorkflows-Reports.Read.All",
+    "Id": "fe615156-48b5-4c83-b613-e6e31a43c446"
+  },
+  {
+    "Value": "LifecycleWorkflows-Workflow.Activate",
+    "Id": "3a87a643-13d2-47aa-8d6a-b0a8377cb03b"
+  },
+  {
+    "Value": "LifecycleWorkflows-Workflow.Read.All",
+    "Id": "03b0ad3e-fc2b-4ef1-b0ff-252e865cb608"
+  },
+  {
+    "Value": "LifecycleWorkflows-Workflow.ReadBasic.All",
+    "Id": "021ea6db-c06b-45c6-8c9c-c1cd9a37a483"
+  },
+  {
+    "Value": "LifecycleWorkflows-Workflow.ReadWrite.All",
+    "Id": "94c88098-1d9d-4c42-a356-4d5a95312554"
+  },
+  {
+    "Value": "LifecycleWorkflows.Read.All",
+    "Id": "7c67316a-232a-4b84-be22-cea2c0906404"
+  },
+  {
+    "Value": "LifecycleWorkflows.ReadWrite.All",
+    "Id": "5c505cf4-8424-4b8e-aa14-ee06e3bb23e3"
+  },
+  {
+    "Value": "ListItems.SelectedOperations.Selected",
+    "Id": "de4e4161-a10a-4dfd-809c-e328d89aefeb"
+  },
+  {
+    "Value": "Lists.SelectedOperations.Selected",
+    "Id": "23c5a9bd-d900-4ecf-be26-a0689755d9e5"
+  },
+  {
+    "Value": "Mail-Advanced.ReadWrite.All",
+    "Id": "e118f1da-5c1c-46cf-bff6-8858d786f46f"
+  },
+  {
+    "Value": "Mail.Read",
+    "Id": "810c84a8-4a9e-49e6-bf7d-12d183f40d01"
+  },
+  {
+    "Value": "Mail.ReadBasic",
+    "Id": "6be147d2-ea4f-4b5a-a3fa-3eab6f3c140a"
+  },
+  {
+    "Value": "Mail.ReadBasic.All",
+    "Id": "693c5e45-0940-467d-9b8a-1022fb9d42ef"
+  },
+  {
+    "Value": "Mail.ReadWrite",
+    "Id": "e2a3a72e-5f79-4c64-b1b1-878b674786c9"
+  },
+  {
+    "Value": "Mail.Send",
+    "Id": "b633e1c5-b582-4048-a93e-9f11b44c7e96"
+  },
+  {
+    "Value": "MailTips.ReadBasic.All",
+    "Id": "a2c9652d-4d7f-4e4e-9d75-ac32fdc6f413"
+  },
+  {
+    "Value": "MailboxConfigItem.Read",
+    "Id": "27d9d776-f4d2-426d-80ad-5f22f2b01b0a"
+  },
+  {
+    "Value": "MailboxConfigItem.ReadWrite",
+    "Id": "aa6d92d4-b25a-4640-aefe-3e3231e5e736"
+  },
+  {
+    "Value": "MailboxFolder.Read.All",
+    "Id": "99280d24-a782-4793-93cc-0888549957f6"
+  },
+  {
+    "Value": "MailboxFolder.ReadWrite.All",
+    "Id": "fef87b92-8391-4589-9da7-eb93dab7dc8a"
+  },
+  {
+    "Value": "MailboxItem.Export.All",
+    "Id": "937550e9-33a3-494b-88ae-d9cd394b1fbb"
+  },
+  {
+    "Value": "MailboxItem.ImportExport.All",
+    "Id": "76577085-e73d-4f1d-b26a-85fb33892327"
+  },
+  {
+    "Value": "MailboxItem.Read.All",
+    "Id": "7d9f353d-a7bd-4fbb-822a-26d5dd39a3ce"
+  },
+  {
+    "Value": "MailboxItem.ReadWrite.All",
+    "Id": "1583d471-fede-4e7c-b062-57e9d60cfb49"
+  },
+  {
+    "Value": "MailboxSettings.Read",
+    "Id": "40f97065-369a-49f4-947c-6a255697ae91"
+  },
+  {
+    "Value": "MailboxSettings.ReadWrite",
+    "Id": "6931bccd-447a-43d1-b442-00a195474933"
+  },
+  {
+    "Value": "Member.Read.Hidden",
+    "Id": "658aa5d8-239f-45c4-aa12-864f4fc7e490"
+  },
+  {
+    "Value": "MultiTenantOrganization.Read.All",
+    "Id": "4f994bc0-31bb-44bb-b480-7a7c1be8c02e"
+  },
+  {
+    "Value": "MultiTenantOrganization.ReadBasic.All",
+    "Id": "f9c2b2a7-3895-4b2e-80f6-c924b456e50b"
+  },
+  {
+    "Value": "MultiTenantOrganization.ReadWrite.All",
+    "Id": "920def01-ca61-4d2d-b3df-105b46046a70"
+  },
+  {
+    "Value": "MutualTlsOauthConfiguration.Read.All",
+    "Id": "6daaff82-2880-496d-9d80-57e8e31195e2"
+  },
+  {
+    "Value": "MutualTlsOauthConfiguration.ReadWrite.All",
+    "Id": "78bbf8cf-07d8-45ba-b0eb-1a7b48efbcf1"
+  },
+  {
+    "Value": "NetworkAccess-Reports.Read.All",
+    "Id": "40049381-3cc1-42af-94ec-5ce755db4b0d"
+  },
+  {
+    "Value": "NetworkAccess.Read.All",
+    "Id": "e30060de-caa5-4331-99d3-6ac6c966a9a4"
+  },
+  {
+    "Value": "NetworkAccess.ReadWrite.All",
+    "Id": "b10642fc-a6cf-4c46-87f9-e1f96c2a18aa"
+  },
+  {
+    "Value": "NetworkAccessBranch.Read.All",
+    "Id": "39ae4a24-1ef0-49e8-9d63-2a66f5c39edd"
+  },
+  {
+    "Value": "NetworkAccessBranch.ReadWrite.All",
+    "Id": "8137102d-ec16-4191-aaf8-7aeda8026183"
+  },
+  {
+    "Value": "NetworkAccessPolicy.Read.All",
+    "Id": "8a3d36bf-cb46-4bcc-bec9-8d92829dab84"
+  },
+  {
+    "Value": "NetworkAccessPolicy.ReadWrite.All",
+    "Id": "f0c341be-8348-4989-8e43-660324294538"
+  },
+  {
+    "Value": "Notes.Read.All",
+    "Id": "3aeca27b-ee3a-4c2b-8ded-80376e2134a4"
+  },
+  {
+    "Value": "Notes.ReadWrite.All",
+    "Id": "0c458cef-11f3-48c2-a568-c66751c238c0"
+  },
+  {
+    "Value": "OnPremDirectorySynchronization.Read.All",
+    "Id": "bb70e231-92dc-4729-aff5-697b3f04be95"
+  },
+  {
+    "Value": "OnPremDirectorySynchronization.ReadWrite.All",
+    "Id": "c22a92cc-79bf-4bb1-8b6c-e0a05d3d80ce"
+  },
+  {
+    "Value": "OnPremisesPublishingProfiles.ReadWrite.All",
+    "Id": "0b57845e-aa49-4e6f-8109-ce654fffa618"
+  },
+  {
+    "Value": "OnlineMeetingAiInsight.Read.All",
+    "Id": "c0cf7895-985f-42d4-a693-b618f36674ad"
+  },
+  {
+    "Value": "OnlineMeetingAiInsight.Read.Chat",
+    "Id": "01892c31-3b66-4bcf-b5f5-bf0a03d5ed9f"
+  },
+  {
+    "Value": "OnlineMeetingArtifact.Read.All",
+    "Id": "df01ed3b-eb61-4eca-9965-6b3d789751b2"
+  },
+  {
+    "Value": "OnlineMeetingRecording.Read.All",
+    "Id": "a4a08342-c95d-476b-b943-97e100569c8d"
+  },
+  {
+    "Value": "OnlineMeetingTranscript.Read.All",
+    "Id": "a4a80d8d-d283-4bd8-8504-555ec3870630"
+  },
+  {
+    "Value": "OnlineMeetings.Read.All",
+    "Id": "c1684f21-1984-47fa-9d61-2dc8c296bb70"
+  },
+  {
+    "Value": "OnlineMeetings.ReadWrite.All",
+    "Id": "b8bb2037-6e08-44ac-a4ea-4674e010e2a4"
+  },
+  {
+    "Value": "OrgContact.Read.All",
+    "Id": "e1a88a34-94c4-4418-be12-c87b00e26bea"
+  },
+  {
+    "Value": "OrgSettings-AppsAndServices.Read.All",
+    "Id": "56c84fa9-ea1f-4a15-90f2-90ef41ece2c9"
+  },
+  {
+    "Value": "OrgSettings-AppsAndServices.ReadWrite.All",
+    "Id": "4a8e4191-c1c8-45f8-b801-f9a1a5ee6ad3"
+  },
+  {
+    "Value": "OrgSettings-DynamicsVoice.Read.All",
+    "Id": "c18ae2dc-d9f3-4495-a93f-18980a0e159f"
+  },
+  {
+    "Value": "OrgSettings-DynamicsVoice.ReadWrite.All",
+    "Id": "c3f1cc32-8bbd-4ab6-bd33-f270e0d9e041"
+  },
+  {
+    "Value": "OrgSettings-Forms.Read.All",
+    "Id": "434d7c66-07c6-4b1f-ab21-417cf2cdaaca"
+  },
+  {
+    "Value": "OrgSettings-Forms.ReadWrite.All",
+    "Id": "2cb92fee-97a3-4034-8702-24a6f5d0d1e9"
+  },
+  {
+    "Value": "OrgSettings-Microsoft365Install.Read.All",
+    "Id": "6cdf1fb1-b46f-424f-9493-07247caa22e2"
+  },
+  {
+    "Value": "OrgSettings-Microsoft365Install.ReadWrite.All",
+    "Id": "83f7232f-763c-47b2-a097-e35d2cbe1da5"
+  },
+  {
+    "Value": "OrgSettings-Todo.Read.All",
+    "Id": "e4d9cd09-d858-4363-9410-abb96737f0cf"
+  },
+  {
+    "Value": "OrgSettings-Todo.ReadWrite.All",
+    "Id": "5febc9da-e0d0-4576-bd13-ae70b2179a39"
+  },
+  {
+    "Value": "Organization.Read.All",
+    "Id": "498476ce-e0fe-48b0-b801-37ba7e2685c6"
+  },
+  {
+    "Value": "Organization.ReadWrite.All",
+    "Id": "292d869f-3427-49a8-9dab-8c70152b74e9"
+  },
+  {
+    "Value": "OrganizationalBranding.Read.All",
+    "Id": "eb76ac34-0d62-4454-b97c-185e4250dc20"
+  },
+  {
+    "Value": "OrganizationalBranding.ReadWrite.All",
+    "Id": "d2ebfbc1-a5f8-424b-83a6-56ab5927a73c"
+  },
+  {
+    "Value": "PartnerBilling.Read.All",
+    "Id": "7c3e1994-38ff-4412-a99b-9369f6bb7706"
+  },
+  {
+    "Value": "PartnerSecurity.Read.All",
+    "Id": "21ffa320-2e7f-47d3-a466-7ff04d2dd68d"
+  },
+  {
+    "Value": "PartnerSecurity.ReadWrite.All",
+    "Id": "04a2c935-5b4b-474a-be42-11f53111f271"
+  },
+  {
+    "Value": "PendingExternalUserProfile.Read.All",
+    "Id": "bdfb26d9-bb36-49be-9b4c-b8cbf4b05808"
+  },
+  {
+    "Value": "PendingExternalUserProfile.ReadWrite.All",
+    "Id": "8363c2b8-6ff7-420b-9966-c5884c2d48bc"
+  },
+  {
+    "Value": "People.Read.All",
+    "Id": "b528084d-ad10-4598-8b93-929746b4d7d6"
+  },
+  {
+    "Value": "PeopleSettings.Read.All",
+    "Id": "ef02f2e7-e22d-4c77-8614-8f765683b86e"
+  },
+  {
+    "Value": "PeopleSettings.ReadWrite.All",
+    "Id": "b6890674-9dd5-4e42-bb15-5af07f541ae1"
+  },
+  {
+    "Value": "Place.Read.All",
+    "Id": "913b9306-0ce1-42b8-9137-6a7df690a760"
+  },
+  {
+    "Value": "Place.ReadWrite.All",
+    "Id": "f1f5e9aa-ad18-4b97-883e-6aa7e95b7a5f"
+  },
+  {
+    "Value": "PlaceDevice.Read.All",
+    "Id": "8b724a84-ceac-4fd9-897e-e31ba8f2d7a3"
+  },
+  {
+    "Value": "PlaceDevice.ReadWrite.All",
+    "Id": "2d510721-5c4e-43cd-bfdb-ac0f8819fb92"
+  },
+  {
+    "Value": "PlaceDeviceTelemetry.ReadWrite.All",
+    "Id": "27fc435f-44e2-4b30-bf3c-e0ce74aed618"
+  },
+  {
+    "Value": "Policy.Read.All",
+    "Id": "246dd0d5-5bd0-4def-940b-0421030a5b68"
+  },
+  {
+    "Value": "Policy.Read.AuthFeatureToggle",
+    "Id": "e40cb444-6d43-4ec1-812c-7d2558b795a1"
+  },
+  {
+    "Value": "Policy.Read.AuthenticationMethod",
+    "Id": "8e3bc81b-d2f3-4b7b-838c-32c88218d2f0"
+  },
+  {
+    "Value": "Policy.Read.B2BManagementPolicy",
+    "Id": "227900ff-df89-40f8-90e2-8157cf6995d5"
+  },
+  {
+    "Value": "Policy.Read.ConditionalAccess",
+    "Id": "37730810-e9ba-4e46-b07e-8ca78d182097"
+  },
+  {
+    "Value": "Policy.Read.CrossTenantAccess",
+    "Id": "8fc84b9a-5c21-479b-ba9d-02d252d062aa"
+  },
+  {
+    "Value": "Policy.Read.DeviceConfiguration",
+    "Id": "bdba4817-6ba1-4a7c-8a01-be9bc7c242dd"
+  },
+  {
+    "Value": "Policy.Read.IdentityProtection",
+    "Id": "b21b72f6-4e6a-4533-9112-47eea9f97b28"
+  },
+  {
+    "Value": "Policy.Read.PermissionGrant",
+    "Id": "9e640839-a198-48fb-8b9a-013fd6f6cbcd"
+  },
+  {
+    "Value": "Policy.Read.Recovery",
+    "Id": "447f996a-7c58-4ce7-9a9e-da80381a45ab"
+  },
+  {
+    "Value": "Policy.Read.SecurityDefaults",
+    "Id": "e914ccfc-8916-403b-a250-9b8844e9381c"
+  },
+  {
+    "Value": "Policy.ReadWrite.AccessReview",
+    "Id": "77c863fd-06c0-47ce-a7eb-49773e89d319"
+  },
+  {
+    "Value": "Policy.ReadWrite.ApplicationConfiguration",
+    "Id": "be74164b-cff1-491c-8741-e671cb536e13"
+  },
+  {
+    "Value": "Policy.ReadWrite.AuthFeatureToggle",
+    "Id": "8001e13e-118d-41c3-b49b-23d85b97ce96"
+  },
+  {
+    "Value": "Policy.ReadWrite.AuthenticationFlows",
+    "Id": "25f85f3c-f66c-4205-8cd5-de92dd7f0cec"
+  },
+  {
+    "Value": "Policy.ReadWrite.AuthenticationMethod",
+    "Id": "29c18626-4985-4dcd-85c0-193eef327366"
+  },
+  {
+    "Value": "Policy.ReadWrite.Authorization",
+    "Id": "fb221be6-99f2-473f-bd32-01c6a0e9ca3b"
+  },
+  {
+    "Value": "Policy.ReadWrite.B2BManagementPolicy",
+    "Id": "886bd2d9-5b8b-4b49-adea-ca75fb50d9ef"
+  },
+  {
+    "Value": "Policy.ReadWrite.ConditionalAccess",
+    "Id": "01c0a623-fc9b-48e9-b794-0756f8e8f067"
+  },
+  {
+    "Value": "Policy.ReadWrite.ConsentRequest",
+    "Id": "999f8c63-0a38-4f1b-91fd-ed1947bdd1a9"
+  },
+  {
+    "Value": "Policy.ReadWrite.CrossTenantAccess",
+    "Id": "338163d7-f101-4c92-94ba-ca46fe52447c"
+  },
+  {
+    "Value": "Policy.ReadWrite.CrossTenantCapability",
+    "Id": "a6325ae7-2b73-4dbd-abed-fbeacfbf8696"
+  },
+  {
+    "Value": "Policy.ReadWrite.DeviceConfiguration",
+    "Id": "230fb2d5-aa21-49c1-bfa7-ae1be179d867"
+  },
+  {
+    "Value": "Policy.ReadWrite.ExternalIdentities",
+    "Id": "03cc4f92-788e-4ede-b93f-199424d144a5"
+  },
+  {
+    "Value": "Policy.ReadWrite.FeatureRollout",
+    "Id": "2044e4f1-e56c-435b-925c-44cd8f6ba89a"
+  },
+  {
+    "Value": "Policy.ReadWrite.FedTokenValidation",
+    "Id": "90bbca0b-227c-4cdc-8083-1c6cfb95bac6"
+  },
+  {
+    "Value": "Policy.ReadWrite.IdentityProtection",
+    "Id": "2dcf8603-09eb-4078-b1ec-d30a1a76b873"
+  },
+  {
+    "Value": "Policy.ReadWrite.PermissionGrant",
+    "Id": "a402ca1c-2696-4531-972d-6e5ee4aa11ea"
+  },
+  {
+    "Value": "Policy.ReadWrite.Recovery",
+    "Id": "795fc94d-3deb-4632-b1eb-e6d1a5f44918"
+  },
+  {
+    "Value": "Policy.ReadWrite.SecurityDefaults",
+    "Id": "1c6e93a6-28e2-4cbb-9f64-1a46a821124d"
+  },
+  {
+    "Value": "Policy.ReadWrite.TrustFramework",
+    "Id": "79a677f7-b79d-40d0-a36a-3e6f8688dd7a"
+  },
+  {
+    "Value": "PreAuthorizationGrant.Read.All",
+    "Id": "66ae8ecc-328f-47f6-97ca-4d9e952df081"
+  },
+  {
+    "Value": "Presence.Read.All",
+    "Id": "a70e0c2d-e793-494c-94c4-118fa0a67f42"
+  },
+  {
+    "Value": "Presence.ReadWrite.All",
+    "Id": "83cded22-8297-4ff6-a7fa-e97e9545a259"
+  },
+  {
+    "Value": "PrintJob.Manage.All",
+    "Id": "58a52f47-9e36-4b17-9ebe-ce4ef7f3e6c8"
+  },
+  {
+    "Value": "PrintJob.Read.All",
+    "Id": "ac6f956c-edea-44e4-bd06-64b1b4b9aec9"
+  },
+  {
+    "Value": "PrintJob.ReadBasic.All",
+    "Id": "fbf67eee-e074-4ef7-b965-ab5ce1c1f689"
+  },
+  {
+    "Value": "PrintJob.ReadWrite.All",
+    "Id": "5114b07b-2898-4de7-a541-53b0004e2e13"
+  },
+  {
+    "Value": "PrintJob.ReadWriteBasic.All",
+    "Id": "57878358-37f4-4d3a-8c20-4816e0d457b1"
+  },
+  {
+    "Value": "PrintSettings.Read.All",
+    "Id": "b5991872-94cf-4652-9765-29535087c6d8"
+  },
+  {
+    "Value": "PrintTaskDefinition.ReadWrite.All",
+    "Id": "456b71a7-0ee0-4588-9842-c123fcc8f664"
+  },
+  {
+    "Value": "Printer.Read.All",
+    "Id": "9709bb33-4549-49d4-8ed9-a8f65e45bb0f"
+  },
+  {
+    "Value": "Printer.ReadWrite.All",
+    "Id": "f5b3f73d-6247-44df-a74c-866173fddab0"
+  },
+  {
+    "Value": "PrivilegedAccess-CustomExt.Read.All",
+    "Id": "e7ebe2d9-6e26-487a-8286-191d623a6904"
+  },
+  {
+    "Value": "PrivilegedAccess-CustomExt.ReadWrite.All",
+    "Id": "124325f3-0c46-4c57-a050-d6d1a82510f6"
+  },
+  {
+    "Value": "PrivilegedAccess.Read.AzureAD",
+    "Id": "4cdc2547-9148-4295-8d11-be0db1391d6b"
+  },
+  {
+    "Value": "PrivilegedAccess.Read.AzureADGroup",
+    "Id": "01e37dc9-c035-40bd-b438-b2879c4870a6"
+  },
+  {
+    "Value": "PrivilegedAccess.Read.AzureResources",
+    "Id": "5df6fe86-1be0-44eb-b916-7bd443a71236"
+  },
+  {
+    "Value": "PrivilegedAccess.ReadWrite.AzureAD",
+    "Id": "854d9ab1-6657-4ec8-be45-823027bcd009"
+  },
+  {
+    "Value": "PrivilegedAccess.ReadWrite.AzureADGroup",
+    "Id": "2f6817f8-7b12-4f0f-bc18-eeaf60705a9e"
+  },
+  {
+    "Value": "PrivilegedAccess.ReadWrite.AzureResources",
+    "Id": "6f9d5abc-2db6-400b-a267-7de22a40fb87"
+  },
+  {
+    "Value": "PrivilegedAssignmentSchedule.Read.AzureADGroup",
+    "Id": "cd4161cb-f098-48f8-a884-1eda9a42434c"
+  },
+  {
+    "Value": "PrivilegedAssignmentSchedule.Read.EntraAppRole",
+    "Id": "3a728f2e-df1d-4294-9899-86f601fae70a"
+  },
+  {
+    "Value": "PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup",
+    "Id": "41202f2c-f7ab-45be-b001-85c9728b9d69"
+  },
+  {
+    "Value": "PrivilegedAssignmentSchedule.ReadWrite.EntraAppRole",
+    "Id": "81adad77-a25a-489d-ac43-321115620139"
+  },
+  {
+    "Value": "PrivilegedAssignmentSchedule.Remove.AzureADGroup",
+    "Id": "55d1104b-3821-413d-b3ca-e2393d333cd3"
+  },
+  {
+    "Value": "PrivilegedEligibilitySchedule.Read.AzureADGroup",
+    "Id": "edb419d6-7edc-42a3-9345-509bfdf5d87c"
+  },
+  {
+    "Value": "PrivilegedEligibilitySchedule.Read.EntraAppRole",
+    "Id": "d2ab45a0-ed46-4f7f-806a-0f1146144d5a"
+  },
+  {
+    "Value": "PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup",
+    "Id": "618b6020-bca8-4de6-99f6-ef445fa4d857"
+  },
+  {
+    "Value": "PrivilegedEligibilitySchedule.ReadWrite.EntraAppRole",
+    "Id": "7f4c39f1-1aa7-44b7-ab05-38df2609c37a"
+  },
+  {
+    "Value": "PrivilegedEligibilitySchedule.Remove.AzureADGroup",
+    "Id": "55745561-7572-4314-a737-a2c2a1b0dd2e"
+  },
+  {
+    "Value": "ProfilePhoto.Read.All",
+    "Id": "e24d31aa-e1ab-4c80-85fe-23018690335d"
+  },
+  {
+    "Value": "ProfilePhoto.ReadWrite.All",
+    "Id": "27baa7f6-5dfb-4ba8-b1d3-1e812c143013"
+  },
+  {
+    "Value": "ProgramControl.Read.All",
+    "Id": "eedb7fdd-7539-4345-a38b-4839e4a84cbd"
+  },
+  {
+    "Value": "ProgramControl.ReadWrite.All",
+    "Id": "60a901ed-09f7-4aa5-a16e-7dd3d6f9de36"
+  },
+  {
+    "Value": "ProtectionScopes.Compute.All",
+    "Id": "e5a76501-dbb0-492c-ab55-5d09e8837263"
+  },
+  {
+    "Value": "ProtectionScopes.Compute.User",
+    "Id": "fe696d63-5e1f-4515-8232-cccc316903c6"
+  },
+  {
+    "Value": "ProvisioningLog.Read.All",
+    "Id": "091937d3-3e38-47a1-8649-b2f99d3035f1"
+  },
+  {
+    "Value": "PublicKeyInfrastructure.Read.All",
+    "Id": "214fda0c-514a-4650-b037-b562b1a66124"
+  },
+  {
+    "Value": "PublicKeyInfrastructure.ReadWrite.All",
+    "Id": "a2b63618-5350-462d-b1b3-ba6eb3684e26"
+  },
+  {
+    "Value": "PullPrintPrinter.Read.All",
+    "Id": "f369d3b8-fe98-4772-85e1-b23e7cf41982"
+  },
+  {
+    "Value": "QnA.Read.All",
+    "Id": "ee49e170-1dd1-4030-b44c-61ad6e98f743"
+  },
+  {
+    "Value": "RealTimeActivityFeed.Read.All",
+    "Id": "abafe00f-ea87-4c63-b8a8-0e7bb0a88144"
+  },
+  {
+    "Value": "RecordsManagement.Read.All",
+    "Id": "ac3a2b8e-03a3-4da9-9ce0-cbe28bf1accd"
+  },
+  {
+    "Value": "RecordsManagement.ReadWrite.All",
+    "Id": "eb158f57-df43-4751-8b21-b8932adb3d34"
+  },
+  {
+    "Value": "RemoteTenantGroups.Read.All",
+    "Id": "faa08cc0-0dcd-4ea9-9f9c-8b16f842b36e"
+  },
+  {
+    "Value": "ReportSettings.Read.All",
+    "Id": "ee353f83-55ef-4b78-82da-555bfa2b4b95"
+  },
+  {
+    "Value": "ReportSettings.ReadWrite.All",
+    "Id": "2a60023f-3219-47ad-baa4-40e17cd02a1d"
+  },
+  {
+    "Value": "Reports.Read.All",
+    "Id": "230c1aed-a721-4c5d-9cb4-a90514e508ef"
+  },
+  {
+    "Value": "ResourcePolicyAssignment.Read.All",
+    "Id": "6ea4f0cd-532a-415b-b82f-9b9d84ca5cfd"
+  },
+  {
+    "Value": "ResourcePolicyAssignment.ReadWrite.All",
+    "Id": "4ebf7277-a0b3-4fb6-866e-9ade27c776c7"
+  },
+  {
+    "Value": "ResourcePolicyConfiguration.Read.All",
+    "Id": "f5d5d13d-82db-4ee7-b7c9-4b9bc48299dc"
+  },
+  {
+    "Value": "ResourcePolicyConfiguration.ReadWrite.All",
+    "Id": "f415468b-cf6a-4567-867d-a965e4d31e87"
+  },
+  {
+    "Value": "ResourcePolicyDefinition.Read.All",
+    "Id": "1de97903-f478-4d01-9cc2-b70fb1236a80"
+  },
+  {
+    "Value": "ResourcePolicyDefinition.ReadWrite.All",
+    "Id": "365dc158-5200-4b0e-9c5d-be9a2068cb4c"
+  },
+  {
+    "Value": "ResourcePolicyEvaluation.Read.All",
+    "Id": "6642843d-a7e1-4fb6-9d68-9f7e75455c2b"
+  },
+  {
+    "Value": "ResourcePolicyEvaluationEvent.Read.All",
+    "Id": "80e08075-4d97-48e8-a02b-4364b3266255"
+  },
+  {
+    "Value": "ResourceSpecificPermissionGrant.ReadForChat.All",
+    "Id": "2ff643d8-43e4-4a9b-88c1-86cb4a4b4c2f"
+  },
+  {
+    "Value": "ResourceSpecificPermissionGrant.ReadForTeam.All",
+    "Id": "ad4600ae-d900-42cb-a9a2-2415d05593d0"
+  },
+  {
+    "Value": "ResourceSpecificPermissionGrant.ReadForUser.All",
+    "Id": "acfca4d5-f49f-40ed-9648-84068b474c73"
+  },
+  {
+    "Value": "RiskPreventionProviders.Read.All",
+    "Id": "2a6baefd-edea-4ff6-b24e-bebcaa27a50d"
+  },
+  {
+    "Value": "RiskPreventionProviders.ReadWrite.All",
+    "Id": "7fc7225d-eb37-4c39-90f3-a33a57cf1081"
+  },
+  {
+    "Value": "RoleAssignmentSchedule.Read.Directory",
+    "Id": "d5fe8ce8-684c-4c83-a52c-46e882ce4be1"
+  },
+  {
+    "Value": "RoleAssignmentSchedule.ReadWrite.Directory",
+    "Id": "dd199f4a-f148-40a4-a2ec-f0069cc799ec"
+  },
+  {
+    "Value": "RoleAssignmentSchedule.Remove.Directory",
+    "Id": "d3495511-98b7-4df3-b317-4e35c19f6129"
+  },
+  {
+    "Value": "RoleEligibilitySchedule.Read.Directory",
+    "Id": "ff278e11-4a33-4d0c-83d2-d01dc58929a5"
+  },
+  {
+    "Value": "RoleEligibilitySchedule.ReadWrite.Directory",
+    "Id": "fee28b28-e1f3-4841-818e-2704dc62245f"
+  },
+  {
+    "Value": "RoleEligibilitySchedule.Remove.Directory",
+    "Id": "79c7e69c-0d9f-4eff-97a8-49170a5a08ba"
+  },
+  {
+    "Value": "RoleManagement-Authorization.Read.All",
+    "Id": "edca3046-3375-4d07-81a2-18dffcff6bc7"
+  },
+  {
+    "Value": "RoleManagement-Authorization.ReadWrite.All",
+    "Id": "7c4d6288-8d2f-40e0-82ce-efa72265e9fb"
+  },
+  {
+    "Value": "RoleManagement.Read.All",
+    "Id": "c7fbd983-d9aa-4fa7-84b8-17382c103bc4"
+  },
+  {
+    "Value": "RoleManagement.Read.CloudPC",
+    "Id": "031a549a-bb80-49b6-8032-2068448c6a3c"
+  },
+  {
+    "Value": "RoleManagement.Read.Defender",
+    "Id": "4d6e30d1-e64e-4ae7-bf9d-c706cc928cef"
+  },
+  {
+    "Value": "RoleManagement.Read.Directory",
+    "Id": "483bed4a-2ad3-4361-a73b-c83ccdbdc53c"
+  },
+  {
+    "Value": "RoleManagement.Read.Exchange",
+    "Id": "c769435f-f061-4d0b-8ff1-3d39870e5f85"
+  },
+  {
+    "Value": "RoleManagement.ReadWrite.CloudPC",
+    "Id": "274d0592-d1b6-44bd-af1d-26d259bcb43a"
+  },
+  {
+    "Value": "RoleManagement.ReadWrite.Defender",
+    "Id": "8b7e8c0a-7e9d-4049-97ec-04b5e1bcaf05"
+  },
+  {
+    "Value": "RoleManagement.ReadWrite.Directory",
+    "Id": "9e3f62cf-ca93-4989-b6ce-bf83c28f9fe8"
+  },
+  {
+    "Value": "RoleManagement.ReadWrite.Exchange",
+    "Id": "025d3225-3f02-4882-b4c0-cd5b541a4e80"
+  },
+  {
+    "Value": "RoleManagementAlert.Read.Directory",
+    "Id": "ef31918f-2d50-4755-8943-b8638c0a077e"
+  },
+  {
+    "Value": "RoleManagementAlert.ReadWrite.Directory",
+    "Id": "11059518-d6a6-4851-98ed-509268489c4a"
+  },
+  {
+    "Value": "RoleManagementPolicy.Read.AzureADGroup",
+    "Id": "69e67828-780e-47fd-b28c-7b27d14864e6"
+  },
+  {
+    "Value": "RoleManagementPolicy.Read.Directory",
+    "Id": "fdc4c997-9942-4479-bfcb-75a36d1138df"
+  },
+  {
+    "Value": "RoleManagementPolicy.Read.EntraAppRole",
+    "Id": "3d201a4e-90f1-420d-bd4f-3beec28a46b9"
+  },
+  {
+    "Value": "RoleManagementPolicy.ReadWrite.AzureADGroup",
+    "Id": "b38dcc4d-a239-4ed6-aa84-6c65b284f97c"
+  },
+  {
+    "Value": "RoleManagementPolicy.ReadWrite.Directory",
+    "Id": "31e08e0a-d3f7-4ca2-ac39-7343fb83e8ad"
+  },
+  {
+    "Value": "RoleManagementPolicy.ReadWrite.EntraAppRole",
+    "Id": "ec563bdb-80dc-47c0-81d3-bff47cc6ac06"
+  },
+  {
+    "Value": "Schedule-WorkingTime.ReadWrite.All",
+    "Id": "0b21c159-dbf4-4dbb-a6f6-490e412c716e"
+  },
+  {
+    "Value": "Schedule.Read.All",
+    "Id": "7b2ebf90-d836-437f-b90d-7b62722c4456"
+  },
+  {
+    "Value": "Schedule.ReadWrite.All",
+    "Id": "b7760610-0545-4e8a-9ec3-cce9e63db01c"
+  },
+  {
+    "Value": "SchedulePermissions.ReadWrite.All",
+    "Id": "7239b71d-b402-4150-b13d-78ecfe8df441"
+  },
+  {
+    "Value": "SearchConfiguration.Read.All",
+    "Id": "ada977a5-b8b1-493b-9a91-66c206d76ecf"
+  },
+  {
+    "Value": "SearchConfiguration.ReadWrite.All",
+    "Id": "0e778b85-fefa-466d-9eec-750569d92122"
+  },
+  {
+    "Value": "SecurityActions.Read.All",
+    "Id": "5e0edab9-c148-49d0-b423-ac253e121825"
+  },
+  {
+    "Value": "SecurityActions.ReadWrite.All",
+    "Id": "f2bf083f-0179-402a-bedb-b2784de8a49b"
+  },
+  {
+    "Value": "SecurityAlert.Create.All",
+    "Id": "06870c4c-7370-4a2a-ad10-239a337af816"
+  },
+  {
+    "Value": "SecurityAlert.Read.All",
+    "Id": "472e4a4d-bb4a-4026-98d1-0b0d74cb74a5"
+  },
+  {
+    "Value": "SecurityAlert.ReadWrite.All",
+    "Id": "ed4fca05-be46-441f-9803-1873825f8fdb"
+  },
+  {
+    "Value": "SecurityAnalyzedMessage.Read.All",
+    "Id": "b48f7ac2-044d-4281-b02f-75db744d6f5f"
+  },
+  {
+    "Value": "SecurityAnalyzedMessage.ReadWrite.All",
+    "Id": "04c55753-2244-4c25-87fc-704ab82a4f69"
+  },
+  {
+    "Value": "SecurityEvents.Read.All",
+    "Id": "bf394140-e372-4bf9-a898-299cfc7564e5"
+  },
+  {
+    "Value": "SecurityEvents.ReadWrite.All",
+    "Id": "d903a879-88e0-4c09-b0c9-82f6a1333f84"
+  },
+  {
+    "Value": "SecurityIdentitiesAccount.Read.All",
+    "Id": "c5bc96f5-b4a1-4cfc-8189-d5f0d772278f"
+  },
+  {
+    "Value": "SecurityIdentitiesActions.ReadWrite.All",
+    "Id": "af2bf46f-7bf1-4be3-8bad-e17e279e8462"
+  },
+  {
+    "Value": "SecurityIdentitiesAutoConfig.Read.All",
+    "Id": "58971758-9844-4fe4-9fba-7e4ce7a659bf"
+  },
+  {
+    "Value": "SecurityIdentitiesAutoConfig.ReadWrite.All",
+    "Id": "4f1f0deb-08d1-4ffb-8cca-21dfc362b7c0"
+  },
+  {
+    "Value": "SecurityIdentitiesHealth.Read.All",
+    "Id": "f8dcd971-5d83-4e1e-aa95-ef44611ad351"
+  },
+  {
+    "Value": "SecurityIdentitiesHealth.ReadWrite.All",
+    "Id": "ab03ddd5-7ae4-4f2e-8af8-86654f7e0a27"
+  },
+  {
+    "Value": "SecurityIdentitiesMigration.Read.All",
+    "Id": "b018cc1c-c680-4e91-bb6e-462ee243fdb5"
+  },
+  {
+    "Value": "SecurityIdentitiesMigration.ReadWrite.All",
+    "Id": "afd28a5a-707f-4edf-85c2-c446291e63da"
+  },
+  {
+    "Value": "SecurityIdentitiesSensors.Read.All",
+    "Id": "5f0ffea2-f474-4cf2-9834-61cda2bcea5c"
+  },
+  {
+    "Value": "SecurityIdentitiesSensors.ReadWrite.All",
+    "Id": "d4dcee6d-0774-412a-b06c-aeabbd99e816"
+  },
+  {
+    "Value": "SecurityIdentitiesUserActions.Read.All",
+    "Id": "3e5d0bee-973f-4736-a123-4e1ab146f3a8"
+  },
+  {
+    "Value": "SecurityIdentitiesUserActions.ReadWrite.All",
+    "Id": "b4146a3a-dd4f-4af4-8d91-7cc0eef3d041"
+  },
+  {
+    "Value": "SecurityIncident.Read.All",
+    "Id": "45cc0394-e837-488b-a098-1918f48d186c"
+  },
+  {
+    "Value": "SecurityIncident.ReadWrite.All",
+    "Id": "34bf0e97-1971-4929-b999-9e2442d941d7"
+  },
+  {
+    "Value": "SensitivityLabel.Evaluate",
+    "Id": "57f0b71b-a759-45a0-9a0f-cc099fbd9a44"
+  },
+  {
+    "Value": "SensitivityLabel.Evaluate.All",
+    "Id": "986fa56a-6680-4aac-af09-4d1765376739"
+  },
+  {
+    "Value": "SensitivityLabel.Read",
+    "Id": "3b8e7aad-f6e3-4299-83f8-6fc6a5777f0b"
+  },
+  {
+    "Value": "SensitivityLabels.Read.All",
+    "Id": "e46a01e9-b2cf-4d89-8424-bcdc6dd445ab"
+  },
+  {
+    "Value": "SentimentSurvey.Export.All",
+    "Id": "84fa35c1-f997-4c1c-894c-bb52108cfbbf"
+  },
+  {
+    "Value": "ServiceActivity-Exchange.Read.All",
+    "Id": "2b655018-450a-4845-81e7-d603b1ebffdb"
+  },
+  {
+    "Value": "ServiceActivity-Microsoft365Web.Read.All",
+    "Id": "c766cb16-acc4-4663-ba09-6eedef5876c5"
+  },
+  {
+    "Value": "ServiceActivity-OneDrive.Read.All",
+    "Id": "57b4f899-b8c5-47c7-bdd3-c410c55602b7"
+  },
+  {
+    "Value": "ServiceActivity-Teams.Read.All",
+    "Id": "4dfee10b-fa4a-41b5-b34d-ccf54cc0c394"
+  },
+  {
+    "Value": "ServiceHealth.Read.All",
+    "Id": "79c261e0-fe76-4144-aad5-bdc68fbe4037"
+  },
+  {
+    "Value": "ServiceMessage.Read.All",
+    "Id": "1b620472-6534-4fe6-9df2-4680e8aa28ec"
+  },
+  {
+    "Value": "ServicePrincipal.DeleteRestore.All",
+    "Id": "e842f9b2-a5da-4f6f-a654-ebecbec6a4cd"
+  },
+  {
+    "Value": "ServicePrincipalEndpoint.Read.All",
+    "Id": "5256681e-b7f6-40c0-8447-2d9db68797a0"
+  },
+  {
+    "Value": "ServicePrincipalEndpoint.ReadWrite.All",
+    "Id": "89c8469c-83ad-45f7-8ff2-6e3d4285709e"
+  },
+  {
+    "Value": "SharePointCrossTenantMigration.Manage.All",
+    "Id": "a0521574-fcd8-4742-b29c-f796df57ea70"
+  },
+  {
+    "Value": "SharePointCrossTenantMigration.Read.All",
+    "Id": "f5fa52a5-b9ab-4dc3-885e-9e5b4a67068e"
+  },
+  {
+    "Value": "SharePointTenantSettings.Read.All",
+    "Id": "83d4163d-a2d8-4d3b-9695-4ae3ca98f888"
+  },
+  {
+    "Value": "SharePointTenantSettings.ReadWrite.All",
+    "Id": "19b94e34-907c-4f43-bde9-38b1909ed408"
+  },
+  {
+    "Value": "ShortNotes.Read.All",
+    "Id": "0c7d31ec-31ca-4f58-b6ec-9950b6b0de69"
+  },
+  {
+    "Value": "ShortNotes.ReadWrite.All",
+    "Id": "842c284c-763d-4a97-838d-79787d129bab"
+  },
+  {
+    "Value": "SignInIdentifier.Read.All",
+    "Id": "28e1fe78-598f-4df4-b55e-18bf34218925"
+  },
+  {
+    "Value": "SignInIdentifier.ReadWrite.All",
+    "Id": "7fc588a2-ea2d-4d1f-bcf7-33c324b149b8"
+  },
+  {
+    "Value": "Sites.Archive.All",
+    "Id": "e3530185-4080-478c-a4ab-39322704df58"
+  },
+  {
+    "Value": "Sites.Create.All",
+    "Id": "80819dd8-2b3b-4551-a1ad-2700fc44f533"
+  },
+  {
+    "Value": "Sites.FullControl.All",
+    "Id": "a82116e5-55eb-4c41-a434-62fe8a61c773"
+  },
+  {
+    "Value": "Sites.Manage.All",
+    "Id": "0c0bf378-bf22-4481-8f81-9e89a9b4960a"
+  },
+  {
+    "Value": "Sites.Read.All",
+    "Id": "332a536c-c7ef-4017-ab91-336970924f0d"
+  },
+  {
+    "Value": "Sites.ReadWrite.All",
+    "Id": "9492366f-7969-46a4-8d15-ed1a20078fff"
+  },
+  {
+    "Value": "Sites.Selected",
+    "Id": "883ea226-0bf2-4a8f-9f9d-92c9162a727d"
+  },
+  {
+    "Value": "SpiffeTrustDomain.Read.All",
+    "Id": "dcdfc277-41fd-4d68-ad0c-c3057235bd8e"
+  },
+  {
+    "Value": "SpiffeTrustDomain.ReadWrite.All",
+    "Id": "17b78cfd-eeff-447d-8bab-2795af00055a"
+  },
+  {
+    "Value": "Storyline.ReadWrite.All",
+    "Id": "6eff534b-699e-44d9-af61-a4182f0ec37e"
+  },
+  {
+    "Value": "SubjectRightsRequest.Read.All",
+    "Id": "ee1460f0-368b-4153-870a-4e1ca7e72c42"
+  },
+  {
+    "Value": "SubjectRightsRequest.ReadWrite.All",
+    "Id": "8387eaa4-1a3c-41f5-b261-f888138e6041"
+  },
+  {
+    "Value": "Synchronization.Read.All",
+    "Id": "5ba43d2f-fa88-4db2-bd1c-a67c5f0fb1ce"
+  },
+  {
+    "Value": "Synchronization.ReadWrite.All",
+    "Id": "9b50c33d-700f-43b1-b2eb-87e89b703581"
+  },
+  {
+    "Value": "SynchronizationData-User.Upload",
+    "Id": "db31e92a-b9ea-4d87-bf6a-75a37a9ca35a"
+  },
+  {
+    "Value": "SynchronizationData-User.Upload.OwnedBy",
+    "Id": "25c32ff3-849a-494b-b94f-20a8ac4e6774"
+  },
+  {
+    "Value": "SynchronizationMetadata.Read.All",
+    "Id": "9c668bfa-7e4d-4ea4-9f0b-ba2d67cac55c"
+  },
+  {
+    "Value": "SynchronizationMetadata.Read.OwnedBy",
+    "Id": "7090aa1b-99c0-444b-b40b-528bd2f35087"
+  },
+  {
+    "Value": "SynchronizationMetadata.ReadWrite.All",
+    "Id": "71a8afcf-c9ac-4704-a49c-a2520ddfc6d8"
+  },
+  {
+    "Value": "SynchronizationMetadata.ReadWrite.OwnedBy",
+    "Id": "dc64b9ee-d7b6-4de6-97d3-189051d1c773"
+  },
+  {
+    "Value": "Tasks.Read.All",
+    "Id": "f10e1f91-74ed-437f-a6fd-d6ae88e26c1f"
+  },
+  {
+    "Value": "Tasks.ReadWrite.All",
+    "Id": "44e666d1-d276-445b-a5fc-8815eeb81d55"
+  },
+  {
+    "Value": "Team.Create",
+    "Id": "23fc2474-f741-46ce-8465-674744c5c361"
+  },
+  {
+    "Value": "Team.ReadBasic.All",
+    "Id": "2280dda6-0bfd-44ee-a2f4-cb867cfc4c1e"
+  },
+  {
+    "Value": "TeamMember.Read.All",
+    "Id": "660b7406-55f1-41ca-a0ed-0b035e182f3e"
+  },
+  {
+    "Value": "TeamMember.ReadWrite.All",
+    "Id": "0121dc95-1b9f-4aed-8bac-58c5ac466691"
+  },
+  {
+    "Value": "TeamMember.ReadWriteNonOwnerRole.All",
+    "Id": "4437522e-9a86-4a41-a7da-e380edd4a97d"
+  },
+  {
+    "Value": "TeamSettings.Read.All",
+    "Id": "242607bd-1d2c-432c-82eb-bdb27baa23ab"
+  },
+  {
+    "Value": "TeamSettings.ReadWrite.All",
+    "Id": "bdd80a03-d9bc-451d-b7c4-ce7c63fe3c8f"
+  },
+  {
+    "Value": "TeamTemplates.Read.All",
+    "Id": "6323133e-1f6e-46d4-9372-ac33a0870636"
+  },
+  {
+    "Value": "TeamsActivity.Read.All",
+    "Id": "70dec828-f620-4914-aa83-a29117306807"
+  },
+  {
+    "Value": "TeamsActivity.Send",
+    "Id": "a267235f-af13-44dc-8385-c1dc93023186"
+  },
+  {
+    "Value": "TeamsAppInstallation.ManageSelectedForChat.All",
+    "Id": "22b74aab-d9e4-46f7-9424-f24b42307227"
+  },
+  {
+    "Value": "TeamsAppInstallation.ManageSelectedForTeam.All",
+    "Id": "b448d252-1f26-4227-b6ff-21ab510975a2"
+  },
+  {
+    "Value": "TeamsAppInstallation.ManageSelectedForUser.All",
+    "Id": "e97a9235-5b3c-43c4-b37d-6786a173fae4"
+  },
+  {
+    "Value": "TeamsAppInstallation.Read.All",
+    "Id": "0fdf35a5-82f8-41ff-9ded-0b761cc73512"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadForChat.All",
+    "Id": "cc7e7635-2586-41d6-adaa-a8d3bcad5ee5"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadForTeam.All",
+    "Id": "1f615aea-6bf9-4b05-84bd-46388e138537"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadForUser.All",
+    "Id": "9ce09611-f4f7-4abd-a629-a05450422a97"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadSelectedForChat.All",
+    "Id": "53d40ddb-9b27-4c97-b800-985be6041990"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadSelectedForTeam.All",
+    "Id": "93c6a289-70fd-489e-a053-6cf8f7d772f6"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadSelectedForUser.All",
+    "Id": "44fb0e7c-1f9a-47f1-bb9e-7f92d48ed288"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentForChat.All",
+    "Id": "6e74eff9-4a21-45d6-bc03-3a20f61f8281"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentForTeam.All",
+    "Id": "b0c13be0-8e20-4bc5-8c55-963c23a39ce9"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentForUser.All",
+    "Id": "32ca478f-f89e-41d0-aaf8-101deb7da510"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentSelfForChat.All",
+    "Id": "ba1ba90b-2d8f-487e-9f16-80728d85bb5c"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentSelfForTeam.All",
+    "Id": "1e4be56c-312e-42b8-a2c9-009600d732c0"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteAndConsentSelfForUser.All",
+    "Id": "a87076cf-6abd-4e56-8559-4dbdf41bef96"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteForChat.All",
+    "Id": "9e19bae1-2623-4c4f-ab6e-2664615ff9a0"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteForTeam.All",
+    "Id": "5dad17ba-f6cc-4954-a5a2-a0dcc95154f0"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteForUser.All",
+    "Id": "74ef0291-ca83-4d02-8c7e-d2391e6a444f"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelectedForChat.All",
+    "Id": "25bbeaad-04be-4207-83ed-a263aae76ddf"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelectedForTeam.All",
+    "Id": "7b5823ae-d0f2-424d-b90c-d843ffada7d9"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelectedForUser.All",
+    "Id": "650a76ec-4118-4b25-9d3a-1f98048a5ee0"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelfForChat.All",
+    "Id": "73a45059-f39c-4baf-9182-4954ac0e55cf"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelfForTeam.All",
+    "Id": "9f67436c-5415-4e7f-8ac1-3014a7132630"
+  },
+  {
+    "Value": "TeamsAppInstallation.ReadWriteSelfForUser.All",
+    "Id": "908de74d-f8b2-4d6b-a9ed-2a17b3b78179"
+  },
+  {
+    "Value": "TeamsPolicyUserAssign.ReadWrite.All",
+    "Id": "1801e8f4-cf09-4c4e-a1b5-036dfcca6c90"
+  },
+  {
+    "Value": "TeamsResourceAccount.Read.All",
+    "Id": "b55aa226-33a1-4396-bcf4-edce5e7a31c1"
+  },
+  {
+    "Value": "TeamsTab.Create",
+    "Id": "49981c42-fd7b-4530-be03-e77b21aed25e"
+  },
+  {
+    "Value": "TeamsTab.Read.All",
+    "Id": "46890524-499a-4bb2-ad64-1476b4f3e1cf"
+  },
+  {
+    "Value": "TeamsTab.ReadWrite.All",
+    "Id": "a96d855f-016b-47d7-b51c-1218a98d791c"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteForChat.All",
+    "Id": "fd9ce730-a250-40dc-bd44-8dc8d20f39ea"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteForTeam.All",
+    "Id": "6163d4f4-fbf8-43da-a7b4-060fe85ed148"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteForUser.All",
+    "Id": "425b4b59-d5af-45c8-832f-bb0b7402348a"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteSelfForChat.All",
+    "Id": "9f62e4a2-a2d6-4350-b28b-d244728c4f86"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteSelfForTeam.All",
+    "Id": "91c32b81-0ef0-453f-a5c7-4ce2e562f449"
+  },
+  {
+    "Value": "TeamsTab.ReadWriteSelfForUser.All",
+    "Id": "3c42dec6-49e8-4a0a-b469-36cff0d9da93"
+  },
+  {
+    "Value": "TeamsTelephoneNumber.Read.All",
+    "Id": "39b17d18-680c-41f4-b9c2-5f30629e7cb6"
+  },
+  {
+    "Value": "TeamsTelephoneNumber.ReadWrite.All",
+    "Id": "0a42382f-155c-4eb1-9bdc-21548ccaa387"
+  },
+  {
+    "Value": "TeamsUserConfiguration.Read.All",
+    "Id": "a91eadaf-2c3c-4362-908b-fb172d208fc6"
+  },
+  {
+    "Value": "Teamwork.Migrate.All",
+    "Id": "dfb0dd15-61de-45b2-be36-d6a69fba3c79"
+  },
+  {
+    "Value": "Teamwork.Read.All",
+    "Id": "75bcfbce-a647-4fba-ad51-b63d73b210f4"
+  },
+  {
+    "Value": "TeamworkAppSettings.Read.All",
+    "Id": "475ebe88-f071-4bd7-af2b-642952bd4986"
+  },
+  {
+    "Value": "TeamworkAppSettings.ReadWrite.All",
+    "Id": "ab5b445e-8f10-45f4-9c79-dd3f8062cc4e"
+  },
+  {
+    "Value": "TeamworkCustomEmoji.Create.All",
+    "Id": "85643b08-0e25-4d99-9d68-04ba0fef9740"
+  },
+  {
+    "Value": "TeamworkCustomEmoji.Read.All",
+    "Id": "1efa3d37-1703-4685-9a59-baf6296fb956"
+  },
+  {
+    "Value": "TeamworkDevice.Read.All",
+    "Id": "0591bafd-7c1c-4c30-a2a5-2b9aacb1dfe8"
+  },
+  {
+    "Value": "TeamworkDevice.ReadWrite.All",
+    "Id": "79c02f5b-bd4f-4713-bc2c-a8a4a66e127b"
+  },
+  {
+    "Value": "TeamworkSection.Read.All",
+    "Id": "e9e1b87a-726e-4628-8fab-d1fc58d4d9ad"
+  },
+  {
+    "Value": "TeamworkSection.ReadWrite.All",
+    "Id": "fd99f9da-42d6-4d00-8a41-4161bea42309"
+  },
+  {
+    "Value": "TeamworkTag.Read.All",
+    "Id": "b74fd6c4-4bde-488e-9695-eeb100e4907f"
+  },
+  {
+    "Value": "TeamworkTag.ReadWrite.All",
+    "Id": "a3371ca5-911d-46d6-901c-42c8c7a937d8"
+  },
+  {
+    "Value": "TeamworkTargetedMessage.Read.All",
+    "Id": "b0cfd829-be18-4b31-bb0e-ec1df8197ba3"
+  },
+  {
+    "Value": "TenantGovernance-Invitation.Read.All",
+    "Id": "3f4f98e9-6faf-4e5f-814b-ed2ed8a4ec9e"
+  },
+  {
+    "Value": "TenantGovernance-PolicyTemplate.Read.All",
+    "Id": "eb9465d8-e7c0-4301-8e51-927f34ee3134"
+  },
+  {
+    "Value": "TenantGovernance-RelatedTenant.Read.All",
+    "Id": "7ced9a83-8e7c-46df-b3e0-6b45a6ecedcd"
+  },
+  {
+    "Value": "TenantGovernance-Relationship.Read.All",
+    "Id": "41c250d0-8793-44e1-a130-5fdbd5bccd0a"
+  },
+  {
+    "Value": "TenantGovernance-Request.Read.All",
+    "Id": "294294d5-2b81-4cf1-837c-28fc22bc3290"
+  },
+  {
+    "Value": "TenantGovernance-Setting.Read.All",
+    "Id": "e2d1cac5-0317-4ae3-aca9-59737eb75317"
+  },
+  {
+    "Value": "TermStore.Read.All",
+    "Id": "ea047cc2-df29-4f3e-83a3-205de61501ca"
+  },
+  {
+    "Value": "TermStore.ReadWrite.All",
+    "Id": "f12eb8d6-28e3-46e6-b2c0-b7e4dc69fc95"
+  },
+  {
+    "Value": "ThreatAssessment.Read.All",
+    "Id": "f8f035bb-2cce-47fb-8bf5-7baf3ecbee48"
+  },
+  {
+    "Value": "ThreatHunting.Read.All",
+    "Id": "dd98c7f5-2d42-42d3-a0e4-633161547251"
+  },
+  {
+    "Value": "ThreatHunting.ReadWrite.All",
+    "Id": "6e251752-0d87-4158-b87b-b60e768fa657"
+  },
+  {
+    "Value": "ThreatIndicators.Read.All",
+    "Id": "197ee4e9-b993-4066-898f-d6aecc55125b"
+  },
+  {
+    "Value": "ThreatIndicators.ReadWrite.OwnedBy",
+    "Id": "21792b6c-c986-4ffc-85de-df9da54b52fa"
+  },
+  {
+    "Value": "ThreatIntelligence.Read.All",
+    "Id": "e0b77adb-e790-44a3-b0a0-257d06303687"
+  },
+  {
+    "Value": "ThreatSubmission.Read.All",
+    "Id": "86632667-cd15-4845-ad89-48a88e8412e1"
+  },
+  {
+    "Value": "ThreatSubmission.ReadWrite.All",
+    "Id": "d72bdbf4-a59b-405c-8b04-5995895819ac"
+  },
+  {
+    "Value": "ThreatSubmissionPolicy.ReadWrite.All",
+    "Id": "926a6798-b100-4a20-a22f-a4918f13951d"
+  },
+  {
+    "Value": "TrustFrameworkKeySet.Read.All",
+    "Id": "fff194f1-7dce-4428-8301-1badb5518201"
+  },
+  {
+    "Value": "TrustFrameworkKeySet.ReadWrite.All",
+    "Id": "4a771c9a-1cf2-4609-b88e-3d3e02d539cd"
+  },
+  {
+    "Value": "User-ConvertToInternal.ReadWrite.All",
+    "Id": "9d952b72-f741-4b40-9185-8c53076c2339"
+  },
+  {
+    "Value": "User-LifeCycleInfo.Read.All",
+    "Id": "8556a004-db57-4d7a-8b82-97a13428e96f"
+  },
+  {
+    "Value": "User-LifeCycleInfo.ReadWrite.All",
+    "Id": "925f1248-0f97-47b9-8ec8-538c54e01325"
+  },
+  {
+    "Value": "User-Mail.ReadWrite.All",
+    "Id": "280d0935-0796-47d1-8d26-273470a3f17a"
+  },
+  {
+    "Value": "User-OnPremisesSyncBehavior.ReadWrite.All",
+    "Id": "a94a502d-0281-4d15-8cd2-682ac9362c4c"
+  },
+  {
+    "Value": "User-PasswordProfile.ReadWrite.All",
+    "Id": "cc117bb9-00cf-4eb8-b580-ea2a878fe8f7"
+  },
+  {
+    "Value": "User-Phone.ReadWrite.All",
+    "Id": "86ceff06-c822-49ff-989a-d912845ffe69"
+  },
+  {
+    "Value": "User.Create",
+    "Id": "4240f680-4f73-4082-a766-aa916a2dc9b3"
+  },
+  {
+    "Value": "User.DeleteRestore.All",
+    "Id": "eccc023d-eccf-4e7b-9683-8813ab36cecc"
+  },
+  {
+    "Value": "User.EnableDisableAccount.All",
+    "Id": "3011c876-62b7-4ada-afa2-506cbbecc68c"
+  },
+  {
+    "Value": "User.Export.All",
+    "Id": "405a51b5-8d8d-430b-9842-8be4b0e9f324"
+  },
+  {
+    "Value": "User.Invite.All",
+    "Id": "09850681-111b-4a89-9bed-3f2cae46d706"
+  },
+  {
+    "Value": "User.ManageIdentities.All",
+    "Id": "c529cfca-c91b-489c-af2b-d92990b66ce6"
+  },
+  {
+    "Value": "User.Read.All",
+    "Id": "df021288-bdef-4463-88db-98f22de89214"
+  },
+  {
+    "Value": "User.ReadBasic.All",
+    "Id": "97235f07-e226-4f63-ace3-39588e11d3a1"
+  },
+  {
+    "Value": "User.ReadUpdate.All",
+    "Id": "5639c449-cfd9-4088-bc48-3e16da108bf8"
+  },
+  {
+    "Value": "User.ReadWrite.All",
+    "Id": "741f803b-c850-494e-b5df-cde7c675a1ca"
+  },
+  {
+    "Value": "User.ReadWrite.CrossCloud",
+    "Id": "5652f862-b626-407b-a3e6-248aeb95763c"
+  },
+  {
+    "Value": "User.RevokeSessions.All",
+    "Id": "77f3a031-c388-4f99-b373-dc68676a979e"
+  },
+  {
+    "Value": "UserAuthMethod-Email.Delete.All",
+    "Id": "f0e9adfd-ed6b-45f5-b969-324a75286a39"
+  },
+  {
+    "Value": "UserAuthMethod-Email.Read.All",
+    "Id": "a1e58be0-1095-422b-b067-73434bd7d40f"
+  },
+  {
+    "Value": "UserAuthMethod-Email.ReadWrite.All",
+    "Id": "e8ecb853-1435-4a49-95ba-ec5b31b11672"
+  },
+  {
+    "Value": "UserAuthMethod-External.Delete.All",
+    "Id": "7fa6d39e-1e4e-44be-bf9c-e8260b12e1f5"
+  },
+  {
+    "Value": "UserAuthMethod-External.Read.All",
+    "Id": "d2c4289f-9f95-40da-ad43-eeb1506f0db7"
+  },
+  {
+    "Value": "UserAuthMethod-External.ReadWrite.All",
+    "Id": "c7a22c2e-5b01-4129-8159-6c8be2c78f16"
+  },
+  {
+    "Value": "UserAuthMethod-HardwareOATH.Delete.All",
+    "Id": "9d8eb432-7ea3-491a-9ed7-e6361b308f08"
+  },
+  {
+    "Value": "UserAuthMethod-HardwareOATH.Read.All",
+    "Id": "7b544555-7811-49ff-8223-a56be870e33a"
+  },
+  {
+    "Value": "UserAuthMethod-HardwareOATH.ReadWrite.All",
+    "Id": "7e9ebcc1-90aa-4471-8051-e68d6b4e9c89"
+  },
+  {
+    "Value": "UserAuthMethod-MicrosoftAuthApp.Delete.All",
+    "Id": "ae494ca6-9612-417a-972a-ef52efaf2de3"
+  },
+  {
+    "Value": "UserAuthMethod-MicrosoftAuthApp.Read.All",
+    "Id": "a9c5f16e-e5ca-4e33-89ad-903fcfc01c23"
+  },
+  {
+    "Value": "UserAuthMethod-MicrosoftAuthApp.ReadWrite.All",
+    "Id": "c833c349-a1ab-4b6d-94a2-fa9a8674420c"
+  },
+  {
+    "Value": "UserAuthMethod-Passkey.Delete.All",
+    "Id": "9563fbd0-03a7-466e-8042-63d668b7d1a3"
+  },
+  {
+    "Value": "UserAuthMethod-Passkey.Read.All",
+    "Id": "72e00c1d-3e3d-43bb-a0b9-c435611bb1d2"
+  },
+  {
+    "Value": "UserAuthMethod-Passkey.ReadWrite.All",
+    "Id": "0400e371-7db1-4338-a269-96069eb65227"
+  },
+  {
+    "Value": "UserAuthMethod-Password.Read.All",
+    "Id": "8d2c17ff-b93d-40d5-9def-d843680509cb"
+  },
+  {
+    "Value": "UserAuthMethod-Password.ReadWrite.All",
+    "Id": "f6d38dfd-ec08-4995-8f07-23e929df0936"
+  },
+  {
+    "Value": "UserAuthMethod-Phone.Delete.All",
+    "Id": "59f17651-8b6c-494e-a269-4ac582fbbca0"
+  },
+  {
+    "Value": "UserAuthMethod-Phone.Read.All",
+    "Id": "f529a223-ea70-43ec-b268-5012de2fbaa2"
+  },
+  {
+    "Value": "UserAuthMethod-Phone.ReadWrite.All",
+    "Id": "6e85d483-7092-4375-babe-0a94a8213a58"
+  },
+  {
+    "Value": "UserAuthMethod-PlatformCred.Delete.All",
+    "Id": "bd760918-651f-4e67-b66f-8f614384dec2"
+  },
+  {
+    "Value": "UserAuthMethod-PlatformCred.Read.All",
+    "Id": "07c0b1e4-15bd-442f-834b-30f8291388d1"
+  },
+  {
+    "Value": "UserAuthMethod-PlatformCred.ReadWrite.All",
+    "Id": "1a87acf4-a9ca-4576-a974-452ea265d5f6"
+  },
+  {
+    "Value": "UserAuthMethod-QR.Delete.All",
+    "Id": "e1c34213-26ac-400b-9548-a749f1b1a4e0"
+  },
+  {
+    "Value": "UserAuthMethod-QR.Read.All",
+    "Id": "9a45bc50-cddd-4ebe-bd9c-4f2eacf646ae"
+  },
+  {
+    "Value": "UserAuthMethod-QR.ReadWrite.All",
+    "Id": "4869299f-18c3-40c8-98f2-222657e67db1"
+  },
+  {
+    "Value": "UserAuthMethod-ResourceKey.Delete.All",
+    "Id": "a71aecaf-82f1-47c5-ad0a-5e63503b928f"
+  },
+  {
+    "Value": "UserAuthMethod-ResourceKey.Read.All",
+    "Id": "94ed018c-a499-47e0-beef-803b93873ece"
+  },
+  {
+    "Value": "UserAuthMethod-ResourceKey.ReadWrite.All",
+    "Id": "1bf7461f-222a-4525-9760-f7739228d0f4"
+  },
+  {
+    "Value": "UserAuthMethod-SoftwareOATH.Delete.All",
+    "Id": "e5676e10-1a16-452b-ad10-71f54b755852"
+  },
+  {
+    "Value": "UserAuthMethod-SoftwareOATH.Read.All",
+    "Id": "a6b423df-a0c8-411d-a809-a4a5985d2939"
+  },
+  {
+    "Value": "UserAuthMethod-SoftwareOATH.ReadWrite.All",
+    "Id": "787442d4-3c6e-4e99-aa95-8ccca20a48ff"
+  },
+  {
+    "Value": "UserAuthMethod-TAP.Delete.All",
+    "Id": "4f872e9d-d232-4ecd-ab9c-337cbdb184e5"
+  },
+  {
+    "Value": "UserAuthMethod-TAP.Read.All",
+    "Id": "bf82209c-b22b-4747-ac88-a68be99032cf"
+  },
+  {
+    "Value": "UserAuthMethod-TAP.ReadWrite.All",
+    "Id": "627169a8-8c15-451c-861a-5b80e383de5c"
+  },
+  {
+    "Value": "UserAuthMethod-WindowsHello.Delete.All",
+    "Id": "f3197110-aa7f-4acd-a0fd-71981ad68d42"
+  },
+  {
+    "Value": "UserAuthMethod-WindowsHello.Read.All",
+    "Id": "9b8dd4c7-8cca-4ef5-a34a-9c2c75fcc934"
+  },
+  {
+    "Value": "UserAuthMethod-WindowsHello.ReadWrite.All",
+    "Id": "f14eee8a-713e-45aa-8223-2ab74632db1a"
+  },
+  {
+    "Value": "UserAuthenticationMethod.Delete.All",
+    "Id": "712f5e0d-bc8d-4ae5-8242-cfb9a4921ed3"
+  },
+  {
+    "Value": "UserAuthenticationMethod.Read.All",
+    "Id": "38d9df27-64da-44fd-b7c5-a6fbac20248f"
+  },
+  {
+    "Value": "UserAuthenticationMethod.ReadWrite.All",
+    "Id": "50483e42-d915-4231-9639-7fdb7fd190e5"
+  },
+  {
+    "Value": "UserCertificateIds.ReadWrite.All",
+    "Id": "10d0f892-6ef8-4cd8-9f4c-614345762e90"
+  },
+  {
+    "Value": "UserNotification.ReadWrite.CreatedByApp",
+    "Id": "4e774092-a092-48d1-90bd-baad67c7eb47"
+  },
+  {
+    "Value": "UserShiftPreferences.Read.All",
+    "Id": "de023814-96df-4f53-9376-1e2891ef5a18"
+  },
+  {
+    "Value": "UserShiftPreferences.ReadWrite.All",
+    "Id": "d1eec298-80f3-49b0-9efb-d90e224798ac"
+  },
+  {
+    "Value": "UserTeamwork.Read.All",
+    "Id": "fbcd7ef1-df0d-4e05-bb28-93424a89c6df"
+  },
+  {
+    "Value": "VerifiedId-Profile.Read.All",
+    "Id": "e227c591-dd64-4a8a-a033-816167f7c938"
+  },
+  {
+    "Value": "VirtualAppointment.Read.All",
+    "Id": "d4f67ec2-59b5-4bdc-b4af-d78f6f9c1954"
+  },
+  {
+    "Value": "VirtualAppointment.ReadWrite.All",
+    "Id": "bf46a256-f47d-448f-ab78-f226fff08d40"
+  },
+  {
+    "Value": "VirtualAppointmentNotification.Send",
+    "Id": "97e45b36-1250-48e4-bd70-2df6dab7e94a"
+  },
+  {
+    "Value": "VirtualEvent.Read.All",
+    "Id": "1dccb351-c4e4-4e09-a8d1-7a9ecbf027cc"
+  },
+  {
+    "Value": "VirtualEventRegistration-Anon.ReadWrite.All",
+    "Id": "23211fc1-f9d1-4e8e-8e9e-08a5d0a109bb"
+  },
+  {
+    "Value": "WindowsUpdates.Read.All",
+    "Id": "50a8bf5f-b06a-4ac7-881f-3ca0c4be7550"
+  },
+  {
+    "Value": "WindowsUpdates.ReadWrite.All",
+    "Id": "7dd1be58-6e76-4401-bf8d-31d1e8180d5b"
+  },
+  {
+    "Value": "Workbooks.Read.All",
+    "Id": "d6559210-2a3e-46f8-90b3-e69ef5507772"
+  },
+  {
+    "Value": "Workbooks.ReadWrite.All",
+    "Id": "164a9e2c-8434-444a-a250-b8c70dded2af"
+  },
+  {
+    "Value": "WorkforceIntegration.Read.All",
+    "Id": "f10b94b9-37d1-4c88-8b7e-bf75a1152d39"
+  },
+  {
+    "Value": "WorkforceIntegration.ReadWrite.All",
+    "Id": "202bf709-e8e6-478e-bcfd-5d63c50b68e3"
+  },
+  {
+    "Value": "eDiscovery.Read.All",
+    "Id": "50180013-6191-4d1e-a373-e590ff4e66af"
+  },
+  {
+    "Value": "eDiscovery.ReadWrite.All",
+    "Id": "b2620db1-3bf7-4c5b-9cb9-576d29eac736"
+  }
+]

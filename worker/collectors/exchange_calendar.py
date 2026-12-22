@@ -6,9 +6,8 @@ Endpoint (checked against Microsoft Learn and a live tenant on 2026-12-10, see `
   permissions. Items: ``id``, ``emailAddress {name, address}``, ``role``, ``allowedRoles[]``,
   ``isInsideOrganization``, ``isRemovable``. The "My Organization" entry (no address, not
   removable) is the calendar's default role and is kept as a default entry. Application
-  permission ``Calendars.Read`` (the one a live token read every mailbox with; ``ReadWrite``
-  also works). ``Calendars.ReadBasic`` is delegated only, and ``Calendars.ReadBasic.All`` is
-  untried app-only here (#221). Group calendars can't be read with
+  permission ``Calendars.ReadBasic.All`` (checked live 22 Dec 2026, #221; ``Calendars.ReadBasic``
+  is delegated only). ``Calendars.Read`` and broader roles also work. Group calendars can't be read with
   app-only access, and published ICS/HTML links are not in Graph, so neither is collected.
 
 Scale (330k users): licensed, enabled member users only; one call per mailbox through
@@ -288,7 +287,7 @@ async def retire_out_of_scope(ctx: CollectorContext, plans: PlanMap | None = Non
     title="Calendar sharing",
     source="graph",
     depends_on=["entra.users"],
-    permissions=["Calendars.Read"],
+    permissions=["Calendars.ReadBasic.All"],
     default_schedule="weekly",
     phase=4,
     description=(
@@ -331,7 +330,7 @@ async def collect_calendar_permissions(ctx: CollectorContext) -> CollectorResult
                                       for u in ids):
                     ctx.skip(
                         "Calendar permissions were refused for every mailbox. Grant the app "
-                        "Calendars.Read, and check no Application Access "
+                        "Calendars.ReadBasic.All (or Calendars.Read), and check no Application Access "
                         "Policy or RBAC scope excludes these mailboxes.",
                         setup_anchor="permissions")
                 first_page = False

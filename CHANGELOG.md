@@ -3,9 +3,11 @@
 ## Unreleased
 
 - Fixed (#221): Calendar sharing (`exchange.calendar_permissions`) is catalogued with one permission,
-  `Calendars.Read`, the one a live token read every mailbox with. `Calendars.ReadBasic` is delegated only,
-  so the setup script skipped it; the duplicate catalogue entry is gone. A new test checks every catalogued
-  Graph permission against a snapshot of Graph's application roles once one is captured from a live tenant.
+  `Calendars.ReadBasic.All`, checked live against `calendarPermissions`. The catalogue had
+  `Calendars.ReadBasic`, which is delegated only, so the setup script skipped it; the duplicate
+  `Calendars.Read` entry is gone (it and broader calendar roles are still accepted). A new test checks every
+  catalogued Graph permission against a snapshot of Graph's application roles captured from the test tenant
+  (`tests/fixtures/graph_application_roles.json`).
 - Fixed (#222): re-running the setup script no longer adds another 12-month client secret each time. It
   creates one only for a new app, an app with no unexpired X-Ray secret, or when `$RotateSecret = $true`;
   a rotation prints the commands to remove the older secrets and removes nothing. The installer still makes

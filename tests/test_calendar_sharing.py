@@ -68,12 +68,13 @@ def test_read_mailbox_statuses():
     assert read_mailbox(U[0], BatchResponse(id="a", status=429), DOMAINS, NOW)[0] is None
 
 
-def test_permission_ladder_accepts_calendars_readwrite():
-    assert granted_by("Calendars.Read", {"Calendars.Read"}) == "Calendars.Read"
-    assert granted_by("Calendars.Read", {"Calendars.ReadWrite"}) == "Calendars.ReadWrite"
-    # Narrower roles don't cover it.
-    assert granted_by("Calendars.Read", {"Calendars.ReadBasic.All"}) is None
-    assert granted_by("Calendars.Read", {"Mail.Read"}) is None
+def test_permission_ladder_accepts_broader_calendar_roles():
+    assert granted_by("Calendars.ReadBasic.All", {"Calendars.ReadBasic.All"}) == "Calendars.ReadBasic.All"
+    for broader in ("Calendars.Read", "Calendars.Read.All", "Calendars.ReadWrite", "Calendars.ReadWrite.All"):
+        assert granted_by("Calendars.ReadBasic.All", {broader}) == broader
+    # The delegated name doesn't count, nor does an unrelated role.
+    assert granted_by("Calendars.ReadBasic.All", {"Calendars.ReadBasic"}) is None
+    assert granted_by("Calendars.ReadBasic.All", {"Mail.Read"}) is None
 
 
 # --- Concern ---------------------------------------------------------------------
@@ -133,7 +134,7 @@ async def _seed_users() -> None:
         await s.commit()
 
 
-async def _run(fake: FakeGraph, roles=("Calendars.Read",)) -> CollectorRun:
+async def _run(fake: FakeGraph, roles=("Calendars.ReadBasic.All",)) -> CollectorRun:
     run_id = await runner.run_collection(
         SessionLocal, trigger="single", collector_ids=[COLLECTOR_ID],
         graph_factory=lambda config: make_client(fake, roles=list(roles)))
@@ -143,7 +144,7 @@ async def _run(fake: FakeGraph, roles=("Calendars.Read",)) -> CollectorRun:
 
 async def test_registered():
     spec = load_collectors().get(COLLECTOR_ID)
-    assert spec.depends_on == ("entra.users",) and list(spec.permissions) == ["Calendars.Read"]
+    assert spec.depends_on == ("entra.users",) and list(spec.permissions) == ["Calendars.ReadBasic.All"]
 
 
 async def test_collects_licensed_mailboxes_and_skips_no_mailbox():
@@ -206,13 +207,13 @@ async def test_every_mailbox_refused_skips_with_a_reason():
     fake = FakeGraph()
     fake.status = {u: 403 for u in U}
     row = await _run(fake)
-    assert row.status == "skipped" and "Calendars.Read" in row.skip_reason
+    assert row.status == "skipped" and "Calendars.ReadBasic.All" in row.skip_reason
 
 
 async def test_skipped_without_any_calendars_permission():
     await _seed_users()
     row = await _run(FakeGraph(), roles=["User.Read.All"])
-    assert row.status == "skipped" and "Calendars.Read" in row.skip_reason
+    assert row.status == "skipped" and "Calendars.ReadBasic.All" in row.skip_reason
 
 
 # --- Read API ----------------------------------------------------------------------

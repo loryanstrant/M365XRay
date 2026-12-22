@@ -9,7 +9,7 @@ outside the organisation. Source: `worker/collectors/exchange_calendar.py`.
 |---|---|
 | Endpoint | `GET /v1.0/users/{id}/calendar/calendarPermissions?$top=200`, through `POST /v1.0/$batch` |
 | Version | v1.0 |
-| Application permissions | **`Calendars.Read`**, the permission a live token read every mailbox with (10 Dec 2026). `Calendars.ReadWrite` is accepted in its place (`ALSO_GRANTED_BY`). `Calendars.ReadBasic` is delegated only, so the setup script no longer asks for it (#221); `Calendars.ReadBasic.All` reads less (no body or attachments, but still every event's subject, time, location and attendees) and hasn't been tried app-only against `calendarPermissions` yet. Exchange Application Access Policies and RBAC for Applications can still refuse individual mailboxes |
+| Application permissions | **`Calendars.ReadBasic.All`** (least privileged). Checked live on 22 Dec 2026 (#221): a token holding only this role read `calendarPermissions` directly and through `$batch`. `Calendars.ReadBasic` (without `.All`) is delegated only, which is why the setup script used to skip it. `Calendars.Read`, `Calendars.Read.All`, `Calendars.ReadWrite` and `Calendars.ReadWrite.All` are accepted in its place (`ALSO_GRANTED_BY`). ReadBasic.All reads no bodies or attachments, but still every event's subject, time, location and attendees. RBAC for Applications has no ReadBasic role, so a tenant scoping the app grants Application `Calendars.Read`. Exchange Application Access Policies and RBAC for Applications can still refuse individual mailboxes |
 | Licence | An Exchange mailbox per person (users without one answer 404) |
 | Depends on | `entra.users`. The external check also uses `verified_domains` from `tenant.organisation` |
 | Default schedule | Weekly |
@@ -76,7 +76,7 @@ A mailbox answered by throttling or a failure gets no check row, so it stays due
 
 ## Skipped and partial
 
-* **Skipped** when `Calendars.Read` (or `Calendars.ReadWrite`) is missing, or when **every**
+* **Skipped** when `Calendars.ReadBasic.All` (or an accepted broader role) is missing, or when **every**
   call on the first page comes back 403 (the permission is missing or an access policy excludes these
   mailboxes), with a pointer to the Setup guide.
 * A 403 on later mailboxes is `out_of_scope`; a 404 is `no_mailbox`.

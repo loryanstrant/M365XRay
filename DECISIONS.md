@@ -2,16 +2,22 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
-## 2026-12-22: Calendar sharing asks for Calendars.Read, until ReadBasic.All is tried live (#221)
+## 2026-12-22: Calendar sharing asks for Calendars.ReadBasic.All (#221)
 
 The catalogue asked for `Calendars.ReadBasic`, which Microsoft Graph offers as a delegated permission
-only, so the setup script couldn't grant it. #221 asked for a live test of `Calendars.ReadBasic.All`
-against `calendarPermissions` first, and to catalogue it if it works. No tenant was available for that
-test, so the catalogue keeps the one permission known to work live, `Calendars.Read` (a live token read
-every mailbox with it on 10 Dec 2026), as the issue's fallback says. If the live test shows
-`Calendars.ReadBasic.All` works app-only, switch to it then: it reads less (no bodies or attachments),
-though still every event's subject, time, location and attendees, and RBAC for Applications has no
-ReadBasic role, so scoped tenants would still grant `Calendars.Read`.
+only, so the setup script couldn't grant it (Graph's application roles, read from the test tenant on
+22 Dec 2026, have `Calendars.ReadBasic.All`, `Calendars.Read`, `Calendars.Read.All` and the ReadWrite
+pair). Tested live the same day with a token holding only `Calendars.ReadBasic.All`:
+`GET /users/{id}/calendar/calendarPermissions` answered 200 directly and through `$batch` for every
+mailbox tried. So `Calendars.ReadBasic.All` is the one catalogued permission, with the broader calendar
+roles accepted in its place. Caveat: the test tenant's calendars have only the default "My
+Organization" entry, so a calendar shared with named people wasn't compared under both roles. It still
+reads every event's subject, time, location and attendees (not bodies or attachments), and RBAC for
+Applications has no ReadBasic role, so a tenant scoping the app grants `Calendars.Read`.
+
+`tests/fixtures/graph_application_roles.json` is Graph's application roles captured from the test
+tenant's Microsoft Graph service principal (public role names and IDs, no tenant data); a test checks
+every catalogued Graph permission is in it.
 
 **Lesson:** a permission name in the catalogue is a claim about Graph; check it against Graph's own role list, not the docs.
 
