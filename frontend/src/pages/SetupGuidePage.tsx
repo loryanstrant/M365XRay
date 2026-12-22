@@ -153,7 +153,9 @@ export default function SetupGuidePage() {
           Creates {APP_DISPLAY_NAME} (or reuses an app registration with that name), adds every
           permission above, grants admin consent, adds this deployment&rsquo;s sign-in redirect
           URI, creates a client secret, and prints the tenant ID, client ID and secret to paste
-          into Settings. It is safe to re-run; each run creates a new secret.
+          into Settings. It is safe to re-run: a run makes a new secret only when the app has no
+          current one. To replace a lost secret, set <code>$RotateSecret = $true</code> at the top;
+          the script then prints the commands to remove the older secrets once the new one works.
         </p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
@@ -331,7 +333,8 @@ export default function SetupGuidePage() {
             </dt>
             <dd className="text-slate-600 dark:text-slate-300">
               The secret was mistyped, or the secret ID was pasted instead of its value. Create a
-              new secret and save it in Settings.
+              new secret (re-run the script with <code>$RotateSecret = $true</code>) and save it in
+              Settings.
             </dd>
           </div>
           <div>

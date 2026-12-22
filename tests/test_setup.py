@@ -104,9 +104,10 @@ def test_script_opens_with_prerequisites_and_ends_with_the_three_values():
     assert lines[lines.index(first_code) + 1] == (
         'Connect-MgGraph -Scopes "Application.ReadWrite.All","AppRoleAssignment.ReadWrite.All"'
     )
-    assert lines[-3].startswith('Write-Host "Tenant ID:')
-    assert lines[-2].startswith('Write-Host "Client ID:')
-    assert lines[-1].startswith('Write-Host "Client secret:')
+    # A new secret prints the three values to paste, in order.
+    created = script[script.index("Add-MgApplicationPassword"):]
+    assert (created.index('Write-Host "Tenant ID:') < created.index('Write-Host "Client ID:')
+            < created.index('Write-Host "Client secret:'))
     for cmdlet in (
         "New-MgApplication", "Add-MgApplicationPassword", "New-MgServicePrincipal",
         "New-MgServicePrincipalAppRoleAssignment",
@@ -130,6 +131,30 @@ def test_script_skips_an_unknown_permission_instead_of_stopping():
     script = build_setup_script()
     assert "throw" not in script
     assert "Write-Warning \"Skipped $($name): Microsoft Graph has no application permission" in script
+
+
+def test_script_creates_a_secret_only_when_there_is_no_current_one():
+    script = build_setup_script()
+    assert "$RotateSecret = $false" in script
+    assert "$created = -not $app" in script
+    assert script.count("Add-MgApplicationPassword") == 1
+    condition = "if ($created -or $RotateSecret -or $liveSecrets.Count -eq 0) {"
+    otherwise = script.index("} else {", script.index(condition))
+    assert script.index(condition) < script.index("Add-MgApplicationPassword") < otherwise
+    # Only the app's own X-Ray secrets count, and only unexpired ones.
+    assert "$_.DisplayName -like 'M365 X-Ray *' -or $_.DisplayName -like 'm365-xray *'" in script
+    assert "$_.EndDateTime -gt [DateTime]::UtcNow" in script
+    kept = script[otherwise:]
+    assert "No new client secret was created" in kept and "`$RotateSecret = `$true" in kept
+    assert 'Write-Host "Client ID:' in kept and "Client secret:" not in kept
+
+
+def test_rotating_prints_how_to_remove_older_secrets_and_removes_nothing():
+    script = build_setup_script()
+    removals = [ln.strip() for ln in script.splitlines() if "Remove-Mg" in ln]
+    assert removals and all(ln.startswith('Write-Host "') for ln in removals)
+    assert any("Remove-MgApplicationPassword -ApplicationId '$($app.Id)' -KeyId '$($old.KeyId)'" in ln
+               for ln in removals)
 
 
 def test_script_redirect_uri_is_quoted_safely():
@@ -285,8 +310,5 @@ def test_power_platform_section_is_emitted_only_when_asked_for():
     assert "principalObjectId = $sp.Id" in script and "principalType     = 'ApplicationUser'" in script
     assert 'scope             = "/tenants/$tenantId"' in script
     assert "$status -ne 409" in script and "Power Platform administrator or a Global Administrator" in script
-    # Still ends with the three values to paste.
-    lines = script.strip().splitlines()
-    assert lines[-1].startswith('Write-Host "Client secret:') and lines[-3].startswith('Write-Host "Tenant ID:')
     # The section runs after $app and $sp exist and before the secret is created.
     assert script.index("$sp = Get-MgServicePrincipal") < script.index("adminApplications") < script.index("$secret =")

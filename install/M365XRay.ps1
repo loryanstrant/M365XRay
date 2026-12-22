@@ -887,8 +887,14 @@ function Connect-Microsoft365 {
     }
 
     Step 'Creating a client secret (valid for 12 months)'
+    # The dashboard needs the secret text, which can't be read back from an existing secret, so
+    # the installer always makes a new one. The older X-Ray secrets are removed only once the
+    # dashboard has the new one and the connection test passes (#222).
+    $creds = Graph GET "/applications/$($app.id)?`$select=passwordCredentials"
+    $olderSecrets = @($creds.passwordCredentials | Where-Object { $_.displayName -like 'm365-xray *' -or $_.displayName -like 'M365 X-Ray *' })
     $expires = (Get-Date).AddMonths(12)
     $secret = Graph POST "/applications/$($app.id)/addPassword" @{ passwordCredential = @{ displayName = "m365-xray $(Get-Date -Format 'yyyy-MM-dd')"; endDateTime = $expires.ToUniversalTime().ToString('o') } }
+    $olderSecrets = @($olderSecrets | Where-Object { $_.keyId -ne $secret.keyId })
     Ok ("Created. It expires on {0:d MMMM yyyy} - put a reminder in your calendar to renew it (see the Installation Guide)." -f $expires)
 
     Step 'Creating the administrators security group'
@@ -925,9 +931,19 @@ function Connect-Microsoft365 {
     }
     if ($test -and $test.ok) {
         Ok "Connected. The app registration has: $(@($test.roles) -join ', ')."
+        foreach ($old in $olderSecrets) {
+            try {
+                Graph POST "/applications/$($app.id)/removePassword" @{ keyId = $old.keyId } | Out-Null
+                Ok "Removed the older client secret '$($old.displayName)'."
+            } catch { Warn "Couldn't remove the older client secret '$($old.displayName)'; remove it in the Entra admin centre." }
+        }
     } else {
         $detail = if ($test) { $test.detail } else { 'no answer' }
         Warn "The connection test didn't pass yet ($detail). Wait 10 minutes, then use Settings > Test connection in the dashboard."
+        if ($olderSecrets.Count -gt 0) {
+            Info "The $($olderSecrets.Count) older client secret(s) were left in place. Once the connection works, remove them"
+            Info "in the Entra admin centre (App registrations > $(Get-AppRegistrationName) > Certificates & secrets)."
+        }
     }
     Step 'Done'
     Info 'People can now sign in with their work account. Collection runs on its schedule; use Run now'
