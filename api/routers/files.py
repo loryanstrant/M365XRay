@@ -1,4 +1,4 @@
-"""SharePoint media files, OneDrive accounts and Loop / Whiteboard / Lists files (issues #44, #45).
+"""SharePoint media files, OneDrive accounts, Loop / Whiteboard files and OneDrive lists (issues #44, #45).
 
 Mounted under ``/inventory/...``, never at the page paths (``/media-files``,
 ``/onedrive-accounts``, ``/onedrive-files`` are SPA routes). Roles are checked on the

@@ -122,10 +122,10 @@ export default function OneDriveFilesPage() {
   return (
     <div className="mx-auto max-w-[1600px] space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Loop, Whiteboard and Lists files</h1>
+        <h1 className="text-2xl font-bold">Loop and Whiteboard files, and OneDrive lists</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Loop, Fluid and Whiteboard files, and OneDrive Lists, found in the Microsoft Search index. The
-          figures are approximate, and Loop workspaces are not covered.
+          Loop, Fluid and Whiteboard files, and the lists people keep in OneDrive, found in the
+          Microsoft Search index. The figures are approximate, and Loop workspaces are not covered.
         </p>
         {data?.collected_at && (
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">Collected {fmtDateTime(data.collected_at)}</p>
@@ -142,10 +142,10 @@ export default function OneDriveFilesPage() {
         <>
           <CollectorNoData
             collectorId="onedrive.files"
-            collectorTitle="Loop, Whiteboard and Lists files"
+            collectorTitle="Loop and Whiteboard files, and OneDrive lists"
             freshness={data.freshness}
             empty
-            what="Loop, Whiteboard or Lists files"
+            what="Loop or Whiteboard files, or OneDrive lists"
           />
           {demoLoaded === false && (
             <div className="flex flex-wrap gap-3">

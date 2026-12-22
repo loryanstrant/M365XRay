@@ -107,7 +107,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("sharepoint.lists", "SharePoint lists", 4),
     PlannedCollector("sharepoint.media_files", "Media files", 4),
     PlannedCollector("onedrive.accounts", "OneDrive accounts", 4),
-    PlannedCollector("onedrive.files", "Loop, Whiteboard and Lists files", 4),
+    PlannedCollector("onedrive.files", "Loop and Whiteboard files, and OneDrive lists", 4),
     # Phase 5 — optional sources with their own setup
     PlannedCollector("powerplatform.environments", "Power Platform environments", 5, "powerplatform"),
     PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
@@ -245,9 +245,10 @@ PERMISSIONS: list[Permission] = [
     # --- Phase 3 ------------------------------------------------------------
     Permission(
         "Sites.Read.All", 3,
-        ["groups.details", "sharepoint.sites", "sharepoint.lists", "sharepoint.sharing"],
-        "Reads SharePoint sites and lists, and links groups to their sites.",
-        optional_for=("groups.details",),
+        ["groups.details", "sharepoint.sites", "sharepoint.lists", "onedrive.files", "sharepoint.sharing"],
+        "Reads SharePoint sites and lists, links groups to their sites, and finds the lists "
+        "people keep in OneDrive.",
+        optional_for=("groups.details", "onedrive.files"),
     ),
     Permission(
         "Team.ReadBasic.All", 3, ["teams.teams"],

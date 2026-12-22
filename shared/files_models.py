@@ -1,4 +1,4 @@
-"""SharePoint media files, OneDrive accounts and Loop / Whiteboard / Lists files (issues #44, #45).
+"""SharePoint media files, OneDrive accounts, Loop / Whiteboard files and OneDrive lists (issues #44, #45).
 
 * ``media_files`` / ``media_file_summary`` — collector ``sharepoint.media_files``: the
   largest video files the Microsoft Search index returns (a capped list, newest sample

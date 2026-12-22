@@ -12,6 +12,10 @@
   in one alphabetical table, and its phase picker is replaced by "Include the optional Power
   Platform setup". `GET /admin/setup-script` takes `power_platform=true` instead of `phase`;
   `GET /admin/permissions` returns `permissions` and `collectors` instead of `phases`.
+- Fixed: `onedrive.files` is now "Loop and Whiteboard files, and OneDrive lists" (lists hold items,
+  not files), and the catalogue lists `Sites.Read.All` for it: that is what searching lists needs,
+  not `Files.Read.All`. It is optional for this collector, so without it the files are still
+  collected and the run detail says the lists weren't counted (a refusal used to skip the whole run).
 
 - Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
   creates the matching GitHub release, with that version's changelog section as its notes. The steps

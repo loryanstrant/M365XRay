@@ -75,7 +75,8 @@ async def _all(model):
 def test_registered():
     reg = load_collectors()
     assert set(reg.get("sharepoint.media_files").permissions) == {"Files.Read.All"}
-    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All"}
+    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All", "Sites.Read.All"}
+    assert reg.get("onedrive.files").title == "Loop and Whiteboard files, and OneDrive lists"
     assert set(reg.get("onedrive.accounts").permissions) == {"Reports.Read.All", "ReportSettings.Read.All"}
     assert reg.get("onedrive.accounts").phase == 4
 
@@ -429,6 +430,17 @@ async def test_onedrive_lists_failure_only_means_not_counted():
     row = await _row(await _run("onedrive.files", FakeSearch(lists_status=400), FILES_ROLES))
     assert row.status == "succeeded" and row.detail["lists"].startswith("not counted")
     assert "list" not in {c.kind for c in await _all(OneDriveFileCount)}
+    assert await _all(OneDriveUserList) == []
+
+
+async def test_onedrive_lists_need_sites_read_all_but_files_are_still_collected():
+    """Searching lists needs Sites.Read.All, not Files.Read.All; it is optional here."""
+    await _seed()
+    row = await _row(await _run("onedrive.files", FakeSearch(lists_status=403), FILES_ROLES))
+    assert row.status == "succeeded", row.error
+    assert row.detail["lists"].startswith("not counted: searching lists needs Sites.Read.All")
+    assert row.detail["skipped_optional_permissions"] == ["Sites.Read.All"]
+    assert row.detail["counts"]["loop"] >= 0 and "list" not in row.detail["counts"]
     assert await _all(OneDriveUserList) == []
 
 
