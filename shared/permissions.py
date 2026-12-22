@@ -1,17 +1,19 @@
-"""The application permissions M365 X-Ray needs, by phase and collector.
+"""The application permissions M365 X-Ray needs, by collector.
 
 One static catalogue drives the setup script (``shared.setup_script``), the
 Setup guide's permission table, and the per-collector report from *Test
-connection*. Edit it here and every one of those follows.
+connection*. Edit it here and every one of those follows. What an admin sees is
+alphabetical (permissions by name, collectors by title), not in build order.
 
 Phase 0–1 entries were checked against the Microsoft Learn permission tables of
 the endpoints each collector calls on 8 December 2026 (see ``DECISIONS.md``).
-Later phases are the plan from ``docs/plan/collectors.md``; each collector's
-issue re-checks its own entries before it is built.
+Later entries were checked by each collector's issue as it was built.
 
-A permission's ``phase`` is the phase that first needs it, so an admin can grant
-incrementally: phase *n* needs :func:`required_up_to` ``(n)``. ``collectors``
-lists every planned collector that uses it, in any phase.
+``phase`` on a collector or permission is build-plan metadata only (the phase of
+``docs/plan/collectors.md`` that first needed it). It is not shown in the app:
+the setup script grants every permission, and Test connection lists every
+built collector. ``collectors`` lists every planned collector that uses a
+permission.
 
 The collector framework declares ``permissions=[...]`` per collector on its own;
 a test cross-checks the two once collectors exist.
@@ -25,20 +27,6 @@ from typing import Any
 #: Microsoft Graph's well-known application ID (the resource for every
 #: ``resource="graph"`` permission below).
 GRAPH_APP_ID = "00000003-0000-0000-c000-000000000000"
-
-#: Highest phase in the plan.
-MAX_PHASE = 7
-
-PHASE_TITLES: dict[int, str] = {
-    0: "Scaffold",
-    1: "Foundations",
-    2: "Security",
-    3: "Groups and Teams",
-    4: "SharePoint and OneDrive",
-    5: "Power Platform and Power BI",
-    6: "Usage reports",
-    7: "Later",
-}
 
 # Microsoft Graph permission values: dotted words, optionally hyphenated
 # (``Group-Conversation.Read.All``). Nothing else is a valid app role value.
@@ -119,8 +107,7 @@ COLLECTORS: list[PlannedCollector] = [
     PlannedCollector("sharepoint.lists", "SharePoint lists", 4),
     PlannedCollector("sharepoint.media_files", "Media files", 4),
     PlannedCollector("onedrive.accounts", "OneDrive accounts", 4),
-    PlannedCollector("onedrive.files", "Loop, Whiteboard and Lists files", 4),
-    PlannedCollector("exchange.calendar_permissions", "Calendar sharing", 4),
+    PlannedCollector("onedrive.files", "Loop and Whiteboard files, and OneDrive lists", 4),
     # Phase 5 — optional sources with their own setup
     PlannedCollector("powerplatform.environments", "Power Platform environments", 5, "powerplatform"),
     PlannedCollector("powerplatform.apps", "Power Apps", 5, "powerplatform"),
@@ -258,9 +245,9 @@ PERMISSIONS: list[Permission] = [
     # --- Phase 3 ------------------------------------------------------------
     Permission(
         "Sites.Read.All", 3,
-        ["groups.details", "sharepoint.sites", "sharepoint.lists", "sharepoint.sharing"],
-        "Reads SharePoint sites and lists, and links groups to their sites.",
-        optional_for=("groups.details",),
+        ["groups.details", "sharepoint.sites", "sharepoint.lists", "onedrive.files", "sharepoint.sharing"],
+        "Reads SharePoint sites and lists, links groups to their sites, and finds the lists "
+        "people keep in OneDrive.",
     ),
     Permission(
         "Team.ReadBasic.All", 3, ["teams.teams"],
@@ -438,17 +425,16 @@ def normalise_search_region(value: str | None) -> str | None:
 _COLLECTORS_BY_ID = {c.id: c for c in COLLECTORS}
 
 
-def for_phase(phase: int) -> list[Permission]:
-    """Permissions first needed in ``phase``."""
-    return [p for p in PERMISSIONS if p.phase == phase]
+def _alphabetical(text: str) -> str:
+    return text.casefold()
 
 
-def required_up_to(phase: int, *, resource: str | None = None) -> list[Permission]:
-    """Everything needed to run every collector up to and including ``phase``."""
-    return [
-        p for p in PERMISSIONS
-        if p.phase <= phase and (resource is None or p.resource == resource)
-    ]
+def required(*, resource: str | None = None) -> list[Permission]:
+    """Every catalogued permission (optionally for one ``resource``), by name A-Z."""
+    return sorted(
+        (p for p in PERMISSIONS if resource is None or p.resource == resource),
+        key=lambda p: _alphabetical(p.name),
+    )
 
 
 def permissions_for(collector_id: str, *, include_optional: bool = False) -> list[Permission]:
@@ -568,26 +554,29 @@ def is_granted(required: str, roles: list[str] | set[str]) -> bool:
     return granted_by(required, roles) is not None
 
 
-def collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE) -> list[dict[str, Any]]:
-    """Per-collector readiness for the roles a token carries.
+def collector_report(
+    roles: list[str] | set[str], *, only: set[str] | frozenset[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Per-collector readiness for the roles a token carries, by title A-Z.
 
     Only collectors judged by Graph app roles (``graph`` and ``reference``
-    sources) are listed; the optional sources have their own setup.
+    sources) are listed; the optional sources have their own setup. ``only``
+    limits it to those collector IDs (Test connection passes the built ones, so
+    a collector still in the plan isn't reported as ready).
     """
     held = set(roles)
     out: list[dict[str, Any]] = []
-    for c in COLLECTORS:
-        if c.phase > max_phase or c.source not in ("graph", "reference"):
+    for c in sorted(COLLECTORS, key=lambda c: (_alphabetical(c.title), c.id)):
+        if c.source not in ("graph", "reference") or (only is not None and c.id not in only):
             continue
         perms = []
-        for p in permissions_for(c.id):
+        for p in sorted(permissions_for(c.id), key=lambda p: _alphabetical(p.name)):
             via = granted_by(p.name, held)
             perms.append({"name": p.name, "present": via is not None, "granted_by": via})
         out.append(
             {
                 "collector_id": c.id,
                 "title": c.title,
-                "phase": c.phase,
                 "permissions": perms,
                 "ready": all(p["present"] for p in perms),
             }
@@ -596,33 +585,23 @@ def collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE)
 
 
 def catalogue() -> dict[str, Any]:
-    """The whole catalogue as JSON for the Setup guide and the wizard."""
-    phases = []
-    for n in range(MAX_PHASE + 1):
-        phases.append(
-            {
-                "phase": n,
-                "title": PHASE_TITLES[n],
-                "permissions": [
-                    {
-                        "name": p.name,
-                        "reason": p.reason,
-                        "collectors": p.collectors,
-                        "resource": p.resource,
-                        "optional": p.optional,
-                        "notes": p.notes or None,
-                    }
-                    for p in for_phase(n)
-                ],
-                "collectors": [
-                    {"id": c.id, "title": c.title, "source": c.source}
-                    for c in COLLECTORS
-                    if c.phase == n
-                ],
-            }
-        )
+    """The whole catalogue as JSON for the Setup guide and the wizard, A-Z."""
     return {
         "graph_app_id": GRAPH_APP_ID,
-        "phases": phases,
+        "permissions": [
+            {
+                "name": p.name,
+                "reason": p.reason,
+                "collectors": sorted(p.collectors),
+                "resource": p.resource,
+                "optional": p.optional,
+                "notes": p.notes or None,
+            }
+            for p in required()
+        ],
+        "collectors": [
+            {"id": c.id, "title": c.title, "source": c.source}
+            for c in sorted(COLLECTORS, key=lambda c: (_alphabetical(c.title), c.id))
+        ],
         "search_regions": [{"code": k, "label": v} for k, v in sorted(SEARCH_REGIONS.items())],
     }

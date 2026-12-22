@@ -10,10 +10,11 @@
     totals are kept (in the run detail), and the run is partial so nothing is swept.
 
 ``onedrive.files``
-    ``POST /v1.0/search/query`` (``Files.Read.All``, region from ``app_config``): how many
-    ``.loop``, ``.fluid`` and ``.whiteboard`` files the index holds, every hit enumerated by
+    ``POST /v1.0/search/query`` (region from ``app_config``): how many ``.loop``, ``.fluid``
+    and ``.whiteboard`` files the index holds, with ``Files.Read.All``, every hit enumerated by
     keyset paging on the index document ID (issue #134; ``from``/``size`` capped at 1,000 is
-    the fallback), and the OneDrive Lists per user (issue #138): list hits whose URL has
+    the fallback); and the lists in each OneDrive (issue #138), with ``Sites.Read.All`` (lists
+    need it, in OneDrive as in SharePoint). Lists hold items, not files: list hits whose URL has
     ``/Lists/``, minus lists created by ``app@sharepoint``, grouped by personal site and
     resolved to the user through the OneDrive accounts data. The personal-site host is built
     from ``sites/root`` (issue #148). Counts are approximate.
@@ -179,14 +180,15 @@ def user_list_rows(site_counts: dict[str, int], accounts: dict[str, str], owners
 
 @collector(
     id=FILES_ID,
-    title="Loop, Whiteboard and Lists files",
+    title="Loop and Whiteboard files, and OneDrive lists",
     source="graph",
     depends_on=["entra.users"],
-    permissions=["Files.Read.All"],
+    permissions=["Files.Read.All", "Sites.Read.All"],
     default_schedule="weekly",
     phase=4,
-    description="How many Loop, Fluid and Whiteboard files (and OneDrive Lists) the Microsoft Search "
-    "index holds, with every one found. Approximate; Loop workspaces are not covered.",
+    description="How many Loop, Fluid and Whiteboard files the Microsoft Search index holds, with "
+    "every one found, and how many lists each person has in OneDrive. Approximate; Loop workspaces "
+    "are not covered.",
 )
 async def collect_files(ctx: CollectorContext) -> CollectorResult:
     graph, result = ctx.graph, ctx.result

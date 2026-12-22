@@ -33,7 +33,7 @@ from shared.db import get_session
 from shared.app_models import Application
 from shared.concerns import own_credential_state
 from shared.models import AppConfig, CollectionRun, CollectorRun
-from shared.permissions import MAX_PHASE, catalogue, normalise_search_region
+from shared.permissions import catalogue, normalise_search_region
 from shared.setup_script import build_setup_script
 from shared.threshold_settings import load_thresholds
 from worker.connection import check_graph_connection, check_powerplatform_connection
@@ -162,24 +162,25 @@ async def test_powerplatform_connection(session: AsyncSession = Depends(get_sess
 
 @router.get("/permissions")
 async def permissions_catalogue() -> dict:
-    """Every application permission by phase, with the collectors that use it."""
+    """Every application permission, A-Z, with the collectors that use it."""
     return catalogue()
 
 
 @router.get("/setup-script", response_class=PlainTextResponse)
 async def setup_script(
     request: Request,
-    phase: int = Query(default=1, ge=0, le=MAX_PHASE),
     include_redirect: bool = Query(default=True),
+    power_platform: bool = Query(default=False),
 ) -> PlainTextResponse:
-    """The Graph PowerShell setup script granting every permission up to ``phase``.
+    """The Graph PowerShell setup script granting every permission the collectors need.
 
     Built from ``shared.permissions`` so the wizard and the Setup guide show the
     same script. The Entra sign-in redirect URI of this deployment is filled in
-    unless ``include_redirect=false``.
+    unless ``include_redirect=false``; ``power_platform=true`` adds the optional
+    Power Platform section.
     """
     uri = entra_redirect_uri(request) if include_redirect else None
-    return PlainTextResponse(build_setup_script(phase, uri))
+    return PlainTextResponse(build_setup_script(uri, power_platform=power_platform))
 
 
 @router.get("/run-history")

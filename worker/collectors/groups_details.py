@@ -42,7 +42,6 @@ from sqlalchemy.orm import aliased
 from shared.group_details_models import GroupDetail
 from shared.group_models import Group
 from shared.models import CollectorState
-from shared.permissions import is_granted
 from worker.collectors.base import CollectorContext, CollectorResult
 from worker.collectors.registry import collector
 from worker.graph import BatchRequest, BatchResponse, GraphError, GraphPermissionError
@@ -214,7 +213,7 @@ async def _days_since_last_run(ctx: CollectorContext, now: datetime) -> int:
 
 async def _next_page(
     ctx: CollectorContext, after_id: str, *, now: datetime, settings_blocked: bool,
-    site_allowed: bool = True, slots: list[int] | None = None,
+    slots: list[int] | None = None,
 ) -> tuple[dict[str, tuple[bool, bool]], set[str]]:
     """The next page of groups: what to ask for each, and the groups whose settings are due
     but were not asked because settings calls were refused earlier this run.
@@ -235,8 +234,6 @@ async def _next_page(
         d.group_id.is_(None), d.site_collected_at.is_(None), d.site_collected_at < site_cut,
         d.site_status == "error",
     )
-    if not site_allowed:  # Sites.Read.All is optional here: the site link is skipped, not asked for
-        need_site = false()
     async with ctx.session_factory() as session:
         stmt = (
             select(Group.id, need_settings, need_site)
@@ -308,7 +305,6 @@ async def collect_group_details(ctx: CollectorContext) -> CollectorResult:
     cp = ctx.checkpoint if isinstance(ctx.checkpoint, dict) else {}
     after = str(cp.get("after_id") or "")
     blocked = bool(cp.get("settings_blocked"))
-    site_allowed = is_granted("Sites.Read.All", ctx.roles)
     now = datetime.now(timezone.utc)
     if "slots" in cp:  # resuming: keep the window this run started with
         slots = [int(s) for s in cp["slots"]]
@@ -320,7 +316,7 @@ async def collect_group_details(ctx: CollectorContext) -> CollectorResult:
     try:
         while True:
             wants, skipped = await _next_page(ctx, after, now=now, settings_blocked=blocked,
-                                              site_allowed=site_allowed, slots=slots)
+                                              slots=slots)
             if not wants:
                 break
             reqs = [r for gid, (s, t) in wants.items() for r in requests_for(gid, settings=s, site=t)]
@@ -364,8 +360,6 @@ async def collect_group_details(ctx: CollectorContext) -> CollectorResult:
                 "Directory.Read.All is not enough."
                 if blocked or stats["settings_refused"] else "collected"
             ),
-            "sites_skipped": None if site_allowed else
-            "Sites.Read.All is not granted, so each group's SharePoint site link was not read.",
             "sites_found": stats["sites"],
             "groups_without_site": stats["sites_none"],
             "groups_gone": stats["gone"],

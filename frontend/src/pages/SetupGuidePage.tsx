@@ -4,8 +4,6 @@ import CopyButton from "../components/CopyButton";
 import DataTable, { type Column } from "../components/DataTable";
 import { APP_DISPLAY_NAME, useSetupContent, type CataloguePermission as PermissionRow } from "../lib/setup";
 
-const SCRIPT_PHASES = [0, 1, 2, 3, 4, 6, 7];
-
 
 const PERMISSION_COLUMNS: Column<PermissionRow>[] = [
   {
@@ -72,8 +70,8 @@ function Card({ id, title, children }: { id?: string; title: string; children: R
 }
 
 export default function SetupGuidePage() {
-  const [phase, setPhase] = useState(1);
-  const { catalogue, script, error } = useSetupContent(phase);
+  const [powerPlatform, setPowerPlatform] = useState(false);
+  const { catalogue, script, error } = useSetupContent(powerPlatform);
   const { hash } = useLocation();
 
   // Collector skip reasons link to anchors here (#permissions, #licences …).
@@ -89,7 +87,7 @@ export default function SetupGuidePage() {
         <h1 className="text-2xl font-bold">Setup guide</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           How to create the app registration {APP_DISPLAY_NAME} uses to read your tenant, which
-          permissions each phase needs, and what to check when the connection test fails.
+          permissions it needs and why, and what to check when the connection test fails.
         </p>
       </div>
 
@@ -115,13 +113,16 @@ export default function SetupGuidePage() {
         </ul>
       </Card>
 
-      <Card id="permissions" title="Application permissions by phase">
+      <Card id="permissions" title="Application permissions">
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
           These are Microsoft Graph <span className="font-medium">application</span> permissions,
-          not delegated ones, and each needs admin consent. {APP_DISPLAY_NAME} is built in
-          phases; grant a phase&rsquo;s permissions when you are ready to run its collectors.
-          Phases 0 and 1 are what can be run today; later phases are planned and may change as
-          each collector is checked against Microsoft&rsquo;s documentation.
+          not delegated ones, and each needs admin consent. All of them are read only. The setup
+          script grants every one; to grant fewer by hand, use <span className="font-medium">Used
+          by</span> to see which collectors each one serves. A collector whose permission is
+          missing is skipped with the reason, not failed. Power BI and Power Platform need no
+          Graph permission: see{" "}
+          <a href="#power-bi" className="underline">Power BI</a> and{" "}
+          <a href="#power-platform" className="underline">Power Platform</a> below.
         </p>
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
           <code>Directory.Read.All</code> can stand in for <code>User.Read.All</code>,{" "}
@@ -134,57 +135,34 @@ export default function SetupGuidePage() {
           <code>Bookings.Read.All</code>; grant those as well.
         </p>
         {catalogue && (
-          <div className="space-y-6">
-            {catalogue.phases.map((ph) => (
-              <div key={ph.phase}>
-                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  Phase {ph.phase} · {ph.title}
-                  {ph.phase > 1 && <span className="ml-1 font-normal normal-case">(planned)</span>}
-                </h4>
-                {ph.permissions.length > 0 ? (
-                  <div className="-mx-6">
-                    <DataTable
-                      columns={PERMISSION_COLUMNS}
-                      rows={ph.permissions}
-                      getRowKey={(p) => p.name}
-                      searchPlaceholder="Search permissions"
-                    />
-                  </div>
-                ) : ph.phase === 5 ? (
-                  <p className="text-sm text-slate-600 dark:text-slate-300">
-                    No Graph permissions. Power BI and Power Platform have their own setup — see{" "}
-                    <a href="#power-bi" className="underline">Power BI</a> and{" "}
-                    <a href="#power-platform" className="underline">Power Platform</a> below.
-                  </p>
-                ) : (
-                  <p className="text-sm text-slate-500 dark:text-slate-400">
-                    No new permissions — this phase reuses earlier ones.
-                  </p>
-                )}
-              </div>
-            ))}
+          <div className="-mx-6">
+            <DataTable
+              columns={PERMISSION_COLUMNS}
+              rows={catalogue.permissions}
+              getRowKey={(p) => p.name}
+              initialSort={{ key: "permission", dir: "asc" }}
+              pageSize={100}
+              searchPlaceholder="Search permissions"
+            />
           </div>
         )}
       </Card>
 
       <Card id="connection" title="Create the app registration with the script">
         <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
-          Creates {APP_DISPLAY_NAME} (or reuses an app registration with that name), adds the
-          permissions up to the phase you choose, grants admin consent, adds this
-          deployment&rsquo;s sign-in redirect URI, creates a client secret, and prints the
-          tenant ID, client ID and secret to paste into Settings. Re-run it with a later phase
-          to add that phase&rsquo;s permissions; each run creates a new secret.
+          Creates {APP_DISPLAY_NAME} (or reuses an app registration with that name), adds every
+          permission above, grants admin consent, adds this deployment&rsquo;s sign-in redirect
+          URI, creates a client secret, and prints the tenant ID, client ID and secret to paste
+          into Settings. It is safe to re-run; each run creates a new secret.
         </p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-            Permissions up to
-            <select value={phase} onChange={(e) => setPhase(Number(e.target.value))} className="input w-auto py-1">
-              {SCRIPT_PHASES.map((n) => (
-                <option key={n} value={n}>
-                  Phase {n}
-                </option>
-              ))}
-            </select>
+            <input
+              type="checkbox"
+              checked={powerPlatform}
+              onChange={(e) => setPowerPlatform(e.target.checked)}
+            />
+            Include the optional Power Platform setup
           </label>
           {script && <CopyButton text={script} label="Copy script" />}
         </div>
@@ -211,7 +189,7 @@ export default function SetupGuidePage() {
           </li>
           <li>
             Under <span className="font-medium">API permissions → Add a permission → Microsoft
-            Graph → Application permissions</span>, add the permissions for the phases you want.
+            Graph → Application permissions</span>, add the permissions listed above.
           </li>
           <li>
             Select <span className="font-medium">Grant admin consent for your organisation</span>.
@@ -289,8 +267,8 @@ export default function SetupGuidePage() {
       <Card id="power-platform" title="Power Platform">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           No Graph or other application permission is involved. A Power Platform administrator or
-          Global Administrator does two things, once (the setup script above does both); new
-          environments are then covered automatically.
+          Global Administrator does two things, once (the setup script above does both when you
+          include the Power Platform setup); new environments are then covered automatically.
         </p>
         <ol className="mt-2 list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
           <li>

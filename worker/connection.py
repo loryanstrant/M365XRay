@@ -63,7 +63,10 @@ async def check_graph_connection(config: AppConfig) -> dict[str, Any]:
         token = await graph.acquire_token()
         result["token_acquired"] = True
         result["roles"] = token_roles(token)
-        result["collectors"] = collector_report(result["roles"])
+        from worker.collectors import load_collectors
+
+        built = {spec.id for spec in load_collectors().all()}
+        result["collectors"] = collector_report(result["roles"], only=built)
         result["ok"] = True
         if not result["roles"]:
             result["detail"] = (

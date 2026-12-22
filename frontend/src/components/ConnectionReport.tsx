@@ -1,18 +1,5 @@
+import { useState } from "react";
 import type { CollectorReadiness, TestConnectionResult } from "../api/types";
-
-const PHASE_TITLES: Record<number, string> = {
-  0: "Scaffold",
-  1: "Foundations",
-  2: "Security",
-  3: "Groups and Teams",
-  4: "SharePoint and OneDrive",
-  5: "Power Platform and Power BI",
-  6: "Usage reports",
-  7: "Later",
-};
-
-/** Phases at or below this are expanded: they are what can be run today. */
-const OPEN_UP_TO_PHASE = 1;
 
 function Mark({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
@@ -60,51 +47,39 @@ function CollectorRow({ c }: { c: CollectorReadiness }) {
   );
 }
 
-/** Which collectors the token's application permissions are enough for, by phase.
- *  Status is shape plus word (● present / ○ missing), never colour alone. */
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+
+/** Which collectors the token's application permissions are enough for: one
+ *  list, A-Z by collector, permissions A-Z within each. Status is shape plus
+ *  word (● present / ○ missing), never colour alone. */
 export default function ConnectionReport({ result }: { result: TestConnectionResult }) {
-  const collectors = result.collectors ?? [];
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const collectors = [...(result.collectors ?? [])].sort((a, b) => byName(a.title, b.title));
   if (!result.token_acquired || collectors.length === 0) return null;
-  const phases = Array.from(new Set(collectors.map((c) => c.phase))).sort((a, b) => a - b);
+  const ready = collectors.filter((c) => c.ready).length;
   const missing = Array.from(
-    new Set(
-      collectors
-        .filter((c) => c.phase <= OPEN_UP_TO_PHASE)
-        .flatMap((c) => c.permissions.filter((p) => !p.present).map((p) => p.name)),
-    ),
-  );
+    new Set(collectors.flatMap((c) => c.permissions.filter((p) => !p.present).map((p) => p.name))),
+  ).sort(byName);
+  const shown = onlyMissing && missing.length > 0 ? collectors.filter((c) => !c.ready) : collectors;
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500 dark:text-slate-400">
         {missing.length === 0
-          ? "● Every phase 0–1 collector has the permissions it needs."
-          : `○ Missing for phase 0–1: ${missing.join(", ")}. Re-run the setup script, or add them and grant admin consent.`}
+          ? `● All ${collectors.length} collectors have the permissions they need.`
+          : `○ ${ready} of ${collectors.length} collectors ready. Missing: ${missing.join(", ")}. Re-run the setup script, or add them and grant admin consent.`}
       </p>
-      {phases.map((phase) => {
-        const rows = collectors.filter((c) => c.phase === phase);
-        const ready = rows.filter((c) => c.ready).length;
-        return (
-          <details key={phase} open={phase <= OPEN_UP_TO_PHASE} className="group">
-            <summary className="flex cursor-pointer items-center justify-between gap-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              <span>
-                Phase {phase} · {PHASE_TITLES[phase] ?? ""}
-                {phase > OPEN_UP_TO_PHASE && (
-                  <span className="ml-1 font-normal normal-case tracking-normal">(planned)</span>
-                )}
-              </span>
-              <span className="font-normal normal-case tracking-normal">
-                {ready} of {rows.length} ready
-              </span>
-            </summary>
-            <ul className="mt-2 space-y-1.5">
-              {rows.map((c) => (
-                <CollectorRow key={c.collector_id} c={c} />
-              ))}
-            </ul>
-          </details>
-        );
-      })}
+      {missing.length > 0 && (
+        <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} />
+          Only show collectors missing permissions ({collectors.length - ready})
+        </label>
+      )}
+      <ul className="space-y-1.5">
+        {shown.map((c) => (
+          <CollectorRow key={c.collector_id} c={{ ...c, permissions: [...c.permissions].sort((a, b) => byName(a.name, b.name)) }} />
+        ))}
+      </ul>
     </div>
   );
 }

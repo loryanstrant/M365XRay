@@ -32,7 +32,7 @@ S2 = "aaaaaaaa-0000-0000-0000-000000000002"
 DOWNLOAD = "https://reports.example.test/data/onedrive"
 HOST = "contoso-my.sharepoint.com"
 ACCOUNTS_ROLES = ["Reports.Read.All", "ReportSettings.Read.All"]
-FILES_ROLES = ["Files.Read.All"]
+FILES_ROLES = ["Files.Read.All", "Sites.Read.All"]
 REPORT = (
     "Report Refresh Date,Site Id,Site URL,Owner Display Name,Is Deleted,Last Activity Date,File Count,"
     "Active File Count,Storage Used (Byte),Storage Allocated (Byte),Owner Principal Name,Report Period\n"
@@ -75,7 +75,8 @@ async def _all(model):
 def test_registered():
     reg = load_collectors()
     assert set(reg.get("sharepoint.media_files").permissions) == {"Files.Read.All"}
-    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All"}
+    assert set(reg.get("onedrive.files").permissions) == {"Files.Read.All", "Sites.Read.All"}
+    assert reg.get("onedrive.files").title == "Loop and Whiteboard files, and OneDrive lists"
     assert set(reg.get("onedrive.accounts").permissions) == {"Reports.Read.All", "ReportSettings.Read.All"}
     assert reg.get("onedrive.accounts").phase == 4
 
@@ -430,6 +431,15 @@ async def test_onedrive_lists_failure_only_means_not_counted():
     assert row.status == "succeeded" and row.detail["lists"].startswith("not counted")
     assert "list" not in {c.kind for c in await _all(OneDriveFileCount)}
     assert await _all(OneDriveUserList) == []
+
+
+async def test_onedrive_files_needs_sites_read_all_for_lists():
+    """Lists need Sites.Read.All (OneDrive as SharePoint); without it the collector is skipped."""
+    await _seed()
+    row = await _row(await _run("onedrive.files", FakeSearch(), ["Files.Read.All"]))
+    assert row.status == "skipped"
+    assert "Sites.Read.All" in (row.skip_reason or "")
+    assert await _all(OneDriveFileCount) == []
 
 
 # --- efficiency B8: weekly incremental reads, monthly full enumeration ---------------------

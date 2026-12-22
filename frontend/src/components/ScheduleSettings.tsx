@@ -214,8 +214,7 @@ export default function ScheduleSettings() {
 
           {schedule.collectors.length === 0 ? (
             <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-400">
-              No collectors are registered yet. They arrive phase by phase, starting with
-              tenant.organisation; each appears here once it&rsquo;s built.
+              No collectors are registered yet. Each appears here once it&rsquo;s built.
             </div>
           ) : (
             <DataTable

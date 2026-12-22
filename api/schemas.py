@@ -88,6 +88,8 @@ class AppConfigOut(BaseModel):
 class PermissionPresenceOut(BaseModel):
     name: str
     present: bool
+    # The held permission that grants it (e.g. Directory.Read.All), or None when missing.
+    granted_by: str | None = None
 
 
 class CollectorReadinessOut(BaseModel):
@@ -95,7 +97,6 @@ class CollectorReadinessOut(BaseModel):
 
     collector_id: str
     title: str
-    phase: int
     permissions: list[PermissionPresenceOut] = []
     ready: bool
 

@@ -19,7 +19,7 @@ One page per registered collector (`worker/collectors/`); file names use the col
 | [groups-planner.md](groups-planner.md) | `groups.planner` (Planner) |
 | [licences.md](licences.md) | Collectors: `reference.products` and `licences.skus` (Licences) |
 | [onedrive-accounts.md](onedrive-accounts.md) | `onedrive.accounts` (OneDrive accounts) |
-| [onedrive-files.md](onedrive-files.md) | `onedrive.files` (Loop, Whiteboard and Lists files) |
+| [onedrive-files.md](onedrive-files.md) | `onedrive.files` (Loop and Whiteboard files, and OneDrive lists) |
 | [powerbi-inventory.md](powerbi-inventory.md) | `powerbi.inventory` (Power BI inventory) |
 | [powerbi-widely-shared.md](powerbi-widely-shared.md) | `powerbi.widely_shared` (Power BI widely shared) |
 | [powerplatform-apps.md](powerplatform-apps.md) | `powerplatform.apps` (Power Apps) |

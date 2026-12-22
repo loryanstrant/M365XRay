@@ -4,8 +4,7 @@ import { api, ApiError } from "../api/client";
 import type { AppConfig, TestConnectionResult } from "../api/types";
 import {
   APP_DISPLAY_NAME,
-  DEFAULT_SETUP_PHASE,
-  permissionsUpTo,
+  graphPermissions,
   useSetupContent,
 } from "../lib/setup";
 import ConnectionReport from "./ConnectionReport";
@@ -77,7 +76,7 @@ export default function SetupWizard({
   const [step, setStep] = useState(0);
   const [done, setDone] = useState<boolean[]>([false, false, false]);
   const [showManual, setShowManual] = useState(false);
-  const { catalogue, script, error: contentError } = useSetupContent(DEFAULT_SETUP_PHASE);
+  const { catalogue, script, error: contentError } = useSetupContent();
 
   const [tenantId, setTenantId] = useState("");
   const [clientId, setClientId] = useState("");
@@ -152,7 +151,7 @@ export default function SetupWizard({
     }
   }
 
-  const perms = catalogue ? permissionsUpTo(catalogue, DEFAULT_SETUP_PHASE) : [];
+  const perms = catalogue ? graphPermissions(catalogue) : [];
 
   return (
     <div className="card overflow-hidden border-brand-200 dark:border-brand-800/60">
@@ -191,7 +190,7 @@ export default function SetupWizard({
                   <p>
                     Run this in PowerShell 7 as a Global Administrator (or Privileged Role
                     Administrator). It creates <span className="font-medium">{APP_DISPLAY_NAME}</span>{" "}
-                    with the phase 0–1 application permissions, grants admin consent, creates a
+                    with the read-only application permissions its collectors need, grants admin consent, creates a
                     client secret and prints the three values for step 2. It is safe to re-run.
                   </p>
                   {contentError && (
@@ -251,11 +250,12 @@ export default function SetupWizard({
                     </div>
                   )}
                   <p className="text-xs text-slate-400 dark:text-slate-500">
-                    Later phases need more permissions. The{" "}
+                    The{" "}
                     <Link to="/help" className="underline">
                       Setup guide
                     </Link>{" "}
-                    lists them per phase so you can grant them as you go.
+                    explains what each permission is for, and covers the optional Power BI and
+                    Power Platform sources.
                   </p>
                   <button
                     type="button"

@@ -14,7 +14,7 @@ and consent are added only where missing, and a new secret is created each time.
 """
 from __future__ import annotations
 
-from shared.permissions import GRAPH_APP_ID, MAX_PHASE, collector, required_up_to
+from shared.permissions import GRAPH_APP_ID, required
 
 APP_DISPLAY_NAME = "M365 X-Ray"
 
@@ -24,7 +24,7 @@ def _ps_single_quoted(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-#: Optional Power Platform access (issues #49, #50), emitted from phase 5. Both calls were
+#: Optional Power Platform access (issues #49, #50), emitted only when asked for. Both calls were
 #: verified live; see DECISIONS.md ("Power Platform access"). A plain string, not an f-string.
 POWER_PLATFORM_SECTION = r"""
 # --- Power Platform (optional source) -----------------------------------------------------
@@ -61,27 +61,27 @@ if (($status -lt 200 -or $status -ge 300) -and $status -ne 409) { Write-Warning 
 """
 
 
-def build_setup_script(phase: int = 1, redirect_uri: str | None = None) -> str:
-    """The setup script granting every Graph permission up to ``phase``."""
-    if not 0 <= phase <= MAX_PHASE:
-        raise ValueError(f"phase must be between 0 and {MAX_PHASE}")
-    perms = required_up_to(phase, resource="graph")
+def build_setup_script(redirect_uri: str | None = None, *, power_platform: bool = False) -> str:
+    """The setup script granting every catalogued Graph permission, A-Z.
+
+    ``power_platform`` adds the optional Power Platform section (a second sign-in
+    with the Az module), so it is off unless the admin asks for it.
+    """
+    perms = required(resource="graph")
     width = max((len(p.name) for p in perms), default=0) + 2
 
     def users(p) -> list[str]:
-        # Only the collectors this phase can run, so the comment isn't a roadmap.
-        return [c for c in p.collectors if (col := collector(c)) and col.phase <= phase]
+        return sorted(p.collectors)
 
     needed = "\n".join(
         f"  {_ps_single_quoted(p.name).ljust(width + 2)}# {', '.join(users(p)[:3])}"
         + (", ..." if len(users(p)) > 3 else "")
         for p in perms
     )
-    phase_label = "phase 0" if phase == 0 else f"phases 0-{phase}"
     redirect = _ps_single_quoted((redirect_uri or "").strip())
-    power_platform = POWER_PLATFORM_SECTION if phase >= 5 else ""
+    power_platform_section = POWER_PLATFORM_SECTION if power_platform else ""
 
-    return f"""# M365 X-Ray: create the app registration ({phase_label} permissions).
+    return f"""# M365 X-Ray: create the app registration.
 # Prerequisites: PowerShell 7 and the Microsoft Graph PowerShell SDK. Sign in as a
 # Global Administrator, or a Privileged Role Administrator, so admin consent can be granted.
 Install-Module Microsoft.Graph -Scope CurrentUser -Force  # first time only
@@ -93,17 +93,18 @@ $DisplayName = {_ps_single_quoted(APP_DISPLAY_NAME)}
 $RedirectUri = {redirect}
 $GraphAppId  = '{GRAPH_APP_ID}'
 
-# Microsoft Graph application permissions (least privilege) and what uses them.
+# Microsoft Graph application permissions (least privilege, read only) and what uses them.
 $Needed = @(
 {needed}
 )
 
 $ErrorActionPreference = 'Stop'
 $graphSp = Get-MgServicePrincipal -Filter "appId eq '$GraphAppId'"
+# A name Microsoft Graph doesn't offer as an application permission is reported and
+# skipped, so one bad entry can't stop the rest being granted.
 $roles = foreach ($name in $Needed) {{
   $role = $graphSp.AppRoles | Where-Object {{ $_.Value -eq $name -and $_.AllowedMemberTypes -contains 'Application' }}
-  if (-not $role) {{ throw "Microsoft Graph has no application permission called $name." }}
-  $role
+  if ($role) {{ $role }} else {{ Write-Warning "Skipped $($name): Microsoft Graph has no application permission by that name." }}
 }}
 
 # Reuse an app registration with the same name, so the script is safe to re-run.
@@ -142,7 +143,7 @@ foreach ($r in $roles) {{
   }}
 }}
 
-{power_platform}
+{power_platform_section}
 $secret = Add-MgApplicationPassword -ApplicationId $app.Id `
   -PasswordCredential @{{ DisplayName = "M365 X-Ray $(Get-Date -Format 'yyyy-MM-dd')"; EndDateTime = (Get-Date).AddMonths(12) }}
 

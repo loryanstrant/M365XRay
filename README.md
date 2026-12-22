@@ -71,8 +71,10 @@ grant consent for the Microsoft Graph **application** permissions you need. The 
 running the dashboard does not need a standing Microsoft 365 administrator role.
 
 Review [security and privacy](SECURITY.rst) before connecting. The in-app **Setup guide**
-lists permissions by phase, network destinations, licence requirements and separate
-steps for Power BI and Power Platform. Do not grant every phase just to try one report.
+lists every permission alphabetically with the collectors that use it, network destinations,
+licence requirements and separate steps for Power BI and Power Platform. The setup script
+grants every permission (all read only); if you grant by hand, collectors whose permission is
+missing are skipped with the reason.
 
 **Azure:** the [deployment template](infra/azuredeploy.json) is untested. Use the
 source build below for evaluation. Do not assume published images are available.
@@ -137,7 +139,7 @@ demo data**. Clearing the fictional rows is not a reset of your accounts or tena
 2. In **Create the app registration**, follow the manual Entra instructions or review
    the generated PowerShell script before running it. The script uses PowerShell 7
    and the Microsoft Graph SDK. It can reuse a registration, grant consent and create
-   a secret. Confirm the tenant, application and permission phase first.
+   a secret. Confirm the tenant and application first.
 3. Enter **Tenant ID**, **Client ID (application ID)** and the client secret **value**,
    not its ID. Select **Save and continue**, then **Test connection**. Review missing
    permissions even if the connection succeeds.
