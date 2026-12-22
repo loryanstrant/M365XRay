@@ -280,7 +280,7 @@ async def test_unconfigured_connection_and_optional_sources_are_skipped():
     assert "isn't set up yet" in rows["test.graph"].skip_reason
     assert rows["test.graph"].detail["setup_anchor"] == "connection"
     assert rows["test.pbi"].status == "skipped" and "optional source" in rows["test.pbi"].skip_reason
-    assert rows["test.pp"].status == "skipped" and rows["test.pp"].detail["setup_anchor"] == "power-platform"
+    assert rows["test.pp"].status == "skipped" and rows["test.pp"].detail["setup_anchor"] == "connection"
     assert rows["test.ref"].status == "succeeded"
 
 

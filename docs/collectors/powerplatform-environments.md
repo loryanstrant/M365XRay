@@ -12,7 +12,7 @@ connections" below describes what the other three have in common. Source:
 | Version | BAP admin `2021-04-01` (the legacy admin API; `properties.capacity` is expanded) |
 | Token | Same app registration as Graph, client credentials, scope `https://service.powerapps.com/.default` |
 | Access | No Graph application permissions. The app is registered as a Power Platform **management app** (tenant-wide, so new environments are covered) and holds the tenant-level **Power Platform Reader** role (see "Access" below). Setup guide, Power Platform |
-| Source switch | `app_config.powerplatform_enabled` (Settings) must be on, and the Graph connection configured, otherwise the collector is skipped before it runs |
+| Source switch | None: always collected (#230). Without the Graph connection configured the collector is skipped before it runs; a refusal from Power Platform skips it with the reason |
 | Licence | None |
 | Depends on | nothing |
 | Default schedule | Weekly (`source = powerplatform`) |

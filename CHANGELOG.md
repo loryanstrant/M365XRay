@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Power Platform is always collected (#230): its Settings switch is gone (migration 0057 drops
+  `app_config.powerplatform_enabled`), so once the Microsoft 365 connection is set up every run reads it.
+  The switch defaulted to off and was never in the UI, so the collectors were always skipped. Settings →
+  Connection has a Power Platform card with Test Power Platform, which lists each step it checked and why
+  one failed (usually that the app isn't registered as a Power Platform management app).
+
 - Publishing (#218): creating a release in Gitea now publishes the API and worker images to GHCR and
   creates the matching GitHub release, with that version's changelog section as its notes. The steps
   are in `docs/development.md` → Releasing a version. Only the newest version takes the `latest`

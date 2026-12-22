@@ -79,10 +79,10 @@ is assumed to work until it has been run.**
   endpoint or report exists; bounded concurrency per API host; record duration and item count.
 - Graph usage reports may have names concealed (tenant privacy setting). Detect it
   (`admin/reportSettings`) and show it in the UI rather than silently failing to join.
-- Power BI and Power Platform are **optional sources** with their own setup (Power BI admin API
-  tenant setting + security group; Power Platform management app registration). A collector
-  whose source is not configured or whose permission is missing is *skipped with a reason*,
-  not failed.
+- Power BI and Power Platform have their own setup (Power BI admin API tenant setting + security
+  group; Power Platform management app registration) and no on/off switch: they are always
+  collected. A collector whose source is not configured or whose permission is missing is
+  *skipped with a reason*, not failed.
 - Never hard-code a tenant, domain, SKU, client id or secret.
 
 ## Data rules
