@@ -2,7 +2,7 @@
 # Both services build from the same Dockerfile using different targets.
 name: m365-xray
 metadata:
-  template: m365-xray@0.7.0
+  template: m365-xray@0.8.0
 
 services:
   api:
