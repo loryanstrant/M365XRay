@@ -9,9 +9,10 @@ only, so the setup script couldn't grant it (Graph's application roles, read fro
 22 Dec 2026, have `Calendars.ReadBasic.All`, `Calendars.Read`, `Calendars.Read.All` and the ReadWrite
 pair). Tested live the same day with a token holding only `Calendars.ReadBasic.All`:
 `GET /users/{id}/calendar/calendarPermissions` answered 200 directly and through `$batch` for every
-mailbox tried. So `Calendars.ReadBasic.All` is the one catalogued permission, with the broader calendar
-roles accepted in its place. Caveat: the test tenant's calendars have only the default "My
-Organization" entry, so a calendar shared with named people wasn't compared under both roles. It still
+mailbox tried, including a calendar shared with named people: it returned all four entries (an
+internal `limitedRead` and `read`, an external `read`, and the default entry) with their
+`isInsideOrganization`, `isRemovable` and `allowedRoles`. So `Calendars.ReadBasic.All` is the one
+catalogued permission, with the broader calendar roles accepted in its place. It still
 reads every event's subject, time, location and attendees (not bodies or attachments), and RBAC for
 Applications has no ReadBasic role, so a tenant scoping the app grants `Calendars.Read`.
 
