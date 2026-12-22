@@ -232,7 +232,7 @@ function TenantStats({ o, isAdmin, paid, licenceError, concerns }: {
         label="Power BI workspaces"
         value={x.power_bi.workspaces}
         hint={x.power_bi.items === null ? undefined : `${n(x.power_bi.items)} items`}
-        info="Power BI workspaces and the reports, dashboards and datasets in them. Needs the optional Power BI source."
+        info="Power BI workspaces and the reports, dashboards and datasets in them. Needs the Power BI setup (see the Setup guide)."
         to="/power-bi"
       />
       <Stat

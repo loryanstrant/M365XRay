@@ -11,7 +11,7 @@ flowchart LR
     DB[(PostgreSQL 16)]
   end
   W -->|app-only| G[Microsoft Graph]
-  W -->|optional| PBI[Power BI / Fabric admin API]
+  W --> PBI[Power BI / Fabric admin API]
   W --> PP[Power Platform API]
   W --> DB
   API --> DB

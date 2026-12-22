@@ -53,7 +53,7 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
             "and client secret in Settings, then run this again.",
             ANCHOR_CONNECTION,
         )
-    # Optional sources. Their settings arrive with their phase (5); until then the
+    # Sources with their own setup. Their settings arrive with their phase (5); until then the
     # flags don't exist and the collectors are skipped. ``getattr`` lets those
     # columns plug in without changing this check.
     if spec.source == "powerbi":
@@ -63,7 +63,7 @@ def source_skip(spec: CollectorSpec, config: AppConfig | None) -> Skip | None:
         if getattr(config, "powerbi_enabled", False) or _graph_configured(config):
             return None
         return Skip(
-            "Power BI is an optional source and isn't set up. To include it, turn on the Power BI "
+            "Power BI isn't set up. To set it up, turn on the Power BI "
             "tenant setting \"Service principals can access read-only admin APIs\" for a security "
             "group that contains the app (see the Setup guide).",
             ANCHOR_POWER_BI,

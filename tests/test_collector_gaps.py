@@ -225,7 +225,8 @@ async def test_grants_of_people_who_left_the_population_are_retired():
 def test_power_bi_skip_message_points_at_the_tenant_setting():
     spec = type("S", (), {"source": "powerbi"})()
     skip = prereq.source_skip(spec, None)
-    assert skip.reason.startswith("Power BI is an optional source")
+    assert skip.reason.startswith("Power BI isn't set up")
+    assert "optional" not in skip.reason
     assert "Settings" not in skip.reason
     assert "Service principals can access read-only admin APIs" in skip.reason
     assert skip.setup_anchor == prereq.ANCHOR_POWER_BI
