@@ -6,7 +6,7 @@ Source: `worker/collectors/powerplatform.py` (`transform_app`, `connectors_of`, 
 | | |
 |---|---|
 | Endpoint | `GET https://api.powerapps.com/providers/Microsoft.PowerApps/scopes/admin/environments/{env}/apps?api-version=2016-11-01` |
-| Token, access, switch | As [powerplatform.environments](powerplatform-environments.md): `https://service.powerapps.com/.default`, management-app registration, `powerplatform_enabled` |
+| Token, access, switch | As [powerplatform.environments](powerplatform-environments.md): `https://service.powerapps.com/.default`, management-app registration, no switch |
 | Depends on | `powerplatform.environments`, `entra.users` |
 | Default schedule | Weekly |
 | Tables | `pp_apps` (key `id`), `pp_resource_connectors` (`resource_type = app`) |

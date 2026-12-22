@@ -78,7 +78,7 @@ async def check_graph_connection(config: AppConfig) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Power Platform (optional source, issue #49/#50)
+# Power Platform (always collected, issues #49/#50/#230)
 # ---------------------------------------------------------------------------
 from worker import powerplatform_client as _pp  # noqa: E402
 
@@ -97,22 +97,19 @@ def powerplatform_problem(status: int | None, message: str = "") -> str:
 async def check_powerplatform_connection(config: AppConfig) -> dict[str, Any]:
     """Test the Power Platform route and say exactly what is missing.
 
-    Steps, in order, each ``{"name", "ok", "detail"}``: Settings switch, a token
-    for ``api.powerplatform.com``, listing environments, then listing apps and
-    cloud flows in the first environment. Never raises.
+    Steps, in order, each ``{"name", "ok", "detail"}``: a token for
+    ``api.powerplatform.com``, listing environments, then listing apps, cloud flows
+    and connections in the first environment. Never raises.
     """
     from worker.graph import GraphError
 
     steps: list[dict[str, Any]] = []
-    result: dict[str, Any] = {"ok": False, "enabled": bool(getattr(config, "powerplatform_enabled", False)),
-                              "steps": steps, "detail": None}
+    result: dict[str, Any] = {"ok": False, "steps": steps, "detail": None}
 
     def step(name: str, ok: bool, detail: str | None = None) -> bool:
         steps.append({"name": name, "ok": ok, "detail": detail})
         return ok
 
-    step("Switched on in Settings", result["enabled"],
-         None if result["enabled"] else "Power Platform is off. Turn it on in Settings so the collectors run.")
     try:
         graph = build_graph_client(config)
     except NotConfiguredError as exc:
@@ -155,7 +152,7 @@ async def check_powerplatform_connection(config: AppConfig) -> dict[str, Any]:
                     step(name, True)
                 except GraphError as exc:
                     step(name, exc.status == 404, powerplatform_problem(exc.status, str(exc)))
-        result["ok"] = all(s["ok"] for s in steps if s["name"] != "Switched on in Settings")
+        result["ok"] = all(s["ok"] for s in steps)
         result["detail"] = "Power Platform is reachable." if result["ok"] else next(
             (s["detail"] for s in steps if not s["ok"] and s["detail"]), None)
         return result

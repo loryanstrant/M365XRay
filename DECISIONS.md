@@ -1895,9 +1895,10 @@ setup steps). Live results override the docs. **No single documented route works
 - **Copilot Studio agents** have no app-only tenant-wide list (the inventory API is delegated, Azure Resource
   Graph is untested for a service principal, an application user per environment breaks the no-setup-per-
   environment rule). Left to #63.
-- **Optional source:** `app_config.powerplatform_enabled` (default off, migration 0034, set through
-  `PUT /admin/config`). Off, or refused with 401/403, the collectors are skipped with a reason and a link to
-  the Setup guide.
+- **Source switch:** none since #230 (22 Dec 2026). `app_config.powerplatform_enabled` (migration 0034, default
+  off) was dropped by migration 0057: Power Platform is a requirement, so it is always collected once the
+  Graph connection is configured. Refused with 401/403, the collectors are skipped with a reason and a link
+  to the Setup guide. Lesson: a default-off switch for a required source silently turns the source off.
 
 ## Power BI inventory (#51, #52 collectors)
 

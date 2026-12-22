@@ -11,6 +11,7 @@ import LicenceIgnoreCard from "../components/LicenceIgnoreCard";
 import ThresholdsCard from "../components/ThresholdsCard";
 import ConnectionReport from "../components/ConnectionReport";
 import SearchRegionSelect, { SEARCH_REGION_HINT } from "../components/SearchRegionSelect";
+import PowerPlatformCard from "../components/PowerPlatformCard";
 import RetentionCard from "../components/RetentionCard";
 import ScheduleSettings from "../components/ScheduleSettings";
 import SetupWizard from "../components/SetupWizard";
@@ -397,6 +398,8 @@ export default function SettingsPage() {
                 )}
               </div>
             )}
+
+            <PowerPlatformCard />
 
             <div className="card p-6">
               <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
