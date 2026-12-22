@@ -2,6 +2,19 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-22: Read each channel's newest message date, with ChannelMessage.Read.All
+
+The maintainer chose exact per-channel dates over keeping to the Teams report alone, accepting a permission that can
+read message text. So X-Ray no longer claims it "never reads content": Graph has no `$select` here and sends the
+whole message. It now says what is true, that text is never stored or shown.
+
+Taking the first message isn't enough. Threads are ordered by last change, so an old thread that got a reaction
+comes first; and system events are listed with messages. The first build stopped after 5 pages of 10 and called two
+of 101 live channels empty, one with a message from November behind more than 1,700 threads. It now reads up to 60
+pages of 50 and leaves a channel unread rather than empty if it still can't tell.
+
+**Lesson:** when a paged read hits its cap, "not found yet" and "none" are different answers; store them differently.
+
 ## 2026-12-22: Ask every group for its newest conversation; the activity report misses mail
 
 The conversations call (#156) only went to groups whose `Exchange Received Email Count` was above 0. Run live

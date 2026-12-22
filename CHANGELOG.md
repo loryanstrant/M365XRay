@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Before you upgrade:** grant `ChannelMessage.Read.All` (application) for the new Channel message dates
+  collector, or it is skipped with the reason. It allows message text to be read; X-Ray keeps only dates.
+- New: `teams.channel_messages` records when each channel last had a message (migration 0059). It shows as Last
+  message on the group page and counts towards group activity.
+
 - Fixed: Teams and Viva Engage usage reports now count towards group activity. The lookup used the collector ID
   (`usage.teams_team`) but rows are stored as `teams_team`, so on real data those surfaces always said the report
   hadn't been collected. Some groups will become more active after the next run.

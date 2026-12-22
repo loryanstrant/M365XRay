@@ -41,6 +41,7 @@ COLLECTOR_MODULES: list[str] = [
     "worker.collectors.groups_planner",  # issue #36
     "worker.collectors.groups_mailbox_activity",  # issue #38
     "worker.collectors.teams_teams",  # issues #33 (teams.teams, teams.channels)
+    "worker.collectors.teams_channel_messages",
     "worker.collectors.teams_sharing",  # issue #34 (teams.shared_channels, teams.external_tenants)
     "worker.collectors.teams_apps",  # issue #35
     "worker.collectors.teams_user_apps",  # issue #181

@@ -294,6 +294,10 @@ async def test_derive_reads_every_surface_for_a_synthetic_group(client):
             UsageReportRow(report_id=SPEC_BY_ID["usage.teams_team"].report_id, object_key=G[0], object_id=G[0],
                            last_activity_date=today - timedelta(days=40), period_days=30,
                            metrics={"channel_messages": 21, "post_messages": 1, "reply_messages": 20}, **_seen()),
+            Channel(team_id=G[0], id="cm", display_name="General", membership_type="standard",
+                    last_message_at=now - timedelta(days=33), **_seen()),
+            Channel(team_id=G[3], id="cm", display_name="Chatty", membership_type="standard",
+                    last_message_at=now - timedelta(days=6), **_seen()),
             Site(id="s1", site_collection_id="sc1", group_id=G[0], **_seen()),
             SiteUsage(site_id="sc1", last_activity_date=today - timedelta(days=30), **_seen()),
             SiteList(site_id="s1", id="l1", template="genericList", item_count=4,
@@ -315,7 +319,12 @@ async def test_derive_reads_every_surface_for_a_synthetic_group(client):
     async with SessionLocal() as s:
         rows = {r.group_id: r for r in (await s.scalars(select(GroupActivity))).all()}
         busy = rows[G[0]]
-        assert busy.teams_usage_at.date() == today - timedelta(days=40)
+        # The newest channel message is later than the report's date, so it wins.
+        assert busy.teams_usage_at.date() == (now - timedelta(days=33)).date()
+        # A team that only chats is active even with no row in the Teams report.
+        chatty = rows[G[3]]
+        assert (chatty.activity_state, chatty.last_activity_source) == (ACTIVE, "teams_usage")
+        assert {x["id"]: x for x in chatty.surfaces}["teams"]["detail"].startswith("Newest channel message")
         assert busy.files_activity_at.date() == today - timedelta(days=30)
         assert busy.lists_activity_at.date() == (now - timedelta(days=5)).date()
         assert busy.engage_activity_at.date() == today - timedelta(days=20)

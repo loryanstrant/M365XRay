@@ -34,4 +34,4 @@ Run it on its own: `python -m worker.run usage.teams_team`.
 
 ## Used by group activity
 
-The Teams surface of group activity (issue #145): `last_activity_date` of the row whose `object_id` is the group ID (the team ID is the group ID) is the team's last Teams activity. A team with no row, or a run where this report was not collected, shows "No data" with the reason. See [Group activity](../calculations.md#group-activity).
+The Teams surface of group activity (issue #145): `last_activity_date` of the row whose `object_id` is the group ID (the team ID is the group ID) is the team's last Teams activity, unless a channel's newest message ([teams.channel_messages](teams-channel-messages.md)) is later. A team with no row, or a run where this report was not collected, shows "No data" with the reason. See [Group activity](../calculations.md#group-activity).

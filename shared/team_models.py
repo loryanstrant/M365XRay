@@ -109,6 +109,9 @@ class Channel(ObjectMixin, Base):
     # ok | error | not_applicable
     files_status: Mapped[str | None] = mapped_column(Text)
     files_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # From teams.channel_messages. Checked with no date means the channel has no messages.
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    messages_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class SharedChannelTeam(ObjectMixin, Base):

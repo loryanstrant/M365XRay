@@ -104,6 +104,12 @@ class RateFamily:
 #: run makes a few dozen report calls; sharing activity paces itself far slower);
 #: the family exists for the pause. Other Graph paths are not paced.
 RATE_FAMILIES: tuple[RateFamily, ...] = (
+    # Channel messages have their own, lower limit: 20 a second per app per tenant, about
+    # 83% of it sustained. Listed first, because the Teams paths below match them too.
+    RateFamily(
+        name="channel_messages", rate=16.0, burst=16,
+        paths=(r"/teams/[^/]+/channels/[^/]+/messages(/|$)",),
+    ),
     RateFamily(
         name="teams",
         rate=25.0,

@@ -4,8 +4,9 @@ The latest activity of a Microsoft 365 group across every source already collect
 
 Per connected surface (issue #145), each with its own last-activity date:
 
-* ``teams_usage``: the Teams team activity report (``usage.teams_team``), keyed on
-  the team ID, which is the group ID;
+* ``teams_usage``: the later of the Teams team activity report (``usage.teams_team``, keyed
+  on the team ID, which is the group ID) and the newest message in the team's own channels
+  (``teams.channel_messages``);
 * ``files``: the SharePoint site usage report's last activity (files and pages) for
   the group's site;
 * ``lists``: the newest ``last_item_modified_at`` of the lists on the group's site
@@ -178,7 +179,7 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
     ``lists``, ``report``, ``planner``, ``engage`` to whether that collector has run),
     ``is_team``, ``teams_row``, ``teams_channel_at``, ``has_site``, ``files_row``, ``list_count``
     (lists counted on the site, ``None`` = not read), ``report_row``, ``mailbox_active``,
-    ``teams_message_count``, ``teams_post_count``, ``teams_reply_count``, ``teams_period_days``
+    ``teams_last_message_at``, ``teams_message_count``, ``teams_post_count``, ``teams_reply_count``, ``teams_period_days``
     (the Teams report's channel message counts), ``mailbox_received_count``, ``mailbox_last_delivered`` (the date is the exact newest
     conversation, not the report's), ``report_period_days``, ``report_at``, ``plan_count``,
     ``engage_row``, ``is_viva_engage``. ``dates`` maps source keys to dates.
@@ -197,6 +198,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
         if sid == "teams":
             if not facts.get("is_team"):
                 st, d = "no_data", "No data: this group has no Team."
+            elif at is not None and not facts.get("teams_row"):
+                st, d = "dated", "Newest channel message; the Teams report has no row for this team."
             elif not col.get("teams"):
                 st, d = "no_data", "No data: Teams team activity (usage.teams_team) hasn't been collected."
             elif not facts.get("teams_row"):
@@ -205,6 +208,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
                 st, d = "none", "No Teams activity in the report period."
             else:
                 st, d = "dated", "Channel messages, replies, meetings or active users (Teams report)."
+            if facts.get("teams_last_message_at") is not None and facts.get("teams_row"):
+                d += f" Newest channel message {aware(facts['teams_last_message_at']).date().isoformat()}."
             if facts.get("teams_message_count") is not None and st != "no_data":
                 d += " " + _message_counts(facts)
             if facts.get("teams_channel_at") is not None and st != "no_data":

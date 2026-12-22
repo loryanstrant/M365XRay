@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy import ColumnElement
 
 from scripts.demo.generators.cross_tenant import _PARTNERS
+from scripts.demo.generators.group_report_activity import group_kinds
 from scripts.demo.generators.groups import _all_rows as _group_rows
 from scripts.demo.registry import DemoContext, DemoGenerator, demo_generator
 from scripts.demo.tenant import DEMO_GUID_PREFIX, demo_guid
@@ -45,6 +46,15 @@ def _seen(ctx: DemoContext) -> datetime:
     return ctx.now.replace(hour=2, minute=14, second=0, microsecond=0) - timedelta(days=3)
 
 
+def _last_message(ctx: DemoContext, channel_id: str, kind: str | None) -> datetime | None:
+    """Its own generator, so the main stream (and every other demo figure) is unchanged."""
+    r = random.Random(f"{ctx.seed}:last-message:{channel_id}")
+    if r.random() < 0.15:
+        return None
+    return _seen(ctx) - timedelta(days={"silent": r.randint(400, 700), "quiet": r.randint(100, 170)}.get(
+        kind or "", r.choice([0, 1, 3, 9, 40])), minutes=r.randint(1, 600))
+
+
 def _site(team_name: str, channel: str) -> str:
     slug = "".join(ch for ch in f"{team_name}-{channel}" if ch.isalnum() or ch == "-")
     return f"https://contoso-demo.sharepoint.example/sites/{slug}"
@@ -55,6 +65,7 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
     seen = _seen(ctx)
     own = ctx.tenant.tenant_id
     people = ctx.tenant.people
+    kinds = group_kinds(ctx)
     teams: list[dict[str, Any]] = []
     channels: list[dict[str, Any]] = []
     shared_teams: list[dict[str, Any]] = []
@@ -105,6 +116,8 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
                 "files_site_id": None,
                 "files_status": "ok" if own_site else "not_applicable",
                 "files_collected_at": seen if own_site else None,
+                "last_message_at": None if incoming else _last_message(ctx, cid, "silent" if archived else kinds.get(gid)),
+                "messages_checked_at": None if incoming else seen,
                 "raw_json": {"demo": True}, "updated_at": seen,
             }
             rows.append(row)
@@ -156,6 +169,7 @@ def _build(ctx: DemoContext) -> dict[str, list[dict[str, Any]]]:
             "web_url": f"https://teams.example/l/channel/{cid}", "files_web_url": None,
             "files_site_url": None, "files_drive_id": None, "files_site_id": None,
             "files_status": "not_applicable", "files_collected_at": None,
+            "last_message_at": None, "messages_checked_at": None,
             "raw_json": {"demo": True}, "updated_at": seen,
         }
         channels.append(row)

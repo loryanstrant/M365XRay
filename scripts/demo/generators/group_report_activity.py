@@ -6,7 +6,7 @@ the Activity section and the later activity states have something to show.
 from __future__ import annotations
 
 import random
-from datetime import timedelta
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import ColumnElement
@@ -65,6 +65,10 @@ class GroupReportActivityDemo(DemoGenerator):
                 "mailbox_received_count": mail,
                 "mailbox_item_count": mail * 3 + r.randint(0, 200),
                 "mailbox_storage_bytes": (mail * 3 + r.randint(0, 200)) * 48_000,
+                "last_delivered_at": datetime.combine(
+                    today - timedelta(days=2 + (idle if idle is not None else 400 + len(out))),
+                    time(9, 30), timezone.utc),
+                "last_delivered_checked_at": _seen_at(ctx),
                 "sharepoint_active": files > 0,
                 "sharepoint_active_file_count": files,
                 "sharepoint_total_file_count": files * 5 + r.randint(0, 300),

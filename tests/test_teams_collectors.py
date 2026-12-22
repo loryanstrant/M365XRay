@@ -130,6 +130,7 @@ def test_registered_with_the_planned_declarations():
     for cid, deps, perms in (
         ("teams.teams", ("entra.groups",), ("Team.ReadBasic.All", "TeamSettings.Read.All")),
         ("teams.channels", ("teams.teams",), ("Channel.ReadBasic.All", "Files.Read.All")),
+        ("teams.channel_messages", ("teams.channels",), ("ChannelMessage.Read.All",)),
         ("teams.shared_channels", ("teams.channels",), ("ChannelMember.Read.All",)),
         ("teams.external_tenants", ("teams.shared_channels", "entra.cross_tenant"),
          ("CrossTenantUserProfileSharing.Read.All", "CrossTenantInformation.ReadBasic.All")),

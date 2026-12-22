@@ -40,6 +40,8 @@ interface ChannelItem {
   files_site_id?: string | null;
   files_web_url: string | null;
   web_url: string | null;
+  last_message_at: string | null;
+  messages_checked_at: string | null;
 }
 interface TeamResponse {
   team: TeamInfo;
@@ -172,6 +174,17 @@ const CHANNEL_COLUMNS: Column<ChannelItem>[] = [
     render: (c) => (
       <span className="whitespace-nowrap">
         <span aria-hidden>{c.is_archived ? "▲" : "●"}</span> {c.is_archived ? "Archived" : "Active"}
+      </span>
+    ),
+  },
+  {
+    key: "message",
+    header: "Last message",
+    type: "date",
+    accessor: (c) => c.last_message_at,
+    render: (c) => (
+      <span className={`whitespace-nowrap ${c.last_message_at ? "" : "text-slate-500 dark:text-slate-400"}`}>
+        {c.last_message_at ? fmtDate(c.last_message_at) : c.messages_checked_at ? "No messages" : c.is_incoming ? "Not readable" : "Not collected"}
       </span>
     ),
   },

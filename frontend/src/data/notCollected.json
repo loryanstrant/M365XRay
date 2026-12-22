@@ -62,7 +62,7 @@
       "area": "Teams",
       "kind": "design",
       "what": "What people say in Teams chats and channels.",
-      "why": "X-Ray never reads content. Each team's last activity date and its number of channel posts and replies over 30 days are collected, from the Teams usage report, and count towards group activity. Private and group chats don't belong to a team, so they only appear in each person's own usage figures."
+      "why": "X-Ray never stores or shows message text. It collects the date of the newest message in each channel, and each team's last activity date and number of channel posts and replies over 30 days from the Teams usage report; the dates count towards group activity. Microsoft Graph has no way to ask for only a message's date, so it sends the whole message, and X-Ray keeps the date and discards the rest. That needs ChannelMessage.Read.All, which does allow message text to be read. Private and group chats don't belong to a team, so they only appear in each person's own usage figures."
     },
     {
       "id": "premium-plans",
