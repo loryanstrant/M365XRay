@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Fixed (#221): Calendar sharing (`exchange.calendar_permissions`) is catalogued with one permission,
+  `Calendars.Read`, the one a live token read every mailbox with. `Calendars.ReadBasic` is delegated only,
+  so the setup script skipped it; the duplicate catalogue entry is gone. A new test checks every catalogued
+  Graph permission against a snapshot of Graph's application roles once one is captured from a live tenant.
+- Fixed (#222): re-running the setup script no longer adds another 12-month client secret each time. It
+  creates one only for a new app, an app with no unexpired X-Ray secret, or when `$RotateSecret = $true`;
+  a rotation prints the commands to remove the older secrets and removes nothing. The installer still makes
+  a new secret (the dashboard needs its text) and removes the older X-Ray secrets once the dashboard has it
+  and the connection test passes.
+- Fixed (#224): a throttled usage report pauses report calls only (a new `reports` limit family), not every
+  Graph request. Report throttling is counted per tenant across all apps, so another app could stall every
+  X-Ray collector for up to five minutes.
+- Fixed (#226): a usage report's download URL is tried again up to twice after a network error, 429 or 5xx,
+  without repeating the report call. Report call and download retries are counted in the run's retries, and
+  a throttled report call is logged like any other. The streamed download had the same gaps, and its throttle
+  path would have failed with a `TypeError`; it now shares the client's report call.
+
 - Power Platform is always collected (#230): its Settings switch is gone (migration 0057 drops
   `app_config.powerplatform_enabled`), so once the Microsoft 365 connection is set up every run reads it.
   The switch defaulted to off and was never in the UI, so the collectors were always skipped. Settings →

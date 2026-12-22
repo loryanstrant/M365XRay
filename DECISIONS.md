@@ -2,6 +2,31 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-22: Calendar sharing asks for Calendars.Read, until ReadBasic.All is tried live (#221)
+
+The catalogue asked for `Calendars.ReadBasic`, which Microsoft Graph offers as a delegated permission
+only, so the setup script couldn't grant it. #221 asked for a live test of `Calendars.ReadBasic.All`
+against `calendarPermissions` first, and to catalogue it if it works. No tenant was available for that
+test, so the catalogue keeps the one permission known to work live, `Calendars.Read` (a live token read
+every mailbox with it on 10 Dec 2026), as the issue's fallback says. If the live test shows
+`Calendars.ReadBasic.All` works app-only, switch to it then: it reads less (no bodies or attachments),
+though still every event's subject, time, location and attendees, and RBAC for Applications has no
+ReadBasic role, so scoped tenants would still grant `Calendars.Read`.
+
+**Lesson:** a permission name in the catalogue is a claim about Graph; check it against Graph's own role list, not the docs.
+
+## 2026-12-22: Report throttles pause reports only, and report downloads are retried (#224, #226)
+
+Usage reports are throttled apart from the rest of Graph and per tenant across all apps, yet a report
+`429` paused every Graph request. Reports are now a limit family whose pacing never binds; it exists so
+a throttle pauses report calls only. The pre-authenticated download is tried again up to twice (never
+the report call, which has its own small limit), waiting at most 30 seconds because the URL lasts only
+minutes. A streamed download that breaks part-way isn't retried, because starting over would repeat
+rows. `report_stream.py` had copied the client's report loop and drifted (its throttle path passed an
+argument `_wait` doesn't take); it now calls the client's `report_call`.
+
+**Lesson:** don't copy a retry loop into a second module; expose the one that exists.
+
 ## 2026-12-22: Every permission a collector declares is required
 
 The maintainer's position: anyone running X-Ray grants every permission it needs. A missing
