@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-22
+
 - **Before you upgrade:** grant `ChannelMessage.Read.All` (application) for the new Channel message dates
   collector, or it is skipped with the reason. It allows message text to be read; X-Ray keeps only dates.
 - New: `teams.channel_messages` records when each channel last had a message (migration 0059). It shows as Last
