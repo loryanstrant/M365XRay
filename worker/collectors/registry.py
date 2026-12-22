@@ -32,7 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 #: Where data comes from. ``reference`` is public reference data (no sign-in).
 SOURCES = frozenset({"graph", "powerbi", "powerplatform", "reference"})
-#: Sources with their own, optional setup: skipped with a reason when not set up.
+#: Sources with their own setup (always collected): skipped with a reason when not set up.
 OPTIONAL_SOURCES = frozenset({"powerbi", "powerplatform"})
 #: Schedules a collector may default to. The scheduler (#6) interprets them.
 SCHEDULES = frozenset({"daily", "weekly", "fortnightly", "monthly", "off"})

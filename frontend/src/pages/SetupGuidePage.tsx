@@ -164,7 +164,7 @@ export default function SetupGuidePage() {
               checked={powerPlatform}
               onChange={(e) => setPowerPlatform(e.target.checked)}
             />
-            Include the optional Power Platform setup
+            Include the Power Platform setup
           </label>
           {script && <CopyButton text={script} label="Copy script" />}
         </div>
@@ -245,7 +245,7 @@ export default function SetupGuidePage() {
         </p>
       </Card>
 
-      <Card id="power-bi" title="Power BI (optional)">
+      <Card id="power-bi" title="Power BI">
         <ol className="list-inside list-decimal space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
           <li>Create an Entra ID security group and add the {APP_DISPLAY_NAME} service principal to it.</li>
           <li>

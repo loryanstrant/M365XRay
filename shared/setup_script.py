@@ -28,14 +28,14 @@ def _ps_single_quoted(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-#: Optional Power Platform access (issues #49, #50), emitted only when asked for. Both calls were
+#: Power Platform access (issues #49, #50), emitted only when asked for. Both calls were
 #: verified live; see DECISIONS.md ("Power Platform access"). A plain string, not an f-string.
 POWER_PLATFORM_SECTION = r"""
-# --- Power Platform (optional source) -----------------------------------------------------
+# --- Power Platform ------------------------------------------------------------------------
 # Two calls, once. Sign in below as a Power Platform administrator or a Global Administrator.
 # They register the app as a Power Platform management app (tenant-wide, so new environments
 # are covered) and give its service principal the Power Platform Reader role at tenant scope.
-# No application permission is added. Skip this section if you won't use Power Platform.
+# No application permission is added. Without them the Power Platform collectors are skipped.
 Install-Module Az.Accounts -Scope CurrentUser -Force  # first time only
 $tenantId = (Get-MgContext).TenantId
 Connect-AzAccount -Tenant $tenantId -UseDeviceAuthentication | Out-Null
@@ -68,8 +68,8 @@ if (($status -lt 200 -or $status -ge 300) -and $status -ne 409) { Write-Warning 
 def build_setup_script(redirect_uri: str | None = None, *, power_platform: bool = False) -> str:
     """The setup script granting every catalogued Graph permission, A-Z.
 
-    ``power_platform`` adds the optional Power Platform section (a second sign-in
-    with the Az module), so it is off unless the admin asks for it.
+    ``power_platform`` adds the Power Platform section. It needs a second sign-in
+    with the Az module, so it is added only when the admin asks for it.
     """
     perms = required(resource="graph")
     width = max((len(p.name) for p in perms), default=0) + 2

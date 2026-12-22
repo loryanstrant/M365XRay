@@ -68,7 +68,7 @@ Columns: **Depends on** = collectors whose current-state data this one reads.
 | `onedrive.files` | `POST /v1.0/search/query`: `filetype:loop`, `filetype:fluid`, `filetype:whiteboard` (driveItem, up to 1,000 hits each) and OneDrive Lists (`entityTypes: ["list"]`, `contentclass:STS_List_GenericList path:"https://<tenant>-my.sharepoint.com"`, count only) | `Files.Read.All` (files), `Sites.Read.All` (lists) | `entra.users` | Approximate, from the search index. Loop workspaces and Teams chat notes (SharePoint Embedded) aren't searchable app-only: phase 7. Lists hold items, not files, and are best effort |
 | `exchange.calendar_permissions` | `GET /v1.0/users/{id}/calendar/calendarPermissions` (`$batch`) | `Calendars.ReadBasic.All` (least privileged, checked live 22 Dec 2026, #221; `Calendars.Read` / `ReadWrite` also accepted) | `entra.users` | **Built (#46).** Writes `calendar_permissions` and `calendar_sharing_checks`. Licensed, enabled member users only, primary calendar only; `$batch` of 20, 400 mailboxes per checkpointed page, each mailbox refreshed after 7 days (no-mailbox 404s re-checked after 30), at most `calendar_mailboxes_per_run` (default 50,000, Settings) per run, resuming at the next. A 403 on one mailbox is `out_of_scope`; every call on the first page refused skips the collector. Item keys: `allowedRoles`, `emailAddress`, `id`, `isInsideOrganization`, `isRemovable`, `role`; the "My Organization" entry (no address, not removable) is the default role. No `nextLink` seen live; `$top=200` is sent. Group calendars (app-only unsupported) and published links (not in Graph) are out of scope. Weekly |
 
-## Phase 5 — Power Platform and Power BI (optional sources)
+## Phase 5 — Power Platform and Power BI (sources with their own setup)
 
 | ID | Source / endpoint | Access | Depends on | Notes |
 |---|---|---|---|---|
@@ -136,7 +136,7 @@ totals only and the run is *partial* with the reason in `detail.partial_reason`.
 
 ### Power Platform collectors as built (#50)
 
-`powerplatform.environments`, `.apps`, `.flows` and `.connections` (optional source, weekly, phase 5), reading
+`powerplatform.environments`, `.apps`, `.flows` and `.connections` (always collected, weekly, phase 5), reading
 the admin endpoints (`DECISIONS.md`, "Power Platform access"). Tables `pp_environments` (with capacity),
 `pp_apps`, `pp_flows`, `pp_connections` and the join table `pp_resource_connectors` (resource type, resource ID,
 connector). Owners and creators carry the original value and `owner_object_id` / `created_by_object_id`

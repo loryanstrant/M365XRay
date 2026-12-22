@@ -12,7 +12,7 @@ counted in SQL. Everything is read-only and sorted A-Z.
 * ``/powerbi/widely-shared``: items published to the web or shared with the
   organisation (admin only).
 
-Both sources are optional: when a collector was skipped the lists are empty and
+Both sources have their own setup: when a collector was skipped the lists are empty and
 ``freshness`` says why, rather than the call failing.
 """
 from __future__ import annotations

@@ -291,7 +291,7 @@ async def test_connection_report_marks_each_collector(monkeypatch, client):
     assert report["bookings.businesses"]["ready"] is False
     # Every built Graph collector is reported, whatever its build phase.
     assert report["security.secure_score"]["ready"] is False
-    # Optional sources have their own setup and aren't judged by Graph roles.
+    # Power BI and Power Platform have their own setup and aren't judged by Graph roles.
     assert "powerbi.inventory" not in report
     assert "groups.onenote" not in report
     # A collector still in the plan isn't reported as if it could run.
