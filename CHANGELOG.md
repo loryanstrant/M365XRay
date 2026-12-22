@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-22
+
+- **Before you upgrade:** Group details (`groups.details`) now requires `Sites.Read.All`. Without it the
+  collector is skipped and the run names the missing permission. Check yours with Test connection in Settings.
+  Migration 0057 removes the old Power Platform switch, and Power Platform is now always collected once its
+  setup is done.
+
 - Fixed (#221): Calendar sharing (`exchange.calendar_permissions`) is catalogued with one permission,
   `Calendars.ReadBasic.All`, checked live against `calendarPermissions`. The catalogue had
   `Calendars.ReadBasic`, which is delegated only, so the setup script skipped it; the duplicate
@@ -38,7 +45,7 @@
   The setup script grants every permission the collectors need, alphabetically, instead of only
   the phase 0–1 set, and skips (with a warning) any name Microsoft Graph doesn't offer as an
   application permission rather than stopping (see #221). The Setup guide lists all permissions
-  in one alphabetical table, and its phase picker is replaced by "Include the optional Power
+  in one alphabetical table, and its phase picker is replaced by "Include the Power
   Platform setup". `GET /admin/setup-script` takes `power_platform=true` instead of `phase`;
   `GET /admin/permissions` returns `permissions` and `collectors` instead of `phases`.
 - Fixed: `onedrive.files` is now "Loop and Whiteboard files, and OneDrive lists" (lists hold items,

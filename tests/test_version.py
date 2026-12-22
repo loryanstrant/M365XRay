@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_release_version():
-    assert APP_VERSION == "0.6.1"
+    assert APP_VERSION == "0.7.0"
 
 
 def test_every_copy_of_the_version_agrees():

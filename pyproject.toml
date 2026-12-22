@@ -1,6 +1,6 @@
 [project]
 name = "m365_xray"
-version = "0.6.1"
+version = "0.7.0"
 description = "M365 X-Ray: inventories a Microsoft 365 tenant and reports on it in a connected way"
 readme = "README.md"
 requires-python = ">=3.12"
