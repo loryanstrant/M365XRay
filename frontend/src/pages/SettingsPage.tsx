@@ -288,6 +288,9 @@ export default function SettingsPage() {
             <SetupWizard
               defaultOpen={!configured}
               onSaved={(cfg) => {
+                // Saving makes the connection configured, which would hide the wizard
+                // before its Test connection step; keep it on screen.
+                setShowSetup(true);
                 applyConfig(cfg);
                 void refreshStatus();
               }}

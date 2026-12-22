@@ -6,6 +6,8 @@
   creates the matching GitHub release, with that version's changelog section as its notes. The steps
   are in `docs/development.md` → Releasing a version. Only the newest version takes the `latest`
   image tag and GitHub's Latest mark, so rebuilding an older version never moves them back.
+- Fixed (#231): first-time setup in Settings no longer disappears when its details are saved, which
+  hid its Test connection step. Saving now runs the test straight away and shows the result.
 
 ## 0.6.1 — 2026-12-14
 
