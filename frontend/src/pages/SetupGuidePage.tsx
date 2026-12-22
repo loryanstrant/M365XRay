@@ -264,7 +264,7 @@ export default function SetupGuidePage() {
         </p>
       </Card>
 
-      <Card id="power-platform" title="Power Platform (optional)">
+      <Card id="power-platform" title="Power Platform">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           No Graph or other application permission is involved. A Power Platform administrator or
           Global Administrator does two things, once (the setup script above does both when you
@@ -289,8 +289,9 @@ export default function SetupGuidePage() {
             create it first: <code>az ad sp create --id 8578e004-a5c6-46e7-913e-12f58912df43</code>.
           </li>
           <li>
-            Turn Power Platform on in Settings (<code>powerplatform_enabled</code>) and use its Test
-            connection, which says whether the app is not registered as a management app.
+            Nothing to turn on: Power Platform is collected on every run. To check the steps
+            above worked, use <span className="font-medium">Test Power Platform</span> in Settings
+            → Connection, which says whether the app is not registered as a management app.
           </li>
         </ol>
       </Card>

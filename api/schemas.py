@@ -68,8 +68,6 @@ class AppConfigIn(BaseModel):
     # Weeks of run metrics and change log to keep (issue #7). Bounds match
     # shared.history.MIN_RETENTION_WEEKS / MAX_RETENTION_WEEKS.
     retention_weeks: int | None = Field(default=None, ge=4, le=260)
-    # Optional Power Platform source on/off (issue #50).
-    powerplatform_enabled: bool | None = None
 
 
 class AppConfigOut(BaseModel):
@@ -82,7 +80,6 @@ class AppConfigOut(BaseModel):
     time_zone: str = "UTC"
     search_region: str | None = None
     retention_weeks: int = 104
-    powerplatform_enabled: bool = False
     configured: bool = False
     updated_at: datetime | None = None
     updated_by: str | None = None

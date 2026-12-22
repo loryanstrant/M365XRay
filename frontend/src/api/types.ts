@@ -41,6 +41,13 @@ export interface AppConfig {
   updated_by: string | null;
 }
 
+/** POST /admin/powerplatform/test-connection: each step it checked, in order. */
+export interface PowerPlatformTestResult {
+  ok: boolean;
+  steps: { name: string; ok: boolean; detail: string | null }[];
+  detail: string | null;
+}
+
 /** One collector's Graph permissions checked against the token. */
 export interface CollectorReadiness {
   collector_id: string;

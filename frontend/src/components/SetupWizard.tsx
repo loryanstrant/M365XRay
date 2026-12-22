@@ -128,6 +128,7 @@ export default function SetupWizard({
       onSaved?.(cfg);
       markDone(1);
       setStep(2);
+      void onTest();
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : "Save failed");
     } finally {
@@ -329,10 +330,11 @@ export default function SetupWizard({
                 <div className="space-y-3 pl-9 text-sm text-slate-600 dark:text-slate-300">
                   <p>
                     Signs in with the saved details and checks the token&rsquo;s application
-                    permissions against what each collector needs.
+                    permissions against what each collector needs. It runs when you save; run
+                    it again after changing permissions.
                   </p>
                   <button type="button" onClick={onTest} disabled={testing} className="btn-primary">
-                    {testing ? "Testing…" : "Test connection"}
+                    {testing ? "Testing…" : test ? "Test again" : "Test connection"}
                   </button>
                   {testError && (
                     <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-400">
