@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Each records the decision, why, and a one-line reusable lesson.
 
+## 2026-12-22: Ask every group for its newest conversation; the activity report misses mail
+
+The conversations call (#156) only went to groups whose `Exchange Received Email Count` was above 0. Run live
+against 145 groups, all with a conversation: 1 passed that test, 2 of the 3 with mail inside the 180 days did
+not, and 45 had no `Last Activity Date` at all. Where the report had a date, mail was never newer than it, so
+the date does seem to include mail; it just isn't always there. Every group in the report is now asked. The cap
+goes from 500 to 20,000 a run because Outlook limits each mailbox separately.
+
+The same check showed no group had ever been judged on Teams: `group_activity_store` looked rows up by collector
+ID (`usage.teams_team`) while they are stored under `teams_team`, and the test seeded the same wrong name. Both
+now take the name from the report spec.
+
+**Lesson:** a test that seeds a hand-typed key only proves the two typos match; take the key from where it is defined.
+
 ## 2026-12-22: Calendar sharing asks for Calendars.ReadBasic.All (#221)
 
 The catalogue asked for `Calendars.ReadBasic`, which Microsoft Graph offers as a delegated permission

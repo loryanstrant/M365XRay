@@ -177,14 +177,16 @@ def test_newest_delivered_takes_the_latest_date():
     assert gma.newest_delivered({"value": []}) is None and gma.newest_delivered(None) is None
 
 
-async def test_reads_the_newest_conversation_for_groups_with_active_mail():
+async def test_reads_the_newest_conversation_for_every_group_in_the_report():
     await _seed()
     fake = ConversationGraph()
     row = await _row(await _run_with(fake, [*ROLES, "Group.Read.All"]))
     assert row.status == "succeeded", row.error or row.skip_reason
     stored = await _stored()
-    # Only the groups whose report row shows mail are asked about.
-    assert {u.split("/")[2] for u in fake.asked} == {g for g, r in stored.items() if r.mailbox_active}
+    # The report can miss mail, so groups it shows as quiet are asked too.
+    assert not stored[G2].mailbox_active
+    assert {u.split("/")[2] for u in fake.asked} == set(stored) == {G1, G2, G3}
+    assert stored[G2].last_delivered_at is None and stored[G2].last_delivered_checked_at is not None
     assert stored[G1].last_delivered_at.replace(tzinfo=timezone.utc) == datetime(2026, 12, 7, 8, 30, tzinfo=timezone.utc)
     assert stored[G1].last_delivered_checked_at is not None
     assert row.detail["last_delivered"]["ordered_supported"] is True

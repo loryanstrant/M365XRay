@@ -22,8 +22,12 @@ from shared.site_models import Site, SiteList, SiteUsage
 from shared.team_models import Channel, Team
 from shared.threshold_settings import Thresholds
 from shared.usage_models import UsageReportRow
+from shared.usage_reports import SPEC_BY_ID
 
 BATCH = 5000
+#: Stored report names: the collector ID without its ``usage.`` prefix.
+TEAMS_REPORT = SPEC_BY_ID["usage.teams_team"].report_id
+ENGAGE_REPORT = SPEC_BY_ID["usage.engage_community"].report_id
 
 
 async def report_collected(session: AsyncSession) -> bool:
@@ -44,8 +48,8 @@ async def collected_sources(session: AsyncSession) -> dict[str, bool]:
             UsageReportRow.report_id == report_id, UsageReportRow.deleted_at.is_(None))
     return {
         "report": await report_collected(session),
-        "teams": await _any(session, usage("usage.teams_team")),
-        "engage": await _any(session, usage("usage.engage_community")),
+        "teams": await _any(session, usage(TEAMS_REPORT)),
+        "engage": await _any(session, usage(ENGAGE_REPORT)),
         "sites": await _any(session, select(SiteUsage.site_id).where(SiteUsage.deleted_at.is_(None))),
         "lists": await _any(session, select(SiteList.id).where(
             SiteList.deleted_at.is_(None), SiteList.item_count_collected_at.is_not(None))),
@@ -81,10 +85,11 @@ async def rebuild(
             .where(PlannerPlan.deleted_at.is_(None), PlannerPlan.group_id.in_(ids))
             .group_by(PlannerPlan.group_id))).all()}
         # Teams usage report: keyed on the team ID, which is the group ID.
-        teams_usage = dict((await session.execute(
-            select(UsageReportRow.object_id, UsageReportRow.last_activity_date)
-            .where(UsageReportRow.report_id == "usage.teams_team",
-                   UsageReportRow.deleted_at.is_(None), UsageReportRow.object_id.in_(ids)))).all())
+        teams_usage = {gid: (at, metrics or {}, days) for gid, at, metrics, days in (await session.execute(
+            select(UsageReportRow.object_id, UsageReportRow.last_activity_date,
+                   UsageReportRow.metrics, UsageReportRow.period_days)
+            .where(UsageReportRow.report_id == TEAMS_REPORT,
+                   UsageReportRow.deleted_at.is_(None), UsageReportRow.object_id.in_(ids)))).all()}
         # Site usage report (files and pages), then the newest list item, per group site.
         site_ids: dict[str, list[str]] = {}
         site_cols: dict[str, list[str]] = {}
@@ -128,6 +133,7 @@ async def rebuild(
             site_lists_read = bool(site_ids.get(gid)) and sources["lists"]
             eng = engage.get(gid)
             plan_n, plan_at = plans.get(gid, (0, None))
+            teams_at, teams_metrics, teams_days = teams_usage.get(gid, (None, {}, None))
             mailbox_at = mailbox_attributed(
                 rep.last_activity_date if rep else None, report_row=rep is not None,
                 mailbox_active=bool(rep and rep.mailbox_active),
@@ -137,7 +143,12 @@ async def rebuild(
             facts = {
                 "mailbox_last_delivered": bool(rep and rep.last_delivered_at),
                 "collected": sources, "is_team": bool(is_team) or gid in teams,
-                "teams_row": gid in teams_usage, "has_site": bool(site_ids.get(gid)),
+                "teams_row": gid in teams_usage,
+                "teams_message_count": teams_metrics.get("channel_messages"),
+                "teams_post_count": teams_metrics.get("post_messages"),
+                "teams_reply_count": teams_metrics.get("reply_messages"),
+                "teams_period_days": teams_days,
+                "has_site": bool(site_ids.get(gid)),
                 "files_row": files_rows,
                 "list_count": sum(n for n, _ in list_counts) if site_lists_read else None,
                 "report_row": rep is not None, "mailbox_active": bool(rep and rep.mailbox_active),
@@ -152,7 +163,7 @@ async def rebuild(
                     report_activity=rep.last_activity_date if rep else None,
                     planner_activity=plan_at,
                     teams_activity=max(team_dates) if team_dates else None,
-                    teams_usage_activity=teams_usage.get(gid),
+                    teams_usage_activity=teams_at,
                     files_activity=max(files_dates) if files_dates else None,
                     lists_activity=max(list_dates) if list_dates else None,
                     mailbox_activity=mailbox_at,
@@ -178,7 +189,7 @@ async def _engage_for(session: AsyncSession, ids: list[str]) -> dict[str, tuple[
     out: dict[str, tuple[Any, ...]] = {}
     by_id = (await session.execute(
         select(UsageReportRow.object_id, UsageReportRow.last_activity_date)
-        .where(UsageReportRow.report_id == "usage.engage_community",
+        .where(UsageReportRow.report_id == ENGAGE_REPORT,
                UsageReportRow.deleted_at.is_(None), UsageReportRow.object_id.in_(ids)))).all()
     out.update({gid: (d,) for gid, d in by_id})
     names = (await session.execute(
@@ -189,7 +200,7 @@ async def _engage_for(session: AsyncSession, ids: list[str]) -> dict[str, tuple[
         rows = {o: (d, m) for o, d, m in (await session.execute(
             select(UsageReportRow.object_key, UsageReportRow.last_activity_date,
                    UsageReportRow.metrics)
-            .where(UsageReportRow.report_id == "usage.engage_community",
+            .where(UsageReportRow.report_id == ENGAGE_REPORT,
                    UsageReportRow.deleted_at.is_(None),
                    UsageReportRow.object_key.in_(wanted)))).all()}
     else:

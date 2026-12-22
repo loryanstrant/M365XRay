@@ -27,6 +27,7 @@ from shared.security import hash_password
 from shared.site_models import Site, SiteList, SiteUsage
 from shared.team_models import Channel, Team
 from shared.usage_models import UsageReportRow
+from shared.usage_reports import SPEC_BY_ID
 from shared.threshold_settings import DEFAULTS, effective, validate
 from worker import derive
 
@@ -290,8 +291,9 @@ async def test_derive_reads_every_surface_for_a_synthetic_group(client):
     async with SessionLocal() as s:
         s.add_all([
             # G[0] "Busy" (team): Teams report, site files, a list and a connected Engage community.
-            UsageReportRow(report_id="usage.teams_team", object_key=G[0], object_id=G[0],
-                           last_activity_date=today - timedelta(days=40), **_seen()),
+            UsageReportRow(report_id=SPEC_BY_ID["usage.teams_team"].report_id, object_key=G[0], object_id=G[0],
+                           last_activity_date=today - timedelta(days=40), period_days=30,
+                           metrics={"channel_messages": 21, "post_messages": 1, "reply_messages": 20}, **_seen()),
             Site(id="s1", site_collection_id="sc1", group_id=G[0], **_seen()),
             SiteUsage(site_id="sc1", last_activity_date=today - timedelta(days=30), **_seen()),
             SiteList(site_id="s1", id="l1", template="genericList", item_count=4,
@@ -299,7 +301,7 @@ async def test_derive_reads_every_surface_for_a_synthetic_group(client):
             # A library does not count as a list.
             SiteList(site_id="s1", id="l2", template="documentLibrary", item_count=9,
                      item_count_collected_at=now, last_item_modified_at=now - timedelta(days=1), **_seen()),
-            UsageReportRow(report_id="usage.engage_community", object_key="busy",
+            UsageReportRow(report_id=SPEC_BY_ID["usage.engage_community"].report_id, object_key="busy",
                            resolved_by="name", last_activity_date=today - timedelta(days=20),
                            metrics={"office365_connected": True}, **_seen()),
             # G[2] "Stale": a site whose only use is a list, modified recently.
@@ -320,6 +322,8 @@ async def test_derive_reads_every_surface_for_a_synthetic_group(client):
         assert busy.last_activity_source == "report"  # yesterday, mail/files/Engage, still the newest
         by = {x["id"]: x for x in busy.surfaces}
         assert by["teams"]["status"] == by["lists"]["status"] == by["engage"]["status"] == "dated"
+        assert busy.teams_message_count == 21
+        assert "21 channel messages in the last 30 days (1 post, 20 replies)." in by["teams"]["detail"]
         assert by["mailbox"]["status"] == "active"  # mail plus files in the report: day not separable
         stale_list_only = rows[G[2]]
         assert stale_list_only.activity_state == ACTIVE and stale_list_only.last_activity_source == "lists"

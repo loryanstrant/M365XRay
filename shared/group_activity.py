@@ -10,9 +10,9 @@ Per connected surface (issue #145), each with its own last-activity date:
   the group's site;
 * ``lists``: the newest ``last_item_modified_at`` of the lists on the group's site
   (the site report does not see lists);
-* ``mailbox``: the group mailbox and calendar, from the groups activity report, only
-  when the report shows that mailbox as the only active workload (the report's date
-  is one date across mail, files and Engage, so otherwise it cannot be attributed);
+* ``mailbox``: the newest conversation delivered to the group mailbox. Without one, the
+  groups activity report's date, only when the report shows that mailbox as the only
+  active workload (its date is one date across mail, files and Engage);
 * ``planner``: the newest task created in the group's Planner plans;
 * ``engage``: the Viva Engage community report (``usage.engage_community``), when the
   community is connected to the group (empty on many tenants);
@@ -31,8 +31,8 @@ and the other evidence:
 
 OneNote is not a source (``DECISIONS.md``, issue #37). The report cannot say
 *which* of mail, files or Engage was last, only that the group had activity on
-that date, and it cannot see chat or channel *messages*, so a team that only
-chats shows as quiet; the page says so.
+that date, and its date can be blank for a group whose mailbox has mail. Channel
+messages count through the Teams report.
 
 A group's state is judged on the newest of those dates. A date older than the
 Active window is only trustworthy as "latest" when the report was collected:
@@ -157,6 +157,15 @@ def mailbox_attributed(report_activity: Any, *, report_row: bool, mailbox_active
     return None
 
 
+def _message_counts(facts: Mapping[str, Any]) -> str:
+    n = facts["teams_message_count"]
+    posts, replies = facts.get("teams_post_count"), facts.get("teams_reply_count")
+    split = (f" ({posts:,} post{'' if posts == 1 else 's'}, {replies:,} repl{'y' if replies == 1 else 'ies'})"
+             if n and posts is not None and replies is not None else "")
+    return (f"{n:,} channel message{'' if n == 1 else 's'} in the last "
+            f"{facts.get('teams_period_days') or 30} days{split}.")
+
+
 def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None]) -> list[dict[str, Any]]:
     """The per-surface table of one group: ``id``, ``label``, ``last_activity_at`` (ISO or
     ``None``), ``status`` and ``detail``.
@@ -169,7 +178,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
     ``lists``, ``report``, ``planner``, ``engage`` to whether that collector has run),
     ``is_team``, ``teams_row``, ``teams_channel_at``, ``has_site``, ``files_row``, ``list_count``
     (lists counted on the site, ``None`` = not read), ``report_row``, ``mailbox_active``,
-    ``mailbox_received_count``, ``mailbox_last_delivered`` (the date is the exact newest
+    ``teams_message_count``, ``teams_post_count``, ``teams_reply_count``, ``teams_period_days``
+    (the Teams report's channel message counts), ``mailbox_received_count``, ``mailbox_last_delivered`` (the date is the exact newest
     conversation, not the report's), ``report_period_days``, ``report_at``, ``plan_count``,
     ``engage_row``, ``is_viva_engage``. ``dates`` maps source keys to dates.
     """
@@ -195,6 +205,8 @@ def surface_rows(facts: Mapping[str, Any], dates: Mapping[str, datetime | None])
                 st, d = "none", "No Teams activity in the report period."
             else:
                 st, d = "dated", "Channel messages, replies, meetings or active users (Teams report)."
+            if facts.get("teams_message_count") is not None and st != "no_data":
+                d += " " + _message_counts(facts)
             if facts.get("teams_channel_at") is not None and st != "no_data":
                 d += f" Newest own channel created {aware(facts['teams_channel_at']).date().isoformat()}."
         elif sid == "files":
@@ -305,6 +317,7 @@ def group_activity_row(
         "planner_activity_at": aware(planner_activity),
         "teams_activity_at": aware(teams_activity),
         "teams_usage_at": aware(teams_usage_activity),
+        "teams_message_count": (facts or {}).get("teams_message_count"),
         "files_activity_at": aware(files_activity),
         "lists_activity_at": aware(lists_activity),
         "mailbox_activity_at": aware(mailbox_activity),

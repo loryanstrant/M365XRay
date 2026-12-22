@@ -31,6 +31,8 @@ from shared.threshold_settings import Thresholds, load_thresholds
 
 REPORT_COLLECTOR = "groups.mailbox_activity"
 MAX_PAGE_SIZE = 200
+#: The groups activity report period (``shared.group_activity_report.PERIOD``).
+REPORT_DAYS = 180
 
 router = APIRouter(
     prefix="/inventory/group-activity", tags=["adoption"],
@@ -40,7 +42,7 @@ router = APIRouter(
 State = Literal["active", "dormant", "inactive", "stale", "unknown"]
 Kind = Literal["team", "engage", "group"]
 SortKey = Literal["display_name", "state", "last_activity", "mailbox", "files", "engage",
-                  "planner", "teams", "created"]
+                  "planner", "teams", "created", "last_mail", "last_teams", "messages"]
 
 # Worst first when ascending is not useful; the page sorts state Active → Stale.
 _STATE_ORDER = case({"active": 0, "dormant": 1, "inactive": 2, "stale": 3, "unknown": 4},
@@ -55,6 +57,9 @@ _SORTS = {
     "planner": GroupActivity.planner_activity_at,
     "teams": GroupActivity.teams_activity_at,
     "created": GroupActivity.created_at,
+    "last_mail": GroupActivity.mailbox_activity_at,
+    "last_teams": GroupActivity.teams_usage_at,
+    "messages": GroupActivity.teams_message_count,
 }
 
 
@@ -113,6 +118,7 @@ def activity_signals(a: GroupActivity | None) -> dict[str, Any] | None:
         "planner_activity_at": _iso(a.planner_activity_at),
         "teams_activity_at": _iso(a.teams_activity_at),
         "teams_usage_at": _iso(a.teams_usage_at),
+        "teams_message_count": a.teams_message_count,
         "files_activity_at": _iso(a.files_activity_at),
         "lists_activity_at": _iso(a.lists_activity_at),
         "mailbox_activity_at": _iso(a.mailbox_activity_at),
@@ -189,7 +195,9 @@ async def _summary(session: AsyncSession, t: Thresholds, now: datetime) -> dict[
         return int(await session.scalar(_base(select(func.count())).where(cond)) or 0)
 
     workloads = [
-        {"id": "mailbox", "label": "Mailbox", "count": await n(GroupReportActivity.mailbox_active.is_(True)),
+        {"id": "mailbox", "label": "Mailbox", "count": await n(or_(
+            GroupReportActivity.mailbox_active.is_(True),
+            GroupActivity.mailbox_activity_at >= now - timedelta(days=REPORT_DAYS))),
          "window": "report period"},
         {"id": "files", "label": "SharePoint files",
          "count": await n(GroupReportActivity.sharepoint_active.is_(True)), "window": "report period"},
@@ -197,6 +205,9 @@ async def _summary(session: AsyncSession, t: Thresholds, now: datetime) -> dict[
          "count": await n(GroupReportActivity.engage_active.is_(True)), "window": "report period"},
         {"id": "planner", "label": "Planner tasks",
          "count": await n(GroupActivity.planner_activity_at >= recent),
+         "window": f"{t.group_active_days} days"},
+        {"id": "teams_usage", "label": "Teams activity",
+         "count": await n(GroupActivity.teams_usage_at >= recent),
          "window": f"{t.group_active_days} days"},
         {"id": "teams", "label": "Teams channels",
          "count": await n(GroupActivity.teams_activity_at >= recent),

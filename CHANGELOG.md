@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fixed: Teams and Viva Engage usage reports now count towards group activity. The lookup used the collector ID
+  (`usage.teams_team`) but rows are stored as `teams_team`, so on real data those surfaces always said the report
+  hadn't been collected. Some groups will become more active after the next run.
+- Fixed: every Microsoft 365 group in the groups activity report is asked for its newest conversation, not only
+  those the report shows receiving mail. On the test tenant that was 1 group of 145, though all 145 had mail. The
+  cap rises from 500 to 20,000 groups a run.
+- Group activity shows Last mail, Last Teams activity and Channel messages (migration 0058), and the group page
+  gives the team's channel posts and replies. About the data no longer says these aren't collected.
+
 ## 0.7.0 — 2026-12-22
 
 - **Before you upgrade:** Group details (`groups.details`) now requires `Sites.Read.All`. Without it the

@@ -2,7 +2,17 @@
 import type { GroupFreshness } from "./groups";
 
 export type GroupActivityState = "active" | "dormant" | "inactive" | "stale" | "unknown";
-export type GroupActivitySource = "report" | "planner" | "teams" | "renewed" | "created";
+export type GroupActivitySource =
+  | "teams_usage"
+  | "files"
+  | "lists"
+  | "mailbox"
+  | "engage"
+  | "report"
+  | "planner"
+  | "teams"
+  | "renewed"
+  | "created";
 export type GroupActivityKind = "team" | "engage" | "group";
 
 /** The state fields on every group payload (all null when the group has no derived state). */
@@ -22,6 +32,9 @@ export interface GroupActivityItem extends GroupActivityFields {
   report_activity_at: string | null;
   planner_activity_at: string | null;
   teams_activity_at: string | null;
+  teams_usage_at: string | null;
+  teams_message_count: number | null;
+  mailbox_activity_at: string | null;
   renewed_at: string | null;
   created_at: string | null;
   derived_at: string | null;
@@ -49,7 +62,10 @@ export type GroupActivitySortKey =
   | "engage"
   | "planner"
   | "teams"
-  | "created";
+  | "created"
+  | "last_mail"
+  | "last_teams"
+  | "messages";
 
 export interface GroupActivityListResponse {
   items: GroupActivityItem[];

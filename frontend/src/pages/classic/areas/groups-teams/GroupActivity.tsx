@@ -99,7 +99,7 @@ export default function GroupActivity() {
       <KpiCard label="Active" value={rows.filter((g) => state(g) === "Active").length.toLocaleString()} />
       <KpiCard label="Stale or inactive" value={rows.filter((g) => ["Stale", "Inactive"].includes(state(g))).length.toLocaleString()} />
       <ClassicDonut title="Activity state" data={countBy(all, state)} slicer="state" valueLabel="Groups" className="col-span-12 md:col-span-6 xl:col-span-3" />
-      <ClassicTable title="Group activity" columns={COLUMNS} rows={rows} getRowKey={(g) => g.id} maxBodyHeight="min(42rem, 70vh)" info="Hover a cell for how that surface's date was worked out. The mailbox date is only given when mail is the one active workload in the groups report, because the report's date covers mail, files and Viva Engage together." />
+      <ClassicTable title="Group activity" columns={COLUMNS} rows={rows} getRowKey={(g) => g.id} maxBodyHeight="min(42rem, 70vh)" info="Hover a cell for how that surface's date was worked out. The mailbox date is the newest conversation in the group mailbox. If that couldn't be read, it is the groups report's date, given only when mail is the one active workload." />
       <NotAvailable title="OneNote activity" missing="Last OneNote activity per group" why="Microsoft dropped app-only access to OneNote, so X-Ray does not read notebooks." className="col-span-12" />
     </ClassicPage>
   );

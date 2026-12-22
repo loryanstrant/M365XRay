@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-11",
+  "updated": "2026-12-22",
   "intro": "M365 X-Ray is a read-only inventory. These are things you might expect it to hold that it deliberately does not, and why. Each is a decision recorded in the project's DECISIONS file, so nothing here is a bug.",
   "kinds": {
     "unavailable": "Not available to Microsoft Graph",
@@ -61,8 +61,8 @@
       "title": "Chat and channel message content",
       "area": "Teams",
       "kind": "design",
-      "what": "What people say in Teams chats and channels, and message counts per group.",
-      "why": "X-Ray never reads content. Teams activity comes from the Teams usage report, so a team that only chats can look quiet in group activity. The page says so."
+      "what": "What people say in Teams chats and channels.",
+      "why": "X-Ray never reads content. Each team's last activity date and its number of channel posts and replies over 30 days are collected, from the Teams usage report, and count towards group activity. Private and group chats don't belong to a team, so they only appear in each person's own usage figures."
     },
     {
       "id": "premium-plans",
@@ -79,14 +79,6 @@
       "kind": "unavailable",
       "what": "The person who created each Bookings calendar.",
       "why": "Microsoft Graph does not return a creator. The page shows the administrators instead. Appointments are read over a 365-day window, so \"none in the window\" is shown instead of \"never\"."
-    },
-    {
-      "id": "group-last-conversation",
-      "title": "Exact last conversation date for every group mailbox",
-      "area": "Group activity",
-      "kind": "design",
-      "what": "The date of the newest conversation delivered to each group's mailbox.",
-      "why": "The groups activity report gives one \"last activity\" date across mail, files and Viva Engage, so for most groups the mailbox shows as active without a separate date. An exact date needs one call per group, so it is an optional, capped step for groups whose mail is active and needs a permission to read group conversations."
     }
   ]
 }
