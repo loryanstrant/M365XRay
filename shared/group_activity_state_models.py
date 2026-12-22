@@ -39,6 +39,8 @@ class GroupActivity(Base):
     teams_usage_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     files_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     lists_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Channel messages (posts and replies) in the Teams report period; None = no report row.
+    teams_message_count: Mapped[int | None] = mapped_column(Integer)
     mailbox_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     engage_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The per-surface table: [{id, label, last_activity_at, status, detail}], see shared.group_activity.

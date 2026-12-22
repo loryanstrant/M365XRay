@@ -41,6 +41,9 @@ const DEFAULT_DIR: Record<GroupActivitySortKey, "asc" | "desc"> = {
   planner: "desc",
   teams: "desc",
   created: "desc",
+  last_mail: "desc",
+  last_teams: "desc",
+  messages: "desc",
 };
 
 function SortIcon({ state }: { state: "asc" | "desc" | "none" }) {
@@ -214,6 +217,7 @@ export default function GroupActivityPage() {
       sort: "mailbox",
       render: (g) => <Count active={g.mailbox_active} n={g.mailbox_received_count} suffix="" />,
     },
+    { key: "last_mail", header: "Last mail", sort: "last_mail", render: (g) => <DateCell value={g.mailbox_activity_at} /> },
     {
       key: "files",
       header: "Files active",
@@ -227,6 +231,13 @@ export default function GroupActivityPage() {
       render: (g) => <Count active={g.engage_active} n={g.engage_posted_count} suffix="" />,
     },
     { key: "planner", header: "Last Planner task", sort: "planner", render: (g) => <DateCell value={g.planner_activity_at} /> },
+    { key: "last_teams", header: "Last Teams activity", sort: "last_teams", render: (g) => <DateCell value={g.teams_usage_at} /> },
+    {
+      key: "messages",
+      header: "Channel messages",
+      sort: "messages",
+      render: (g) => <Count active={g.teams_message_count === null ? null : g.teams_message_count > 0} n={g.teams_message_count} suffix="" />,
+    },
     { key: "teams", header: "Last channel created", sort: "teams", render: (g) => <DateCell value={g.teams_activity_at} /> },
     { key: "created", header: "Created", sort: "created", align: "right", render: (g) => <DateCell value={g.created_at} /> },
   ];
@@ -362,8 +373,8 @@ export default function GroupActivityPage() {
             </ChartCard>
             <ChartCard
               title="Groups with recent activity, by workload"
-              subtitle="Mail, files and Viva Engage cover the report period; Planner and channels the Active window"
-              info="Mail, SharePoint files and Viva Engage come from the groups activity report (180 days). Planner counts groups whose newest task was created, and Teams groups whose newest channel was created, within the Active window. Chat and channel messages aren't visible to this report."
+              subtitle="Mail, files and Viva Engage cover the report period; Teams, Planner and new channels the Active window"
+              info="SharePoint files and Viva Engage come from the groups activity report (180 days). Mail also counts a group whose newest conversation is that recent. Teams activity comes from the Teams usage report, which includes channel messages. Planner counts groups whose newest task was created, and Teams channels groups whose newest channel was created, within the Active window."
             >
               <div style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -512,10 +523,11 @@ export default function GroupActivityPage() {
           </section>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            The state is judged on the newest of: the groups activity report's last activity date (mail, files or
-            Viva Engage; it can't say which), the newest Planner task, the newest channel created, the group's renewal and its creation. Chat
-            and channel messages aren't visible, so a team that only chats can look quieter than it is. Mail,
-            files and posts show the counts over the last {data.items[0]?.report_period_days ?? 180} days.
+            The state is judged on the newest of: the last conversation in the group mailbox, Teams activity (including
+            channel messages), site files, list items, Viva Engage, the groups activity report's date (mail, files or
+            Viva Engage; it can't say which), the newest Planner task, the newest channel created, the group's renewal
+            and its creation. Mail, files and posts show the counts over the last{" "}
+            {data.items[0]?.report_period_days ?? 180} days; channel messages (posts and replies) over the last 30.
           </p>
         </>
       )}

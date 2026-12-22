@@ -19,9 +19,10 @@ resolve to ``groups.id`` through ``Group Id`` and are stored in
 ``group_report_activity`` for the group activity state (#39).
 
 Optional second step (issue #156): the report has no exact "most recent conversation"
-date, so for Microsoft 365 groups whose mailbox the report shows as active, and only
-when ``Group.Read.All`` is granted, it asks each group for its newest delivered
-conversation::
+date, so when ``Group.Read.All`` is granted every Microsoft 365 group in the report is
+asked for its newest delivered conversation. The report can't choose the groups: checked
+live on 22 Dec 2026, its received count was blank for groups with recent mail and its date
+was blank for 45 of 145 groups that all had mail::
 
     GET /v1.0/groups/{id}/conversations?$orderby=lastDeliveredDateTime desc&$top=1
         &$select=id,lastDeliveredDateTime
@@ -55,8 +56,9 @@ from worker.graph import BatchRequest, BatchResponse, GraphError, GraphLicenceEr
 
 COLLECTOR_ID = "groups.mailbox_activity"
 PERMISSIONS = ["Reports.Read.All", "ReportSettings.Read.All", "Group.Read.All"]
-#: Groups asked for their newest conversation per run (the longest-unchecked first).
-MAX_CONVERSATION_GROUPS = 500
+#: Groups asked for their newest conversation per run (the longest-unchecked first). Outlook
+#: limits are per app and mailbox, and each group is its own mailbox, so this only bounds run time.
+MAX_CONVERSATION_GROUPS = 20_000
 #: A group's newest conversation is read again after this many days.
 CONVERSATION_REFRESH_DAYS = 6
 _CONVERSATION_SELECT = "id,lastDeliveredDateTime"
@@ -132,7 +134,7 @@ def read_conversations(
 
 
 async def _conversation_candidates(ctx: CollectorContext, now: datetime) -> list[str]:
-    """Microsoft 365 groups whose mailbox the report shows as active and that are due a read."""
+    """Microsoft 365 groups in the report that are due a read, whatever it says about their mail."""
     cut = now - timedelta(days=CONVERSATION_REFRESH_DAYS)
     async with ctx.session_factory() as session:
         rows = (await session.execute(
@@ -140,7 +142,6 @@ async def _conversation_candidates(ctx: CollectorContext, now: datetime) -> list
             .join(Group, Group.id == GroupReportActivity.group_id)
             .where(Group.deleted_at.is_(None), Group.group_type == "m365",
                    GroupReportActivity.deleted_at.is_(None),
-                   GroupReportActivity.mailbox_active.is_(True),
                    or_(GroupReportActivity.last_delivered_checked_at.is_(None),
                        GroupReportActivity.last_delivered_checked_at < cut))
             .order_by(GroupReportActivity.last_delivered_checked_at.asc().nulls_first(),

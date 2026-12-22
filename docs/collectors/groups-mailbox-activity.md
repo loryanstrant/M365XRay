@@ -37,8 +37,10 @@ Checked against Microsoft Learn on 9 December 2026, and the report columns again
 ## Newest delivered conversation (optional)
 
 The report has one date across mail, files and Viva Engage, so there is no exact "most recent
-conversation" date. For **Microsoft 365 groups whose mailbox the report shows as active**
-(`mailbox_active`), the collector asks `conversations` for `lastDeliveredDateTime`, newest first with
+conversation" date, and it can miss mail altogether. Checked live on 22 December 2026 against 145 groups that
+all had a conversation: the report's date was blank for 45 of them, and the received count was blank for 2 of
+the 3 whose newest mail was within its 180 days. (Where it had a date, mail was never newer than it.) So
+**every Microsoft 365 group in the report** is asked, whatever `mailbox_active` says: the collector asks `conversations` for `lastDeliveredDateTime`, newest first with
 `$top=1`, through `$batch` (20 per call). Application permission `Group.Read.All`.
 
 * **Ordering not supported.** A `400`, `405` or `501` for the ordered call falls back to the first page
@@ -46,8 +48,11 @@ conversation" date. For **Microsoft 365 groups whose mailbox the report shows as
   records `ordered_supported`. (Checked live on 11 December 2026: app-only with `Group.Read.All`, the ordered
   call is accepted, so the fallback is only a safeguard.)
 * **Always on when permitted.** Decided 11 December 2026: no Settings switch; the step runs whenever
-  `Group.Read.All` is held. `Group-Conversation.Read.All` is not needed.
-* **Capped.** At most `MAX_CONVERSATION_GROUPS` (500) groups per run, the longest-unchecked first; a
+  `Group.Read.All` is held. Microsoft Learn accepts it in place of `Group-Conversation.Read.All`. The test
+  tenant's app holds both, so the live checks don't prove `Group.Read.All` is enough on its own.
+* **Capped.** At most `MAX_CONVERSATION_GROUPS` (20,000) groups per run, the longest-unchecked first. Outlook's
+  limits are per app and mailbox and each group is its own mailbox, so the cap only bounds run time (1,000
+  `$batch` calls); a
   group is read again only after `CONVERSATION_REFRESH_DAYS` (6) days. `last_delivered_checked_at` says
   when; `last_delivered_at` stays `NULL` for a group with no conversations.
 * **Refused.** If every call of the first chunk is refused (`403`) the step stops for the run. A missing

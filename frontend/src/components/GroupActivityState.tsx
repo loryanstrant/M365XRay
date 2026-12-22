@@ -10,6 +10,11 @@ export const ACTIVITY_STATE_LOOK: Record<GroupActivityState, { mark: string; wor
 };
 
 export const ACTIVITY_SOURCE_LABEL: Record<GroupActivitySource, string> = {
+  teams_usage: "Teams activity",
+  files: "SharePoint site files and pages",
+  lists: "SharePoint lists",
+  mailbox: "Group mailbox and calendar",
+  engage: "Viva Engage",
   report: "Mail, files or Viva Engage",
   planner: "Planner task created",
   teams: "Teams channel created",
