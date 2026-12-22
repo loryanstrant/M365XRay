@@ -298,13 +298,15 @@ PERMISSIONS: list[Permission] = [
         "member), as do the ReadWrite...ForUser.All permissions.",
     ),
     Permission(
-        "Calendars.ReadBasic", 4, ["exchange.calendar_permissions"],
+        "Calendars.Read", 4, ["exchange.calendar_permissions"],
         "Reads who each person's calendar is shared with, and at what level.",
-        notes="Least privileged for GET /users/{id}/calendar/calendarPermissions (Learn, checked "
-        "10 Dec 2026). Calendars.Read and Calendars.ReadWrite also work and are accepted; the "
-        "test tenant's token holds Calendars.Read. Group calendars can't be read with app-only "
-        "access and published calendar links aren't in Graph, so neither is covered. RBAC for "
-        "Applications has no ReadBasic role: scope with Application Calendars.Read instead.",
+        notes="Broad: it can read every calendar's events, so consider limiting it to the "
+        "mailboxes you report on with RBAC for Applications (Application Calendars.Read) or an "
+        "Exchange application access policy. It is the permission a live token read every "
+        "mailbox's calendarPermissions with (10 Dec 2026). Calendars.ReadBasic is delegated "
+        "only, and Calendars.ReadBasic.All hasn't been tried app-only against calendarPermissions "
+        "yet (#221). Calendars.ReadWrite is accepted in its place. Group calendars can't be read "
+        "with app-only access and published calendar links aren't in Graph, so neither is covered.",
     ),
     Permission(
         "Tasks.Read.All", 3, ["groups.planner", "users.profile_extras"],
@@ -333,12 +335,6 @@ PERMISSIONS: list[Permission] = [
         "Checked 10 Dec 2026.",
     ),
     # --- Phase 4 ------------------------------------------------------------
-    Permission(
-        "Calendars.Read", 4, ["exchange.calendar_permissions"],
-        "Reads who each mailbox calendar is shared with.",
-        notes="Broad: it can read every calendar's events. Consider an Exchange "
-        "application access policy to limit it.",
-    ),
     Permission(
         "Sites.FullControl.All", 4, ["sharepoint.sites"],
         "SharePoint admin API, only if hub and sharing settings per site are needed.",
@@ -499,9 +495,8 @@ _ROLE_BROADER = (
     "RoleManagement.Read.Directory", "RoleManagement.Read.All", "RoleManagement.ReadWrite.Directory",
 )
 ALSO_GRANTED_BY: dict[str, tuple[str, ...]] = {
-    # calendarPermissions lists Calendars.Read / ReadWrite as higher-privileged (Learn,
-    # checked 10 Dec 2026); a live token holding Calendars.Read read every mailbox.
-    "Calendars.ReadBasic": ("Calendars.ReadBasic.All", "Calendars.Read", "Calendars.ReadWrite"),
+    # The ".Read." -> ".ReadWrite." rule below doesn't reach a name ending in ".Read".
+    "Calendars.Read": ("Calendars.ReadWrite",),
     "RoleAssignmentSchedule.Read.Directory": _ROLE_BROADER,
     "RoleEligibilitySchedule.Read.Directory": _ROLE_BROADER,
     # installedApps lists these as higher-privileged application permissions (Learn,
