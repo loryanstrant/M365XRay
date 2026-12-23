@@ -5,15 +5,15 @@
     "description": "M365 X-Ray is a self-hosted reporting tool for organisations running Microsoft 365.",
     "default_branch": "main",
     "languages": {
-      "Python": 383,
-      "TypeScript": 239,
+      "Python": 386,
+      "TypeScript": 240,
       "Shell": 3,
       "JavaScript": 2,
       "PowerShell": 2
     },
     "topics": [],
     "licence": "MIT License",
-    "file_count": 1055
+    "file_count": 1064
   },
   "start_here": {
     "readme": "README.md",
@@ -58,12 +58,22 @@
     {
       "path": "CHANGELOG.md",
       "title": "Changelog",
-      "lines": 634,
+      "lines": 710,
       "headings": [
         {
           "level": 2,
           "text": "Unreleased",
           "anchor": "unreleased"
+        },
+        {
+          "level": 2,
+          "text": "0.8.0 — 2026-12-22",
+          "anchor": "080--2026-12-22"
+        },
+        {
+          "level": 2,
+          "text": "0.7.0 — 2026-12-22",
+          "anchor": "070--2026-12-22"
         },
         {
           "level": 2,
@@ -106,8 +116,38 @@
     {
       "path": "DECISIONS.md",
       "title": "Decisions",
-      "lines": 2135,
+      "lines": 2232,
       "headings": [
+        {
+          "level": 2,
+          "text": "2026-12-22: Read each channel's newest message date, with ChannelMessage.Read.All",
+          "anchor": "2026-12-22-read-each-channels-newest-message-date-with-channelmessagereadall"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-22: Ask every group for its newest conversation; the activity report misses mail",
+          "anchor": "2026-12-22-ask-every-group-for-its-newest-conversation-the-activity-report-misses-mail"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-22: Calendar sharing asks for Calendars.ReadBasic.All (#221)",
+          "anchor": "2026-12-22-calendar-sharing-asks-for-calendarsreadbasicall-221"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-22: Report throttles pause reports only, and report downloads are retried (#224, #226)",
+          "anchor": "2026-12-22-report-throttles-pause-reports-only-and-report-downloads-are-retried-224-226"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-22: Every permission a collector declares is required",
+          "anchor": "2026-12-22-every-permission-a-collector-declares-is-required"
+        },
+        {
+          "level": 2,
+          "text": "2026-12-22: Setup grants everything and lists it alphabetically, not by build phase",
+          "anchor": "2026-12-22-setup-grants-everything-and-lists-it-alphabetically-not-by-build-phase"
+        },
         {
           "level": 2,
           "text": "2026-12-16: A release created in Gitea publishes the images and the GitHub release (issue #218)",
@@ -533,7 +573,7 @@
     {
       "path": "README.md",
       "title": "M365 X-Ray",
-      "lines": 189,
+      "lines": 191,
       "headings": [
         {
           "level": 2,
@@ -595,7 +635,7 @@
     {
       "path": "docs/calculations.md",
       "title": "Calculations and decisions",
-      "lines": 972,
+      "lines": 974,
       "headings": [
         {
           "level": 2,
@@ -727,7 +767,7 @@
     {
       "path": "docs/collectors/README.md",
       "title": "Collector pages",
-      "lines": 84,
+      "lines": 90,
       "headings": [
         {
           "level": 2,
@@ -1111,7 +1151,7 @@
     {
       "path": "docs/collectors/groups-mailbox-activity.md",
       "title": "Collector: groups.mailbox_activity (Group mailbox activity)",
-      "lines": 120,
+      "lines": 126,
       "headings": [
         {
           "level": 2,
@@ -1228,7 +1268,7 @@
     },
     {
       "path": "docs/collectors/onedrive-files.md",
-      "title": "Collector: onedrive.files (Loop, Whiteboard and Lists files)",
+      "title": "Collector: onedrive.files (Loop and Whiteboard files, and OneDrive lists)",
       "lines": 95,
       "headings": [
         {
@@ -1746,6 +1786,43 @@
       ]
     },
     {
+      "path": "docs/collectors/teams-channel-messages.md",
+      "title": "Collector: teams.channel_messages (Channel message dates)",
+      "lines": 65,
+      "headings": [
+        {
+          "level": 2,
+          "text": "Permission",
+          "anchor": "permission"
+        },
+        {
+          "level": 2,
+          "text": "Finding the newest message",
+          "anchor": "finding-the-newest-message"
+        },
+        {
+          "level": 2,
+          "text": "What isn't read",
+          "anchor": "what-isnt-read"
+        },
+        {
+          "level": 2,
+          "text": "Limits and failures",
+          "anchor": "limits-and-failures"
+        },
+        {
+          "level": 2,
+          "text": "Live check",
+          "anchor": "live-check"
+        },
+        {
+          "level": 2,
+          "text": "Used by group activity",
+          "anchor": "used-by-group-activity"
+        }
+      ]
+    },
+    {
       "path": "docs/collectors/teams-channels.md",
       "title": "Collector: teams.channels (Channels)",
       "lines": 85,
@@ -2105,7 +2182,7 @@
     {
       "path": "docs/collectors/usage-reports.md",
       "title": "Usage-report collectors (usage.*)",
-      "lines": 125,
+      "lines": 126,
       "headings": [
         {
           "level": 2,
@@ -2549,7 +2626,7 @@
     {
       "path": "docs/plan/collectors.md",
       "title": "Collector catalogue",
-      "lines": 145,
+      "lines": 146,
       "headings": [
         {
           "level": 2,
@@ -2578,8 +2655,8 @@
         },
         {
           "level": 2,
-          "text": "Phase 5 — Power Platform and Power BI (optional sources)",
-          "anchor": "phase-5--power-platform-and-power-bi-optional-sources"
+          "text": "Phase 5 — Power Platform and Power BI (sources with their own setup)",
+          "anchor": "phase-5--power-platform-and-power-bi-sources-with-their-own-setup"
         },
         {
           "level": 2,
@@ -5042,6 +5119,12 @@
             "signature": "MAX_PAGE_SIZE = 200"
           },
           {
+            "kind": "const",
+            "name": "REPORT_DAYS",
+            "parent": "",
+            "signature": "REPORT_DAYS = 180"
+          },
+          {
             "kind": "function",
             "name": "kind_of",
             "parent": "",
@@ -6829,7 +6912,7 @@
             "kind": "type",
             "name": "GroupActivitySource",
             "parent": "",
-            "signature": "export type GroupActivitySource = \"report\" | \"planner\" | \"teams\" | \"renewed\" | \"created\";"
+            "signature": "export type GroupActivitySource ="
           },
           {
             "kind": "type",
@@ -7399,6 +7482,12 @@
             "name": "AppConfig",
             "parent": "",
             "signature": "export interface AppConfig"
+          },
+          {
+            "kind": "interface",
+            "name": "PowerPlatformTestResult",
+            "parent": "",
+            "signature": "export interface PowerPlatformTestResult"
           },
           {
             "kind": "interface",
@@ -8618,17 +8707,6 @@
         ]
       },
       {
-        "path": "frontend/src/components/KpiCard.tsx",
-        "symbols": [
-          {
-            "kind": "function",
-            "name": "KpiCard",
-            "parent": "",
-            "signature": "export default function KpiCard("
-          }
-        ]
-      },
-      {
         "path": "frontend/src/components/Layout.tsx",
         "symbols": [
           {
@@ -8950,6 +9028,17 @@
             "name": "goTo",
             "parent": "",
             "signature": "function goTo(title: string | null)"
+          }
+        ]
+      },
+      {
+        "path": "frontend/src/components/PowerPlatformCard.tsx",
+        "symbols": [
+          {
+            "kind": "function",
+            "name": "onTest",
+            "parent": "",
+            "signature": "async function onTest()"
           }
         ]
       },
@@ -9794,12 +9883,6 @@
           },
           {
             "kind": "interface",
-            "name": "CataloguePhase",
-            "parent": "",
-            "signature": "export interface CataloguePhase"
-          },
-          {
-            "kind": "interface",
             "name": "PermissionCatalogue",
             "parent": "",
             "signature": "export interface PermissionCatalogue"
@@ -9814,7 +9897,7 @@
             "kind": "function",
             "name": "fetchSetupScript",
             "parent": "",
-            "signature": "export async function fetchSetupScript(phase = DEFAULT_SETUP_PHASE): Promise<string>"
+            "signature": "export async function fetchSetupScript(powerPlatform = false): Promise<string>"
           },
           {
             "kind": "interface",
@@ -9826,13 +9909,13 @@
             "kind": "function",
             "name": "useSetupContent",
             "parent": "",
-            "signature": "export function useSetupContent(phase = DEFAULT_SETUP_PHASE): SetupContent"
+            "signature": "export function useSetupContent(powerPlatform = false): SetupContent"
           },
           {
             "kind": "function",
-            "name": "permissionsUpTo",
+            "name": "graphPermissions",
             "parent": "",
-            "signature": "export function permissionsUpTo(catalogue: PermissionCatalogue, phase: number): CataloguePermission[]"
+            "signature": "export function graphPermissions(catalogue: PermissionCatalogue): CataloguePermission[]"
           }
         ]
       },
@@ -10039,9 +10122,9 @@
           },
           {
             "kind": "const",
-            "name": "showRole",
+            "name": "showAssignments",
             "parent": "",
-            "signature": "const showRole = (id: string) =>"
+            "signature": "const showAssignments = (preset: Partial<Filters>) =>"
           },
           {
             "kind": "const",
@@ -17238,6 +17321,18 @@
             "signature": "BATCH = 5000"
           },
           {
+            "kind": "const",
+            "name": "TEAMS_REPORT",
+            "parent": "",
+            "signature": "TEAMS_REPORT = SPEC_BY_ID[\"usage.teams_team\"].report_id"
+          },
+          {
+            "kind": "const",
+            "name": "ENGAGE_REPORT",
+            "parent": "",
+            "signature": "ENGAGE_REPORT = SPEC_BY_ID[\"usage.engage_community\"].report_id"
+          },
+          {
             "kind": "function",
             "name": "report_collected",
             "parent": "",
@@ -18121,18 +18216,6 @@
           },
           {
             "kind": "const",
-            "name": "MAX_PHASE",
-            "parent": "",
-            "signature": "MAX_PHASE = 7"
-          },
-          {
-            "kind": "const",
-            "name": "PHASE_TITLES",
-            "parent": "",
-            "signature": "PHASE_TITLES: dict[int, str] ="
-          },
-          {
-            "kind": "const",
             "name": "PERMISSION_NAME_RE",
             "parent": "",
             "signature": "PERMISSION_NAME_RE = re.compile(r\"^[A-Z][A-Za-z]*(-[A-Z][A-Za-z]*)?(\\.[A-Z][A-Za-z]*)+$\")"
@@ -18157,15 +18240,9 @@
           },
           {
             "kind": "function",
-            "name": "for_phase",
+            "name": "required",
             "parent": "",
-            "signature": "for_phase(phase: int) -> list[Permission]"
-          },
-          {
-            "kind": "function",
-            "name": "required_up_to",
-            "parent": "",
-            "signature": "required_up_to(phase: int, *, resource: str | None = None) -> list[Permission]"
+            "signature": "required(*, resource: str | None = None) -> list[Permission]"
           },
           {
             "kind": "function",
@@ -18202,12 +18279,6 @@
             "name": "is_granted",
             "parent": "",
             "signature": "is_granted(required: str, roles: list[str] | set[str]) -> bool"
-          },
-          {
-            "kind": "function",
-            "name": "collector_report",
-            "parent": "",
-            "signature": "collector_report(roles: list[str] | set[str], *, max_phase: int = MAX_PHASE) -> list[dict[str, Any]]"
           },
           {
             "kind": "function",
@@ -18656,7 +18727,7 @@
             "kind": "function",
             "name": "build_setup_script",
             "parent": "",
-            "signature": "build_setup_script(phase: int = 1, redirect_uri: str | None = None) -> str"
+            "signature": "build_setup_script(redirect_uri: str | None = None, *, power_platform: bool = False) -> str"
           },
           {
             "kind": "function",
@@ -19802,7 +19873,7 @@
             "kind": "const",
             "name": "APP_VERSION",
             "parent": "",
-            "signature": "APP_VERSION = \"0.6.1\""
+            "signature": "APP_VERSION = \"0.8.0\""
           },
           {
             "kind": "const",
@@ -21298,7 +21369,7 @@
             "kind": "const",
             "name": "MAX_CONVERSATION_GROUPS",
             "parent": "",
-            "signature": "MAX_CONVERSATION_GROUPS = 500"
+            "signature": "MAX_CONVERSATION_GROUPS = 20_000"
           },
           {
             "kind": "const",
@@ -23161,6 +23232,65 @@
         ]
       },
       {
+        "path": "worker/collectors/teams_channel_messages.py",
+        "symbols": [
+          {
+            "kind": "const",
+            "name": "COLLECTOR_ID",
+            "parent": "",
+            "signature": "COLLECTOR_ID = \"teams.channel_messages\""
+          },
+          {
+            "kind": "const",
+            "name": "PAGE",
+            "parent": "",
+            "signature": "PAGE = 100"
+          },
+          {
+            "kind": "const",
+            "name": "THREADS",
+            "parent": "",
+            "signature": "THREADS = 10"
+          },
+          {
+            "kind": "const",
+            "name": "MORE_THREADS",
+            "parent": "",
+            "signature": "MORE_THREADS = 50"
+          },
+          {
+            "kind": "const",
+            "name": "MAX_THREAD_PAGES",
+            "parent": "",
+            "signature": "MAX_THREAD_PAGES = 60"
+          },
+          {
+            "kind": "function",
+            "name": "message_dates",
+            "parent": "",
+            "signature": "message_dates(messages: list[Any]) -> tuple[datetime | None, datetime | None]"
+          },
+          {
+            "kind": "function",
+            "name": "messages_url",
+            "parent": "",
+            "signature": "messages_url(team_id: str, channel_id: str, top: int) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "read_newest",
+            "parent": "",
+            "signature": "read_newest(graph: Any, body: Any, more_url: str) -> tuple[datetime | None, bool]"
+          },
+          {
+            "kind": "function",
+            "name": "collect_channel_messages",
+            "parent": "",
+            "signature": "collect_channel_messages(ctx: CollectorContext) -> CollectorResult"
+          }
+        ]
+      },
+      {
         "path": "worker/collectors/teams_common.py",
         "symbols": [
           {
@@ -23791,6 +23921,12 @@
           },
           {
             "kind": "const",
+            "name": "REPORT_DOWNLOAD_RETRIES",
+            "parent": "",
+            "signature": "REPORT_DOWNLOAD_RETRIES = 2"
+          },
+          {
+            "kind": "const",
             "name": "TOKEN_TIMEOUT_SECONDS",
             "parent": "",
             "signature": "TOKEN_TIMEOUT_SECONDS = 90.0"
@@ -24004,6 +24140,12 @@
             "name": "token_for",
             "parent": "GraphClient",
             "signature": "token_for(self, scopes: list[str]) -> str"
+          },
+          {
+            "kind": "function",
+            "name": "report_call",
+            "parent": "GraphClient",
+            "signature": "report_call(self, url: str, *, params: dict[str, Any] | None = None) -> httpx.Response"
           },
           {
             "kind": "function",
@@ -24457,6 +24599,7 @@
     "tests/test_footprint.py",
     "tests/test_footprint_drills.py",
     "tests/test_footprint_table.py",
+    "tests/test_graph_app_roles.py",
     "tests/test_graph_client.py",
     "tests/test_graph_pacing.py",
     "tests/test_group_360.py",
@@ -24523,6 +24666,7 @@
     "tests/test_teams_apps_collectors.py",
     "tests/test_teams_apps_concern.py",
     "tests/test_teams_apps_transform.py",
+    "tests/test_teams_channel_messages.py",
     "tests/test_teams_collectors.py",
     "tests/test_teams_concern.py",
     "tests/test_teams_route.py",
@@ -24604,6 +24748,9 @@
     "alembic/versions/0054_planner_recheck.py",
     "alembic/versions/0055_site_list_item_delta.py",
     "alembic/versions/0056_run_active_seconds.py",
+    "alembic/versions/0057_powerplatform_always_on.py",
+    "alembic/versions/0058_group_activity_message_count.py",
+    "alembic/versions/0059_channel_message_dates.py",
     "docker-compose.yml",
     "install/docker/compose.yaml"
   ],
@@ -24618,8 +24765,8 @@
     "tracked_files_only": true
   },
   "generated": {
-    "source_commit": "db1cfe0ad378ee83005b51b959c2b9b20c603d7c",
-    "content_hash": "6925a36f4af65852",
+    "source_commit": "799b6913df4befaad0bd121304c2bb1bb31de7b7",
+    "content_hash": "984aacbbb100be4b",
     "generator": "navgen"
   }
 }
